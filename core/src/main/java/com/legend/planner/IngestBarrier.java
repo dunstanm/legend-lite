@@ -101,10 +101,8 @@ record IngestBarrier(String ingest, DeploymentCommand.AtItsBarrier atItsBarrier,
         TypedQuery query = Compiler.queryResolved(ctx, com.legend.protocol.spec.IngestBarrier.unbound(barrier)).withBody(
                 IngestBarriers.over(written.body(), given.name(), new ExprType(given.type(), given.multiplicity()), LATEST,
                         latest));
-        SqlQuery condition = PlanMaker.read(query, deployment, Set.of(), false, inlined -> {
-            IngestBarriers.reads(ingest, inlined);
-            return inlined;
-        }).statement();
+        IngestBarriers.reads(ingest, PlanMaker.inlined(query).getLast());
+        SqlQuery condition = PlanMaker.read(query, deployment, Set.of(), false).statement();
         if (condition == null) {
             throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, "the barrier of " + ingest + " is not"
                     + " asked by one statement of the batches it is given, so a refresh does not ask it so far");

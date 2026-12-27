@@ -94,13 +94,13 @@ public final class ProductStatements {
                 java.util.function.UnaryOperator.identity());
     }
 
-    /** {@link #prepare} for a whole query whose body, once every call in it is inlined, is {@code afterInlining}'s
-     *  reading of it: a materialized view's function, each dataset it reads as of the batch its refresh holds
-     *  ({@link HistoryPlanner#refresh}). */
+    /** {@link #prepare} for a whole query whose body, once every call in it is inlined and each class it reads stands as
+     *  the tables the class is mapped to, is {@code onItsTables}' reading of it: a materialized view's function, each
+     *  table it reads as of the batch its refresh holds ({@link HistoryPlanner#refresh}). */
     static Statement prepare(TypedQuery query, List<TypedSpec> statements, @Nullable String runtime,
             Set<Feature> features, ProgramFrames frames,
-            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
-        return prepared(query, statements, runtime, null, features, frames, Map.of(), false, afterInlining);
+            java.util.function.UnaryOperator<List<TypedSpec>> onItsTables) {
+        return prepared(query, statements, runtime, null, features, frames, Map.of(), false, onItsTables);
     }
 
     /** {@link #prepare} for a frame's own query, run under {@code runtimeRenames}: the table renames of the runtime
@@ -123,7 +123,39 @@ public final class ProductStatements {
     private static Statement prepared(TypedQuery query, List<TypedSpec> statements,
             @Nullable String runtime, @Nullable Integer mark,
             Set<Feature> features, ProgramFrames frames, Map<String, String> runtimeRenames,
-            boolean frame, java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
+            boolean frame, java.util.function.UnaryOperator<List<TypedSpec>> onItsTables) {
+        ModelContext ctx = query.context();
+        Resolved resolved = resolved(query, statements, runtime, mark, features, frames, runtimeRenames);
+        // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
+        // then every store the statement touches must be bound to it (C3b)
+        Compiler.executesOn(ctx, runtime);
+        List<TypedSpec> body = CrossStoreGuard.check(onItsTables.apply(resolved.body()), ctx, runtime);
+        // one session per statement: none reads the system metamodel store beside a user store (the walk's route
+        // refuses it alike, SystemRoutes.of)
+        Set<String> stores = SystemRoutes.stores(body);
+        CrossStoreGuard.oneSession(stores);
+        // widened LAST, after resolution: the renames of the frames the statement reads (the walk's order)
+        PlanEnv env = resolved.env();
+        Map<String, String> renames = FramePlanner.renames(statements.get(statements.size() - 1), frames.renames(),
+                env.tableReplace(), statements.subList(0, statements.size() - 1), query.specs());
+        PlanEnv widened = renames == null ? env : env.withTableReplace(renames);
+        return new Statement(BodyPlanner.prepare(body, widened), resolved.reads(), stores);
+    }
+
+    /** {@code query}'s body once every call in it is inlined and each class it reads stands as the tables the class is
+     *  mapped to: what it reads, whatever it is to run on. */
+    static List<TypedSpec> resolved(TypedQuery query) {
+        return resolved(query, query.body(), null, null, Set.of(), new ProgramFrames(), Map.of()).body();
+    }
+
+    /** A statement standing on the tables it reads: its body, the environment it is planned on, and what it reads of the
+     *  program's frames. */
+    private record Resolved(List<TypedSpec> body, PlanEnv env, ProgramFrames.Reads reads) {
+    }
+
+    /** {@link #prepared}'s first half: inlined (Phase G½) and resolved (Phase H), held to no database's tables yet. */
+    private static Resolved resolved(TypedQuery query, List<TypedSpec> statements, @Nullable String runtime,
+            @Nullable Integer mark, Set<Feature> features, ProgramFrames frames, Map<String, String> runtimeRenames) {
         ModelContext ctx = query.context();
         SpecCompiler specs = query.specs();
         // no dialect: nothing on this road writes a statement (its caller renders in the runtime's dialect), so the
@@ -168,23 +200,9 @@ public final class ProductStatements {
         // a call of a function whose value the core does not compute refused by name, on every door (the step after
         // inlining a program installed went with build 3 of the one-edition program's commit Z, 2026-12-04)
         StepAfterInlining.checked(body);
-        body = new ArrayList<>(afterInlining.apply(body));
         // the stamp on the model's and the mappings' code its audience's own Java runs, read off the body's shape
         com.legend.resolver.StampedCode outside = stampedCode(body, ctx, runtime);
-        body = BodyPlanner.resolver(specs, env, outside).resolve(body, runtime);   // Phase H
-        // the SQL is for this runtime's session: the runtime decided first (no runtime is refused there, by name),
-        // then every store the statement touches must be bound to it (C3b)
-        Compiler.executesOn(ctx, runtime);
-        body = CrossStoreGuard.check(body, ctx, runtime);
-        // one session per statement: none reads the system metamodel store beside a user store (the walk's route
-        // refuses it alike, SystemRoutes.of)
-        Set<String> stores = SystemRoutes.stores(body);
-        CrossStoreGuard.oneSession(stores);
-        // widened LAST, after resolution: the renames of the frames the statement reads (the walk's order)
-        Map<String, String> renames = FramePlanner.renames(statements.get(statements.size() - 1),
-                frames.renames(), env.tableReplace(), lets, specs);
-        PlanEnv widened = renames == null ? env : env.withTableReplace(renames);
-        return new Statement(BodyPlanner.prepare(body, widened), inlined.reads(), stores);
+        return new Resolved(BodyPlanner.resolver(specs, env, outside).resolve(body, runtime), env, inlined.reads());
     }
 
     /** The model's and the mappings' code that a door's audience's own Java runs where {@code body} reaches it, for the

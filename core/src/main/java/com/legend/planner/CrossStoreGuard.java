@@ -62,6 +62,7 @@ public final class CrossStoreGuard {
             return body;
         }
         for (TypedTableReference t : tables(body)) {
+            notYetRead(t);
             if (t.historyOf() != null) {
                 throw new com.legend.error.MappingResolutionException("the query reads " + history(t) + ", which a"
                         + " deployment's history target keeps: runtime '" + runtimeFqn + "' is no deployment, and lite"
@@ -206,7 +207,12 @@ public final class CrossStoreGuard {
         if (tables.isEmpty()) {
             return;
         }
-        DeploymentPlanner.Landed landed = DeploymentPlanner.landed(ctx, deployment);
+        tables.forEach(CrossStoreGuard::notYetRead);
+        DeploymentPlanner.Landed said = DeploymentPlanner.said(ctx, deployment);
+        // what stands behind the classes that a data product reads is asked only where a table is not found without it
+        DeploymentPlanner.Landed landed = said.problems().isEmpty() && tables.stream().map(t -> DataProducts.datasetOf(ctx,
+                t)).anyMatch(d -> d != null && !said.datasets().contains(d) && !said.views().contains(d))
+                        ? DeploymentPlanner.landed(ctx, deployment) : said;
         if (!landed.problems().isEmpty()) {
             throw new com.legend.error.MappingResolutionException("the query runs on the deployment " + deployment
                     + ", which cannot be landed: " + String.join("; ", landed.problems()), deployment);
@@ -232,10 +238,11 @@ public final class CrossStoreGuard {
             throw new com.legend.error.MappingResolutionException("the query reads " + String.join(" and ", missing)
                     + ": the deployment " + deployment + " does not load it", deployment);
         }
-        var live = ctx.findDeployment(deployment).orElseThrow().deployment().live();
+        var on = ctx.findDeployment(deployment).orElseThrow().deployment();
+        var live = on.live();
         for (TypedTableReference t : tables) {
             if (t.dated() && live == null) {
-                var kept = DeploymentPlanner.history(ctx, deployment);
+                var kept = ctx.findConnection(java.util.Objects.requireNonNull(on.history()).connection()).orElseThrow();
                 var landing = com.legend.database.Databases.dialect(kept.databaseType()).batchLanding();
                 if (landing == null || !landing.readsAtADate()) {
                     throw new com.legend.error.NotImplementedException(LakehouseFeature.READING_THE_PAST,
@@ -248,6 +255,16 @@ public final class CrossStoreGuard {
                         + " history target keeps: a query on the deployment " + deployment + " runs on its live target "
                         + live.connection() + ", which keeps the current rows alone", deployment);
             }
+        }
+    }
+
+    /** Refuses {@code t} where it reads the batches a materialized view has not read yet: which those are is a
+     *  refresh's to say, of its view's own function, before its statement comes here. */
+    private static void notYetRead(TypedTableReference t) {
+        if (t.incoming() != null) {
+            throw new com.legend.error.MappingResolutionException("the query reads the rows of the batches of the table "
+                    + t.table() + " of " + t.store() + " that a materialized view has not read yet (|incoming):"
+                    + " only a view's function reads them, as a refresh lands the view");
         }
     }
 
@@ -298,7 +315,7 @@ public final class CrossStoreGuard {
     }
 
     /** The table references of {@code body}, the platform's own metamodel store's aside. */
-    private static java.util.Set<TypedTableReference> tables(List<TypedSpec> body) {
+    static java.util.Set<TypedTableReference> tables(List<TypedSpec> body) {
         var into = new java.util.LinkedHashSet<TypedTableReference>();
         for (TypedSpec n : body) {
             n.eachNode(r -> {

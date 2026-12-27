@@ -469,6 +469,12 @@ public final class HistoryPlanner {
             String unlanded = DeploymentPlanner.unlandedView(ctx, deployment, view);
             return unlanded == null ? null : "its live target cannot land (" + unlanded + ")";
         }
+        IngestDefinition ingest = ctx.findIngest(view.ingest()).orElseThrow();
+        List<String> unmade = DataProducts.whole(ctx, new IngestDefinition.View(ingest, ingest.dataset(view.name())
+                .orElseThrow())).unlanded();
+        if (!unmade.isEmpty()) {
+            return "reads " + String.join(" and ", unmade);
+        }
         ConnectionDefinition.DatabaseType type = ctx.findConnection(Objects.requireNonNull(d.history()).connection())
                 .orElseThrow().databaseType();
         return switch (landingOn(type)) {
@@ -521,14 +527,14 @@ public final class HistoryPlanner {
             SqlDdl.CreateTable recorded = Batch.metadata(Ddl.createTable(IngestDefinition.table(d.name(), List.of(),
                     d.primaryKey(), milestoned, false), view.ingest().ingest().datasetGroup()));
             String name = tableOf(view.ingest(), d, connection);
-            // its function's body, every call in it inlined, each dataset it then reads as of the batch held
-            PlanMaker.Read planned = PlanMaker.read(query, deployment, Set.of(), false, inlined -> {
-                if (inlined.size() != 1) {
+            // its function on the tables it reads, each as of the batch held
+            PlanMaker.Read planned = PlanMaker.read(query, deployment, Set.of(), false, function -> {
+                if (function.size() != 1) {
                     throw new NotImplementedException(LakehouseFeature.MATERIALIZED_VIEWS, where + "'s function is "
-                            + inlined.size() + " statements: a refresh lands a view whose function is one expression so"
+                            + function.size() + " statements: a refresh lands a view whose function is one expression so"
                             + " far");
                 }
-                incremental[0] = ViewReads.incremental(inlined.getFirst());
+                incremental[0] = ViewReads.incremental(function.getFirst());
                 if (!incremental[0] && !milestoned) {
                     throw new IllegalArgumentException(where + " gives a snapshot of its function's rows, each the whole"
                             + " set: a snapshot keeps its history in a view declared BatchMilestoned"
@@ -542,7 +548,7 @@ public final class HistoryPlanner {
                 if (incremental[0]) {
                     changes.add(d.name());
                 }
-                TypedSpec asOf = ViewReads.landed(ctx, view, inlined.getFirst(), of -> {
+                TypedSpec asOf = ViewReads.landed(ctx, view, function.getFirst(), of -> {
                     ingests.add(of);
                     return places.batch(of.equals(view.ingest().qualifiedName()) ? null : of);
                 }, of -> places.lastRead(recorded, name, of));

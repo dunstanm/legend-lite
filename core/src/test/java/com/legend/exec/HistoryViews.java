@@ -940,6 +940,33 @@ abstract class HistoryViews {
         }
     }
 
+    /** A view may read the record of a dataset's batches: another ingest's up to the batch it reads that ingest at, its own
+     *  ingest's before the batch that it lands. */
+    @Test
+    void aViewReadsTheRecordOfBatches() throws Exception {
+        HistoryLoads.Project p = project("[ T( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]",
+                "[ SEEN( |#I{t::Feed.T|metadata}#->select(~[table_name, table_batch_id]) ) pk=[ table_batch_id ]"
+                        + " writeMode=BatchMilestoned; BEFORE( |#I{t::Views.SEEN|metadata}#->select(~[table_batch_id]) )"
+                        + " pk=[ table_batch_id ] writeMode=BatchMilestoned; ]");
+        if (!lands(p)) {
+            return;
+        }
+        String table = on.cell(p.recorded("t"));
+        List<String> batches = new ArrayList<>();
+        List<String> own = new ArrayList<>();
+        for (int batch = 1; batch <= 3; batch++) {
+            p.load(null, "T", "ID,N\na," + batch + "\n");
+            p.refresh("t::Views", "BEFORE");
+            batches.add(table + "," + batch);
+            assertEquals(batches, p.rows("SELECT table_name, table_batch_id FROM seen WHERE lake_out_id = 999999999 ORDER BY 2"));
+            assertEquals(own, p.rows("SELECT table_batch_id FROM before WHERE lake_out_id = 999999999 ORDER BY 1"));
+            own.add(String.valueOf(batch));
+        }
+        p.load(null, "T", "ID,N\na,4\n");
+        assertEquals(batches, p.rows("SELECT table_name, table_batch_id FROM seen WHERE lake_out_id = 999999999 ORDER BY 2"),
+                "until the next refresh");
+    }
+
     /** What a refresh does not land is refused by name as its plan is made. */
     @Test
     void whatARefreshDoesNotLandIsRefusedByName() throws Exception {
@@ -965,10 +992,6 @@ abstract class HistoryViews {
         asks.forEach((asked, words) -> refused.put("[ V( |#I{t::Feed.T}#->latest()->extend(~X: r | " + asked
                 + ")->select(~[ID, X]) ) pk=[ ID ] writeMode=BatchMilestoned; ]", "the view t::Views.V's function " + words
                         + kept));
-        refused.put("[ V( |#I{t::Feed.T|metadata}#->select(~[table_name, table_batch_id]) ) pk=[ table_batch_id ]"
-                + " writeMode=BatchMilestoned; ]",
-                "the view t::Views.V's function reads the record of a dataset's batches (|metadata), which a refresh"
-                        + " does not read as of a batch yet");
         for (Map.Entry<String, String> view : refused.entrySet()) {
             HistoryLoads.Project p = project(t, view.getKey());
             if (!lands(p)) {
