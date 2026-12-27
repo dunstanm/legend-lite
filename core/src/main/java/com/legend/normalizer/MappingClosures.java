@@ -15,6 +15,7 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 
 /**
@@ -52,25 +53,21 @@ final class MappingClosures {
         return model.knowledge().derived(MappingClosures.class, MappingClosures::new);
     }
 
-    /** A mapping a path names, with what it includes; {@code mapping} is null where the model has none of the name. */
+    /** A mapping a path names, with what it includes; {@code mapping} is empty where the model has none of the name. */
     private static final class Written {
         private final String path;
-        private final @com.legend.base.Nullable LegacyMappingDefinition mapping;
+        private final Optional<LegacyMappingDefinition> mapping;
         private final List<Included> includes;
 
-        private Written(String path, @com.legend.base.Nullable LegacyMappingDefinition mapping) {
+        private Written(String path, Optional<LegacyMappingDefinition> mapping) {
             this.path = path;
             this.mapping = mapping;
-            this.includes = mapping == null || mapping.includes().isEmpty() ? List.of()
-                    : new ArrayList<>(mapping.includes().size());
+            this.includes = new ArrayList<>(mapping.map(of -> of.includes().size()).orElse(0));
         }
 
         /** The mapping, or the error of an include naming one the model has not. */
         private LegacyMappingDefinition found() {
-            if (mapping == null) {
-                throw missingMapping(path);
-            }
-            return mapping;
+            return mapping.orElseThrow(() -> missingMapping(path));
         }
     }
 
@@ -85,15 +82,17 @@ final class MappingClosures {
         if (known != null) {
             return known;
         }
-        Written read = new Written(path, model.findLegacyMapping(path).orElse(null));
+        Optional<LegacyMappingDefinition> mapping = model.findLegacyMapping(path);
+        Written read = new Written(path, mapping);
         mappings.put(path, read);       // before its includes are found: one may lead back to it
-        if (read.mapping != null) {
-            int pkg = read.mapping.qualifiedName().lastIndexOf("::");
-            for (MappingInclude inc : read.mapping.includes()) {
+        if (mapping.isPresent()) {
+            String name = mapping.get().qualifiedName();
+            int pkg = name.lastIndexOf("::");
+            for (MappingInclude inc : mapping.get().includes()) {
                 Written included = written(inc.mappingPath());
                 Written near = pkg < 0 || inc.mappingPath().contains("::") ? included
-                        : written(read.mapping.qualifiedName().substring(0, pkg) + "::" + inc.mappingPath());
-                read.includes.add(new Included(inc, included, near.mapping != null ? near : included));
+                        : written(name.substring(0, pkg) + "::" + inc.mappingPath());
+                read.includes.add(new Included(inc, included, near.mapping.isPresent() ? near : included));
             }
         }
         return read;
@@ -148,10 +147,10 @@ final class MappingClosures {
         }
 
         private static void walkMappings(Written md, List<LegacyMappingDefinition> out, Set<String> seen) {
-            if (md.mapping == null || !seen.add(md.path)) {
+            if (md.mapping.isEmpty() || !seen.add(md.path)) {
                 return;
             }
-            out.add(md.mapping);
+            out.add(md.found());
             for (Included inc : md.includes) {
                 walkMappings(inc.mapping(), out, seen);
             }
@@ -254,7 +253,10 @@ final class MappingClosures {
             for (Included inc : md.includes) {
                 walkOps(inc.mapping(), out, outI);
             }
-            for (ClassMapping cm : md.mapping == null ? List.<ClassMapping>of() : md.mapping.classMappings()) {
+            if (md.mapping.isEmpty()) {
+                return;
+            }
+            for (ClassMapping cm : md.found().classMappings()) {
                 if (cm instanceof ClassMapping.Union u) {
                     out.put(u.className(), u);
                 } else if (cm instanceof ClassMapping.Inheritance ih) {
@@ -343,13 +345,13 @@ final class MappingClosures {
         }
 
         private static void walkRoots(Written md, Map<String, ClassMapping> out, Set<String> seen) {
-            if (!seen.add(md.path) || md.mapping == null) {
+            if (!seen.add(md.path) || md.mapping.isEmpty()) {
                 return;
             }
             for (Included inc : md.includes) {
                 walkRoots(inc.mapping(), out, seen);
             }
-            ownRoots(md.mapping, out);
+            ownRoots(md.found(), out);
         }
 
         /** The mapping's own root sets: the {@code *} set, or the class's

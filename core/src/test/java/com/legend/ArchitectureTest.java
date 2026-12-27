@@ -1900,7 +1900,7 @@ final class ArchitectureTest {
             for (com.tngtech.archunit.core.domain.JavaCodeUnitAccess<?> use : uses) {
                 com.tngtech.archunit.core.domain.JavaClass owner = use.getTargetOwner();
                 com.tngtech.archunit.core.domain.JavaCodeUnit target = use.getTarget().resolveMember().orElse(null);
-                if (target == null || !target.getOwner().getPackageName().startsWith("com.legend")) {
+                if (target == null || !target.getOwner().getName().startsWith("com.legend.")) {
                     continue;
                 }
                 if (MODEL_INDEX.contains(target.getOwner().getName())) {
