@@ -60,8 +60,14 @@ class DistinctMappingIntegrationTest {
             )
 
             ###Mapping
+            Mapping d::Base
+            (
+              d::Inner[in2]: Relational { ~mainTable [d::DB]PERSON
+                name: case(greaterThan([d::DB]@PF | [d::DB]PERSON.ID, 2), 'late', 'early') }
+            )
             Mapping d::M
             (
+              include mapping d::Base
               *d::Person: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
                 name: case(equal([d::DB]PERSON.KIND, 'E'), 'staff', 'other') }
               *d::Plain: Relational { ~distinct ~mainTable [d::DB]PERSON id: [d::DB]PERSON.GRP,
@@ -139,8 +145,11 @@ class DistinctMappingIntegrationTest {
 
     /** The rows {@code query} answers, in no order. */
     private String answer(String filter, String query) {
-        return Lean.run(MODEL.replace("*d::Plain: Relational {", "*d::Plain: Relational { " + filter), query, "d::RT", connection).rows().stream()
-                .map(String::valueOf).sorted().toList().toString();
+        return rows(MODEL.replace("*d::Plain: Relational {", "*d::Plain: Relational { " + filter), query);
+    }
+
+    private String rows(String model, String query) {
+        return Lean.run(model, query, "d::RT", connection).rows().stream().map(String::valueOf).sorted().toList().toString();
     }
 
     private String answer(String query) {
@@ -167,6 +176,19 @@ class DistinctMappingIntegrationTest {
         assertEquals("[[Cx], [Dx], [EXx], [Ex], [x]]", answer("d::Inlined.all()->project(~[name: x|$x.name])"));
         assertEquals("[[Cx, C], [Dx, D], [EXx, EX], [Ex, E], [x, null]]",
                 answer("d::Inlined.all()->project(~[name: x|$x.name, k: x|$x.inner.name])"));
+    }
+
+    /** The value names another table's column at the end of a join its owner's line takes: FIRM, where the join ends, has a
+     *  column of the name. */
+    @Test
+    @DisplayName("a set of an included mapping is inlined with its value through a join")
+    void byAnIncludedSetsValueThroughAJoin() {
+        String included = MODEL.replace("name: concat([d::DB]PERSON.KIND, 'x'), inner() Inline[in1]",
+                "name: [d::DB]@PF | [d::DB]FIRM.NAME, inner() Inline[in2]");
+        String query = "d::Inlined.all()->project(~[name: x|$x.name, k: x|$x.inner.name])";
+        assertEquals("[[Acme, early], [Bolt, early], [Bolt, late], [null, early]]", rows(included, query));
+        assertEquals("[[Acme, early], [Acme, early], [Bolt, early], [Bolt, early], [Bolt, late], [null, early]]",
+                rows(included.replace("*d::Inlined: Relational { ~distinct", "*d::Inlined: Relational {"), query));
     }
 
     /** Legend-engine answers two rows, other and staff, and cannot run the second query (register

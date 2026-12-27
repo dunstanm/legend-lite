@@ -1805,9 +1805,8 @@ final class ArchitectureTest {
                     // design's amendment of that day): the compile route's twin of expand, for the functions written
                     // in the user's Pure alone; it places the same residue's error at its mapping, as expand does
                     "check")),
-            java.util.Map.entry("com.legend.normalizer.JoinChainEmission", java.util.Set.of(
-                    // the view lift's (E.5) hop, with no mapping; a mapping's raises an IllegalStateException
-                    "emitJoinChain")),
+                    // (2026-12-27, the mapping compile's plan, item 1.17: JoinChainEmission's emitJoinChain, the view
+                    // lift's hop with no mapping, left this list with the method: a chain's joins are found at load)
                     // (2026-12-21, the third audit of PR #386, S2: RelOpTranslator's columnRead, translate and gap
                     // left this list. Since views follow the edition (2026-12-19) a shape the translator cannot write
                     // is a gap of lite's in a view's lift as in a mapping's expansion (RelOpTranslator.gap), and the
@@ -1869,6 +1868,96 @@ final class ArchitectureTest {
                 }
             })
             .check(CORE_PROD_CLASSES);
+    }
+
+    /** The model's index: what finds an element, a table, a join, a property or a set by its name. */
+    private static final java.util.Set<String> MODEL_INDEX = java.util.Set.of("com.legend.compiler.ModelBuilder",
+            "com.legend.compiler.KnowledgeLayer", "com.legend.compiler.SymbolTable");
+
+    /**
+     * <strong>The writing of a mapping's functions looks nothing up by name</strong> (2026-12-27, the mapping
+     * compile's plan, item 1.17: docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md, its guard). Loading a
+     * mapping finds every name it writes, once, and keeps what it found ({@code ResolvedSet} and its siblings); its
+     * functions are written on demand from that. So no code that writing one reaches, from the two entries that
+     * write ({@code LegacyExpansion.expand} and {@code check}) through every call and method reference of lite's own,
+     * asks {@link #MODEL_INDEX} for anything. A method of the index that is static holds no model: it is a rule about
+     * a name's spelling, and is no lookup. What the type-checker asks of a mapping (its property typings and their
+     * siblings) writes no function, and is not held here. The number is zero and stays zero: a name the writing needs
+     * is found at load, never looked up again.
+     */
+    @Test
+    void theWritingOfAMappingLooksNothingUpByName() {
+        MODEL_INDEX.forEach(k -> org.junit.jupiter.api.Assertions.assertTrue(CORE_PROD_CLASSES.contain(k),
+                k + " is not a product class"));
+        java.util.Map<com.tngtech.archunit.core.domain.JavaCodeUnit, com.tngtech.archunit.core.domain.JavaCodeUnit>
+                reachedFrom = new java.util.LinkedHashMap<>();
+        java.util.Deque<com.tngtech.archunit.core.domain.JavaCodeUnit> next = new java.util.ArrayDeque<>();
+        for (String entry : java.util.List.of("expand", "check")) {
+            java.util.List<com.tngtech.archunit.core.domain.JavaMethod> entries = CORE_PROD_CLASSES
+                    .get("com.legend.normalizer.MappingNormalizer$LegacyExpansion").getMethods().stream()
+                    .filter(m -> m.getName().equals(entry)).toList();
+            org.junit.jupiter.api.Assertions.assertFalse(entries.isEmpty(), "no writing entry " + entry);
+            entries.forEach(m -> {
+                reachedFrom.put(m, null);
+                next.add(m);
+            });
+        }
+        java.util.List<String> lookups = new java.util.ArrayList<>();
+        while (!next.isEmpty()) {
+            com.tngtech.archunit.core.domain.JavaCodeUnit unit = next.remove();
+            java.util.List<com.tngtech.archunit.core.domain.JavaCodeUnitAccess<?>> uses = new java.util.ArrayList<>();
+            uses.addAll(unit.getMethodCallsFromSelf());
+            uses.addAll(unit.getConstructorCallsFromSelf());
+            uses.addAll(unit.getMethodReferencesFromSelf());
+            uses.addAll(unit.getConstructorReferencesFromSelf());
+            for (com.tngtech.archunit.core.domain.JavaCodeUnitAccess<?> use : uses) {
+                com.tngtech.archunit.core.domain.JavaClass owner = use.getTargetOwner();
+                com.tngtech.archunit.core.domain.JavaCodeUnit target = use.getTarget().resolveMember().orElse(null);
+                if (target == null || !target.getOwner().getName().startsWith("com.legend.")) {
+                    continue;
+                }
+                if (MODEL_INDEX.contains(target.getOwner().getName())) {
+                    if (!target.getModifiers().contains(com.tngtech.archunit.core.domain.JavaModifier.STATIC)) {
+                        lookups.add(use.getDescription() + pathOf(unit, reachedFrom));
+                    }
+                    continue;
+                }
+                java.util.List<com.tngtech.archunit.core.domain.JavaCodeUnit> run = new java.util.ArrayList<>();
+                run.add(target);
+                // a method a subclass overrides, or an interface's: whichever of them runs
+                for (com.tngtech.archunit.core.domain.JavaClass sub : owner.getAllSubclasses()) {
+                    sub.getMethods().stream()
+                            .filter(m -> m.getName().equals(target.getName())
+                                    && m.getRawParameterTypes().equals(target.getRawParameterTypes()))
+                            .forEach(run::add);
+                }
+                for (com.tngtech.archunit.core.domain.JavaCodeUnit r : run) {
+                    if (!reachedFrom.containsKey(r)) {
+                        reachedFrom.put(r, unit);
+                        next.add(r);
+                    }
+                }
+            }
+        }
+        org.junit.jupiter.api.Assertions.assertTrue(reachedFrom.keySet().stream()
+                .anyMatch(u -> u.getOwner().getName().equals("com.legend.normalizer.JoinChainEmission")),
+                "the walk no longer reaches the code that writes a join: this guard measures nothing");
+        org.junit.jupiter.api.Assertions.assertEquals(java.util.List.of(), lookups,
+                "the writing of a mapping's functions looks a name up. Find it where the mapping is loaded and"
+                + " keep what was found in the mapping's record (docs/designs/"
+                + "2026-12-25-a-mapping-is-resolved-once-at-load.md)");
+    }
+
+    /** How a walk over calls came to {@code unit}, innermost first. */
+    private static String pathOf(com.tngtech.archunit.core.domain.JavaCodeUnit unit,
+            java.util.Map<com.tngtech.archunit.core.domain.JavaCodeUnit,
+                    com.tngtech.archunit.core.domain.JavaCodeUnit> reachedFrom) {
+        StringBuilder path = new StringBuilder();
+        for (com.tngtech.archunit.core.domain.JavaCodeUnit u = reachedFrom.get(unit); u != null;
+                u = reachedFrom.get(u)) {
+            path.append(" <- ").append(u.getOwner().getSimpleName()).append('.').append(u.getName());
+        }
+        return path.toString();
     }
 
     /** The method a code unit is written in: a lambda's body ({@code lambda$name$n}) is its enclosing method's. */

@@ -68,7 +68,13 @@ class FallbackLedgerTest {
             // (DeclaredCoercions.java, 1 -> 0). The lookup that remains is the resolution's, and only for a terminal
             // column read in a view: the table's column of that name beside the view, which there is almost never
             // (ResolvedSet.java, 0 -> 1). The package's total stays 30
-            Map.entry("ResolvedSet.java", 1),
+            // 2026-12-27, the same design, item 1.17: a set's main relation and a chain's end are found once at load
+            // with what they hold (StoreRelation: a table, a view, or what the model lacks of it), so nothing asks by
+            // a table's name whether it is a view and takes the miss as "a table": a chain's terminal
+            // (ResolvedSet.java, 1 -> 0), a union member's key columns (UnionSynthesis.java, 2 -> 0) and a set's rows
+            // (ViewRelation.java, 5 -> 3). A chain's landings are found there too, and whether a table a join names is
+            // a view is asked in that one place (Landing.java, 0 -> 3), where the miss is the answer: it is a table
+            Map.entry("Landing.java", 3),
             // 2026-12-27, a property with no line is its source's (docs/records/parity-program-2026-12-23/
             // MODEL-TO-MODEL-PLAN.md, step 2a): what a Pure set takes of its source class is found where its lines are
             // resolved. That class, which the model may lack or which may be none (refused by its name where a query
@@ -156,8 +162,8 @@ class FallbackLedgerTest {
             // sets a mapping's lines imply are read off what the sets' classes declare of them, found before; the
             // step's own collection of the routes looked each line's class and property up by name again, with an
             // empty answer for a class the model lacks. The package's total went from 30 to 28
-            Map.entry("UnionSynthesis.java", 2),
-            Map.entry("ViewRelation.java", 5)));
+            // 2026-12-27, the same design, item 1.17: UnionSynthesis.java, 2 -> 0, its row gone (Landing.java's note)
+            Map.entry("ViewRelation.java", 3)));
 
     /** Loud "this default never fired" sites. Growth is GOOD (a silent
      * default went loud); a drop means one went quiet again.
@@ -179,7 +185,10 @@ class FallbackLedgerTest {
     // 4 -> 3 (2026-12-26, the mapping compile's plan, item 1.15): AssociationSynthesis#1, an included mapping's
     // association mapping of an association the model has not, reached from a user's text by a tolerant build
     // (MappingRecordTest includedUndeclaredAssociation): the error of the mapping that writes it, alone
-    private static final int NEVER_FIRED_FLOOR = 3;
+    // 3 -> 1 (2026-12-27, the mapping compile's plan, item 1.17): JoinChainEmission#3 and #4, the table a chain ends at
+    // and a set's main table, looked up by name for their columns. Both are found at load (StoreRelation), and one the
+    // model lacks is still loud where its columns are asked: that refusal is raised (StoreRelation.has, columns)
+    private static final int NEVER_FIRED_FLOOR = 1;
 
     @org.junit.jupiter.api.Test
     void noBareEmptyAnswerOutsideTheFunnel() throws IOException {

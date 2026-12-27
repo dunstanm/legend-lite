@@ -21,7 +21,6 @@ import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 
 /** An operation set's function, a union's or an inheritance's, and the member sets it stacks. */
@@ -47,14 +46,6 @@ final class UnionSynthesis {
         return java.util.Objects.requireNonNull(out, "an operation with no members");
     }
 
-    /** Extends-merge identity: (property name, route) — per-set duplicates
-     * of a routed property are distinct mappings. */
-    static String pmIdentity(PropertyMapping pm) {
-        return pm.propertyName() + ' '
-                + (pm instanceof PropertyMapping.Join j
-                        && j.targetSetId() != null ? j.targetSetId() : "");
-    }
-
     static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
         return "property '" + prop + "' is routed under two owners, '" + prior
                 + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
@@ -62,10 +53,9 @@ final class UnionSynthesis {
     }
 
     /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */
-    static @com.legend.base.Nullable String classOf(@com.legend.base.Nullable Declared declared, int at,
-            ModelBuilder model) {
-        return declared != null && declared.type(at) instanceof TypeExpression.NameRef nr
-                && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
+    static @com.legend.base.Nullable String classOf(@com.legend.base.Nullable Declared declared, int at) {
+        return declared != null && declared.type(at) instanceof TypeExpression.NameRef ? declared.held(at).cls()
+                : null;
     }
 
     /** Whether {@code line} goes to the root set of {@code target}: the set it names, else the one of the default id,
@@ -105,7 +95,7 @@ final class UnionSynthesis {
                 throw MappingReferences.refused(MappingReferences.unionMemberUnrelated(setId,
                         member.className(), u.className(), md.qualifiedName()));
             }
-            members.add(NamedSet.seen(member, md));
+            members.add(NamedSet.seen(member, md, model));
         }
         return Members.of(members);
     }
@@ -147,10 +137,7 @@ final class UnionSynthesis {
      * terminal reads the aligned row. Properties outside the shared set are
      * absent from the binding table — demanding one is loud downstream.
      */
-    static SetNode synthUnion(ResolvedMapping md,
-                                                ClassMapping.Union u,
-                                                ModelBuilder model,
-                                                MappingLedger ledger) {
+    static SetNode synthUnion(ResolvedMapping md, ClassMapping.Union u, MappingLedger ledger) {
         if (u.memberSetIds().isEmpty()) {
             throw new NotImplementedException(
                     "Operation union with no member sets; class="
@@ -161,7 +148,7 @@ final class UnionSynthesis {
             ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
         }
         List<NamedSet> members = found.stacked();
-        recordKeyThreads(u.className(), members, model, ledger);
+        recordKeyThreads(u.className(), members, md.views(), ledger);
         return stackBody(u, members, ledger);
     }
 
@@ -174,7 +161,7 @@ final class UnionSynthesis {
      * engine's router semantics.
      */
     static com.legend.model.FunctionBody synthInheritance(ResolvedMapping md,
-            ClassMapping.Inheritance ih, ModelBuilder model, MappingLedger ledger) {
+            ClassMapping.Inheritance ih, MappingLedger ledger) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route
         // classification (inheritanceMembers): ordinal alignment by
@@ -191,19 +178,20 @@ final class UnionSynthesis {
             // stack); the fact names the one arm
             NamedSet sole = members.get(0);
             ledger.operationMembers.put(ResolvedMapping.idOf(ih), List.of(sole.id()));
-            return MappingNormalizer.synthRelational(md, (ClassMapping.Relational) sole.set(), model, ledger);
+            return MappingNormalizer.synthRelational(md, (ClassMapping.Relational) sole.set(), ledger);
         }
         // a SINGLE-TABLE hierarchy (every member over one bare table) is
         // the same stack: the builder reads the arms' shared table and
         // scans it once (StackBuilder.collapsedTable) — no policy here
-        recordKeyThreads(ih.className(), members, model, ledger);
+        recordKeyThreads(ih.className(), members, md.views(), ledger);
         return new com.legend.model.NodeBody(stackBody(ih, members, ledger));
     }
 
     /** The member sets of the inheritance operation {@code ih} as {@code md} sees them, or lite's gap. */
     static Members membersOf(ResolvedMapping md, ClassMapping.Inheritance ih, ModelBuilder model) {
         try {
-            return Members.of(inheritanceMembers(md, ih, model).stream().map(set -> NamedSet.seen(set, md)).toList());
+            return Members.of(inheritanceMembers(md, ih, model).stream().map(set -> NamedSet.seen(set, md, model))
+                    .toList());
         } catch (NotImplementedException gap) {
             return Members.gap(String.valueOf(gap.getMessage()), false);
         }
@@ -323,25 +311,6 @@ final class UnionSynthesis {
      */
     static final String TABLE_KEY_SUFFIX = "__pk";
 
-    /** The sole PRIMARY KEY column of {@code main}, a member set's main table, else null. */
-    private static @com.legend.base.Nullable String tableKey(LegacyMappingDefinition.TableReference main,
-            ModelBuilder model) {
-        DatabaseDefinition.TableDefinition td = model.knowledge().table(main.database(), main.table()).orElseGet(MissProbe::miss);
-        if (td == null) {
-            return null;
-        }
-        String key = null;
-        for (DatabaseDefinition.ColumnDefinition c : td.columns()) {
-            if (c.primaryKey()) {
-                if (key != null) {
-                    return null;    // composite key: member-suffixed as before
-                }
-                key = c.name();
-            }
-        }
-        return key;
-    }
-
     /**
      * PER-ARM inbound mid steps (push-into-arm, engine
      * unionOfViews2/JoinSequenceInProperty behavior): the route's chain
@@ -350,15 +319,20 @@ final class UnionSynthesis {
      * thread. The first hop's condition reads the last mid's row.
      */
     static List<LiftMidStep> inboundArmSteps(ResolvedSet.Chain chain,
-            String prop, String memberTable, ResolvedMapping md) {
+            String prop, StoreRelation member, ResolvedMapping md) {
         List<LiftMidStep> steps = new ArrayList<>();
-        String prevTable = memberTable;
+        String prevTable = member.table();
+        DatabaseDefinition.ViewDefinition prevView = member.view();
         String prevAlias = null;
         for (int h = chain.written().size() - 1; h >= 1; h--) {
-            RelationalOperation joined = chain.join(h).operation();
+            ModelBuilder.IndexedJoin joined = chain.join(h);
+            Landing landing = chain.landing(h);
             String join = chain.written().get(h).joinName();
-            String midTgt = MappingNormalizer.determineTargetTable(joined, prevTable, join, prop, h,
-                    md.qualifiedName());
+            String back = joined.landsOn(prevTable);
+            String midTgt = back != null ? back : MappingNormalizer.determineTargetTable(joined.on(), prevTable, join,
+                    prop, h, md.qualifiedName());
+            DatabaseDefinition.ViewDefinition midView = midTgt.equals(prevTable) ? prevView
+                    : landing == null ? null : landing.view(joined, midTgt);
             SetNode.Row ms = new SetNode.Row("s");
             SetNode.Row mt = new SetNode.Row("t");
             Map<String, SetNode> midScope = new LinkedHashMap<>();
@@ -367,13 +341,14 @@ final class UnionSynthesis {
             if (!midTgt.equals(prevTable)) {
                 midScope.put(midTgt, mt);
             }
-            SetNode midCond = RelOpTranslator.translate(joined, midScope, mt, null,
+            SetNode midCond = RelOpTranslator.translate(joined.on(), midScope, mt, null,
                     RelOpTranslator.PipelineView.outside(true, md.names()));
             String midAlias = "nl__" + prop + "__inb__" + join;
-            steps.add(new LiftMidStep(midAlias, chain.db(h), midTgt,
+            steps.add(new LiftMidStep(midAlias, java.util.Objects.requireNonNull(chain.db(h)), midTgt, midView,
                     new SetNode.Lambda(List.of(ms, mt),
                             List.of(midCond))));
             prevTable = midTgt;
+            prevView = midView;
             prevAlias = midAlias;
         }
         return steps;
@@ -384,7 +359,7 @@ final class UnionSynthesis {
      * tableReference, cond)} — engine: mid tables join INSIDE the member
      * thread, 3-sets golden). */
     record LiftMidStep(String alias, String db, String table,
-            SetNode.Lambda cond) {
+            DatabaseDefinition.@com.legend.base.Nullable ViewDefinition view, SetNode.Lambda cond) {
     }
 
     /**
@@ -396,14 +371,14 @@ final class UnionSynthesis {
      * single-table hierarchy. (db, canonical table, key) &rarr; the first
      * member over it.
      */
-    private static Map<List<String>, Integer> ownSharedKeys(List<NamedSet> members, ModelBuilder model) {
+    private static Map<List<String>, Integer> ownSharedKeys(List<NamedSet> members) {
         Map<List<String>, List<Integer>> byTable = new LinkedHashMap<>();
         for (int o = 0; o < members.size(); o++) {
-            LegacyMappingDefinition.TableReference main = members.get(o).main();
-            String key = main == null ? null : tableKey(main, model);
-            if (main != null && key != null) {
-                byTable.computeIfAbsent(List.of(main.database(), MappingNormalizer.canonicalTable(main.table()), key),
-                        k -> new ArrayList<>()).add(o);
+            StoreRelation main = members.get(o).main();
+            List<String> key = main == null ? List.of() : main.primaryKey();
+            // a composite key stays member-suffixed
+            if (main != null && key.size() == 1) {
+                byTable.computeIfAbsent(List.of(main.db(), main.table(), key.get(0)), k -> new ArrayList<>()).add(o);
             }
         }
         Map<List<String>, Integer> out = new LinkedHashMap<>();
@@ -440,24 +415,20 @@ final class UnionSynthesis {
      * builder projects the threads from them and the execute option
      * surfaces them as result columns ({@code ModelContext.unionKeyThreads}).
      */
-    private static void recordKeyThreads(String className, List<NamedSet> members, ModelBuilder model,
+    private static void recordKeyThreads(String className, List<NamedSet> members, LiftedViews views,
             MappingLedger ledger) {
-        Map<List<String>, Integer> sharedKeys = ownSharedKeys(members, model);
+        Map<List<String>, Integer> sharedKeys = ownSharedKeys(members);
         List<com.legend.model.KeyThread> threads = new ArrayList<>();
         for (int o = 0; o < members.size(); o++) {
-            LegacyMappingDefinition.TableReference main = members.get(o).main();
+            StoreRelation main = members.get(o).main();
             if (main == null || !(members.get(o).set() instanceof ClassMapping.Relational mr)) {
                 continue;   // a Relation(~func) member has no key table
             }
-            String db = main.database();
-            String table = main.table();
-            for (String col : memberPrimaryKey(mr, main, model)) {
-                if (sharedKeys.containsKey(List.of(db,
-                        MappingNormalizer.canonicalTable(table), col))) {
+            for (String col : memberPrimaryKey(mr, main)) {
+                if (sharedKeys.containsKey(List.of(main.db(), main.table(), col))) {
                     continue;
                 }
-                threads.add(new com.legend.model.KeyThread(col + "_" + o,
-                        model.knowledge().columnKind(db, table, col), col, o));
+                threads.add(new com.legend.model.KeyThread(col + "_" + o, main.kind(col, views), col, o));
             }
         }
         // the SHARED table keys ride the same fact (ordinal -1): the stack
@@ -466,9 +437,9 @@ final class UnionSynthesis {
             String db = sk.getKey().get(0);
             String table = sk.getKey().get(1);
             String col = sk.getKey().get(2);
-            String physicalTable = java.util.Objects.requireNonNull(members.get(sk.getValue()).main()).table();
-            threads.add(new com.legend.model.KeyThread(sharedKeyName(table, col),
-                    model.knowledge().columnKind(db, physicalTable, col), col, -1, db, table));
+            StoreRelation keyed = java.util.Objects.requireNonNull(members.get(sk.getValue()).main());
+            threads.add(new com.legend.model.KeyThread(sharedKeyName(table, col), keyed.kind(col, views), col, -1, db,
+                    table));
         }
         ledger.unionKeyThreads.put(className, List.copyOf(threads));
     }
@@ -476,30 +447,15 @@ final class UnionSynthesis {
     /** A member set's primary key on its MAIN table: the declared
      * {@code ~primaryKey} plain column refs of that table, else the table's
      * PRIMARY KEY columns in declaration order (engine resolvePrimaryKey). */
-    private static List<String> memberPrimaryKey(ClassMapping.Relational mr,
-            LegacyMappingDefinition.TableReference main, ModelBuilder model) {
+    private static List<String> memberPrimaryKey(ClassMapping.Relational mr, StoreRelation main) {
         List<String> declared = new ArrayList<>();
         for (RelationalOperation op : mr.primaryKey()) {
             if (op instanceof RelationalOperation.ColumnRef cr
-                    && MappingNormalizer.canonicalTable(cr.table())
-                            .equals(MappingNormalizer.canonicalTable(main.table()))) {
+                    && MappingNormalizer.canonicalTable(cr.table()).equals(main.table())) {
                 declared.add(cr.column());
             }
         }
-        if (!declared.isEmpty()) {
-            return declared;
-        }
-        DatabaseDefinition.TableDefinition td = model.knowledge().table(main.database(), main.table()).orElseGet(MissProbe::miss);
-        if (td == null) {
-            return List.of();   // a view-backed member: no physical key
-        }
-        List<String> pk = new ArrayList<>();
-        for (DatabaseDefinition.ColumnDefinition c : td.columns()) {
-            if (c.primaryKey()) {
-                pk.add(c.name());
-            }
-        }
-        return pk;
+        return declared.isEmpty() ? main.primaryKey() : declared;
     }
 
     /** The projected name of a shared table key: {@code <col>__pk_<table>}
