@@ -1172,6 +1172,16 @@ public final class ClassSources {
         return sets.isEmpty() ? null : SetsApart.asOne(ctx, sets);
     }
 
+    /** The set of {@code mappingFqn} mapped in Pure, or a union of such as one, that {@code cast} hands the objects to
+     *  which {@code rows} hold; null where it is neither. */
+    @com.legend.base.Nullable PureSet givenTo(TypedNewInstanceCast cast, String mappingFqn,
+            @com.legend.base.Nullable SourceRows rows, StoreResolver.Context context) {
+        PureSet set = pureSet(mappingFqn, cast.classFqn(), cast.targetSetId());
+        return set != null ? taking(set, rows, context)
+                : Type.asClassType(cast.source().info().type()) instanceof Type.ClassType of
+                        ? unionAsOne(mappingFqn, cast.classFqn(), of, rows, context) : null;
+    }
+
     /** Whether what {@code mappingFqn} maps may lead to objects of a set mapped in Pure: it has such a set, and an
      *  association. No set's code is compiled to tell. */
     boolean mayLeadToPure(String mappingFqn) {
@@ -1264,8 +1274,8 @@ public final class ClassSources {
         return ctx.findMapping(mappingFqn).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isPresent();
     }
 
-    /** What holds the objects of the set in tables, or of the JSON document, that {@code set}, read in {@code context},
-     *  maps from; null where it maps from neither. */
+    /** What holds the objects that {@code set}, read in {@code context}, maps from: a JSON document, or the root set of
+     *  their class; null where that is a union, or their owners' rows hold them. */
     @com.legend.base.Nullable SourceRows rowsOf(PureSet set, StoreResolver.Context context) {
         String classFqn = set.from().fqn();
         StoreResolver.Context in = contextOf(set, context);
@@ -1274,7 +1284,15 @@ public final class ClassSources {
             return new SourceRows.One(get(set.mappingFqn(), classFqn, document, in));
         }
         String mapping = mappingOfSource(set, context, in);
-        return mapping == null || !hasRoot(mapping, classFqn) || hasPureSet(mapping, classFqn) ? null
+        if (mapping == null) {
+            return null;
+        }
+        PureSet source = pureSet(mapping, classFqn, null);
+        if (source != null) {
+            return new SourceRows.Made(taking(source, null, in),
+                    Objects.requireNonNullElse(rowsOf(source, in), SourceRows.NOT_TOLD), in);
+        }
+        return !hasRoot(mapping, classFqn) || hasPureSet(mapping, classFqn) ? null
                 : new SourceRows.One(get(mapping, classFqn, in));
     }
 

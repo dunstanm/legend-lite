@@ -581,7 +581,7 @@ final class SourceQueries {
         return new TypedLambda(params, l.body().stream().map(b -> plain(b, body)).toList(), l.info(), l.quoted());
     }
 
-    private static List<TypedSpec> branches(TypedIf i) {
+    static List<TypedSpec> branches(TypedIf i) {
         return java.util.stream.Stream.concat(java.util.stream.Stream.of(i.thenBranch()), i.elseBranch().stream())
                 .map(LiteralFolds::unthunk).toList();
     }
@@ -945,56 +945,24 @@ final class SourceQueries {
 
     private static final String OTHER_DATES = "a source that keeps other dates than its class";
 
-    /** What holds the objects {@code m} in tables; null where the class their set maps from is in none. */
+    /** What holds the objects {@code m} are read from; null where that is not one set's, or a document's. */
     private @com.legend.base.Nullable SourceRows rowsOf(Mapped m) {
         return m.rows() != null ? m.rows() : sources.rowsOf(m.set(), context);
     }
 
-    /** What holds the objects that {@code line}, of the set of {@code m}, leads to from those; null where the class
-     *  that set maps from is in no tables. */
+    /** What holds the objects that {@code line}, of the set of {@code m}, leads to from those; null where what holds
+     *  those is not told. */
     private @com.legend.base.Nullable SourceRows behind(TypedSpec line, Mapped m) {
         SourceRows from = rowsOf(m);
-        return from == null ? null : behind(line, Map.of(m.set().srcVar(), from));
-    }
-
-    /** What holds the objects that {@code n}, of a line, comes to from those that {@code vars} stand for. */
-    private SourceRows behind(TypedSpec n, Map<String, SourceRows> vars) {
-        if (n instanceof TypedVariable v) {
-            return vars.getOrDefault(v.name(), SourceRows.NOT_TOLD);
-        }
-        if (n instanceof TypedMap m) {
-            Map<String, SourceRows> all = new HashMap<>(vars);
-            all.put(m.mapper().parameters().get(0), behind(m.source(), vars));
-            return m.mapper().body().size() == 1 ? behind(m.mapper().body().get(0), all) : SourceRows.NOT_TOLD;
-        }
-        List<TypedSpec> lists = n instanceof TypedIf i ? branches(i) : n instanceof TypedCollection c ? c.elements()
-                : n instanceof TypedNativeCall c && Pure.AT_COLLECTION_CONCATENATE.contains(c.callee().id()) ? c.args()
-                : null;
-        if (lists != null) {
-            return new SourceRows.Together(lists.stream().map(l -> behind(l, vars)).toList());
-        }
-        TypedSpec of = Questions.stepFrom(n);
-        if (of == null) {
-            return SourceRows.NOT_TOLD;
-        }
-        if (Questions.isRead(n)) {
-            return behind(of, vars).behind(Questions.propertyOf(n), sources, joins);
-        }
-        // the lines of a class do not say what its rows have of a subclass
-        return Type.asClassType(of.info().type()) instanceof Type.ClassType from
-                && Type.asClassType(n.info().type()) instanceof Type.ClassType to
-                && sources.ctx().isSubtype(from.fqn(), to.fqn()) ? behind(of, vars) : SourceRows.NOT_TOLD;
+        return from == null ? null : SourceRows.of(line, Map.of(m.set().srcVar(), from), sources, joins);
     }
 
     /** {@code values}, the source's read at the dates {@code at}, which {@code rows} hold, given to the set that maps
      *  {@code cast}'s class: seen through it. */
     private Val given(TypedSpec values, @com.legend.base.Nullable SourceRows rows, TypedNewInstanceCast cast,
             String mapping, @com.legend.base.Nullable List<TypedSpec> at) {
-        ClassSources.PureSet to = sources.pureSet(mapping, cast.classFqn(), cast.targetSetId());
+        ClassSources.PureSet to = sources.givenTo(cast, mapping, rows, context);
         Type.ClassType of = Type.asClassType(values.info().type()) instanceof Type.ClassType c ? c : null;
-        if (to == null && of != null) {
-            to = sources.unionAsOne(mapping, cast.classFqn(), of, rows, context);
-        }
         if (to == null) {
             if (sources.unionWithPure(mapping, cast.classFqn())) {
                 throw new NotHere();
@@ -1008,7 +976,7 @@ final class SourceQueries {
         if (of != null && !sources.ctx().isSubtype(of.fqn(), to.from().fqn())) {
             throw new Cannot("a value of " + of.fqn() + " for a set from " + to.from().fqn());
         }
-        return new Mapped(kept(values, to.extent()), sources.taking(to, rows, context), at, rows);
+        return new Mapped(kept(values, to.extent()), to, at, rows);
     }
 
     /** {@code objects}; where they are what filters keep of a JSON document's record that is the row itself, of what the
