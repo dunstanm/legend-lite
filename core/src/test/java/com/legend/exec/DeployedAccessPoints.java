@@ -265,7 +265,7 @@ abstract class DeployedAccessPoints {
                     [ MARK( NO: BigInt[1], KEY: Varchar(20), MARKED: StrictDate, PRICE: Decimal(12,4), SECTOR: Varchar(20) )
                       pk=[ NO ]; ]
                     Deployment %1$s::On
-                    { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
+                    { deploys: [ %1$s::Desk, %1$s::Fills, %1$s::Marks%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
 
                     ###DataProduct
                     DataProduct %1$s::Desk
@@ -280,7 +280,26 @@ abstract class DeployedAccessPoints {
                     %6$s
 
                     ###Relational
-                    Database %1$s::DB ( )
+                    Database %1$s::DB
+                    ( include Ingest %1$s::Fills include Ingest %1$s::Marks Join Marked( %7$sFILL.SYMBOL = %7$sMARK.KEY ) )
+
+                    ###Pure
+                    Class <<temporal.processingtemporal>> %1$s::Fill { id: Integer[1]; desk: String[1]; qty: Integer[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::Mark { no: Integer[1]; price: Decimal[0..1]; }
+                    Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
+
+                    ###Mapping
+                    Mapping %1$s::Dated
+                    (
+                      %1$s::Fill: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
+                        desk: [%1$s::DB]%7$sFILL.DESK, qty: [%1$s::DB]%7$sFILL.QTY }
+                      %1$s::Mark: Relational { ~mainTable [%1$s::DB]%7$sMARK no: [%1$s::DB]%7$sMARK.NO,
+                        price: [%1$s::DB]%7$sMARK.PRICE }
+                      %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
+                    )
+
+                    ###Runtime
+                    Runtime %1$s::RT { mappings: [ %1$s::Dated ]; connections: [ %1$s::DB: [ db: %1$s::History ] ]; }
 
                     ###Connection
                     RelationalDatabaseConnection %1$s::History { store: %1$s::DB; %4$s }
@@ -288,7 +307,7 @@ abstract class DeployedAccessPoints {
                     points.formatted(database.own()).strip(), database.body(), side == null ? "" : ", " + database.own()
                             + "::Side", side == null ? "" : "DataProduct " + database.own() + "::Side { title: 'Side'"
                             + " accessPoints: [ tables ('Its tables') [ " + side.formatted(database.own()).strip()
-                            + " ] ] }"));
+                            + " ] ] }", database.group() == null ? "" : database.group() + "."));
             this.database = database;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan(deployment()).root()).sql()
                     .target();
@@ -320,6 +339,17 @@ abstract class DeployedAccessPoints {
             ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset,
                     new DeploymentCommand.DatasetFile.Handed(ref)), Set.of(), null), DataStores.files(Map.of(ref.digest(), file)),
                     new SignIn.Environment(environment()), new Output.Csv(new StringWriter()), UUID.randomUUID(), new RunControl());
+        }
+
+        /** When each batch of {@code table} ended, in their order. */
+        void ended(String table, String... times) {
+            try (Sessions.Session session = session(this)) {
+                for (int i = 0; i < times.length; i++) {
+                    Fixture.on(session, type()).execute("UPDATE " + (database.group() == null ? "" : database.group() + ".")
+                            + "batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times[i] + "' WHERE UPPER(table_name) LIKE '%" + table
+                            + "' AND table_batch_id = " + (i + 1));
+                }
+            }
         }
 
         /** What the deploy says it did, a line for each access point, any name in small letters. */
@@ -545,6 +575,43 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A view and a function read a class as it was known on a day: the rows of the last batch that had ended by then, each
+     *  ingest's its own, and none before the first. */
+    @Test
+    void aClassIsReadAsKnownOnADay() throws Exception {
+        String known = "->from(%1$s::Dated, %1$s::RT)";
+        Project p = new Project(database(), "early: LH(|%1$s::Fill.all(%%2026-12-02)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known
+                + "), known: LH(day: StrictDate[1]|%1$s::Fill.all($day)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known
+                + "), known_at: LH(at: DateTime[1]|%1$s::Fill.all($at)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known
+                + "), desks: LH(day: StrictDate[1]|%1$s::Fill.all($day)->project(~[DESK: x|$x.desk, QTY: x|$x.qty])" + known
+                + "->groupBy(~[DESK], ~[TOTAL: x|$x.QTY : y|$y->sum()])->filter(x|$x.TOTAL > 1))");
+        String fills = "ID,DESK,SYMBOL,DAY,QTY,PX,FEE,LOT,RATE\n";
+        p.load("Fills", "FILL", fills + "1,A,IBM,,10,,,,\n2,B,,,1,,,,\n");
+        p.load("Fills", "FILL", fills + "1,A,IBM,,15,,,,\n3,B,,,2,,,,\n");
+        p.load("Marks", "MARK", "NO,KEY,MARKED,PRICE,SECTOR\n1,IBM,,,\n");
+        p.load("Marks", "MARK", "NO,KEY,MARKED,PRICE,SECTOR\n2,IBM,,,\n");
+        p.deploy();
+        p.ended("FILL", "2026-12-01 09:00:00", "2026-12-03 00:00:00");
+        p.ended("MARK", "2026-12-01 12:00:00", "2026-12-04 12:00:00");
+        assertEquals(List.of("1,10", "2,1"), p.read(UTC, "ID, QTY", p.deployed("early")));
+        Map<String, List<String>> days = Map.of("2026-12-01", List.of(), "2026-12-02", List.of("1,10", "2,1"), "2026-12-03",
+                List.of("1,15", "3,2"), "2026-12-31", List.of("1,15", "3,2"));
+        for (Map.Entry<String, List<String>> day : days.entrySet()) {
+            assertEquals(day.getValue(), inOrder(p.query("|#P{" + p.point("known") + "(%" + day.getKey() + ")}#")), day.getKey());
+            assertEquals(day.getValue(), p.read(UTC, "ID, QTY", called(p.deployed("known"), day(day.getKey()))), day.getKey());
+        }
+        Map<String, List<String>> times = Map.of("2026-12-01 09:00:00", List.of("1,", "2,"), "2026-12-01 12:00:00", List.of("1,1", "2,"),
+                "2026-12-04 11:59:59", List.of("1,1", "3,"), "2026-12-04 12:00:00", List.of("1,2", "3,"));
+        for (Map.Entry<String, List<String>> at : times.entrySet()) {
+            assertEquals(at.getValue(), inOrder(p.query("|#P{" + p.point("known_at") + "(%" + at.getKey().replace(' ', 'T') + ")}#")),
+                    at.getKey());
+            assertEquals(at.getValue(), p.read(UTC, "ID, NO", called(p.deployed("known_at"),
+                    "TIMESTAMP '" + at.getKey() + "'")), at.getKey());
+        }
+        assertEquals(List.of("A,10"), p.read(UTC, "DESK, TOTAL", called(p.deployed("desks"), day("2026-12-02"))));
+        assertEquals(List.of("A,15", "B,2"), p.read(UTC, "DESK, TOTAL", called(p.deployed("desks"), day("2026-12-03"))));
+    }
+
     /** A function takes a Decimal, every digit of it: 1.005 is not 1. */
     @Test
     void aFunctionTakesADecimal() throws Exception {
@@ -736,7 +803,7 @@ abstract class DeployedAccessPoints {
                 since: LH(from: DateTime[1]|#I{%1$s::Ticks.TICK}#->latest()->filter(t|$t.TS >= $from)
                   ->select(~[TS, SYMBOL, DATA]))
                 """);
-        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n" + at + ",AB,\"{\"\"px\"\":1.5}\"\n" + later + ",CD,\"{\"\"px\"\":2.5}\"\n");
+        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n" + at + ",AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n" + later + ",CD,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":2.5}\"\n");
         p.deploy();
         List<String> lites = p.query("|#P{" + p.point("ticks") + "}#->select(~[TS, SYMBOL, PX])->sort(ascending(~TS))");
         assertEquals(List.of(at.replace(' ', 'T') + "0".repeat(9 - digits) + "Z,AB,1.5", later.replace(' ', 'T')
@@ -991,6 +1058,14 @@ abstract class DeployedAccessPoints {
         out.put("marked_too", shape(FILL + "->filter(x|" + MARK + "->exists(m|$m.KEY == $x.SYMBOL))", "ID"));
         out.put("unmarked", shape(FILL + "->filter(x|" + marks + "->isEmpty())", "ID"));
         out.put("in_marks", shape(FILL + "->filter(x|$x.SYMBOL->in(" + MARK + "->select(~[KEY])))", "ID"));
+        // a class as known on a day, its batch looked up once, beside another ingest's; and as texts a document, and its members of each kind
+        String known = "->from(%1$s::Dated, %1$s::RT)";
+        out.put("known", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known, "ID", "QTY"));
+        out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
+        out.put("documents", shape("#I{%1$s::Ticks.TICK}#->latest()->extend(~[NAME: x|$x.DATA->get('name')->to(@String),"
+                + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String), OBJECT: x|$x.DATA->get('o')->to(@String),"
+                + " LISTED: x|$x.DATA->get('l')->to(@String), WHOLE: x|$x.DATA->to(@String)])", "SYMBOL", "NAME", "PX", "NONE", "OBJECT",
+                "LISTED", "WHOLE"));
         return out;
     }
 
@@ -1038,8 +1113,8 @@ abstract class DeployedAccessPoints {
     @Test
     void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
         Project p = new Project(database(), points());
-        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
-                + "\"{\"\"px\"\":0.8333333333333334}\"\n");
+        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+                + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
         List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
         List<String> shapes = new java.util.ArrayList<>();
@@ -1052,7 +1127,9 @@ abstract class DeployedAccessPoints {
             List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
             assertTrue(!lites.isEmpty(), point.getKey());
             if (SHAPES.containsKey(point.getKey())) {
-                lites.forEach(row -> shapes.add(point.getKey() + "," + row));
+                // a text with a quote or a comma in it is quoted in lite's answer, a file of rows
+                lites.forEach(row -> shapes.add(point.getKey() + "," + (row.startsWith("\"") ? row.substring(1, row.length() - 1)
+                        .replace("\"\"", "\"") : row)));
                 theirs.add("SELECT '" + point.getKey() + "' AS SHAPE, ROW_TEXT FROM " + p.deployed(point.getKey()));
                 continue;
             }
