@@ -1833,7 +1833,8 @@ public class SQLite extends AnsiSqlRenderer {
             case LN -> writer.function("ln", c.args());
             case LOG10 -> writer.function("log10", c.args());
             case SQRT -> writer.function("sqrt", c.args());
-            case POW -> writer.function("pow", c.args());
+            case POW -> powerOfTen(a) ? writer.append("CAST('1e' || ").expr(a.get(1), 7).append(" AS REAL)")
+                    : writer.function("pow", a);
             case LOWER -> writer.function("lower", c.args());
             case UPPER -> writer.function("upper", c.args());
             case LTRIM -> writer.function("ltrim", c.args());
