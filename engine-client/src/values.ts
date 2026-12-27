@@ -73,6 +73,20 @@ export function exactInteger(v: bigint): number | bigint {
   return v >= BigInt(Number.MIN_SAFE_INTEGER) && v <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(v) : v;
 }
 
+/** What a cell holds that is said by its JSON: a number, a text or a truth. A number whose digits a double would drop is their
+ *  text, and a structure is its text, as every structure is. */
+export function heldIn(json: string): string | number | bigint | boolean | null {
+  if (/^["tfn]/.test(json)) return JSON.parse(json) as string | boolean | null;
+  if (/^-?\d+$/.test(json)) return exactInteger(BigInt(json));
+  // a structure, or a number that JSON has not: DuckDB writes `NaN` bare, and the other databases as a text
+  if (/^-?[^-\d]/.test(json)) return json;
+  const near = Number(json);
+  return digitsOf(String(near)) === digitsOf(json) ? near : json;
+}
+
+/** A number's digits from its first that is no 0 to its last, wherever its point is. */
+const digitsOf = (number: string): string => number.replace(/e.*|[-.]/gi, '').replace(/^0+|0+$/g, '');
+
 /** A numeric cell as an exact decimal: its unscaled integer and scale. Null when it is not one. */
 export function asDecimal(v: unknown): { unscaled: bigint; scale: number } | null {
   if (typeof v === 'bigint') return { unscaled: v, scale: 0 };

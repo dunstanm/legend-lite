@@ -22,10 +22,12 @@ from ._params import bind
 from ._planned import Database, PlannedSql, Result, send
 from ._plans import Plan, host_rows
 from ._runframe import current_run, in_run, runs
-from ._types import UnknownType, is_integer, is_model_type
+from ._types import UnknownType, is_integer, is_model_type, kinds_in
 
 # the field metadata that carries a result column's type, as the compiler typed it
 TYPE_KEY = b"legend.type"
+# and the one that carries the place its plan has for its values, as lite's server says it
+SLOT_KEY = b"legend.slot"
 
 
 class UntypedColumn(RuntimeError):
@@ -58,6 +60,8 @@ def typed_by_plan(rows: pa.Table, plan: Plan, model_types: bool = False) -> pa.T
     2026-11-17). DataCube's frames keep refusing one (types.ts typeFact: a page reads an enumeration as its
     ``toString()``)."""
     types = {c.name: c.type for c in plan.columns}
+    slots = {c.name: c.raw["slot"] for c in plan.columns if c.raw.get("slot")}
+    rows = _by_kind(rows, slots)
     fields, columns = [], []
     for field, column in zip(rows.schema, rows.columns):
         typed = types.get(field.name)
@@ -70,9 +74,28 @@ def typed_by_plan(rows: pa.Table, plan: Plan, model_types: bool = False) -> pa.T
             raise UntypedColumn(f"{unknown}: {plan.sql}") from None
         if integer:
             column = _integer(column)
-        fields.append(pa.field(field.name, column.type, field.nullable, {**(field.metadata or {}), TYPE_KEY: typed}))
+        told = {**(field.metadata or {}), TYPE_KEY: typed}
+        if field.name in slots:
+            told[SLOT_KEY] = slots[field.name]
+        fields.append(pa.field(field.name, column.type, field.nullable, told))
         columns.append(column)
     return pa.Table.from_arrays(columns, schema=pa.schema(fields, rows.schema.metadata))
+
+
+def _by_kind(rows: pa.Table, slots: dict[str, str]) -> pa.Table:
+    """``rows`` with each column that may hold several kinds of value a union of them, as lite's server answers one. A statement
+    answers it as the number of its value's kind, and then a column for each kind."""
+    for name, slot in slots.items():
+        kinds = kinds_in(slot)
+        if not kinds:
+            continue
+        at = rows.schema.get_field_index(name)
+        which, *places = (rows.column(i).combine_chunks() for i in range(at, at + 1 + len(kinds)))
+        for _ in kinds:
+            rows = rows.remove_column(at + 1)
+        # no value is none of the first kind, whose place has none there
+        rows = rows.set_column(at, name, pa.UnionArray.from_sparse(which.fill_null(0).cast(pa.int8()), places, kinds))
+    return rows
 
 
 def to_pandas(rows: pa.Table) -> Any:

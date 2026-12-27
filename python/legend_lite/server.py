@@ -40,6 +40,7 @@ from typing import IO, Any
 
 from . import _json
 from ._types import (
+    is_any,
     is_date,
     is_date_time,
     is_decimal,
@@ -260,6 +261,8 @@ def _reader(column_type: str) -> Callable[[Any], Any]:
         return lambda cell: Decimal(cell) if isinstance(cell, str) else cell if isinstance(cell, int) else float(cell)
     if is_strict_date(column_type) or is_date_time(column_type) or is_date(column_type):
         return _date
+    if is_any(column_type):
+        return lambda cell: _json.exactly(cell) if isinstance(cell, Decimal) else cell
     return lambda cell: cell
 
 

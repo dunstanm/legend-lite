@@ -318,6 +318,26 @@ function exported(view: { rows: ResultTable }, column: string): string[] {
   return lines.sort();
 }
 
+describe('a calculated column of a number or a text', () => {
+  const either = lambda(['x'], fn('if', fn('greaterThan', fn('toOne', col('x', 'qty')), lit.integer(1)), lambda([], lit.integer(1)), lambda([], lit.string('say "a"'))));
+  const opened = (rows: string[]) => openCube({ source: { query: SOURCE }, columns: COLUMNS.slice(0, 2), derived: [{ name: 'either', lambda: either }], rows, pivotOn: [], measures: [], sorts: [], epoch: 1 });
+
+  it('shows each value as it is, and exports it so', async () => {
+    const o = await opened([]);
+    assert.deepEqual(o.errors, []);
+    const { rows } = o.app.view!;
+    assert.deepEqual(rows.columns.map((c) => [c.name, c.type, c.values]).at(-1), ['either', 'Any', ['say "a"', 1, 1]]);
+    assert.ok([...o.root.querySelectorAll('td, [role=gridcell]')].some((e) => e.textContent === 'say "a"'));
+    assert.deepEqual(exported({ rows }, 'either'), ['"say ""a"""', '1', '1']);
+  });
+
+  it('names a group by it', async () => {
+    const o = await opened(['either']);
+    assert.deepEqual(o.errors, []);
+    assert.deepEqual([...o.app.view!.rows.columns[0]!.values].map(String).sort(), ['1', 'say "a"']);
+  });
+});
+
 describe('step 2: exact cells, whatever the time zone (run under TZ lanes)', () => {
   it('the lane runs in the zone it names (EXPECTED_UTC_OFFSET_MINUTES, January)', () => {
     const expected = process.env['EXPECTED_UTC_OFFSET_MINUTES'];
