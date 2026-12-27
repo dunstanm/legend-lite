@@ -9,6 +9,7 @@ import com.legend.sql.Conditions;
 import com.legend.sql.Draws;
 import com.legend.sql.OuterReads;
 import com.legend.sql.OutputCol;
+import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlRewriter;
@@ -25,6 +26,7 @@ import java.util.Iterator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.function.Function;
 
@@ -132,6 +134,43 @@ record Lookup(SqlSource rows, List<SqlExpr> kept, List<Asks> asks, SqlExpr value
 
     private static SqlExpr column(List<SqlSelect.Projection> columns, SqlExpr e, TypeFact.Typed t, String alias) {
         OutputCol out = new OutputCol("c" + columns.size(), t.type(), t.nullable());
+        columns.add(new SqlSelect.Projection(e, out.name(), out));
+        return SqlExpr.Column.of(alias, out);
+    }
+
+    /** The rows a subquery reads, grouped by the keys it asks for: {@code rows}, to be joined where {@code on}, its {@code
+     *  value} for the group and, where that is any one row's, the {@code count} of them. */
+    record Groups(SqlSource rows, SqlExpr on, SqlExpr value, @Nullable SqlExpr count) {
+    }
+
+    /** {@code q}, one value of the rows that meet a key of the row around, for every key, as {@code alias}: an aggregate of
+     *  them, or {@code any} one's. Null where it asks for no key, or reads the row around in another way. */
+    static @Nullable Groups groups(SqlSelect q, boolean any, String alias) {
+        Set<String> inside = OuterReads.aliases(q.from());
+        Where where = where(q);
+        SqlSelect.Projection value = q.projections().getFirst();
+        if (where == null || where.keys().isEmpty() || !OuterReads.of(q.from()).isEmpty() || !q.groupBy().isEmpty()
+                || q.having() != null || q.qualify() != null || q.limit() != null || q.offset() != null || q.distinct()
+                || !q.orderBy().isEmpty() || q.projections().size() != 1 || unnamed(value.expr(), inside)
+                || !inside.containsAll(OuterReads.of(value.expr())) || any && !rowByRow(q)) {
+            return null;
+        }
+        List<SqlSelect.Projection> columns = new ArrayList<>();
+        List<SqlExpr> on = new ArrayList<>();
+        where.asks.forEach(a -> on.add(a instanceof Key k ? SqlExpr.Call.of(k.equality, grouped(columns, k.inside,
+                (TypeFact.Typed) k.inside.type(), alias), k.around) : a.around()));
+        SqlExpr one = grouped(columns, any ? new SqlAgg.Reducer(SqlAgg.Fn.ANY_VALUE, List.of(value.expr()), false, List.of())
+                : value.expr(), value.expr().type() instanceof TypeFact.Typed t ? t : new TypeFact.Typed(SqlType.Scalar.JSON),
+                alias);
+        SqlExpr count = !any ? null : grouped(columns, new SqlAgg.Reducer(SqlAgg.Fn.COUNT, List.of(), false, List.of()),
+                new TypeFact.Typed(SqlType.Scalar.BIGINT), alias);
+        SqlSelect groups = SqlSelect.starOf(q.from()).withWhere(all(where.kept)).withGroupBy(where.keys().stream().map(
+                Key::inside).toList()).withProjections(columns);
+        return new Groups(new SqlSource.Subselect(groups, alias, null), Objects.requireNonNull(all(on)), one, count);
+    }
+
+    private static SqlExpr grouped(List<SqlSelect.Projection> columns, SqlExpr e, TypeFact.Typed t, String alias) {
+        OutputCol out = new OutputCol("c" + columns.size(), t.type(), true);
         columns.add(new SqlSelect.Projection(e, out.name(), out));
         return SqlExpr.Column.of(alias, out);
     }

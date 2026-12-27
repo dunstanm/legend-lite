@@ -115,6 +115,11 @@ public enum ErrorKind implements ErrorCode {
      *  the unnamed form went 2026-11-21, the BE audit 4's M1: every site names its parameter). */
     PARAMETER_FRACTION_NOT_KEPT(Form.of(4, "the %1$s parameter '%2$s' has more fraction digits than %3$s keeps (%4$s):"
             + " refused, never cut (S181)")),
+    /** [the parameter's name, the enumeration, its values]: lite's own. */
+    PARAMETER_NOT_OF_ENUMERATION(Form.of(3, "what is given for %1$s is not a value of %2$s [%3$s]")),
+    /** [the parameter's name, how many values it takes at least], or [its name] where it takes one: lite's own. */
+    PARAMETER_OF_TOO_FEW(Form.of(1, "no value is given for %1$s, which takes one"),
+            Form.of(2, "too few values are given for %1$s, which takes at least %2$s")),
     /** [the second, the digits kept]: lite's own (S181), a date()'s fractional second. */
     SECOND_FRACTION_NOT_KEPT(Form.of(2, "the second %1$s has more than %2$s fraction digits, which a date()'s fractional"
             + " second keeps: refused, never cut (S181)")),

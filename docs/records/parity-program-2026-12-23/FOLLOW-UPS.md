@@ -10,7 +10,7 @@ An item leaves this page in the pull request that settles it. **The order, and w
 
 | | What | Its page |
 |---|---|---|
-| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
+| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
 | Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
 | Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
 | Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
@@ -111,6 +111,14 @@ wrong in a table where that is wrong; a fetch of them is refused whatever the li
 list for a fetch of no property: that goes with the fix). Where two steps are filtered,
 `$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
 
+**What a source's objects have, where the source is itself mapped in Pure.** Lost by #665, and wrong with no error; step 2's
+JSON part takes it, which changes the same check (`ClassSources.given`). With `*t::O[o1]: Pure { i: … }`,
+`t::O[o2]: Pure { i: …, item: … }` and their owner's line `o[o2]: $src.o`, a class made of `t::O` is asked what `o1`, the
+default set, has, and not what `o2` has. Its `item` comes back empty in a fetch and is refused in a table; before #665 both
+gave it. A source in tables is asked of the rows its line leads to (`SourceRows`): through the set the line names, an object
+that its owner's row holds, a `map` over a path, and lists put together. Where the lists differ, one with the property and
+one without, a table is refused.
+
 **A cut that counts rows.** Over plain tables: `P.all()->sortBy(x|-$x.id)->take(3)->filter(x|($x.pets.pn == 'rex') ==
 false)->take(5)`: only the last cut is put beneath the join of the list (`FlattenOps.cutBeneathAList`), and the first counts a
 person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')`, gives a person once for each pet too.
@@ -131,11 +139,15 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 
 **In a graph fetch.** Found with step 2's second piece, and `main`'s too:
 
+- Wrong, with no error. Of an object that its owner's row holds in part, `o(item: …) Otherwise([oset]: @SO)`, a fetch of
+  the class of the tables writes null for `item`; a column is right. Over a class mapped in Pure from it the fetch is refused.
 - Wrong, with no error. The object comes back once for each value: `$src.tags->toOne()` where there are several,
   `['k', 'l']->concatenate($src.tags)->joinStrings(',')`, and a list whose mapping works out a value of a join
   (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the
   class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date. A list read through
   a join (`tags: @J | G.TAG`) writes a row whose column is empty as `null` (`["x",null]`); legend-engine leaves it out.
+- An internal error: a fetch through a line that maps over a path, `$src.os->map(z|$z.s.o)`, where any property of the class `s` leads
+  to is mapped with `Otherwise` ("association-leaf rewrite hit TypedNewInstance"). A column answers.
 - `joinStrings`, `and()` and `or()` of an empty list are Pure's `""`, true and false in a fetch over a class mapped in Pure, and null
   in a column, over the class of the tables too.
 - Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
@@ -170,6 +182,9 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 - Wrong, with no error. A union one of whose sets maps a subclass leaves that set's objects out of `T.all()` (the subtypes
   step). A cross-store association between two classes in tables, its line written for one set of a union, gives the
   other set's objects the link too.
+- Wrong, with no error. A list whose line names a union of sets, `uo[uu]: @SO`, put together with another one: where the two sets
+  of `uu` and `o` give three objects, `$x.uo->concatenate($x.o).lost` gives one row (its `size()` says three). Over the class of the
+  tables, and over one mapped in Pure from it.
 - A raw error: a list of values read through a link, after a sort or a cut of a union all of whose sets are mapped in Pure
   ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
   `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
@@ -248,8 +263,10 @@ What Pure's mapping language has and legend-engine keeps only in part. A trial o
 | Subtypes (`instanceOf`, a cast, `match`) | 12 | `typeName()`; a `match` that gives a list |
 | JSON held in a table's column | 41 of 156 (32 before) | a table with no single key; a column reached through a join; `extractFromSemiStructured` |
 
-Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, and whatever else
-legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still to be read through for it.
+Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, an object
+property with no line, which Pure's own `T.all()` takes from its source as it does a plain value (legend-engine writes
+`null`, or refuses), and whatever else legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still
+to be read through for it.
 
 ## 5. Typed objects in place of JSON text
 

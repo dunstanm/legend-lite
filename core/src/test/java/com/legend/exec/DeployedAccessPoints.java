@@ -286,6 +286,8 @@ abstract class DeployedAccessPoints {
                     ###Pure
                     Class <<temporal.processingtemporal>> %1$s::Fill { id: Integer[1]; desk: String[1]; qty: Integer[0..1]; }
                     Class <<temporal.processingtemporal>> %1$s::Mark { no: Integer[1]; price: Decimal[0..1]; }
+                    Enum %1$s::Term { SHORT, LONG }
+                    Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; size: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
 
                     ###Mapping
@@ -293,6 +295,11 @@ abstract class DeployedAccessPoints {
                     (
                       %1$s::Fill: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
                         desk: [%1$s::DB]%7$sFILL.DESK, qty: [%1$s::DB]%7$sFILL.QTY }
+                      %1$s::Term: EnumerationMapping Terms { SHORT: ['A'], LONG: ['B', 'C'] }
+                      %1$s::Term: EnumerationMapping Sizes { SHORT: [10], LONG: [7, 3] }
+                      %1$s::Lot: Relational { ~mainTable [%1$s::DB]%7$sFILL id: [%1$s::DB]%7$sFILL.ID,
+                        term: EnumerationMapping Terms: [%1$s::DB]%7$sFILL.DESK,
+                        size: EnumerationMapping Sizes: [%1$s::DB]%7$sFILL.QTY }
                       %1$s::Mark: Relational { ~mainTable [%1$s::DB]%7$sMARK no: [%1$s::DB]%7$sMARK.NO,
                         price: [%1$s::DB]%7$sMARK.PRICE }
                       %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
@@ -575,6 +582,162 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A function takes a value of an enumeration by its name, compared with a column's text and with one a mapping gives
+     *  its codes, and refuses a text that is none of them, and none at all. */
+    @Test
+    void aFunctionTakesAnEnumerationsValue() throws Exception {
+        Project p = new Project(database(), "mapped: LH(term: %1$s::Term[1]|%1$s::Lot.all()->filter(x|$x.term == $term)"
+                + "->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), sized: LH(term: %1$s::Term[1]|%1$s::Lot.all()->filter(x|$x.size == $term)"
+                + "->project(~[ID: x|$x.id])->from(%1$s::Dated, %1$s::RT)), plainly: LH(term: %1$s::Term[1]|" + FILL
+                + "->filter(x|$x.SYMBOL == $term->toString())->select(~[ID])), either: LH(term: %1$s::Term[1]|" + FILL
+                + "->filter(x|if($term == %1$s::Term.SHORT, |$x.QTY < 5, |$x.QTY > 5))->extend(~[TERM: x|$term->toString()])"
+                + "->select(~[ID, TERM])), shared: LH(n: Integer[1]|" + FILL + "->filter(x|$x.FEE > 12.0 / $n)->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS.replace("MSFT", "LONG"));
+        p.deploy();
+        // a guard of an argument alone, in a filter: raised for zero, and for no other
+        assertEquals(List.of("5", "8"), p.read(UTC, "ID", called(p.deployed("shared"), "4")));
+        String lites = String.valueOf(assertThrows(DataError.class, () -> p.query("|#P{" + p.point("shared") + "(0)}#")).getMessage());
+        String zero = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(p.deployed("shared"), "0"))).getMessage());
+        assertTrue(zero.contains(lites), zero + " says " + lites);
+        Map<String, List<String>> shorts = Map.of("mapped", List.of("1", "2", "3", "4"), "sized", List.of("1", "2"), "plainly", List.of(), "either",
+                List.of("3,SHORT", "7,SHORT", "8,SHORT"));
+        Map<String, List<String>> longs = Map.of("mapped", List.of("5", "6", "7", "8", "9"), "sized", List.of("5", "7"), "plainly", List.of("3", "9"),
+                "either", List.of("1,LONG", "2,LONG", "5,LONG"));
+        for (String point : shorts.keySet()) {
+            String columns = point.equals("either") ? "ID, TERM" : "ID";
+            for (Map.Entry<String, List<String>> term : Map.of("SHORT", shorts.get(point), "LONG", longs.get(point)).entrySet()) {
+                assertEquals(term.getValue(), inOrder(p.query("|#P{" + p.point(point) + "(" + p.database.own() + "::Term."
+                        + term.getKey() + ")}#")), point);
+                assertEquals(term.getValue(), p.read(UTC, columns, called(p.deployed(point), "'" + term.getKey() + "'")), point);
+            }
+            for (String none : List.of("'short'", "'A'", noText())) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, columns, called(p.deployed(point), none)),
+                        point + " of " + none).getMessage());
+                assertTrue(said.contains("what is given for term is not a value of " + p.database.own() + "::Term [SHORT, LONG]"), said);
+            }
+        }
+    }
+
+    /** A parameter that takes one value refuses none, whatever its type and wherever it is read, as lite's own query does; one
+     *  that takes one or none is given none. */
+    @Test
+    void aParameterThatTakesOneValueRefusesNone() throws Exception {
+        String trades = "#I{%1$s::Trades.TRADE}#->latest()->filter(t|";
+        Map<String, String> filters = new java.util.LinkedHashMap<>(Map.of("String", "$t.VENUE != $v", "Integer", "$t.ID > $v",
+                "Float", "$t.QTY > $v", "Boolean", "$t.OK == $v", "StrictDate", "$t.DAY >= $v", "DateTime", "$t.SEEN >= $v",
+                "Decimal", "$t.PX > $v", "Number", "$t.PX > $v", "Date", "$t.SEEN >= $v"));
+        Map<String, String> given = Map.of("String", "'XLON'", "Integer", "1", "Float", floating("2.6"), "Boolean", "TRUE", "StrictDate",
+                day("2026-12-21"), "DateTime", "TIMESTAMP '2026-12-21 00:00:00'", "Decimal", decimal("1.6"), "Number", decimal("1.6"),
+                "Date", "TIMESTAMP '2026-12-21 00:00:00'");
+        Map<String, List<String>> rows = Map.of("String", List.of("2", "3"), "Integer", List.of("2", "3"), "Float", List.of("2", "3"),
+                "Boolean", List.of("1", "3"), "StrictDate", List.of("1", "2"), "DateTime", List.of("1", "2"), "Decimal",
+                List.of("2", "3"), "Number", List.of("2", "3"), "Date", List.of("1", "2"));
+        List<String> points = new java.util.ArrayList<>();
+        filters.forEach((type, filter) -> {
+            points.add("one_" + type + ": LH(v: " + type + "[1]|" + trades + filter + ")->select(~[ID]))");
+            points.add("maybe_" + type + ": LH(v: " + type + "[0..1]|" + trades + "$v->isEmpty() || (" + filter.replace("$v", "$v->toOne()")
+                    + "))->select(~[ID]))");
+        });
+        points.add("beside: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->groupBy(~[OK], ~[S: t|$t.ID->toOne() + $n : y|$y->sum()])"
+                + "->extend(~[N: x|$n * 2]))");
+        Project p = new Project(database(), String.join(", ", points));
+        p.load(TRADES);
+        p.deploy();
+        for (String type : filters.keySet()) {
+            String one = p.deployed("one_" + type);
+            String maybe = p.deployed("maybe_" + type);
+            String none = "CAST(NULL AS " + noneOf(type) + ")";
+            assertEquals(rows.get(type), p.read(UTC, "ID", called(one, given.get(type))), type);
+            assertEquals(rows.get(type), p.read(UTC, "ID", called(maybe, given.get(type))), type);
+            assertEquals(List.of("1", "2", "3"), p.read(UTC, "ID", called(maybe, none)), type);
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(one, none)), type).getMessage());
+            assertTrue(said.contains("no value is given for v, which takes one"), type + ": " + said);
+        }
+        assertEquals(List.of("FALSE,12,20", "TRUE,24,20"), p.read(UTC, "OK, S, N", called(p.deployed("beside"), "10")).stream().map(r ->
+                r.toUpperCase(Locale.ROOT)).toList());
+        assertThrows(DataError.class, () -> p.read(UTC, "OK, S", called(p.deployed("beside"), "CAST(NULL AS " + noneOf("Integer") + ")")));
+        assertThrows(DataError.class, () -> p.read(UTC, "OK, N", called(p.deployed("beside"), "CAST(NULL AS " + noneOf("Integer") + ")")));
+        assertThrows(RuntimeException.class, () -> p.query("|#P{" + p.point("one_String") + "([])}#"));
+    }
+
+    /** An argument is checked in each place a function takes it, some of which a database may take a constant alone in: with a
+     *  value it answers what lite's own read does. */
+    @Test
+    void anArgumentIsCheckedWhereverAFunctionTakesIt() throws Exception {
+        String each = "->extend(~[A: x|";
+        Map<String, String> ofNumbers = Map.of("bucketed", each + "%%2026-12-21T10:11:12->timeBucket($v, DurationUnit.HOURS)])",
+                "padded", each + "lpad($x.DESK, $v, '0')])", "cut", each + "'abcdef'->substring(0, $v)])", "moved", each
+                        + "%%2026-12-21->adjust($v, DurationUnit.DAYS)])", "rounded", each + "round(1.2345D, $v)])");
+        Map<String, String> ofTexts = Map.of("begun", each + "$x.DESK->startsWith($v)])", "swapped", each
+                + "$x.DESK->replace($v, 'z')])", "found", each + "$x.DESK->contains($v)])");
+        List<String> points = new java.util.ArrayList<>(List.of("placed: LH(v: Float[1]|" + FILL
+                + "->groupBy(~[ID], ~[A: x|$x.QTY : y|$y->percentile($v)]))"));
+        ofNumbers.forEach((name, query) -> points.add(name + ": LH(v: Integer[1]|" + FILL + query + "->select(~[ID, A]))"));
+        ofTexts.forEach((name, query) -> points.add(name + ": LH(v: String[1]|" + FILL + query + "->select(~[ID, A]))"));
+        Project p = new Project(database(), String.join(", ", points));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> given = new java.util.LinkedHashMap<>(Map.of("placed", List.of("0.5", floating("0.5"), "Float")));
+        ofNumbers.keySet().forEach(name -> given.put(name, List.of("3", "3", "Integer")));
+        ofTexts.keySet().forEach(name -> given.put(name, List.of("'A'", "'A'", "String")));
+        for (Map.Entry<String, List<String>> point : given.entrySet()) {
+            String its = p.deployed(point.getKey());
+            // a number's and a second's last noughts, a Boolean and a time are read as each database writes them
+            java.util.function.Function<List<String>, List<String>> written = rows -> inOrder(rows).stream().map(r ->
+                    r.toLowerCase(Locale.ROOT).replaceAll("(?<=\\d)[t ](?=\\d)", " ")
+                    .replaceAll("(\\.\\d*?)0*z?$", "$1").replaceAll("\\.$", "")).toList();
+            assertEquals(written.apply(p.query("|#P{" + p.point(point.getKey()) + "(" + point.getValue().get(0) + ")}#")),
+                    written.apply(p.read(UTC, "ID, A", called(its, point.getValue().get(1)))), point.getKey());
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, A", called(its, "CAST(NULL AS "
+                    + noneOf(point.getValue().get(2)) + ")")), point.getKey()).getMessage());
+            assertTrue(said.contains("no value is given for v, which takes one") || point.getKey().equals("rounded")
+                    && said.contains("must not be NULL"), point.getKey() + ": " + said);
+        }
+    }
+
+    /** The database's type of an argument for a parameter of the Pure type {@code type}. */
+    private static String noneOf(String type) {
+        return switch (type) {
+            case "String" -> "VARCHAR";
+            case "Integer" -> "BIGINT";
+            case "Float" -> "DOUBLE PRECISION";
+            case "Boolean" -> "BOOLEAN";
+            case "StrictDate" -> "DATE";
+            case "Decimal", "Number" -> "NUMERIC(38, 18)";
+            default -> "TIMESTAMP";
+        };
+    }
+
+    /** A list that takes at least so many values refuses one of fewer, and none, wherever it is read, as lite's own query does. */
+    @Test
+    void aFunctionsListRefusesFewerValuesThanItTakes() throws Exception {
+        Project p = new Project(database(), "within: LH(desks: String[1..*]|" + FILL + "->filter(x|$x.SYMBOL->in($desks))"
+                + "->select(~[ID])), without: LH(desks: String[1..*]|" + FILL + "->filter(x|!($x.SYMBOL->in($desks)))->select(~[ID])),"
+                + " longer: LH(desks: String[1..*]|" + FILL + "->filter(x|$desks->size() > 1)->select(~[ID])), two: LH(desks: String[2..*]|" + FILL
+                + "->filter(x|$x.SYMBOL->in($desks))->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> answers = Map.of("within", List.of("1", "2", "5"), "without", List.of("3", "4", "6", "7", "8", "9"),
+                "longer", List.of());
+        for (Map.Entry<String, List<String>> point : answers.entrySet()) {
+            String function = p.deployed(point.getKey());
+            assertEquals(point.getValue(), inOrder(p.query("|#P{" + p.point(point.getKey()) + "(['IBM'])}#")), point.getKey());
+            assertEquals(point.getValue(), p.read(UTC, "ID", called(function, list("'IBM'"))), point.getKey());
+            assertThrows(RuntimeException.class, () -> p.query("|#P{" + p.point(point.getKey()) + "([])}#"), point.getKey());
+            for (String empty : List.of(emptyList(), noList())) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(function, empty)),
+                        point.getKey() + " of " + empty).getMessage());
+                assertTrue(said.contains("too few values are given for desks, which takes at least 1"), said);
+            }
+        }
+        String two = p.deployed("two");
+        assertEquals(List.of("1", "2", "3", "5", "9"), p.read(UTC, "ID", called(two, list("'IBM'", "'MSFT'"))));
+        for (String few : List.of(list("'IBM'"), emptyList(), noList())) {
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(two, few)), few).getMessage());
+            assertTrue(said.contains("too few values are given for desks, which takes at least 2"), said);
+        }
+    }
+
     /** A view and a function read a class as it was known on a day: the rows of the last batch that had ended by then, each
      *  ingest's its own, and none before the first. */
     @Test
@@ -715,6 +878,13 @@ abstract class DeployedAccessPoints {
         }
         assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
                 p.deployed("joined"), "'/'"))));
+        // none given where a database takes a constant or a number of its own kind is refused as anywhere else
+        for (String point : points.keySet()) {
+            assertThrows(DataError.class, () -> read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "CAST(NULL AS "
+                    + noneOf("Integer") + ")")), point);
+        }
+        assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "SYMBOL, A", called(p.deployed("joined"),
+                "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"));
     }
 
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
@@ -1062,6 +1232,11 @@ abstract class DeployedAccessPoints {
         String known = "->from(%1$s::Dated, %1$s::RT)";
         out.put("known", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, QTY: x|$x.qty])" + known, "ID", "QTY"));
         out.put("known_both", shape("%1$s::Fill.all(%%2100-01-01)->project(~[ID: x|$x.id, NO: x|$x.marks.no])" + known, "ID", "NO"));
+        out.put("coded", shape("%1$s::Lot.all()->filter(x|$x.term == %1$s::Term.LONG)->project(~[ID: x|$x.id, TERM: x|$x.term->toOne()"
+                + "->toString()])" + known, "ID", "TERM"));
+        // a table a person writes in the query, of texts and whole numbers
+        out.put("written", shape(FILL + "->join(#TDS{CODE:String, RANKED:Integer, NAME:String\nIBM,-7,a's\nAAPL,9007199254740993,Ž %% \\ b}#, JoinKind.INNER,"
+                + " {f, m|$f.SYMBOL == $m.CODE})", "ID", "NAME", "RANKED"));
         out.put("documents", shape("#I{%1$s::Ticks.TICK}#->latest()->extend(~[NAME: x|$x.DATA->get('name')->to(@String),"
                 + " PX: x|$x.DATA->get('px')->to(@String), NONE: x|$x.DATA->get('none')->to(@String), OBJECT: x|$x.DATA->get('o')->to(@String),"
                 + " LISTED: x|$x.DATA->get('l')->to(@String), WHOLE: x|$x.DATA->to(@String)])", "SYMBOL", "NAME", "PX", "NONE", "OBJECT",

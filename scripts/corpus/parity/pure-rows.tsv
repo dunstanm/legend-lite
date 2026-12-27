@@ -771,7 +771,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseExt
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::canUseFunctionsInAMapping	same	refused	a list of a JSON record's objects used whole
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::ignoresUnwantedValues	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapFunction::simpleM2MUsingMap	same	refused	a function lite does not have
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	unnamed: MappingResolutionException: property 'name' of class 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::mapSourceToTargetBasedOnNameAndType	same	refused	a model-to-model query over a source association
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityManyIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityOneIsSupportedForOneValue	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::multiplicities::multiplicityZeroOneIsSupportedForOneValue	same	same	

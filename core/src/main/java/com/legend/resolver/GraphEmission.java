@@ -5,10 +5,12 @@ package com.legend.resolver;
 import com.legend.builtin.Pure;
 import com.legend.model.AsorRef;
 
+import com.legend.compiler.element.HeldConstraint;
 import com.legend.compiler.element.MilestoningStrategy;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.ConstraintReads;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedGetAll;
@@ -552,7 +554,7 @@ final class GraphEmission {
             ClassSource cs, Map<String, String> slotPrefixes,
             Set<String> stripped, String rowVar, Type.RelationType rowType,
             StoreResolver.Context context, java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow,
-            List<CheckedObject.Check> own, List<TypedSerializeGraph.Child> unwritten) {
+            List<HeldConstraint> own, List<TypedSerializeGraph.Child> unwritten) {
         // CHECKED + ->subType patches: the engine's checked value carries
         // ONLY the subtype projection — base leaves/children drop
         // (RootSubType...Checked golden: {"value":{"coordinate":…,
@@ -581,13 +583,13 @@ final class GraphEmission {
      * message here: its defect's words are the one catalog's, written by the
      * lowering (CheckedEnvelope; stage B's B2b S3, 2026-11-24). */
     private java.util.List<TypedSerializeGraph.CheckedConstraint>
-            checkedConstraints(List<CheckedObject.Check> own, ClassSource cs,
+            checkedConstraints(List<HeldConstraint> own, ClassSource cs,
             Map<String, String> slotPrefixes, Set<String> stripped,
             String rowVar, Type.RelationType rowType,
             StoreResolver.Context context, java.util.function.Function<@com.legend.base.Nullable TypedSpec, TypedSpec> toRow) {
         java.util.List<TypedSerializeGraph.CheckedConstraint> out =
                 new ArrayList<>();
-        for (CheckedObject.Check check : own) {
+        for (HeldConstraint check : own) {
             var con = check.constraint();
             out.add(new TypedSerializeGraph.CheckedConstraint(con.name(), con.externalId().orElse(null),
                     constraintFnCol("constraint$" + con.name(), con.predicateFqn(), cs, slotPrefixes,
@@ -643,7 +645,7 @@ final class GraphEmission {
             return node.children();
         }
         ConstraintReads reads = checked.added().copy();
-        CheckedObject.declared(classFqn, ctx)
+        HeldConstraint.of(classFqn, ctx)
                 .forEach(c -> reads.add(ConstraintReads.of(sources.constraintBodies(c.constraint()))));
         return withReads(node.children(), reads);
     }
@@ -1871,6 +1873,16 @@ final class GraphEmission {
         List<TypedSerializeGraph.Child> nested = new ArrayList<>();
         GraphEmission inside = at(temporal.nestedFrame(childClass, node.property()), checked);
         for (TypedGraphTree c : want) {
+            if (c.value() != null) {
+                if (ownObject(c.value())) {
+                    nested.add(ofTheRow(c, embeddedChild(cs, ownerFqn, new TypedGraphTree(node.property(), c.children(),
+                            null, node.args(), node.sweep(), null, null, c.valueClass(), c.rules(), false), ctor,
+                            context, parentPipeline, otherwiseFallback).node()));
+                } else {
+                    held(c, leaves, nested);
+                }
+                continue;
+            }
             TypedSpec e = ctor.properties().get(c.property());
             if (e == null && otherwiseFallback != null) {
                 // OTHERWISE per-leaf dispatch (map §6 / V1 §D.5): a leaf

@@ -115,8 +115,8 @@ export class LiteServer implements LiteEngine {
   }
 
   async ruleQuery(model: string, asked: RuleAsked): Promise<RuleQuery> {
-    const answer = fromJson(await this.#text('rule/query', { model, ...asked })) as RuleQuery;
-    return { ...answer, query: readLambda(answer.query) };
+    const { counts, ...answer } = fromJson(await this.#text('rule/query', { model, ...asked })) as RuleQuery;
+    return { ...answer, query: readLambda(answer.query), ...(counts && { counts: readLambda(counts) }) };
   }
 
   /** What sends `file`, one a person chose, to where Snowflake reads it (`PageSnowflake.link`), on a server started with

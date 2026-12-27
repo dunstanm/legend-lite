@@ -16,11 +16,13 @@ import type { PlanText } from '../src/planned-sql.ts';
 import type { DeploymentSource, RuleSource } from '../src/planner-sources.ts';
 
 interface CaseFile { readonly dataset: string; readonly name: string; readonly text?: string; readonly base64?: string; readonly handed?: string }
-type Break = readonly [rule: string, breaks: number, rows: readonly (readonly unknown[])[]];
+type Break = readonly [rule: string, breaks: number, rows: readonly (readonly [id: unknown, digest: unknown])[]];
+type Broken = readonly [constraint: string, breaks: number, objects: readonly (readonly [id: unknown, broken: readonly string[]])[]];
 interface Step {
   readonly says: string;
   readonly check?: { readonly rule: string; readonly rows?: number };
   readonly breaks?: readonly Break[];
+  readonly broken?: readonly Broken[];
   readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
   readonly answer?: readonly (readonly unknown[])[];
   readonly refused?: string;
@@ -77,12 +79,21 @@ async function answer(at: Place, planner: DeploymentSource, deployment: string, 
   return { ...await at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text))))), next: [] };
 }
 
-/** What breaks the rule a step asks for, as the case says it: each row by its ID, beside the id it has everywhere. */
+/** What breaks the rule a step asks for, as the case says it: each row by its ID, a comparison's by its source's, beside the
+ *  id it has everywhere. */
 async function breaks(at: Place, planner: RuleSource, deployment: string, check: NonNullable<Step['check']>): Promise<readonly Break[]> {
   const { columns, rules } = await checkRule(at.runs, planner, MODEL, { ...check, deployment });
-  const [id, digest] = ['ID', 'DQ_LOGICAL_DEFECT_ID'].map((name) => columns.findIndex((c) => c.name === name));
-  return rules.map(({ rule, breaks: n, rows }) => [rule, n, rows.map((r) => [r[id!], r[digest!]]).toSorted((a, b) => Number(a[0]) - Number(b[0]))]);
+  const [id, digest] = [/^ID(_SOURCE)?$/, /^DQ_LOGICAL_DEFECT_ID$/].map((name) => columns.findIndex((c) => name.test(c.name)));
+  return rules.map(({ rule, breaks: n, rows }) => [rule, n, byId(rows.map((r) => [r[id!], r[digest!]] as const))]);
 }
+
+/** And of a rule on a class, which names its own place to run: each object by its id, beside every constraint it breaks. */
+async function broken(at: Place, planner: RuleSource, check: NonNullable<Step['check']>): Promise<readonly Broken[]> {
+  return (await checkRule(at.runs, planner, MODEL, check)).rules.map(({ rule, breaks: n, objects }) =>
+    [rule, n, byId(objects.map((o) => [(o.value as { readonly id: unknown }).id, o.defects.map((d) => d.id)] as const))]);
+}
+
+const byId = <T extends readonly [unknown, unknown]>(shown: readonly T[]): readonly T[] => shown.toSorted((a, b) => Number(a[0]) - Number(b[0]));
 
 /** What the run went on to is what the step says: what each answered, or words its failure holds. */
 function wentOn(went: RunAnswer<CommandRows>['next'], step: Step): void {
@@ -105,7 +116,8 @@ export function sharedCases(by: string, planner: () => DeploymentSource & RuleSo
         const at = await opened();
         for (const step of one.steps) {
           if (step.check !== undefined) {
-            assert.deepEqual(await breaks(at, planner(), deployment, step.check), step.breaks, step.says);
+            if (step.broken !== undefined) assert.deepEqual(await broken(at, planner(), step.check), step.broken, step.says);
+            else assert.deepEqual(await breaks(at, planner(), deployment, step.check), step.breaks, step.says);
           } else if (step.refused !== undefined) {
             await assert.rejects(answer(at, planner(), deployment, step.command), (e: Error) => {
               assert.ok(e.message.includes(step.refused!), `${step.says}: ${e.message}`);
