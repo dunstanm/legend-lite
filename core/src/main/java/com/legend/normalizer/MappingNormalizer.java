@@ -2301,18 +2301,14 @@ public final class MappingNormalizer {
 
     /**
      * Substitute view-column refs whose view's physical root IS the source
-     * relation. {@code onlyView} non-null = PASS-1 mode: substitute only
-     * that view (the class's backing view — its row semantics already live
-     * in the class pipeline), no guards; refs to other views pass through
-     * so the caller can recognize a view TARGET.
+     * relation. {@code backingView}: the class's own, whose row semantics
+     * already live in the class pipeline.
      */
     static RelationalOperation resolveViewRefsInJoin(RelationalOperation op,
             String db, @com.legend.base.Nullable String sourceTable,
-            ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
-            @com.legend.base.Nullable String backingView,
-            @com.legend.base.Nullable String onlyView) {
-        return resolveViewRefsInJoin(op, db, sourceTable, model, md,
-                backingView, onlyView, null, false);
+            ModelBuilder model, LiftedViews views, @com.legend.base.Nullable ResolvedMapping md,
+            @com.legend.base.Nullable String backingView) {
+        return resolveViewRefsInJoin(op, db, sourceTable, model, views, md, backingView, null, false);
     }
 
     /** {@code anySide}: substitute plain-view refs on EITHER side of the
@@ -2323,83 +2319,54 @@ public final class MappingNormalizer {
      * carry the declared view columns. */
     static RelationalOperation resolveViewRefsInJoin(RelationalOperation op,
             String db, @com.legend.base.Nullable String sourceTable,
-            ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
+            ModelBuilder model, LiftedViews views, @com.legend.base.Nullable ResolvedMapping md,
             @com.legend.base.Nullable String backingView,
-            @com.legend.base.Nullable String onlyView,
             @com.legend.base.Nullable String keepTargetView,
             boolean anySide) {
-        return switch (op) {
-            case RelationalOperation.ColumnRef cr -> {
-                if (onlyView != null && !cr.table().equals(onlyView)) {
-                    yield cr;
-                }
-                var view = model.findView(cr.databaseName() != null ? cr.databaseName() : db,
-                        cr.table()).orElseGet(MissProbe::miss);
-                if (view == null) {
-                    yield cr;
-                }
-                String crDb = cr.databaseName() != null ? cr.databaseName() : db;
-                String phys = model.viewMainTable(crDb, view);
-                if (anySide
-                        ? (cr.table().equals(backingView)
-                                || cr.table().equals(sourceTable)
-                                || cr.table().equals(keepTargetView))
-                        : !viewChainReaches(phys, sourceTable, crDb, md, model)) {
-                    yield cr;
-                }
-                if (!cr.table().equals(backingView) && onlyView == null && (view.filter() != null
-                        || view.distinct() || GroupBySynthesis.groups(view))) {
-                    // substituting the column expression alone would DROP the
-                    // view's row semantics (filter/distinct/groupBy) — the
-                    // join would match rows the view excludes. EXEMPT: the
-                    // class's OWN backing view (its pipeline already applies
-                    // those semantics; the condition only needs the columns).
-                    throw new NotImplementedException(
-                            "Join references view '" + cr.table() + "' with "
-                          + (view.filter() != null ? "~filter" : view.distinct()
-                                  ? "~distinct" : "~groupBy")
-                          + " semantics as its source side; joins over"
-                          + " non-plain views are a roadmap feature. "
-                          + ViewRelation.owner(md, db));
-                }
-                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc
-                        : view.columnMappings()) {
-                    if (vc.name().equals(cr.column())) {
-                        // a view-on-view column substitutes to ANOTHER view's
-                        // column (ProductTableViewNested.id -> ProductTableView
-                        // .id) — re-resolve so the chain flattens to the
-                        // physical root. Pass-1 (onlyView) stays one-layer:
-                        // its exact-name contract addresses the backing view
-                        // alone.
-                        yield onlyView == null
-                                ? resolveViewRefsInJoin(vc.expression(), db,
-                                        sourceTable, model, md, backingView,
-                                        null, keepTargetView, anySide)
-                                : vc.expression();
-                    }
-                }
-                yield cr;
-            }
-            case RelationalOperation.Comparison c -> new RelationalOperation.Comparison(
-                    resolveViewRefsInJoin(c.left(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide), c.op(),
-                    resolveViewRefsInJoin(c.right(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide));
-            case RelationalOperation.BooleanOp b -> new RelationalOperation.BooleanOp(
-                    resolveViewRefsInJoin(b.left(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide), b.op(),
-                    resolveViewRefsInJoin(b.right(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide));
-            case RelationalOperation.Group g -> new RelationalOperation.Group(
-                    resolveViewRefsInJoin(g.inner(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide));
-            case RelationalOperation.IsNull n -> new RelationalOperation.IsNull(
-                    resolveViewRefsInJoin(n.operand(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide));
-            case RelationalOperation.IsNotNull n -> new RelationalOperation.IsNotNull(
-                    resolveViewRefsInJoin(n.operand(), db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide));
-            case RelationalOperation.FunctionCall f -> new RelationalOperation.FunctionCall(
-                    f.name(), f.args().stream()
-                            .map(a -> resolveViewRefsInJoin(a, db, sourceTable, model, md, backingView, onlyView, keepTargetView, anySide))
-                            .toList());
-            default -> op.mapChildren(x -> resolveViewRefsInJoin(x, db,
-                    sourceTable, model, md, backingView, onlyView,
+        if (!(op instanceof RelationalOperation.ColumnRef cr)) {
+            return op.mapChildren(x -> resolveViewRefsInJoin(x, db, sourceTable, model, views, md, backingView,
                     keepTargetView, anySide));
-        };
+        }
+        String crDb = cr.databaseName() != null ? cr.databaseName() : db;
+        var view = model.findView(crDb, cr.table()).orElseGet(MissProbe::miss);
+        if (view == null) {
+            return cr;
+        }
+        String phys = views.mainTable(view);
+        if (anySide
+                ? (cr.table().equals(backingView)
+                        || cr.table().equals(sourceTable)
+                        || cr.table().equals(keepTargetView))
+                : !viewChainReaches(phys, sourceTable, crDb, model, views)) {
+            return cr;
+        }
+        if (!cr.table().equals(backingView) && (view.filter() != null
+                || view.distinct() || GroupBySynthesis.groups(view))) {
+            // substituting the column expression alone would DROP the
+            // view's row semantics (filter/distinct/groupBy) — the
+            // join would match rows the view excludes. EXEMPT: the
+            // class's OWN backing view (its pipeline already applies
+            // those semantics; the condition only needs the columns).
+            throw new NotImplementedException(
+                    "Join references view '" + cr.table() + "' with "
+                  + (view.filter() != null ? "~filter" : view.distinct()
+                          ? "~distinct" : "~groupBy")
+                  + " semantics as its source side; joins over"
+                  + " non-plain views are a roadmap feature. "
+                  + ViewRelation.owner(md, db));
+        }
+        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc
+                : view.columnMappings()) {
+            if (vc.name().equals(cr.column())) {
+                // a view-on-view column substitutes to ANOTHER view's
+                // column (ProductTableViewNested.id -> ProductTableView
+                // .id) — re-resolve so the chain flattens to the
+                // physical root.
+                return resolveViewRefsInJoin(vc.expression(), db, sourceTable, model, views, md, backingView,
+                        keepTargetView, anySide);
+            }
+        }
+        return cr;
     }
 
     /** Whether {@code start} IS {@code sourceTable} or reaches it walking
@@ -2408,8 +2375,7 @@ public final class MappingNormalizer {
      * stacked views — one-layer equality missed ProductTableViewNested
      * (over ProductTableView over ProductTable) as the pipeline's own row. */
     private static boolean viewChainReaches(String start,
-            @com.legend.base.Nullable String sourceTable, String db,
-            @com.legend.base.Nullable ResolvedMapping md, ModelBuilder model) {
+            @com.legend.base.Nullable String sourceTable, String db, ModelBuilder model, LiftedViews views) {
         String walk = start;
         java.util.Set<String> seen = new java.util.HashSet<>();
         while (seen.add(walk)) {
@@ -2421,7 +2387,7 @@ public final class MappingNormalizer {
             if (v == null) {
                 return false;
             }
-            walk = model.viewMainTable(db, v);
+            walk = views.mainTable(v);
         }
         return false;
     }

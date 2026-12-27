@@ -570,9 +570,8 @@ final class AssociationSynthesis {
             return new Landed(join.on(), classBTable);
         }
         RelationalOperation on = MappingNormalizer.resolveViewRefsInJoin(
-                join.on(), hopDb, sourceTable, model, md,
+                join.on(), hopDb, sourceTable, model, md.views(), md,
                 model.findView(hopDb, sourceTable).isPresent() ? sourceTable : null,
-                null,
                 model.findView(hopDb, classBTable).isPresent() ? classBTable : null,
                 /*anySide*/ true);
         String targetTable = MappingNormalizer.determineTargetTable(on, sourceTable,

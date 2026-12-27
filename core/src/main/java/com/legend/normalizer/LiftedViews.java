@@ -4,6 +4,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
+import com.legend.compiler.element.ViewRecord;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
@@ -62,6 +63,7 @@ final class LiftedViews {
     private final Map<DatabaseDefinition.ViewDefinition, ModelBuilder.ViewLift> owners =
             new IdentityHashMap<>();
     private final List<DatabaseDefinition.ViewDefinition> order = new ArrayList<>();
+    private final Map<DatabaseDefinition.ViewDefinition, Found<ViewRecord.Checked>> records = new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, FunctionDefinition> functions =
             new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, SetNode> bodies =
@@ -85,6 +87,7 @@ final class LiftedViews {
             for (ModelBuilder.IndexedView iv : model.viewsOf(db.qualifiedName())) {
                 owners.put(iv.definition(), iv.lift());
                 order.add(iv.definition());
+                records.put(iv.definition(), Found.of(() -> ViewRecord.check(model, iv.lift(), iv.definition())));
             }
         }
     }
@@ -92,6 +95,24 @@ final class LiftedViews {
     /** The section a view of {@code db} is written in. */
     SynthesizedNames.Section names(String db) {
         return names.of(db);
+    }
+
+    /** The table the rows of {@code view} are read from, as its reference spells it: its record's. One with an error
+     *  of its own has a main table all the same, where its columns agree on one; its error, raised, where they do
+     *  not. */
+    String mainTable(DatabaseDefinition.ViewDefinition view) {
+        Found<ViewRecord.Checked> record = records.get(view);
+        if (record == null) {
+            throw undeclared(view);
+        }
+        ViewRecord.Checked checked = record.value();
+        return checked != null ? checked.mainTable() : ViewRecord.mainTable(model,
+                java.util.Objects.requireNonNull(owners.get(view), "registered view").ownerDb(), view);
+    }
+
+    private static ModelException undeclared(DatabaseDefinition.ViewDefinition view) {
+        return new ModelException(LegendCompileException.Phase.NORMALIZE,
+                "view '" + view.name() + "' is not declared by any database of this model");
     }
 
     /** The view's relation body — the lifted function's one body expression. Throws the view's own wall where it
@@ -106,10 +127,11 @@ final class LiftedViews {
             return made;
         }
         ModelBuilder.ViewLift owner = owners.get(view);
-        throw new ModelException(LegendCompileException.Phase.NORMALIZE, owner == null
-                ? "view '" + view.name() + "' is not declared by any database of this model"
-                : "view '" + owner.spelling() + "' expands through itself (cyclic"
-                        + " view-on-view chain); store=" + owner.ownerDb());
+        if (owner == null) {
+            throw undeclared(view);
+        }
+        throw new ModelException(LegendCompileException.Phase.NORMALIZE, "view '" + owner.spelling()
+                + "' expands through itself (cyclic view-on-view chain); store=" + owner.ownerDb());
     }
 
     /** Lifts {@code view}, once: it has a body from here on, or its wall. One that is being lifted has neither yet. */
@@ -120,8 +142,7 @@ final class LiftedViews {
         }
         try {
             // THE RECORD FIRST: the view's own errors, found on the view as written, before anything is translated
-            com.legend.compiler.element.ViewRecord.Checked record =
-                    com.legend.compiler.element.ViewRecord.check(model, owner, view);
+            ViewRecord.Checked record = java.util.Objects.requireNonNull(records.get(view), "registered view").found();
             // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the
             // compiler checks that it does
             com.legend.compiler.element.ViewSignatures.Signature signed =

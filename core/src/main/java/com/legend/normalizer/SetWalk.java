@@ -111,8 +111,8 @@ final class SetWalk {
      *  {@link MappingReferences#associationChainsFromTheirTables}). */
     static void fromItsTable(ResolvedSet.Chain chain, @com.legend.base.Nullable String property,
             @com.legend.base.Nullable StoreRelation main, ResolvedMapping md, ModelBuilder model) {
-        JoinChainEmission.walkChain(null, main == null ? chain : chain.from(main, property, md, model), property,
-                null, main == null ? null : main.table(), md, FromTable.YES);
+        JoinChainEmission.walkChain(null, main == null ? chain : chain.from(main, property, md, model, md.views()),
+                property, null, main == null ? null : main.table(), md, FromTable.YES);
     }
 
     /**

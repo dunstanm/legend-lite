@@ -77,8 +77,10 @@ final class ResolvedSet implements Resolved {
 
         /** This chain from {@code start}: where its hops land, where it meets a view. {@code property}: the one it is a
          *  line of. */
-        Chain from(StoreRelation start, @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model) {
-            List<Landing> found = landings != null ? landings : Landing.of(this, start.table(), property, md, model);
+        Chain from(StoreRelation start, @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model,
+                LiftedViews views) {
+            List<Landing> found = landings != null ? landings
+                    : Landing.of(this, start.table(), property, md, model, views);
             return found == landings ? this : new Chain(db, written, joins, refusal, found, end);
         }
 
@@ -630,7 +632,7 @@ final class ResolvedSet implements Resolved {
      * what the chain starts from, null where that is not known here ({@link Chain#from}).
      */
     static Chain chain(List<JoinChainElement> hops, @Nullable String chainDb, @Nullable String property,
-            @Nullable StoreRelation from, @Nullable ResolvedMapping md, ModelBuilder model) {
+            @Nullable StoreRelation from, @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews views) {
         String db = chainDb != null ? chainDb : from == null ? null : from.db();
         IndexedJoin[] joins = new IndexedJoin[hops.size()];
         int found = 0;
@@ -653,14 +655,14 @@ final class ResolvedSet implements Resolved {
         }
         Chain chain = new Chain(db, hops, found < joins.length ? java.util.Arrays.asList(joins).subList(0, found)
                 : found == 1 ? List.of(joins[0]) : List.of(joins), refusal, null, null);
-        return from == null ? chain : chain.from(from, property, md, model);
+        return from == null ? chain : chain.from(from, property, md, model, views);
     }
 
     /** The chain {@code nav}, a navigation in an expression over the rows of {@code from}, takes, and what it ends at
      *  where the expression reads another table's column there. */
     static Chain chain(RelationalOperation.JoinNavigation nav, @Nullable String property, @Nullable StoreRelation from,
-            @Nullable ResolvedMapping md, ModelBuilder model) {
-        Chain chain = chain(nav.chain(), nav.databaseName(), property, from, md, model);
+            @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews views) {
+        Chain chain = chain(nav.chain(), nav.databaseName(), property, from, md, model, views);
         return from == null || nav.terminal() == null ? chain : chain.ending(nav.terminal(), from, model);
     }
 
@@ -1000,7 +1002,7 @@ final class ResolvedSet implements Resolved {
         }
 
         private Chain chain(List<JoinChainElement> hops, @Nullable String chainDb, @Nullable String property) {
-            return ResolvedSet.chain(hops, chainDb, property, main, md, model);
+            return ResolvedSet.chain(hops, chainDb, property, main, md, model, md.views());
         }
 
         /** The chain of a line of {@code property}, which goes to the rows of the set {@code pin} lands on, else of the
@@ -1018,7 +1020,7 @@ final class ResolvedSet implements Resolved {
         private void navigations(RelationalOperation op, List<Chain> into) {
             JoinChainEmission.collectJoinNavigations(op, navigations);
             for (RelationalOperation.JoinNavigation nav : navigations) {
-                into.add(ResolvedSet.chain(nav, null, main, md, model));
+                into.add(ResolvedSet.chain(nav, null, main, md, model, md.views()));
             }
             navigations.clear();
         }

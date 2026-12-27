@@ -89,7 +89,8 @@ final class AssociationLines {
         Boolean paired = null;
         for (AssociationPropertyMapping written : rel.propertyMappings()) {
             ResolvedSet.Chain chain = own && written.body() instanceof PropertyMapping.Join join
-                    ? ResolvedSet.chain(join.joins(), join.database(), join.propertyName(), null, md, model) : null;
+                    ? ResolvedSet.chain(join.joins(), join.database(), join.propertyName(), null, md, model, md.views())
+                    : null;
             String property = written.body().propertyName();
             boolean toFirst = property.equals(association.property1().propertyName());
             if (!toFirst && !property.equals(association.property2().propertyName())) {
@@ -186,7 +187,7 @@ final class AssociationLines {
                 continue;
             }
             ResolvedSet.Chain chain = line.chain() != null ? line.chain() : ResolvedSet.chain(
-                    join.joins().subList(0, 1), join.database(), join.propertyName(), null, md, model);
+                    join.joins().subList(0, 1), join.database(), join.propertyName(), null, md, model, md.views());
             if (!chain.joins().isEmpty()) {
                 joins.add(chain.joins().get(0));
             }

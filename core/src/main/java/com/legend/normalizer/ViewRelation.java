@@ -74,7 +74,7 @@ final class ViewRelation {
         // navigation through the slot its chain was carried in
         List<Hoist> hoists = new ArrayList<>();
         for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            hoist(vc.expression(), vc.name(), root, model, hoists);
+            hoist(vc.expression(), vc.name(), root, model, views, hoists);
         }
         // the filter's definition is the record's: found, or the view was refused before this ran
         DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
@@ -86,7 +86,8 @@ final class ViewRelation {
         Found<RelationalOperation> filterKeeps = null;
         if (viewFilterDef != null && through != null) {
             String of = through.inner() ? null : viewName + "_filter";
-            ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model);
+            ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model,
+                    views);
             filterThrough = new Hoist(of, chain);
             filterKeeps = ResolvedSet.kept(viewFilterDef,
                     through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
@@ -94,10 +95,10 @@ final class ViewRelation {
         } else if (viewFilterDef != null) {
             viewFilter = JoinChainEmission.nullSafe(
                     com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
-            hoist(viewFilter, viewName + "_filter", root, model, hoists);
+            hoist(viewFilter, viewName + "_filter", root, model, views, hoists);
         }
         for (RelationalOperation keyOp : view.groupByColumns()) {
-            hoist(keyOp, viewName + "_groupBy", root, model, hoists);
+            hoist(keyOp, viewName + "_groupBy", root, model, views, hoists);
         }
         liftWhatItReads(root, hoists, filterThrough, views);
 
@@ -161,11 +162,11 @@ final class ViewRelation {
     }
 
     private static void hoist(RelationalOperation op, String of, StoreRelation root, ModelBuilder model,
-            List<Hoist> into) {
+            LiftedViews views, List<Hoist> into) {
         List<RelationalOperation.JoinNavigation> navigations = new ArrayList<>();
         JoinChainEmission.collectJoinNavigations(op, navigations);
         for (RelationalOperation.JoinNavigation nav : navigations) {
-            into.add(new Hoist(of, ResolvedSet.chain(nav, of, root, null, model)));
+            into.add(new Hoist(of, ResolvedSet.chain(nav, of, root, null, model, views)));
         }
     }
 

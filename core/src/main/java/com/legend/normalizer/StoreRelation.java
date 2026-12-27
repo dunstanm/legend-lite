@@ -65,7 +65,9 @@ record StoreRelation(LegacyMappingDefinition.TableReference named, String table,
     /** {@code column} of the table of the name. */
     DatabaseDefinition.@Nullable ColumnDefinition tableColumn(String column) {
         if (found != null) {
-            for (DatabaseDefinition.ColumnDefinition cd : found.columns()) {
+            List<DatabaseDefinition.ColumnDefinition> columns = found.columns();
+            for (int i = 0; i < columns.size(); i++) {      // by its index: asked for each column of each line
+                DatabaseDefinition.ColumnDefinition cd = columns.get(i);
                 if (cd.name().equals(column)) {
                     return cd;
                 }

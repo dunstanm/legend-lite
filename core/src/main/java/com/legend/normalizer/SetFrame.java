@@ -41,7 +41,7 @@ record SetFrame(@Nullable StoreRelation main, @Nullable ModelException refusal,
     private static ResolvedSet.@Nullable Chain through(ClassMapping.Relational set, @Nullable StoreRelation main,
             ResolvedMapping md, ModelBuilder model) {
         return set.filter() instanceof FilterMapping.JoinMediated jm
-                ? ResolvedSet.chain(jm.joins(), jm.sourceDb(), null, main, md, model) : null;
+                ? ResolvedSet.chain(jm.joins(), jm.sourceDb(), null, main, md, model, md.views()) : null;
     }
 
     /** The set's main table, null where it has none; the refusal raised. */

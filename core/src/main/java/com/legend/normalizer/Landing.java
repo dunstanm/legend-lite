@@ -10,10 +10,8 @@ import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.RelationalOperation;
 import java.util.ArrayList;
-import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Optional;
-import java.util.Set;
 
 /**
  * One hop of a join chain that meets a view, as the load step found it. {@code start}: the view the hop starts from,
@@ -41,18 +39,22 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
      *  join says. {@code property}: the property the chain is a line of, for a gap's words. */
     static Place byItsJoin(ResolvedSet.Chain chain, int at, @Nullable String reached, @Nullable String property,
             @Nullable ResolvedMapping md) {
+        IndexedJoin join = readable(chain, at);
+        return new Place(join.on(), target(join.on(), chain, at, reached, property, md), null);
+    }
+
+    /** The join of hop {@code at} of {@code chain}; one that navigates another join is a gap of lite's. */
+    private static IndexedJoin readable(ResolvedSet.Chain chain, int at) {
         IndexedJoin join = chain.joins().get(at);
         if (join.navigates()) {
             throw RelOpTranslator.gap("JoinNavigation inside expression");
         }
-        String table = join.landsOn(reached);
-        return new Place(join.on(), table != null ? table
-                : target(join.on(), chain, at, reached, property, md), null);
+        return join;
     }
 
     /** Each hop of {@code chain} from the table {@code from}; null where none meets a view. */
     static @Nullable List<Landing> of(ResolvedSet.Chain chain, String from, @Nullable String property,
-            @Nullable ResolvedMapping md, ModelBuilder model) {
+            @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews lifted) {
         if (!mayMeetAView(chain, from, model)) {
             return null;
         }
@@ -60,7 +62,7 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
         boolean met = false;
         String reached = from;
         for (int at = 0; at < chain.joins().size(); at++) {
-            Landing hop = hop(chain, at, reached, out, property, md, model);
+            Landing hop = hop(chain, at, reached, out, property, md, model, lifted);
             out.add(hop);
             met |= hop.meets();
             Place place = hop.place().value();
@@ -74,8 +76,8 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
         if (model.mayNameAView(from)) {
             return true;
         }
-        for (IndexedJoin join : chain.joins()) {
-            if (mayReadAView(join, model)) {
+        for (int at = 0; at < chain.joins().size(); at++) {
+            if (mayReadAView(chain.joins().get(at), model)) {
                 return true;
             }
         }
@@ -84,7 +86,8 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
 
     /** Whether a table {@code join} names is spelled as some database's view is. */
     static boolean mayReadAView(IndexedJoin join, ModelBuilder model) {
-        for (String table : join.tables()) {
+        for (int i = 0; i < join.tables().size(); i++) {
+            String table = join.tables().get(i);
             String canonical = MappingNormalizer.canonicalTable(table);
             if (model.mayNameAView(table) || !canonical.equals(table) && model.mayNameAView(canonical)) {
                 return true;
@@ -96,25 +99,27 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
     /** Hop {@code at}; {@code before}: those before it. {@code reached}: the table they reach, null where one of
      *  them lands nowhere, and so does this. */
     private static Landing hop(ResolvedSet.Chain chain, int at, @Nullable String reached, List<Landing> before,
-            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model) {
+            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews lifted) {
         String db = chain.db(at);
         IndexedJoin join = chain.joins().get(at);
+        DatabaseDefinition.ViewDefinition start = reached == null ? null
+                : model.findView(db, reached).orElseGet(MissProbe::miss);
+        boolean meets = start != null;
         DatabaseDefinition.@Nullable ViewDefinition[] views =
                 new DatabaseDefinition.ViewDefinition[join.tables().size()];
         for (int i = 0; i < views.length; i++) {
             views[i] = model.findView(db, join.tables().get(i)).orElseGet(MissProbe::miss);
+            meets |= views[i] != null;
         }
-        DatabaseDefinition.ViewDefinition start = reached == null ? null
-                : model.findView(db, reached).orElseGet(MissProbe::miss);
         RelationalOperation spelled = ViewRelation.declaredSpelling(join.on(), db, model);
-        return new Landing(start, views, start != null || readsAView(join.on(), db, model), spelled,
+        return new Landing(start, views, meets || readsAView(join.on(), db, model), spelled,
                 reached == null ? before.get(at - 1).place()
-                : Found.of(() -> place(spelled, chain, at, reached, property, md, model)), null);
+                : Found.of(() -> place(spelled, chain, at, reached, property, md, model, lifted)), null);
     }
 
     private static Place place(RelationalOperation spelled, ResolvedSet.Chain chain, int at, String reached,
-            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model) {
-        String only = beside(spelled, reached);
+            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews lifted) {
+        String only = readable(chain, at).beside(reached);
         if (only != null) {
             // a SOLE other relation that is a view is the join's TARGET: its rows are the view's, never substituted
             Optional<DatabaseDefinition.ViewDefinition> view = model.findView(chain.db(at), only);
@@ -122,31 +127,28 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
                 return new Place(spelled, only, view.get());
             }
         }
-        return onItsTables(spelled, chain, at, reached, property, md, model);
-    }
-
-    /** The one relation {@code condition} reads beside {@code reached}; null where it reads none, or several. */
-    private static @Nullable String beside(RelationalOperation condition, String reached) {
-        Set<String> others = new LinkedHashSet<>();
-        RelOpTranslator.collectTablesIn(condition, others);
-        others.remove(reached);
-        return others.size() == 1 ? others.iterator().next() : null;
+        return onItsTables(spelled, chain, at, reached, property, md, model, lifted);
     }
 
     /** The hop by the condition {@code on}, the views it starts from (plain ones) read as the tables they read. One
      *  it lands on stays as it is named, so the landing is known for a view's here too. */
     private static Place onItsTables(RelationalOperation on, ResolvedSet.Chain chain, int at, String reached,
-            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model) {
+            @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews lifted) {
         String db = chain.db(at);
-        RelationalOperation read = MappingNormalizer.resolveViewRefsInJoin(on, db, reached, model, md, null, null);
+        RelationalOperation read = MappingNormalizer.resolveViewRefsInJoin(on, db, reached, model, lifted, md, null);
         String table = target(read, chain, at, reached, property, md);
         return new Place(read, table, model.findView(db, table).orElseGet(MissProbe::miss));
     }
 
+    /** The table hop {@code at}, whose condition is read as {@code on}, leads to from {@code reached}: where its join
+     *  says, for the condition as the join has it. */
     private static String target(RelationalOperation on, ResolvedSet.Chain chain, int at, @Nullable String reached,
             @Nullable String property, @Nullable ResolvedMapping md) {
-        return MappingNormalizer.determineTargetTable(on, reached, chain.written().get(at).joinName(),
-                property == null ? "<nested>" : property, at + 1, ViewRelation.owner(md, chain.db(at)));
+        IndexedJoin join = chain.joins().get(at);
+        String table = on == join.on() ? join.landsOn(reached) : null;
+        return table != null ? table
+                : MappingNormalizer.determineTargetTable(on, reached, chain.written().get(at).joinName(),
+                        property == null ? "<nested>" : property, at + 1, ViewRelation.owner(md, chain.db(at)));
     }
 
     /** This hop, the last of {@code chain}, which reaches {@code reached} before it and goes to the class
@@ -155,14 +157,14 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
             ModelBuilder model) {
         int at = chain.joins().size() - 1;
         Found<Place> landed = Found.of(() -> {
-            String only = beside(spelled, reached);
+            String only = readable(chain, at).beside(reached);
             if (only == null) {
                 return null;
             }
             Optional<DatabaseDefinition.ViewDefinition> view = model.findView(chain.db(at), only);
             RelationalOperation on = view.isPresent()
                     ? onTheClassesTable(spelled, only, view.get(), target, chain.db(at), model, md) : null;
-            return on == null ? null : onItsTables(on, chain, at, reached, property, md, model);
+            return on == null ? null : onItsTables(on, chain, at, reached, property, md, model, md.views());
         });
         return landed.value() == null && landed.failure() == null ? this
                 : new Landing(start, views, meets, spelled, place, landed);
@@ -185,7 +187,7 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
                 return null;
             }
         }
-        String table = model.viewMainTable(db, view);
+        String table = md.views().mainTable(view);
         ClassMapping.Relational read = md.readFrom(target);
         if (read == null || !table.equals(java.util.Objects.requireNonNull(md.mainNameOf(read)).table())) {
             return null;
@@ -195,7 +197,7 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
                 || MilestoningFacts.isTemporal(target, model)) {
             return null;
         }
-        return MappingNormalizer.resolveViewRefsInJoin(on, db, table, model, md, named, null);
+        return MappingNormalizer.resolveViewRefsInJoin(on, db, table, model, md.views(), md, named);
     }
 
     private static boolean readsAView(RelationalOperation condition, String joinDb, ModelBuilder model) {
