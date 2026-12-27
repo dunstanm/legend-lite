@@ -52,9 +52,36 @@ class ColumnsByPlaceTest {
 
     private static final String SUMMED = "->groupBy(~[], ~[x: r|$r.X : v|$v->sum(), n: r|$r.N : v|$v->sum()])";
 
+    /** A table put together with itself. */
+    private static final String TWICE = "|#>{store::DB.ONE}#->concatenate(#>{store::DB.ONE}#)";
+
+    static final Map<String, List<List<String>>> PUT_TOGETHER = Map.ofEntries(
+            Map.entry(BOTH, List.of(List.of("1", "100", "1.5"), List.of("1", "100", "1.5"), List.of("2", "200", "2.25"))),
+            Map.entry(BOTH + SUMMED, List.of(List.of("5.25", "400"))),
+            Map.entry(BOTH + "->sort(~ID->descending())->select(~[X, N, ID])", List.of(List.of("2.25", "200", "2"),
+                    List.of("1.5", "100", "1"), List.of("1.5", "100", "1"))),
+            Map.entry(BOTH + "->filter(r|$r.X > 2D)->select(~[ID, X])", List.of(List.of("2", "2.25"))),
+            Map.entry(BOTH + "->extend(~more: r|$r.ID->toOne() + 1)"
+                    + "->groupBy(~[], ~[m: r|$r.more : v|$v->max(), n: r|$r.N : v|$v->max()])", List.of(List.of("3", "200"))),
+            Map.entry(BOTH + "->groupBy(~[], ~[c: r|$r.ID : v|$v->count()])", List.of(List.of("3"))),
+            Map.entry(BOTH + "->distinct()->groupBy(~[], ~[x: r|$r.X : v|$v->sum()])", List.of(List.of("3.75"))),
+            Map.entry("|#>{store::DB.ONE}#->select(~[N, X])->concatenate(#>{store::DB.OTHER}#->select(~[N, X]))" + SUMMED,
+                    List.of(List.of("5.25", "400"))),
+            Map.entry(BOTH + "->concatenate(#>{store::DB.OTHER}#->filter(r|$r.ID > 1))"
+                    + "->groupBy(~[], ~[n: r|$r.N : v|$v->sum()])", List.of(List.of("600"))),
+            Map.entry(TWICE + SUMMED, List.of(List.of("6", "400"))),
+            Map.entry(TWICE + "->distinct()" + SUMMED, List.of(List.of("1.5", "100"))),
+            Map.entry(TWICE + "->filter(r|$r.N > 1)->concatenate(#>{store::DB.OTHER}#)" + SUMMED,
+                    List.of(List.of("8.25", "600"))));
+
+    /** Rows found from the ones before them. */
+    static final Map<String, List<List<String>>> FOUND = Map.of("|#>{store::DB.OTHER}#->meta::legend::lite::recurse(r|$r"
+            + "->filter(x|$x.ID < 4)->extend(~NEXT: x|$x.ID->toOne() + 1)->select(~[NEXT, N, X])->rename(~NEXT, ~ID))" + SUMMED,
+            List.of(List.of("6.75", "600")));
+
     @Test
     void twoTablesArePutTogether() {
-        assertPutTogether(LaneFloor.backend());
+        assertAnswers(LaneFloor.backend(), PUT_TOGETHER);
     }
 
     @Test
@@ -64,28 +91,12 @@ class ColumnsByPlaceTest {
                 + pivoted + ")" + SUMMED, List.of(List.of("5.75", "500"))));
     }
 
-    static void assertPutTogether(TestBackend backend) {
-        // a table put together with itself, alone and beside another
-        String twice = "|#>{store::DB.ONE}#->concatenate(#>{store::DB.ONE}#)";
-        assertAnswers(backend, Map.ofEntries(
-                Map.entry(BOTH, List.of(List.of("1", "100", "1.5"), List.of("1", "100", "1.5"), List.of("2", "200", "2.25"))),
-                Map.entry(BOTH + SUMMED, List.of(List.of("5.25", "400"))),
-                Map.entry(BOTH + "->sort(~ID->descending())->select(~[X, N, ID])", List.of(List.of("2.25", "200", "2"),
-                        List.of("1.5", "100", "1"), List.of("1.5", "100", "1"))),
-                Map.entry(BOTH + "->filter(r|$r.X > 2D)->select(~[ID, X])", List.of(List.of("2", "2.25"))),
-                Map.entry(BOTH + "->extend(~more: r|$r.ID->toOne() + 1)"
-                        + "->groupBy(~[], ~[m: r|$r.more : v|$v->max(), n: r|$r.N : v|$v->max()])", List.of(List.of("3", "200"))),
-                Map.entry(BOTH + "->groupBy(~[], ~[c: r|$r.ID : v|$v->count()])", List.of(List.of("3"))),
-                Map.entry(BOTH + "->distinct()->groupBy(~[], ~[x: r|$r.X : v|$v->sum()])", List.of(List.of("3.75"))),
-                Map.entry(BOTH + "->concatenate(#>{store::DB.OTHER}#->filter(r|$r.ID > 1))"
-                        + "->groupBy(~[], ~[n: r|$r.N : v|$v->sum()])", List.of(List.of("600"))),
-                Map.entry(twice + SUMMED, List.of(List.of("6", "400"))),
-                Map.entry(twice + "->distinct()" + SUMMED, List.of(List.of("1.5", "100"))),
-                Map.entry(twice + "->filter(r|$r.N > 1)->concatenate(#>{store::DB.OTHER}#)" + SUMMED,
-                        List.of(List.of("8.25", "600")))));
+    @Test
+    void rowsAreFoundFromTheOnesBeforeThem() {
+        assertAnswers(LaneFloor.backend(), FOUND);
     }
 
-    private static void assertAnswers(TestBackend backend, Map<String, List<List<String>>> asked) {
+    static void assertAnswers(TestBackend backend, Map<String, List<List<String>>> asked) {
         String model = MODEL.replace("type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;", backend.connectionBody());
         try (Sessions.Session session = backend.openSession(); Fixture tables = Fixture.on(session)) {
             tables.seed(Compiler.parseModel(KEPT).elements(), Map.of("ONE", List.of(Fixture.cells("1.50", 7, 1, 100), Fixture
