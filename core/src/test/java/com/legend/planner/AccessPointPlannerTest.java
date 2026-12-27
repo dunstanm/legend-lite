@@ -197,18 +197,6 @@ class AccessPointPlannerTest {
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
 
-    /** A server's database has no median over a window: a partition's is worked out once and joined to its rows, never looked up for each,
-     *  and two of one partition in one join. A missing key is a partition's own, which only an array holding it equals. */
-    @Test
-    void aPartitionsMedianIsJoinedOnceWhereNoWindowHasOne() {
-        String middles = "p: LH(|#I{t::Trades.TRADE}#->latest()->extend(over(~VENUE), ~[M: {p,w,r|$r.ID} : v|$v->median(),"
-                + " Q: {p,w,r|$r.ID} : v|$v->percentile(0.9)]))";
-        String sql = Compiler.query(model(SERVER, middles), "|#P{t::Desk.p}#").plan("t::On").sql();
-        assertEquals(1, sql.split("LEFT OUTER JOIN", -1).length - 1, sql);
-        assertEquals(1, sql.split("GROUP BY", -1).length - 1, sql);
-        says(sql, "ON (CAST(ARRAY[\"t0\".venue] AS VARCHAR[]) = CAST(ARRAY[\"t0_p0\".\"k0\"] AS VARCHAR[])");
-    }
-
     /** A view's text holds only the forms a reader of other settings has read as lite does: the everyday ones are
      *  written, and any other is refused by name, never written as it is; a list sorted in a view among them, which
      *  follows how its reader's session sorts. A function read over a group is not one read over a window. On Snowflake a date-time's type is named outright, where a

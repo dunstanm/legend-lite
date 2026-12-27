@@ -509,7 +509,7 @@ public class Postgres extends AnsiSqlRenderer {
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS),
                 new StarExceptToColumns(),
-                new WholePartitionOrderedSets(Postgres::hashed),
+                new WholePartitionOrderedSets(),
                 new SubstringClamp(), new StringCountsAsInt(), new AggregatesDeliverDouble(DOUBLE_AGGREGATES),
                 new QualifyToSubselect(true),
                 // a select over one subselect merged into it where the answer is kept (SelectMerge, 2026-11-04), and a
@@ -517,13 +517,6 @@ public class Postgres extends AnsiSqlRenderer {
                 new SelectMerge(n -> n.toLowerCase(java.util.Locale.ROOT), SelectMerge.queriedBy(OPERANDS_IN_A_QUERY)),
                 new SelectLayers(n -> n.toLowerCase(java.util.Locale.ROOT)),
                 new ConstantKeysAsExpressions(), new RootNumericTypes(), new KeysWrittenOnce());
-    }
-
-    /** A partition's key as a join of the partitions compares it: a plain value as an array of one, which is equal where both
-     *  hold nothing and which Postgres can hash, where it compares every two rows on {@code IS NOT DISTINCT FROM}. */
-    private static SqlExpr hashed(SqlExpr key) {
-        return key.type() instanceof com.legend.sql.TypeFact.Typed t && (t.type() instanceof SqlType.Decimal
-                || t.type() instanceof SqlType.Scalar && t.type() != SqlType.Scalar.JSON) ? new SqlExpr.ArrayLit(List.of(key)) : key;
     }
 
     /** Postgres 12+ evaluates a {@code MATERIALIZED} CTE once. */

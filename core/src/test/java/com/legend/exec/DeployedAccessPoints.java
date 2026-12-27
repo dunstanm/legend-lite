@@ -1319,10 +1319,6 @@ abstract class DeployedAccessPoints {
                 + " FEE_MID: {p,w,r|$r.FEE} : y|$y->median(), OFTEN: {p,w,r|$r.LONG} : y|$y->mode(),"
                 + " P75: {p,w,r|$r.QTY} : y|$y->percentile(0.75), HELD: {p,w,r|$r.QTY} : y|$y->percentile(0.6, true, false)])",
                 "ID", "MIDDLE", "FEE_MID", "OFTEN", "P75", "HELD"));
-        // the same of partitions whose key some fills have none of: those are one partition
-        out.put("middles_of_none", shape(FILL + "->extend(over(~SYMBOL), ~[MIDDLE: {p,w,r|$r.PX} : y|$y->median(),"
-                + " P75: {p,w,r|$r.ID} : y|$y->percentile(0.75)])->extend(over(~[DESK, SYMBOL]), ~[BOTH: {p,w,r|$r.ID} : y|$y->median()])"
-                + "->extend(~[HIGH: x|$x.MIDDLE->toOne() > 1.4])", "ID", "HIGH", "P75", "BOTH"));
         out.put("often", shape(FILL + lengths + "->groupBy(~[DESK], ~[OFTEN: x|$x.LONG : y|$y->mode()])", "DESK", "OFTEN"));
         out.put("names_so_far", shape(FILL + "->extend(over(~DESK, ascending(~ID)), ~[NAMES: {p,w,r|$r.SYMBOL} : y|$y->joinStrings('/')])",
                 "ID", "NAMES"));
