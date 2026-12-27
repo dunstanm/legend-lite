@@ -945,7 +945,12 @@ abstract class DeployedAccessPoints {
         Map<String, String> made = ordered(
                 "formatted", "format('%%s: %%s', [$t, $x.QTY->toOne()])",
                 "how_far", "levenshteinDistance($x.S, $t)->toString()",
-                "how_near", "round(jaroWinklerSimilarity($t, $x.S), 9)->toString()");
+                "how_near", "round(jaroWinklerSimilarity($t, $x.S), 9)->toString()",
+                "whole", "$x.S->matches($t)->toString()",
+                "part", "regexpLike($x.S, $t)->toString()",
+                "put_in", "regexpReplace($x.S, '[A-M]', $t, true)",
+                "taken_out", "regexpReplace($x.S, $t, '-', false)",
+                "hashed", "hash($t + $x.S, meta::pure::functions::hash::HashType.SHA256)");
         Project p = new Project(database(), String.join(", ", made.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
                 + "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[A: x|"
                 + e.getValue() + "])->select(~[ID, A]))").toList()));
@@ -1348,6 +1353,17 @@ abstract class DeployedAccessPoints {
                 + " SO: x|parseBoolean(if($x.QTY > 7, |'true', |'false'))])", "ID", "ITS", "PRICE", "DAY_1", "DAY_2", "AT", "FEE_1", "SO"));
         out.put("nearness", shape(FILL + "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[FAR: x|levenshteinDistance($x.SYMBOL->toOne(), 'IBé'),"
                 + " NEAR_9: x|round(jaroWinklerSimilarity($x.SYMBOL->toOne(), 'MAPL'), 9)])", "ID", "FAR", "NEAR_9"));
+        // a text by a pattern, in capitals or not, with a letter outside ASCII, and what is matched put back; a value's hashes
+        String odd = "->filter(x|$x.SYMBOL->isNotEmpty())->extend(~[T: x|$x.SYMBOL->toOne() + ' é.' + $x.DESK->toOne()])";
+        out.put("patterns", shape(FILL + odd + "->filter(x|regexpLike($x.T, '^(IBM|A{2}P).*[.]'))->extend(~[WHOLE: x|$x.T->matches('[A-Z]+ .[.][AB]'),"
+                + " PART: x|$x.T->matches('IBM'), SMALL: x|regexpLike($x.T, 'ibm', RegexpParameter.CASE_INSENSITIVE),"
+                + " EVERY: x|regexpReplace($x.T, '[AM]', '<é>', true), FIRST: x|regexpReplace($x.T, '([AM])', '<\\\\1\\\\1>', false)])",
+                "ID", "WHOLE", "PART", "SMALL", "EVERY", "FIRST"));
+        String hash = "meta::pure::functions::hash::HashType.";
+        out.put("hashes", shape(FILL + odd + "->filter(x|$x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())->extend(~[M: x|hash($x.T, "
+                + hash + "MD5), S1: x|hash($x.T, " + hash + "SHA1), S256: x|hash($x.T, " + hash + "SHA256), H_T: x|hashCode($x.T),"
+                + " H_Q: x|hashCode($x.QTY->toOne()), H_P: x|hashCode($x.PX->toOne()), H_D: x|hashCode($x.DAY->toOne()),"
+                + " H_AT: x|hashCode($x.DAY->toOne()->adjust(5, DurationUnit.HOURS))])", "ID", "M", "S1", "S256", "H_T", "H_Q", "H_P", "H_D", "H_AT"));
         List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
         out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
                 + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("

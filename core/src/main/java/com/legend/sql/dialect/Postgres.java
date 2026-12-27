@@ -2512,6 +2512,11 @@ public class Postgres extends AnsiSqlRenderer {
      *  {@code 'x' || 'ffffffffffffffff'} is -1) -- MariaDB's construction. */
     @Override
     protected SqlWriter hashSigned(SqlWriter writer, List<SqlExpr> a) {
+        if (anySession() && a.stream().anyMatch(Postgres::isDouble)) {
+            throw new DialectCapability("a Float's hashCode in a view's or a function's text: Postgres hashes its text, whose digits"
+                    + " follow the session that reads it (extra_float_digits); a Decimal, as toDecimal() makes one, is hashed the same"
+                    + " for all");
+        }
         writer.append("CAST(CAST('x' || left(md5(CAST(json_build_array(");
         writer.join(a, ", ", (w, x) -> w.expr(isText(x) || x instanceof SqlExpr.NullLit ? x
                 : new SqlExpr.Cast(x, SqlType.Scalar.VARCHAR, SqlExpr.Reason.DIALECT), 0));

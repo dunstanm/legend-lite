@@ -206,7 +206,7 @@ class AccessPointPlannerTest {
         String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
             for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
-                {"$t.VENUE->toOne()->matches('X.*')", "REGEXP_FULL_MATCH"},
+                {"$t.VENUE->toOne()->split('X')->size()", "SPLIT"},
                 {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"},
                 {"[$t.ID->toOne(), 3, 1]->sort()->at(0)", "LIST_SORT"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
@@ -485,6 +485,11 @@ class AccessPointPlannerTest {
                 priced.replace("@@", "toFloat")), "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ",
                 "a Float written with %.2f in a view's or a function's text", "extra_float_digits");
         AccessPointPlanner.deploy(model(SERVER, priced.replace("@@", "toDecimal")), "t::On");
+        String hashed = "p: LH(|" + rows + "->extend(~[H: t|hashCode($t.ID->toOne()->@@())]))";
+        says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER,
+                hashed.replace("@@", "toFloat")), "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ",
+                "a Float's hashCode in a view's or a function's text", "extra_float_digits");
+        AccessPointPlanner.deploy(model(SERVER, hashed.replace("@@", "toDecimal")), "t::On");
         AccessPointPlanner.deploy(model(FILE, priced.replace("@@", "toFloat")), "t::On");
         // a database lite lands history on and deploys no view on so far: a part of the Lakehouse that is not built
         NotImplementedException elsewhere = assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
