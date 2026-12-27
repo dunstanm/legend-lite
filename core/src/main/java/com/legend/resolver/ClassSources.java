@@ -43,6 +43,7 @@ import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.function.UnaryOperator;
 /**
  * Loads and memoizes {@link ClassSource}s: (mapping, class) &rarr; compiled
@@ -454,13 +455,14 @@ public final class ClassSources {
         return id == null ? of -> isRootOrNone(mappingFqn, classFqn, of) : of -> hasLinesOf(mappingFqn, classFqn, id, of);
     }
 
-    /** Whether the set {@code setId} of {@code classFqn}, its root where null, has a line of its own for
-     *  {@code property}. */
+    /** Whether the set {@code setId} of {@code classFqn}, its root where null, read in {@code context}, has a line for
+     *  {@code property}, or takes it of its source. */
     boolean hasLine(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId, String property,
             StoreResolver.Context context) {
         PureSet set = pureSet(mappingFqn, classFqn, setId);
-        return (set != null ? set.ctor().properties() : get(mappingFqn, classFqn, setId, context).bindings())
-                .containsKey(property);
+        return set == null ? get(mappingFqn, classFqn, setId, context).bindings().containsKey(property)
+                : set.ctor().properties().containsKey(property) && (!set.taken().contains(property)
+                        || given(set, null, property, context).orElse(false));
     }
 
     /** Why {@code mapping}, or one it includes, writes the set of {@code setId} and does not realize it. */
@@ -1005,15 +1007,30 @@ public final class ClassSources {
 
     /** A set mapped in Pure, as the function that realizes it: the objects of {@code from} it reads, and what each
      *  property is of the one {@code srcVar} names. {@code severally}: the properties the sets it is one of
-     *  ({@link SetsApart}) give objects or lists by lines of their own, which no one line is. {@code among}: the sets of
-     *  the union it is read as one of. */
+     *  ({@link SetsApart}) give objects or lists by lines of their own, which no one line is. {@code taken}: the
+     *  properties no line gives, which are the source's ({@link #taking}). {@code among}: the sets of the union it is
+     *  read as one of. */
     record PureSet(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId, TypedSpec extent,
             String srcVar, TypedNewInstance ctor, Type.ClassType from, java.util.Set<String> severally,
-            List<String> among) {
+            List<String> taken, List<String> among) {
 
         PureSet among(List<String> sets) {
-            return new PureSet(mappingFqn, classFqn, setId, extent, srcVar, ctor, from, severally, sets);
+            return new PureSet(mappingFqn, classFqn, setId, extent, srcVar, ctor, from, severally, taken, sets);
         }
+
+        private PureSet without(List<String> properties) {
+            Map<String, TypedSpec> lines = new LinkedHashMap<>(ctor.properties());
+            lines.keySet().removeAll(properties);
+            return new PureSet(mappingFqn, classFqn, setId, extent, srcVar, new TypedNewInstance(ctor.classFqn(), lines,
+                    ctor.info(), ctor.evaluation()), from, severally, taken, among);
+        }
+    }
+
+    /** {@code set}, read in {@code context} and given the objects that {@code rows} hold, its extent's where null: a
+     *  property it would take of its source is none where that is not known to have it. */
+    PureSet taking(PureSet set, @com.legend.base.Nullable SourceRows rows, StoreResolver.Context context) {
+        List<String> none = set.taken().stream().filter(p -> !given(set, rows, p, context).orElse(false)).toList();
+        return none.isEmpty() ? set : set.without(none);
     }
 
     /** The set {@code classFqn} is mapped by in {@code mappingFqn}, or the one {@code setId} names, where it is mapped
@@ -1044,7 +1061,7 @@ public final class ClassSources {
                 map.mapper().parameters().get(0),
                 new TypedNewInstance(ctor.classFqn(), lines, ctor.info(), ctor.evaluation()),
                 (Type.ClassType) Objects.requireNonNull(Type.asClassType(map.source().info().type())),
-                java.util.Set.of(), List.of());
+                java.util.Set.of(), pure.taken(), List.of());
     }
 
     /** {@code extent}, its filters a set's own. */
@@ -1126,10 +1143,11 @@ public final class ClassSources {
     }
 
     /** The union {@code classFqn} is mapped by in {@code mappingFqn} as the one set an object of {@code of}, or of the
-     *  one class they all map from where it is null, is read through; null where one object may be of two of its sets,
-     *  or one of them maps from another class. */
+     *  one class they all map from where it is null, is read through, each of them {@link #taking} what it does; null
+     *  where one object may be of two of its sets, or one of them maps from another class. */
     @com.legend.base.Nullable PureSet unionAsOne(String mappingFqn, String classFqn,
-            Type.@com.legend.base.Nullable ClassType of) {
+            Type.@com.legend.base.Nullable ClassType of, @com.legend.base.Nullable SourceRows rows,
+            StoreResolver.Context context) {
         List<PureSet> sets = new ArrayList<>();
         for (String id : Objects.requireNonNullElse(setsOfUnionWithPure(mappingFqn, classFqn), List.<String>of())) {
             PureSet set = pureSet(mappingFqn, classFqn, id);
@@ -1137,7 +1155,7 @@ public final class ClassSources {
                     : !sets.isEmpty() && !set.from().equals(sets.get(0).from()))) {
                 return null;
             }
-            sets.add(set);
+            sets.add(taking(set, rows, context));
         }
         return sets.isEmpty() ? null : SetsApart.asOne(ctx, sets);
     }
@@ -1180,25 +1198,66 @@ public final class ClassSources {
     }
 
     /** The stored property of its source that {@code line}, of a set read in {@code context}, reads though the source's
-     *  own set leaves it out; null where it reads none. */
-    @com.legend.base.Nullable String leftOut(PureSet set, TypedSpec line, StoreResolver.Context context) {
+     *  objects, those that {@code rows} hold where they are told, do not have it; null where it reads none. */
+    @com.legend.base.Nullable String leftOut(PureSet set, @com.legend.base.Nullable SourceRows rows, TypedSpec line,
+            StoreResolver.Context context) {
         if (line instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v
-                && v.name().equals(set.srcVar()) && leavesOut(set, pa.property(), context)) {
+                && v.name().equals(set.srcVar()) && !given(set, rows, pa.property(), context).orElse(true)) {
             return pa.property();
         }
-        return line.children().stream().map(k -> leftOut(set, k, context)).filter(Objects::nonNull).findFirst()
+        return line.children().stream().map(k -> leftOut(set, rows, k, context)).filter(Objects::nonNull).findFirst()
                 .orElse(null);
     }
 
-    /** Whether the set that {@code set}, read in {@code context}, reads its source by leaves the stored {@code property}
-     *  out. */
-    private boolean leavesOut(PureSet set, String property, StoreResolver.Context context) {
+    /** Whether the source that {@code set}, read in {@code context}, maps from has the stored {@code property} of its
+     *  objects: of those that {@code rows} hold where they are told, else of its extent's; empty where its mapping does
+     *  not say. */
+    private Optional<Boolean> given(PureSet set, @com.legend.base.Nullable SourceRows rows, String property,
+            StoreResolver.Context context) {
         String classFqn = set.from().fqn();
         if (ctx.findAssociationOf(classFqn, property).isPresent()
                 || !(ctx.findProperty(classFqn, property).orElse(null)
                         instanceof com.legend.compiler.element.Property.Stored)) {
-            return false;
+            return Optional.empty();
         }
+        if (rows != null) {
+            return Optional.of(rows.give(property));
+        }
+        StoreResolver.Context in = contextOf(set, context);
+        if (in == null) {
+            return Optional.of(true);   // a JSON connection gives the class
+        }
+        String mapping = mappingOfSource(set, context, in);
+        if (mapping == null) {
+            return Optional.empty();
+        }
+        if (hasRoot(mapping, classFqn)) {
+            return Optional.of(hasLine(mapping, classFqn, null, property, in));
+        }
+        List<String> union = Objects.requireNonNullElse(setsOfUnionWithPure(mapping, classFqn), List.of());
+        return union.stream().anyMatch(id -> hasLine(mapping, classFqn, id, property, in)) ? Optional.of(true)
+                : Optional.empty();
+    }
+
+    private boolean hasRoot(String mappingFqn, String classFqn) {
+        return ctx.findMapping(mappingFqn).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isPresent();
+    }
+
+    /** The rows of the set in tables that {@code set}, read in {@code context}, maps from; null where it maps from no
+     *  such set. */
+    @com.legend.base.Nullable SourceRows rowsOf(PureSet set, StoreResolver.Context context) {
+        String classFqn = set.from().fqn();
+        StoreResolver.Context in = contextOf(set, context);
+        String mapping = in == null ? null : mappingOfSource(set, context, in);
+        return in == null || mapping == null || !hasRoot(mapping, classFqn) || hasPureSet(mapping, classFqn) ? null
+                : new SourceRows(get(mapping, classFqn, in), null);
+    }
+
+    /** The mapping that has the source of {@code set}, which is read in {@code context} and it {@code in}; null where
+     *  none maps its class, whose objects their owners' rows hold. */
+    private @com.legend.base.Nullable String mappingOfSource(PureSet set, StoreResolver.Context context,
+            StoreResolver.Context in) {
+        String classFqn = set.from().fqn();
         List<String> mappings = new ArrayList<>(chainOf(context));
         mappings.add(set.mappingFqn());
         if (context.explicitMapping() != null) {
@@ -1207,19 +1266,7 @@ public final class ClassSources {
         if (context.runtimeFqn() != null) {
             ctx.findRuntime(context.runtimeFqn()).ifPresent(rt -> mappings.addAll(rt.mappings()));
         }
-        if (mappings.stream().noneMatch(m -> binds(m, classFqn))) {
-            return false;   // a class with no set of its own (embedded in its owner's) has what its owner maps
-        }
-        StoreResolver.Context in = contextOf(set, context);
-        if (in == null) {
-            return false;   // a JSON connection gives the class
-        }
-        String mapping = dispatch(in, classFqn);
-        if (mapping == null || ctx.findMapping(mapping).map(m -> findBinding(m, classFqn, new LinkedHashSet<>()))
-                .isEmpty()) {
-            return false;   // no one set is the class's: the line a value is read by names its set
-        }
-        return !hasLine(mapping, classFqn, null, property, in);
+        return mappings.stream().noneMatch(m -> binds(m, classFqn)) ? null : dispatch(in, classFqn);
     }
 
     /** Whether the object {@code property} of {@code classFqn} leads to is held in its owner's row; so is any of an

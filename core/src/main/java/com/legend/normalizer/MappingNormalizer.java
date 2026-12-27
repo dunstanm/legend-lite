@@ -468,7 +468,8 @@ public final class MappingNormalizer {
                                         cm.className(), cm.setId(),
                                         cm.extendsSetId(), /*root*/ false,
                                         setFn.qualifiedName(),
-                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
+                                        declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model),
+                                        md.resolved((ClassMapping.Pure) cm).taken()));
                     } catch (NotImplementedException | ModelException e) {
                         // per-SET fault isolation, same line as per-class
                         if (e instanceof ModelException && !com.legend.error.CompileKind.raisedAtRun(e)) {
@@ -536,7 +537,8 @@ public final class MappingNormalizer {
                     : new MappingDefinition.ClassBinding.Pure(
                             cm.className(), cm.setId(), cm.extendsSetId(),
                             cm.root(), fn.qualifiedName(),
-                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model)));
+                            declaredPrimaryKeyColumns(cm), M2mRouteGuards.mappedAgain(cm, model),
+                            md.resolved((ClassMapping.Pure) cm).taken()));
         }
         // a set the mapping writes and the model does not keep (a merge Operation): a line that goes to it is refused
         // with this reason, never read from another set of its class
@@ -722,7 +724,7 @@ public final class MappingNormalizer {
             } else {
                 classBindings.add(new MappingDefinition.ClassBinding.Pure(
                         cb.classFqn(), cb.setId(), cb.extendsSetId(),
-                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of()));
+                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of(), List.of()));
             }
         }
         List<MappingDefinition.AssociationBinding> assocBindings =
@@ -1243,6 +1245,8 @@ public final class MappingNormalizer {
                 case ResolvedPure.Value value -> fields.put(value.key(), new SetNode.Bound(value.key(),
                         value.decode() == null ? m2mPropertyValue(pb, value.valueClass(), md)
                                 : m2mEnumeration(pb, pcm.className(), value.decode()), false));
+                case ResolvedPure.Taken taken -> fields.put(pb.propertyName(),
+                        new SetNode.Bound(pb.propertyName(), new SetNode.Pure(pb.expression()), false));
             }
         }
         return SetNodes.platform("map", List.of(source,

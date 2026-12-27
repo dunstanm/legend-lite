@@ -111,6 +111,12 @@ wrong in a table where that is wrong; a fetch of them is refused whatever the li
 list for a fetch of no property: that goes with the fix). Where two steps are filtered,
 `$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
 
+**What a source's objects have, where the source is itself mapped in Pure.** Lost by #665, and wrong with no error; step 2's
+JSON part takes it, which changes the same check (`ClassSources.given`). With `*t::O[o1]: Pure { i: … }`,
+`t::O[o2]: Pure { i: …, item: … }` and their owner's line `o[o2]: $src.o`, a class made of `t::O` is asked what `o1`, the
+default set, has, and not what `o2` has. Its `item` comes back empty in a fetch and is refused in a table; before #665 both
+gave it. A source in tables is asked by the set its line names (`SourceRows`).
+
 **A cut that counts rows.** Over plain tables: `P.all()->sortBy(x|-$x.id)->take(3)->filter(x|($x.pets.pn == 'rex') ==
 false)->take(5)`: only the last cut is put beneath the join of the list (`FlattenOps.cutBeneathAList`), and the first counts a
 person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')`, gives a person once for each pet too.
@@ -131,6 +137,8 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 
 **In a graph fetch.** Found with step 2's second piece, and `main`'s too:
 
+- Wrong, with no error. Of an object that its owner's row holds in part, `o(item: …) Otherwise([oset]: @SO)`, a fetch of
+  the class of the tables writes null for `item`; a column is right. So a class made of it takes no such property that no line gives.
 - Wrong, with no error. The object comes back once for each value: `$src.tags->toOne()` where there are several,
   `['k', 'l']->concatenate($src.tags)->joinStrings(',')`, and a list whose mapping works out a value of a join
   (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the

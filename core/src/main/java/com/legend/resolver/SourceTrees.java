@@ -176,7 +176,7 @@ final class SourceTrees {
         TypedVariable v = one(of);
         boolean versions = of.at() != null && of.at().isEmpty() && queries.datesOf(of.set().classFqn()) != null;
         return over(v, queries.plain(d.body(), Env.MAPPING.with(d.thisVar(),
-                new Mapped(v, of.set(), versions ? null : of.at()))));
+                new Mapped(v, of.set(), versions ? null : of.at(), of.rows()))));
     }
 
     /** A rule an earlier layer wrote, read through the next mapping. */
@@ -282,7 +282,7 @@ final class SourceTrees {
      *  those handed down to it. */
     private Val property(TypedGraphTree t, Mapped of, List<TypedSpec> passed) {
         ClassSources.PureSet set = of.set();
-        TypedSpec e = queries.mapped(set, t.property(), set.ctor().properties().get(t.property()));
+        TypedSpec e = queries.mapped(of, t.property());
         if (e != null) {
             return isStated(t) ? queries.at(of, t.property(), t.args(), t.sweep(), false) : queries.read(of, t.property());
         }

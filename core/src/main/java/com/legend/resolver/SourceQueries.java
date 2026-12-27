@@ -111,11 +111,12 @@ final class SourceQueries {
 
     /** Objects of the class a set maps from, each seen through the set. {@code at}: the dates in force at them, which
      *  a dated property of theirs is read at where it names none: those the way to them states, else those they were
-     *  themselves asked for at. Empty where there are none, null where they are not all read at one. */
-    record Mapped(TypedSpec base, ClassSources.PureSet set, @com.legend.base.Nullable List<TypedSpec> at)
-            implements Val {
+     *  themselves asked for at. Empty where there are none, null where they are not all read at one. {@code rows}: what
+     *  holds them in tables, where a line led to them and that is known. */
+    record Mapped(TypedSpec base, ClassSources.PureSet set, @com.legend.base.Nullable List<TypedSpec> at,
+            @com.legend.base.Nullable SourceRows rows) implements Val {
         @Override public Mapped seen(TypedSpec other) {
-            return new Mapped(other, set, at);
+            return new Mapped(other, set, at, rows);
         }
     }
 
@@ -281,11 +282,12 @@ final class SourceQueries {
                 + "' is not supported: its transform in '" + set.mappingFqn() + "' reads " + why.what);
     }
 
-    /** {@code e}, the line of {@code property}; null where it only passes on a property its source's own set leaves
-     *  out, and is as unmapped. One that computes with such a property is refused. */
-    @com.legend.base.Nullable TypedSpec mapped(ClassSources.PureSet set, String property,
-            @com.legend.base.Nullable TypedSpec e) {
-        String out = e == null ? null : sources.leftOut(set, e, context);
+    /** The line of {@code property} for the objects {@code m}; null where there is none, or it only passes on a property
+     *  those they are read from do not have, and is as unmapped. One that computes with such a property is refused. */
+    @com.legend.base.Nullable TypedSpec mapped(Mapped m, String property) {
+        ClassSources.PureSet set = m.set();
+        TypedSpec e = set.ctor().properties().get(property);
+        String out = e == null ? null : sources.leftOut(set, m.rows(), e, context);
         if (out == null) {
             return e;
         }
@@ -715,7 +717,7 @@ final class SourceQueries {
         if (!passed.isEmpty() && passesOnADatedProperty(m.set(), e)) {
             return at(m, property, passed, false, datesOf(m.set().from().fqn()) == datesOf(m.set().classFqn()));
         }
-        if (mapped(m.set(), property, e) == null) {
+        if (mapped(m, property) == null) {
             throw noBinding(m.set(), property, ": its line passes on a property that its source's own mapping"
                     + " leaves out");
         }
@@ -730,21 +732,22 @@ final class SourceQueries {
      *  them as they are where it is a path from its object, else worked out of each. */
     private Val read(Mapped m, TypedSpec e, List<TypedSpec> at) {
         if (!(m.base() instanceof TypedVariable) && !path(e, m.set().srcVar())) {
-            return each(m.base(), unused(), v -> line(e, m.set(), v, at));
+            return each(m.base(), unused(), v -> line(e, m.seen(v), at));
         }
-        return line(e, m.set(), m.base(), at);
+        return line(e, m, at);
     }
 
-    /** {@code e}, a line of {@code set}, of the source's {@code object}: objects it gives another set are seen through
+    /** {@code e}, a line of the set of the object {@code m}, of it: objects it gives another set are seen through
      *  that. */
-    private Val line(TypedSpec e, ClassSources.PureSet set, TypedSpec object, List<TypedSpec> at) {
-        Env env = Env.MAPPING.with(set.srcVar(), new Plain(object));
+    private Val line(TypedSpec e, Mapped m, List<TypedSpec> at) {
+        ClassSources.PureSet set = m.set();
+        Env env = Env.MAPPING.with(set.srcVar(), new Plain(m.base()));
         if (!(Pipelines.unwrapToOne(e) instanceof TypedNewInstanceCast cast)
                 || cast.source() instanceof TypedNewInstance) {
             return eval(e, env);
         }
         Led led = inForce(plain(cast.source(), env), at, cast.classFqn());
-        return given(led.objects(), cast, set.mappingFqn(), led.at());
+        return given(led.objects(), behind(cast.source(), m), cast, set.mappingFqn(), led.at());
     }
 
     /** Objects a line leads to, and the dates in force at them ({@link Mapped#at}). */
@@ -795,14 +798,27 @@ final class SourceQueries {
 
     private static final String OTHER_DATES = "a source that keeps other dates than its class";
 
-    /** {@code values}, the source's read at the dates {@code at}, given to the set that maps {@code cast}'s class: seen
-     *  through it. */
-    private Val given(TypedSpec values, TypedNewInstanceCast cast, String mapping,
-            @com.legend.base.Nullable List<TypedSpec> at) {
+    /** The rows that hold what {@code line}, of the set of {@code m}, leads to from those objects; null where that is
+     *  not told. */
+    private @com.legend.base.Nullable SourceRows behind(TypedSpec line, Mapped m) {
+        if (line instanceof TypedVariable v) {
+            return !v.name().equals(m.set().srcVar()) ? null : m.rows() != null ? m.rows()
+                    : sources.rowsOf(m.set(), context);
+        }
+        TypedSpec from = line instanceof TypedMap ? null : Questions.stepFrom(line);
+        SourceRows rows = from == null ? null : behind(from, m);
+        return rows == null || !Questions.isRead(line) ? rows
+                : rows.behind(Questions.propertyOf(line), sources, joins);
+    }
+
+    /** {@code values}, the source's read at the dates {@code at}, which {@code rows} hold, given to the set that maps
+     *  {@code cast}'s class: seen through it. */
+    private Val given(TypedSpec values, @com.legend.base.Nullable SourceRows rows, TypedNewInstanceCast cast,
+            String mapping, @com.legend.base.Nullable List<TypedSpec> at) {
         ClassSources.PureSet to = sources.pureSet(mapping, cast.classFqn(), cast.targetSetId());
         Type.ClassType of = Type.asClassType(values.info().type()) instanceof Type.ClassType c ? c : null;
         if (to == null && of != null) {
-            to = sources.unionAsOne(mapping, cast.classFqn(), of);
+            to = sources.unionAsOne(mapping, cast.classFqn(), of, rows, context);
         }
         if (to == null) {
             if (sources.unionWithPure(mapping, cast.classFqn())) {
@@ -817,7 +833,7 @@ final class SourceQueries {
         if (of != null && !sources.ctx().isSubtype(of.fqn(), to.from().fqn())) {
             throw new Cannot("a value of " + of.fqn() + " for a set from " + to.from().fqn());
         }
-        return new Mapped(kept(values, to.extent()), to, at);
+        return new Mapped(kept(values, to.extent()), sources.taking(to, rows, context), at, rows);
     }
 
     /** {@code values} that the filters of {@code extent}, a set's own, keep. */
@@ -881,8 +897,8 @@ final class SourceQueries {
         } else if (!datedClass) {
             extent = everyVersion(extent);
         }
-        return new Mapped(plain(extent, Env.SOURCE), set.among(among(g)), datedClass && !g.versionSweep()
-                && !g.forEachDate() ? g.milestoning() : List.of());
+        return new Mapped(plain(extent, Env.SOURCE), sources.taking(set, null, context).among(among(g)), datedClass
+                && !g.versionSweep() && !g.forEachDate() ? g.milestoning() : List.of(), null);
     }
 
     /** The sets of the union that {@code g} reads one of. */
@@ -950,7 +966,8 @@ final class SourceQueries {
         java.util.function.Function<TypedSpec, Val> read = objects -> {
             ExprType info = of(objects, from.info());
             return given(handedDown ? new TypedPropertyAccess(objects, named, info)
-                    : new TypedMilestonedAccess(objects, named, dates, sweep, info), cast, set.mappingFqn(), in);
+                    : new TypedMilestonedAccess(objects, named, dates, sweep, info), behind(from, m), cast,
+                    set.mappingFqn(), in);
         };
         return isPath(m.base()) ? read.apply(m.base()) : each(m.base(), unused(), read::apply);
     }
@@ -1135,7 +1152,7 @@ final class SourceQueries {
         List<TypedSpec> at = keeps == null || !every && !dates.isEmpty() ? dates
                 : every && dates.isEmpty() && of instanceof Mapped m && m.at() != null ? passed(m.set(), m.at(), property)
                 : null;
-        return new Mapped(kept(values, set.extent()), set, at);
+        return new Mapped(kept(values, set.extent()), set, at, null);
     }
 
     /** The set of {@code classFqn} that {@code setId} is, its root where null, where it is mapped in Pure, or the sets of
@@ -1144,9 +1161,9 @@ final class SourceQueries {
             @com.legend.base.Nullable String setId) {
         ClassSources.PureSet set = sources.pureSet(mapping, classFqn, setId);
         if (set != null || setId != null || !sources.unionWithPure(mapping, classFqn)) {
-            return set;
+            return set == null ? null : sources.taking(set, null, context);
         }
-        set = sources.unionAsOne(mapping, classFqn, null);
+        set = sources.unionAsOne(mapping, classFqn, null, null, context);
         if (set == null) {
             throw new NotHere();
         }
@@ -1170,8 +1187,8 @@ final class SourceQueries {
         List<String> params = stated.cond().parameters();
         List<TypedSpec> body = stated.cond().body();
         Env env = Env.MAPPING.with(params.get(stated.reverse() ? 1 : 0), from == null ? new Plain(a)
-                : new Mapped(a, from, null)).with(params.get(stated.reverse() ? 0 : 1), to == null ? new Plain(b)
-                : new Mapped(b, to, null));
+                : new Mapped(a, from, null, null)).with(params.get(stated.reverse() ? 0 : 1), to == null ? new Plain(b)
+                : new Mapped(b, to, null, null));
         TypedSpec holds = plain(sources.conditionInlined(body.get(body.size() - 1)), env);
         return new TypedLambda(List.of(a.name(), b.name()), List.of(holds), ExprType.one(new Type.FunctionType(
                 List.of(new Type.Param(a.info().type(), Multiplicity.Bounded.ONE),
