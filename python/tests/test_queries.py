@@ -9,6 +9,7 @@ import tempfile
 import unittest
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import duckdb
 
@@ -119,19 +120,20 @@ class TheValues(unittest.TestCase):
     def together(self, connection, makes, opens=None):
         """Two tables that ``makes`` makes, put together as they are, each column of numbers that the second one keeps as
         another type: decimals of other places, whole numbers and decimals, and floating-point numbers and others."""
-        kept = {
-            "D": ("NUMERIC(10,2)", "NUMERIC(10,4)"),
-            "W": ("BIGINT", "NUMERIC(38,0)"),
-            "X": ("BIGINT", "NUMERIC(10,4)"),
+        # each column's type in the one table and in the other, and its value
+        columns: dict[str, tuple[str, str, Any, Any]] = {
+            "D": ("NUMERIC(10,2)", "NUMERIC(10,4)", Decimal("1.5"), Decimal("2.2525")),
+            "W": ("BIGINT", "NUMERIC(38,0)", 5, 7),
+            "X": ("BIGINT", "NUMERIC(10,4)", 1, Decimal("2.2525")),
+            "F": ("DOUBLE", "NUMERIC(10,4)", 0.5, 2.25),
+            "M": ("NUMERIC(10,1)", "DOUBLE", 1.5, 2.25),
+            "Y": ("BIGINT", "DOUBLE", 1, 2.25),
         }
-        kept |= {"F": ("DOUBLE", "NUMERIC(10,4)"), "M": ("NUMERIC(10,1)", "DOUBLE"), "Y": ("BIGINT", "DOUBLE")}
-        tables = ["ID BIGINT PRIMARY KEY, " + ", ".join(f"{c} {its[i]}" for c, its in kept.items()) for i in (0, 1)]
+        tables = ["ID BIGINT PRIMARY KEY, " + ", ".join(f"{c} {its[i]}" for c, its in columns.items()) for i in (0, 1)]
         model = TABLE.replace("{CONNECTION}", connection).replace(
             "Table T ( ID BIGINT PRIMARY KEY, S VARCHAR(20) )", f"Table T ( {tables[0]} ) Table U ( {tables[1]} )"
         )
-        cells = {"D": (Decimal("1.5"), Decimal("2.2525")), "W": (5, 7), "X": (1, Decimal("2.2525"))}
-        cells |= {"F": (0.5, 2.25), "M": (1.5, 2.25), "Y": (1, 2.25)}
-        rows = [", ".join(str(its[i]) for its in cells.values()) for i in (0, 1)]
+        rows = [", ".join(str(its[i]) for its in columns.values()) for i in (2, 3)]
         makes(
             f"CREATE TABLE T ({tables[0]}); INSERT INTO T VALUES (1, {rows[0]});"
             f" CREATE TABLE U ({tables[1]}); INSERT INTO U VALUES (2, {rows[1]})".replace("DOUBLE", "DOUBLE PRECISION")
@@ -141,7 +143,7 @@ class TheValues(unittest.TestCase):
             both = "|" + "->concatenate(".join(f"#>{{t::DB.{table}}}#" for table in tables) + ")"
             return [list(row.values()) for row in ll.run_query(model, both + steps, "t::RT", opens=opens)]
 
-        for column, (first, second) in cells.items():
+        for column, (_, _, first, second) in columns.items():
             for tables in (("T", "U"), ("U", "T")):
                 with self.subTest(column, first=tables[0]):
                     total, most = (f"->groupBy(~[], ~[s: r|$r.{column} : v|$v->{by}()])" for by in ("sum", "max"))
