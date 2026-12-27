@@ -314,6 +314,21 @@ class AccessPointPlannerTest {
                 .getMessage()).contains("which binds no array"));
     }
 
+    /** A function counts the list it is given; lite's own query on Snowflake, which is handed no list, does not. */
+    @Test
+    void aFunctionCountsItsListInEachDatabasesWords() {
+        String points = "p: LH({venues: String[*]|#I{t::Trades.TRADE}#->latest()->filter(t|$venues->isEmpty() ||"
+                + " $t.VENUE->in($venues))->select(~[ID])})";
+        java.util.function.Function<String, String> made = history -> statements(AccessPointPlanner.deploy(
+                model(history, points), "t::On")).stream().filter(s -> s.contains("CREATE OR REPLACE MACRO")
+                || s.contains("CREATE OR REPLACE FUNCTION")).findFirst().orElseThrow();
+        says(made.apply(FILE), "len((SELECT CAST(venues AS VARCHAR[])))");
+        says(made.apply(SERVER), "cardinality($1)");
+        says(made.apply(ACCOUNT), "ARRAY_SIZE(\"VENUES\")");
+        assertThrows(RuntimeException.class, () -> Compiler.query(model(ACCOUNT, points),
+                "{v: String[*]|#I{t::Trades.TRADE}#->latest()->filter(t|$v->isEmpty())->select(~[ID])}").plan("t::On").sql());
+    }
+
     /** On DuckDB a function's argument beside a group is a query of its own, but in an aggregate; lite's own read binds it
      *  as it did. */
     @Test
