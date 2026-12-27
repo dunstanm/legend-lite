@@ -3,7 +3,8 @@
 // pastes and by one the company's service gives; and a file of their computer loaded, the views refreshed and the data
 // product deployed by the deployment's buttons. In the pinned Chromium, on the site DataCube is served from: over a
 // stand-in for Snowflake (//datacube:browser_snowflake_test: stand-in.mjs), which can also be made to refuse a token and to
-// run long, and on an account, in a schema of the test's own, dropped after it (//datacube:snowflake_live_test).
+// run long, and on an account, in a schema of the test's own, dropped after it (//datacube:snowflake_live_test). There the
+// same is done through lite's server too, by a pasted token made for the run (//datacube:snowflake_server_live_test).
 
 // first: points Playwright at the Chromium Bazel fetched
 import '../../../tools/browser/pinned-chromium.mjs';
@@ -14,19 +15,23 @@ import { checks, outPath, serve, siteRoot } from '../../demo/harness.mjs';
 import { driver } from '../page-driver.mjs';
 
 const onAccount = process.env['ON'] === 'account';
+const through = process.env['ROAD'] === 'server';
 const real = onAccount ? await import('../../../engine-client/test/snowflake-account.ts') : undefined;
 const stand = onAccount ? undefined : await (await import('./stand-in.mjs')).standIn();
 const person = real?.signedIn();
 const run = onAccount ? (sql) => real.asked(person, sql) : async (sql) => stand.run(sql);
-const token = async () => (onAccount ? (await person.signIn({ account: '' })).token : 'a-token');
+/** The token that a person pastes on the server's road, and the server. */
+let made;
+let server;
+const token = async () => made?.token ?? (onAccount ? (await person.signIn({ account: '' })).token : 'a-token');
 stand?.tokens.add('a-token');
 
 const OWN = `lite_cube_${randomUUID().slice(0, 8)}`;
 const ACCOUNT = real?.ACCOUNT ?? `type: Snowflake; specification: Snowflake { name: 'lake'; account: 'acme'; warehouse: 'wh'; region: 'us-east-2'; cloudType: 'aws'; };
   auth: SnowflakePublic { publicUserName: 'u'; privateKeyVaultReference: 'K'; passPhraseVaultReference: 'P'; };`;
 const HOST = /account: '([^']*)'/.exec(ACCOUNT)[1] + '.' + /region: '([^']*)'/.exec(ACCOUNT)[1] + '.' + /cloudType: '([^']*)'/.exec(ACCOUNT)[1] + '.snowflakecomputing.com';
-/** `words` without the account's address: a log of this test is anybody's to read. */
-const shown = (words) => words.replaceAll(HOST, 'the account');
+/** `words` without the account's address or a token: a log of this test is anybody's to read. */
+const shown = (words) => (made ? words.replaceAll(made.token, 'the token') : words).replaceAll(HOST, 'the account');
 const OPEN = 999999999;
 const MODEL = `###Lakehouse
 Ingest ${OWN}::Trades Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned datasetGroup=${OWN}
@@ -101,7 +106,7 @@ async function landed() {
 const DESKS = `CREATE TABLE "${OWN.toUpperCase()}"."DESK" AS SELECT desk AS "NAME", its AS "HEAD" FROM (VALUES ('Rates', 'Ada'), ('Credit', 'Ben')) AS desks(desk, its)`;
 
 const PROJECT = { groupId: 'test', artifactId: 'cloud', versionId: '1.0.0' };
-/** What config.json says beside where the project is: no server of lite's. */
+/** What config.json says beside where the project is: no server of lite's, by the page's own road. */
 let settings = {};
 const json = (res, value) => { res.writeHead(200, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(value)); };
 const service = [];
@@ -199,6 +204,11 @@ async function signIn({ window, page }, give, shot, like = 'Paste a programmatic
 }
 
 try {
+  if (through) {
+    server = await (await import('../../../query-store/test/lite-server.ts')).startServer();
+    made = await real.tokenMade(person);
+    settings = { legendLite: server.api.replace(/\/api$/, ''), roads: { Snowflake: 'server' } };
+  }
   await run(`CREATE SCHEMA ${OWN}`);
   await landed();
   await run(DESKS);
@@ -209,7 +219,7 @@ try {
   const words = await signIn(one, 'not-a-token', 'sign-in');
   said.check('the first query asks for a token, for the account the model names', words.includes(`for ${HOST}.`), shown(words));
   const again = await signIn(one, await token(), 'refused', 'did not take the last one');
-  said.check("a token that Snowflake refuses is asked for again, in Snowflake's words", again.includes('Snowflake did not take the last one: Invalid OAuth access token.'), shown(again));
+  said.check("a token that Snowflake refuses is asked for again, in Snowflake's words", again.includes(`Snowflake did not take the last one: ${through ? 'Programmatic access token is invalid' : 'Invalid OAuth access token'}.`), shown(again));
   said.check('a new grid opens on its first 1,000 rows', (await one.filled(trades, ['ID'])).length === 1000);
   await one.page.screenshot({ path: outPath('rows.png') });
   await one.click(trades, { kind: 'clickSort', column: 'QTY', first: 'desc', chained: false });
@@ -265,23 +275,27 @@ try {
   same('its data product is deployed', await one.asked('Deploy'), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
   await one.page.screenshot({ path: outPath('page.png') });
 
-  // THE COMPANY'S SERVICE: nobody is asked
-  settings = { signIn: { Snowflake: '/token' }, roads: { Snowflake: 'direct' } };
-  const two = await opened();
-  const theirs = await two.offer('tables', `${OWN}::OnCloud`, `${OWN}::Trades::TRADE`);
-  said.check("a token that the company's service gives opens it with no window", (await two.filled(theirs, ['ID'])).length === 1000 && await two.window.count() === 0);
-  same('the service is asked once, for the account', service.map(shown), ['?account=the account']);
+  if (through) {
+    said.check('the server has written the token nowhere', server.log().includes('started on port') && !server.log().includes(made.token));
+  } else {
+    // THE COMPANY'S SERVICE: nobody is asked
+    settings = { signIn: { Snowflake: '/token' }, roads: { Snowflake: 'direct' } };
+    const two = await opened();
+    const theirs = await two.offer('tables', `${OWN}::OnCloud`, `${OWN}::Trades::TRADE`);
+    said.check("a token that the company's service gives opens it with no window", (await two.filled(theirs, ['ID'])).length === 1000 && await two.window.count() === 0);
+    same('the service is asked once, for the account', service.map(shown), ['?account=the account']);
 
-  // A ROAD THE PAGE HAS NOT
-  settings = { roads: { Snowflake: 'server' } };
-  const three = await opened();
-  await three.menu('Data Source…', 'Create');
-  await three.page.locator('.dc-picker-tab[data-section="tables"]').click();
-  await three.until(async () => (await three.page.locator('.dc-picker select').first().locator('option').count()) > 1, 'the project offered');
-  await three.page.locator('.dc-picker select').first().selectOption({ label: 'Cloud' });
-  await three.until(async () => (await three.page.locator('.dc-picker').innerText()).includes('is not reached from this page'), 'saying why');
-  await three.page.screenshot({ path: outPath('no-road.png') });
-  said.check('a deployment that the page has no road to says why where a person chooses', true);
+    // A ROAD THE PAGE HAS NOT
+    settings = { roads: { Snowflake: 'server' } };
+    const three = await opened();
+    await three.menu('Data Source…', 'Create');
+    await three.page.locator('.dc-picker-tab[data-section="tables"]').click();
+    await three.until(async () => (await three.page.locator('.dc-picker select').first().locator('option').count()) > 1, 'the project offered');
+    await three.page.locator('.dc-picker select').first().selectOption({ label: 'Cloud' });
+    await three.until(async () => (await three.page.locator('.dc-picker').innerText()).includes('is not reached from this page'), 'saying why');
+    await three.page.screenshot({ path: outPath('no-road.png') });
+    said.check('a deployment that the page has no road to says why where a person chooses', true);
+  }
 
   if (stand) {
     // A TOKEN THAT HAS ENDED, and nobody signs in: the grid keeps its rows, and offers to sign in
@@ -321,6 +335,8 @@ try {
   said.check('the page did what a person asks of it', false, shown(e instanceof Error ? e.stack : String(e)));
   for (const [i, context] of browser.contexts().entries()) for (const page of context.pages()) await page.screenshot({ path: outPath(`failed-${i}.png`) });
 } finally {
+  await made?.gone();
+  await server?.stop();
   await browser.close();
   await close();
   await run(`DROP SCHEMA ${OWN} CASCADE`);

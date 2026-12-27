@@ -609,4 +609,12 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
             super(HistoryLoadsSnowflakeTest.this);
         }
     }
+
+    @Nested
+    @Tag("desk")
+    class Desk extends HistoryDesk {
+        Desk() {
+            super(HistoryLoadsSnowflakeTest.this, 0);
+        }
+    }
 }

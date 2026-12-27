@@ -454,6 +454,16 @@ curl --negotiate -u : --delegation always -d @load.json http://lite.example.com:
 
 `load.json` is what `deployment/plan` takes: the model's text, the deployment and the command.
 
+On Snowflake it knows them by a token of their own, in place of the ticket, and needs no key: each request carries it in
+`X-Snowflake-Token`, and its kind, `OAUTH` or `PROGRAMMATIC_ACCESS_TOKEN`, in `X-Snowflake-Token-Type`. The server opens
+Snowflake with it for that request alone, keeps and logs it nowhere, and never uses the key that the model's connection
+names. Put https in front of a server that other machines reach. Snowflake's JDBC driver is not in the jar, and reads its
+answers only in a Java that is started so:
+
+```bash
+java --add-opens=java.base/java.nio=ALL-UNNAMED -cp server_deploy.jar:snowflake-jdbc.jar com.legend.server.jetty.Main 8080
+```
+
 **Ask it a query** from a page's own code, or from Python, as whoever is signed in to that database, so that its own grants
 and row policies say what they see. A page asks Snowflake itself:
 
@@ -480,6 +490,9 @@ service of your company's gives the page one, which `config.json` names beside t
 
 The page asks that address with the person's cookies and `?account=<the account's address>`, and again when Snowflake no
 longer takes the token. It answers as OAuth does: `{"access_token": "..."}`.
+
+With `"roads": { "Snowflake": "server" }` beside `legendLite`, the same goes through lite's server, to which the page sends the
+person's token. The address of that server is then the one `config.json` names, and never one that a link to the page does.
 
 **Your own Deephaven server** (queries run on it, and a deployment's data loaded into it): read
 [`docs/USING_DEEPHAVEN.md`](docs/USING_DEEPHAVEN.md) first. Deephaven is not under Apache 2.0, and its licence limits who

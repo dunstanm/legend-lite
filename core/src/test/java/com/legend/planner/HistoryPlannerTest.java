@@ -140,9 +140,40 @@ class HistoryPlannerTest {
                 assertEquals(List.of(), problems(dated.replace("Delta", read), on));
             }
         }
+        for (String on : List.of("t::File", "t::Cloud")) {
+            assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, true, List.of("t::D"), null)),
+                    DeploymentPlanner.tables(model(dated, "t::Trades", on)), on);
+        }
         refused(dated, "t::Bricks", "keeps business dates, which lite does not land on a Databricks database");
         List<String> billed = problems(dated, "t::Billed");
         assertTrue(billed.stream().anyMatch(p -> p.endsWith("which lite does not land on a BigQuery database")), billed.toString());
+        String view = appended("TRADES( ID: Varchar(20)[1], AS_OF: StrictDate[1] );") + "\nIngest t::Views"
+                + " [ V( |#I{t::Trades.TRADES}# ) pk=[ ID ] businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal; ]";
+        for (String on : List.of("t::File", "t::Server", "t::Cloud")) {
+            assertEquals(List.of(), DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D"), on);
+            assertTrue(DeploymentPlanner.tables(model(view, "t::Trades, t::Views", on)).contains(new DeploymentPlanner.Table(
+                    "t::Views", "V", false, true, true, List.of("t::D"), null)), on);
+        }
+        for (String on : List.of("t::Bricks", "t::Billed")) {
+            List<String> not = DeploymentPlanner.validate(model(view, "t::Trades, t::Views", on), "t::D");
+            assertTrue(not.stream().anyMatch(p -> p.contains("V") && p.contains("keeps business dates, which lite does not land")),
+                    not.toString());
+        }
+        // a key has one row at most on any one day, whatever its partition
+        String outside = "is partitioned by [P] (ingestPartitionColumns), which its key [ID] does not hold";
+        for (String read : List.of("Delta", "Snapshot", "TemporalSnapshot")) {
+            refused(dated.replace("Delta", read).replace("QTY: BigInt", "P: Varchar(8)[1]").replace("pk=[ ID ]",
+                    "pk=[ ID ] ingestPartitionColumns=[ P ]"), "t::File", outside);
+        }
+        List<String> said = DeploymentPlanner.validate(model(view.replace("AS_OF: StrictDate[1]", "AS_OF: StrictDate[1], P:"
+                + " Varchar(8)[1]").replace("pk=[ ID ] businessTemporalField", "pk=[ ID ] ingestPartitionColumns=[ P ]"
+                        + " businessTemporalField"), "t::Trades, t::Views", "t::File"), "t::D");
+        assertTrue(said.stream().anyMatch(p -> p.contains("t::Views.V " + outside)), said.toString());
+        // a view's rows are none of the ingest's files, however those are read
+        assertEquals(List.of(), problems("Ingest t::Trades Snapshot<CSV> writeMode=BatchMilestoned [ TRADES( ID: Varchar(20)[1],"
+                + " AS_OF: StrictDate[1], TILL: StrictDate ) pk=[ ID ]; V( |#I{t::Trades.TRADES}#->latest()->select(~[ID, AS_OF,"
+                + " TILL]) ) pk=[ ID ] temporalPassThrough=TemporalPassThrough(lakeFrom='AS_OF', lakeThru='TILL')"
+                + " writeMode=BatchMilestonedBusinessTemporal; ]", "t::File"));
         String version = "preprocessors=[ TakeMaxVersionFieldRecord(versionField='V', requireIncreasingVersion=true) ]";
         refused(dated.replace("QTY: BigInt", "V: BigInt[1]").replace("pk=[ ID ]", "pk=[ ID ] " + version), "t::File",
                 "lite does not compare a version with those kept of a day yet");
@@ -1395,9 +1426,9 @@ class HistoryPlannerTest {
         ExecutionPlan plan = Compiler.query(ctx, "|#I{t::Trades.TRADES}#").executionPlan("t::D");
         ExecutionPlan.Database on = ((ExecutionPlan.TdsResult) plan.root()).sql().target().database();
         assertEquals("t::Server", ((ExecutionPlan.Database.Declared) on).connection().qualifiedName());
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null)),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null)),
                 DeploymentPlanner.tables(ctx));
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of(),
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of(),
                 "the deployment t::D keeps its history alone, with no live tables to open")),
                 DeploymentPlanner.tables(model(appended(TRADES), "t::Trades", "t::Billed")));
         assertEquals(List.of(), DeploymentPlanner.onConnect(ctx, "t::D"));
@@ -1411,8 +1442,8 @@ class HistoryPlannerTest {
     void aPageOpensTheTablesOfAHistoryItsOwnDatabaseKeeps() {
         ModelContext ctx = model(appended(TRADES) + "\nIngest t::Views [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) )"
                 + " pk=[ ID ] writeMode=BatchMilestoned; ]", "t::Trades, t::Views", "t::File");
-        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, List.of("t::D"), null),
-                new DeploymentPlanner.Table("t::Views", "BIG", false, true, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
+        assertEquals(List.of(new DeploymentPlanner.Table("t::Trades", "TRADES", false, false, false, List.of("t::D"), null),
+                new DeploymentPlanner.Table("t::Views", "BIG", false, true, false, List.of("t::D"), null)), DeploymentPlanner.tables(ctx));
         assertEquals(java.util.Set.of("t::D"), DeploymentPlanner.histories(ctx).keySet());
         assertEquals(java.util.Map.of(), DeploymentPlanner.histories(model(appended(TRADES), "t::Trades", "t::Server")));
     }

@@ -4,6 +4,7 @@ load, a refresh and a deploy, are test_server_kerberos.py's."""
 
 import contextlib
 import http.server
+import itertools
 import json
 import os
 import re
@@ -57,7 +58,7 @@ def lites_server():
 class TheServersValues(TheValues):
     def test_each_value_is_the_one_every_runner_answers(self):
         with lites_server() as lite:
-            self.said("type: DuckDB; specification: DuckDB { }; auth: Test;", server=lite)
+            self.said("type: DuckDB; specification: DuckDB { }; auth: Test;", where="server", server=lite)
             # a pivot whose columns only the data names, which Python refuses by itself
             model = TYPED["model"].replace("{CONNECTION}", "type: DuckDB; specification: DuckDB { }; auth: Test;")
             pivot = "|#TDS\n  day:Integer, side:String, n:Integer\n  1, buy, 2\n  1, sell, 3\n#->pivot(~[side], ~[n: x|$x.n : y|$y->sum()])"
@@ -95,13 +96,14 @@ class WhatIsAsked(unittest.TestCase):
     """A stand-in for the server: each request it is sent, and the next of ``answers`` for it."""
 
     def setUp(self):
-        self.asked, self.answers = [], []
+        self.asked, self.answers, self.tokens = [], [], []
         case = self
 
         class Handler(http.server.BaseHTTPRequestHandler):
             def answered(self):
                 sent = self.rfile.read(int(self.headers["Content-Length"]))
                 case.asked.append((self.command, self.path, self.headers["Authorization"], sent))
+                case.tokens.append((self.headers["X-Snowflake-Token"], self.headers["X-Snowflake-Token-Type"]))
                 status, body, *headers = case.answers.pop(0)
                 self.send_response(status)
                 for name, value in headers:
@@ -207,6 +209,21 @@ class WhatIsAsked(unittest.TestCase):
         self.answers = [(502, b"")]
         with self.assertRaisesRegex(server.NoAnswer, "^trades.csv was not sent, and nothing landed: .*answered 502"):
             self.load()
+
+    def test_a_snowflake_token_goes_with_each_request_that_opens_a_database_and_never_in_the_clear(self):
+        # one that is new each time it is asked for, as a company's sign-in service gives it
+        given = (("OAUTH", f"the token {n}") for n in itertools.count(1))
+        self.lite = ll.LiteServer(self.address, snowflake=lambda: next(given))
+        value = {"columns": [{"name": "value", "type": "Integer"}], "rows": [[1]]}
+        self.answers = [(200, {"query": {}}), (200, value), (200, {}), (200, {"rows": [], "next": []})]
+        ll.run_query("the model", "|1", "t::RT", server=self.lite)
+        self.load()
+        # a file and the load of it are one person's by one token
+        self.assertEqual(self.tokens, [(None, None), ("the token 1", "OAUTH")] + [("the token 2", "OAUTH")] * 2)
+        self.assertFalse(any(b"the token" in sent or "token" in path for _, path, _, sent in self.asked))
+        with self.assertRaisesRegex(ValueError, "the way is not https"):
+            ll.LiteServer("http://lite.example.com", snowflake=lambda: ("OAUTH", "the token"))
+        ll.LiteServer("https://lite.example.com", snowflake=lambda: ("OAUTH", "the token"))
 
     def test_nobodys_ticket_goes_where_the_server_points(self):
         self.answers = [(307, b"", ("Location", self.address + "/elsewhere"))]

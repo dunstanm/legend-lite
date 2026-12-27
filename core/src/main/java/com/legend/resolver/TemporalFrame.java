@@ -563,7 +563,7 @@ final class TemporalFrame {
         requireOneDate(pipe, strat);
         var rt0 = rootTable(pipe);
         var ms0 = rt0 == null ? null
-                : ctx.findTableMilestoning(rt0.store(), rt0.table())
+                : DatedReads.dates(ctx, rt0)
                         .orElse(null);
         String f0 = null;
         String t0 = null;
@@ -901,7 +901,7 @@ final class TemporalFrame {
         requireOneDate(right, MilestoningStrategy.BITEMPORAL);
         TypedTableReference rt = rootTable(right);
         var ms = rt == null ? null
-                : ctx.findTableMilestoning(rt.store(), rt.table()).orElse(null);
+                : DatedReads.dates(ctx, rt).orElse(null);
         // a dataset's rows are at their processing date already: one for all of them, whatever each asks of its business
         boolean known = ms != null && ms.batches() != null;
         if (known && pCol != null) {
@@ -1070,7 +1070,7 @@ final class TemporalFrame {
                 && root.dateFor(temporalStrategy(cs.classFqn())) == null) {
             TypedTableReference rt = rootTable(cs.pipeline());
             var ms = rt == null ? null
-                    : ctx.findTableMilestoning(rt.store(), rt.table())
+                    : DatedReads.dates(ctx, rt)
                             .orElse(null);
             if (pa.property().equals("businessDate") && ms != null
                     && ms.business() != null
@@ -1215,7 +1215,7 @@ final class TemporalFrame {
             requireOneDate(hopRows, temporalStrategy(hopClass));
             TypedTableReference rt = rootTable(hopRows);
             var ms = rt == null ? null
-                    : ctx.findTableMilestoning(rt.store(), rt.table())
+                    : DatedReads.dates(ctx, rt)
                             .orElse(null);
             MilestoningStrategy strat = temporalStrategy(hopClass);
             String fromCol;
@@ -1334,7 +1334,7 @@ final class TemporalFrame {
         requireOneDate(right, strat);
         TypedTableReference rt = rootTable(right);
         var ms = rt == null ? null
-                : ctx.findTableMilestoning(rt.store(), rt.table()).orElse(null);
+                : DatedReads.dates(ctx, rt).orElse(null);
         String fromCol;
         String thruCol;
         boolean inclusive;
@@ -1512,7 +1512,7 @@ final class TemporalFrame {
         }
         TypedTableReference root = rootTable(pipe);
         var ms = root == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         return stampWithBlock(pipe, date, strategy, classFqn, root, ms);
     }
 
@@ -2065,7 +2065,7 @@ final class TemporalFrame {
         }
         TypedTableReference root = rootTable(pipe);
         var ms = root == null ? null
-                : ctx.findTableMilestoning(root.store(), root.table()).orElse(null);
+                : DatedReads.dates(ctx, root).orElse(null);
         String fromCol;
         String thruCol;
         String snapCol;
@@ -2645,7 +2645,7 @@ final class TemporalFrame {
     /** Any table scan in the pipeline carrying a SNAPSHOT milestoning block. */
     boolean hasSnapshotScan(TypedSpec pipeline) {
         if (pipeline instanceof TypedTableReference tr) {
-            var ms = ctx.findTableMilestoning(tr.store(), tr.table()).orElse(null);
+            var ms = DatedReads.dates(ctx, tr).orElse(null);
             return ms != null
                     && ((ms.business() != null && ms.business().snapshotDate() != null)
                         || (ms.processing() != null
@@ -2916,7 +2916,7 @@ final class TemporalFrame {
                 dCol.name(), new ExprType(dCol.type(), one));
         TypedTableReference baseRoot = rootTable(base);
         var baseMs = baseRoot == null ? null
-                : ctx.findTableMilestoning(baseRoot.store(), baseRoot.table())
+                : DatedReads.dates(ctx, baseRoot)
                         .orElse(null);
         if (baseMs == null) {
             throw new MappingResolutionException("getAllForEachDate of '"

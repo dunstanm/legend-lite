@@ -533,6 +533,20 @@ public class DuckDb extends AnsiSqlRenderer {
         super(LEXICON);
     }
 
+    private DuckDb(NamedValues names) {
+        super(LEXICON, names);
+    }
+
+    @Override
+    public RenderedStatement renderNamed(com.legend.sql.SqlQuery query) {
+        return named(query, new DuckDbValues());
+    }
+
+    @Override
+    public RenderedStatement renderNamed(com.legend.sql.SqlDml dml) {
+        return named(dml, new DuckDbValues(), DuckDb::new);
+    }
+
     /** DuckDB DDL: a store FLOAT is DOUBLE (H2's FLOAT is double
      *  precision; DuckDB's is single), a BIT column is BOOLEAN.
      *  Identifiers follow the ONE DuckDB rule ({@code ident}: the DuckDB

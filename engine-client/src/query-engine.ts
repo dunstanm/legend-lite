@@ -9,6 +9,7 @@ import type { Plan } from './relation-type.ts';
 import type { Receipt } from './receipt.ts';
 import type { ResultTable, Scalar } from './result.ts';
 import type { PlannedSql } from './planned-sql.ts';
+import type { PlanValue } from './requests.ts';
 
 /** A raw read's column: its name and values, and NO Pure type -- no compiler typed it. */
 export interface RawColumn {
@@ -80,8 +81,10 @@ export interface QueryEngine {
    * checkParameters: 2026-11-17, the edge program's HOST stream); an engine that binds none refuses them by name, never
    * runs the text alone. `sites`: what its raises mean, where its plan gives them.
    */
-  run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: readonly (string | number | bigint | boolean | null)[],
+  run(sql: PlannedSql, epoch: number, signal?: AbortSignal, params?: readonly PlanValue[],
     sites?: readonly Site[]): Promise<RawTable>;
+  /** Each statement that `run` sends goes by itself, to a session that its server has set up (`PlanSession.alone`). */
+  readonly alone?: boolean;
   close(): Promise<void>;
 }
 
@@ -96,7 +99,7 @@ export interface PointedEngine extends QueryEngine {
 export interface HeldConnection {
   /** A statement's rows, each its values by column; one with values to bind, prepared and run with them (refused by
    *  name where the connection prepares none). `sites`: what its raises mean, where its plan gives them. */
-  rows(sql: PlannedSql, params: readonly (string | number | bigint | boolean | null)[], sites?: readonly Site[]): Promise<unknown[][]>;
+  rows(sql: PlannedSql, params: readonly PlanValue[], sites?: readonly Site[]): Promise<unknown[][]>;
   /** A statement's answer decoded as the engine's queries are (a catalog read inside the hold). */
   table(sql: PlannedSql, sites?: readonly Site[]): Promise<RawTable>;
   /**

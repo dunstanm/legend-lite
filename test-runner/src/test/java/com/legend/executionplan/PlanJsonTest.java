@@ -206,15 +206,15 @@ class PlanJsonTest {
                 List.of(), null, Map.of(), null));
     }
 
-    /** A statement that takes values reads back with each named once, of both kinds; one that takes none names none. */
+    /** A statement that takes values reads back with each named once, of each kind; one that takes none names none. */
     @Test
     void aStatementReadsBackWithItsValuesNamed() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         List<Slot> slots = List.of(new Slot("", new ExecutionPlan.Binding.Key(1)), new Slot("n", new ExecutionPlan.Binding.One("BIGINT", null)));
         List<ExecutionPlan.Region> regions = List.of(new ExecutionPlan.Region(7, 12, "", ", ", "NULL", 0, 1, List.of(12)));
         ExecutionPlan.Named named = new ExecutionPlan.Named("select ($2)[1 + ] = c, $1",
-                List.of(new ExecutionPlan.Named.Value.Parameter("n", false), new ExecutionPlan.Named.Value.Parameter("s", true),
-                        new ExecutionPlan.Named.Value.Keys(1)),
+                List.of(new ExecutionPlan.Named.Value.Parameter("n", false, true), new ExecutionPlan.Named.Value.Parameter("s", true, false),
+                        new ExecutionPlan.Named.Value.Keys(1), new ExecutionPlan.Named.Value.Payload("d1")),
                 List.of(new ExecutionPlan.Region(7, 21, "", ", ", null, 0, 0, List.of(16))));
         Sql body = new Sql("select ? = c, ?", slots, t, null, regions, null, Map.of(), List.of(), null, null, named);
         ExecutionPlan plan = ExecutionPlan.reading(List.of(), new ExecutionPlan.Keyed(new Sql("select k, k", List.of(), t, null),
@@ -322,7 +322,7 @@ class PlanJsonTest {
         // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5); 70 since 2026-12-26: a statement that asks
         // nothing of its session says so (docs/designs/2026-12-26-query-from-anywhere.md, step 1); 71 the same day: a
         // delivered file's text is the one value of a statement (the same page's step 2)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":72,"), json);
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":73,"), json);
     }
 
     /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
@@ -476,17 +476,18 @@ class PlanJsonTest {
      *  read as a v65 one; a v65 plan (a csv format of one header line and a quote, always) never read as a v66 one; a
      *  v66 plan (a JSON array's keys of their own) never read as a v67 one; a v67 plan (no file its database reads where
      *  it is) never read as a v68 one; a v68 plan (no count behind a raise's token) never read as a v69 one; a v69 plan
-     *  never read as a v70 one; a v70 plan never read as a v71 one; a v71 plan never read as a v72 one. */
+     *  never read as a v70 one; a v70 plan never read as a v71 one; a v71 plan never read as a v72 one;
+     *  a v72 plan never read as a v73 one. */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71)) {
-            String older = json.replace("\"version\":72,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72)) {
+            String older = json.replace("\"version\":73,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
-            assertTrue(refused.getMessage().contains("not a legend-lite-plan v72 plan (format legend-lite-plan, version "
+            assertTrue(refused.getMessage().contains("not a legend-lite-plan v73 plan (format legend-lite-plan, version "
                     + old + ")"), refused.getMessage());
         }
     }
@@ -508,7 +509,7 @@ class PlanJsonTest {
     void anotherFormatIsRefusedByName() {
         var refused = assertThrows(IllegalArgumentException.class,
                 () -> PlanJson.read("{\"_type\":\"simple\",\"rootExecutionNode\":{}}"));
-        assertTrue(refused.getMessage().contains("not a legend-lite-plan v72 plan"), refused.getMessage());
+        assertTrue(refused.getMessage().contains("not a legend-lite-plan v73 plan"), refused.getMessage());
     }
 
     /**

@@ -123,13 +123,13 @@ export class TabEngine implements LiteEngine {
 }
 
 /** `query/run` on `engine`, a `databaseType`: `query` of `model` planned by `planner`, then its plan run there. */
-export async function queryRunOn(engine: Pick<QueryEngine, 'run'>, databaseType: string, planner: QuerySource, model: string, query: Lambda,
+export async function queryRunOn(engine: Pick<QueryEngine, 'run' | 'alone'>, databaseType: string, planner: QuerySource, model: string, query: Lambda,
   runtime: string, params: Readonly<Record<string, ParameterValue>> = {}, signal?: AbortSignal): Promise<LiteAnswer> {
   // planned outside the run (a run plans nothing: run-frame.ts), then run inside one
   const plan = await planner.queryPlan(model, query, runtime);
   const { shape } = stated(plan);
   const answered = await inRun('a query', () => runPlanRows(plan, {
-    databaseType,
+    databaseType, alone: engine.alone ?? false,
     // each statement on the engine, its values bound in order, its rows as its decoder read them
     run: async (statement, values, sites) => rowsOf(await engine.run(statement, 0, signal, values, sites)),
   }, { parameters: params }));

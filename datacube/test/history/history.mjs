@@ -42,6 +42,10 @@ Ingest desk::Views
 ]
 
 Deployment desk::Kept { deploys: [ desk::Trades, desk::Views, desk::Desk ]; history: desk::History; }
+Ingest desk::Positions Delta<CSV(parseHeader=true, quoteCharacter='"')> businessTemporalField=AS_OF writeMode=BatchMilestonedBusinessTemporal
+[ POSITION( ID: Varchar(12)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]
+
+Deployment desk::Dated { deploys: [ desk::Positions ]; history: desk::OfDates; }
 Deployment desk::Other { deploys: [ desk::Trades ]; history: desk::Elsewhere; }
 
 ###DataProduct
@@ -54,6 +58,7 @@ Database desk::DB ( )
 ###Connection
 RelationalDatabaseConnection desk::History { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test; }
 RelationalDatabaseConnection desk::Elsewhere { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'elsewhere.duckdb'; }; auth: Test; }
+RelationalDatabaseConnection desk::OfDates { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'dates.duckdb'; }; auth: Test; }
 RelationalDatabaseConnection desk::OfDay { store: desk::DB; type: DuckDB; specification: DuckDB { path: 'day.duckdb'; }; auth: Test; }
 `;
 const PROJECT = { groupId: 'test', artifactId: 'history', versionId: '1.0.0' };
@@ -91,7 +96,7 @@ if (process.argv.includes('--serve')) {
 
 const said = checks();
 const browser = await chromium.launch();
-const page = await browser.newPage({ viewport: { width: 1400, height: 900 } });
+const page = await browser.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: 2 });
 page.on('pageerror', (e) => said.check('no error of the page\'s', false, e.message));
 page.on('console', (m) => { if (m.type() === 'error') console.log(`console: ${m.text()}`); });
 page.on('dialog', (d) => void (d.type() === 'beforeunload' ? d.accept() : d.dismiss()));
@@ -122,13 +127,13 @@ const asked = async (ask, deployment = 'desk::Kept') => {
 let shots = 0;
 let watched = false;
 let alerts = 0;
-const load = (text, id = '') => asked(async (button) => {
+const load = (text, id = '', deployment = 'desk::Kept') => asked(async (button) => {
   await button('Load a file…').click();
   await page.locator('.dc-picker-list input[type=file]').setInputFiles({ name: 'trades.csv', mimeType: 'text/csv', buffer: Buffer.from(text) });
   await page.locator('.dc-picker-list input[type=text]').fill(id);
   if (await page.locator('.dc-picker-search').isEnabled()) throw new Error('a search would throw away the form and what its command answers');
   await button('Load').click();
-});
+}, deployment);
 const refresh = () => asked(async (button) => {
   await button('Refresh…').click();
   await button('Refresh').click();
@@ -137,6 +142,17 @@ const query = (id) => added('saved', async () => {
   await page.locator(`.dc-picker-row[data-query="${id}"]`).click();
   await page.locator('.dc-picker-row[data-deployment="desk::Kept"]').click();
 });
+
+/** The page saved as `name`, and opened again after an empty one. */
+const savedAndOpened = async (name) => {
+  await menu('Save As…');
+  await page.fill('.dc-save-input', name);
+  await page.locator('.dc-save-foot .dc-primary').click();
+  await page.locator('.dc-save').waitFor({ state: 'detached' });
+  await menu('New Page');
+  await menu('Open…');
+  await page.locator('#cubelib .dc-lib-row', { hasText: name }).locator('.dc-lib-button', { hasText: 'Open' }).click();
+};
 
 const EVERY = ['ID', 'QTY', 'LAKE_IN_ID', 'LAKE_OUT_ID'];
 const VERSIONS = [`a 10 1 1`, `a 15 2 ${OPEN}`, `b 5 1 ${OPEN}`];
@@ -251,16 +267,54 @@ try {
   same('and lands where the person says so', await answered('by-hand-anyway'), ['WAITED: batch 2 landed. Rows: 1 read, 0 added, 0 changed, 3 ended.', KEPT_HERE]);
   await page.keyboard.press('Escape');
 
-  await menu('Save As…');
-  await page.fill('.dc-save-input', 'The history');
-  await page.locator('.dc-save-foot .dc-primary').click();
-  await page.locator('.dc-save').waitFor({ state: 'detached' });
-  await menu('New Page');
-  await menu('Open…');
-  await page.locator('#cubelib .dc-lib-row', { hasText: 'The history' }).locator('.dc-lib-button', { hasText: 'Open' }).click();
+  await savedAndOpened('The history');
   same('a saved page reads them again: every version', await filled(trades, EVERY), VERSIONS);
   same('and as of batch 1', await filled(then, ['ID', 'QTY']), ['a 10', 'b 5']);
   same('and the first grid opened', await filled(empty, EVERY), VERSIONS);
+
+  // A DATASET THAT KEEPS BUSINESS DATES (docs/designs/2026-12-26-bitemporal-milestoning.md): one position, told of three
+  // times, asked for a day and as known at a batch
+  await menu('New Page');
+  for (const [batch, told] of ['2026-11-01,100', '2026-12-01,150', '2026-11-15,120'].entries()) {
+    const [line] = await load(`ID,AS_OF,QTY\nP1,${told}\n`, '', 'desk::Dated');
+    said.check(`what is told of P1, ${told}, lands`, line.startsWith(`POSITION: batch ${batch + 1} landed.`), line);
+  }
+  const positions = (day, batch, shot) => added('tables', async () => {
+    await tables('desk::Dated');
+    await page.locator('.dc-picker-row[data-offer="desk::Positions::POSITION"]').click();
+    const [on, at] = [asksFor('Business date'), asksFor('Batch')];
+    same("it is asked for a day, the latest to start with, and a batch", [await page.locator('.dc-picker-list .dc-picker-field-label').allTextContents(), await on.inputValue(), await at.inputValue()],
+      [['Business date (Date; %latest: the rows with no end; empty: every row)', 'Batch (Integer; empty: as known now)'], '%latest', '']);
+    if (shot) {
+      await page.screenshot({ path: outPath(shot) });
+      await at.fill('two');
+      await button('Open').click();
+      const refused = page.locator('.dc-picker-status.dc-failed');
+      await refused.waitFor();
+      said.check('a batch that is no whole number is refused in the window, the form kept', (await refused.textContent()).includes("Batch is a whole number from 1, or empty for now: 'two' is neither"), await refused.textContent());
+    }
+    if (day !== undefined) await on.fill(day);
+    await at.fill(batch);
+    await button('Open').click();
+  });
+  const asksFor = (name) => page.locator('.dc-picker-list label', { hasText: name }).locator('input');
+  const latest = await positions(undefined, '');
+  same('as the form starts: the last that is known', await filled(latest, ['ID', 'QTY']), ['P1 150']);
+  await page.screenshot({ path: outPath('business-date-grid.png') });
+  const asOfDay = await positions('2026-11-25', '');
+  same('a day, as known now', await filled(asOfDay, ['ID', 'QTY']), ['P1 120']);
+  const asThen = await positions('2026-11-25', '2', 'business-date-form.png');
+  same('that day, as known at batch 2', await filled(asThen, ['ID', 'QTY']), ['P1 100']);
+  same('the last that was known at batch 1', await filled(await positions(undefined, '1'), ['ID', 'QTY']), ['P1 100']);
+  const ROWS = [`P1 100 1 1`, `P1 100 2 2`, `P1 100 3 ${OPEN}`, `P1 120 3 ${OPEN}`, `P1 150 2 ${OPEN}`];
+  const everyRow = await positions('', '');
+  same('no day: every row ever landed', await filled(everyRow, EVERY), ROWS);
+  same('no day, at batch 2: every period as known then', await filled(await positions('', '2'), ['ID', 'QTY']), ['P1 100', 'P1 150']);
+  await savedAndOpened('A day');
+  same('a saved page reads the latest', await filled(latest, ['ID', 'QTY']), ['P1 150']);
+  same('and the day it was asked for', await filled(asOfDay, ['ID', 'QTY']), ['P1 120']);
+  same('and as known at batch 2', await filled(asThen, ['ID', 'QTY']), ['P1 100']);
+  same('and every row', await filled(everyRow, EVERY), ROWS);
 
   // what reads the table through another grid, and a grid kept off the page for the chart that reads it
   await menu('New Page');
