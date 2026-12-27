@@ -344,7 +344,7 @@ own_corpus.matched:src/test/java/com/legend/integration/DeclaredQuotedTableH2Tes
 
 own_corpus.matched:src/test/java/com/legend/integration/DeliveryFixtures.java	4
 
-own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	25
+own_corpus.matched:src/test/java/com/legend/integration/DistinctMappingIntegrationTest.java	26
 
 own_corpus.matched:src/test/java/com/legend/integration/DuckDBIntegrationTest.java	262
 
@@ -471,6 +471,8 @@ own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingComposi
 own_corpus.matched:src/test/java/com/legend/integration/RelationalMappingIntegrationTest.java	347
 
 own_corpus.matched:src/test/java/com/legend/integration/RenderCsvIntegrationTest.java	5
+
+own_corpus.matched:src/test/java/com/legend/integration/RoutesByTheirOwnJoinsTest.java	12
 
 own_corpus.matched:src/test/java/com/legend/integration/SQLiteIntegrationTest.java	2
 
@@ -631,6 +633,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
 own_corpus.matched:src/test/java/com/legend/normalizer/ValidationLineTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ViewsByEditionTest.java	8
+
+own_corpus.matched:src/test/java/com/legend/normalizer/ViewsThatReadEachOtherTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/WrittenNamesTest.java	18
 

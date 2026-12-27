@@ -15,9 +15,7 @@ import com.legend.model.AssociationMapping;
 import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
-import com.legend.model.DatabaseDefinition;
 import com.legend.model.FunctionDefinition;
-import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.MappingDefinition;
 import com.legend.model.PropertyMapping;
@@ -28,7 +26,6 @@ import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 /**
  * Association-mapping realization: multi-hop end injection (Option A), per-pair entry gathering, predicate-function synthesis (doc 5.6.1). Split from MappingNormalizer (the Doors split).
@@ -368,7 +365,6 @@ final class AssociationSynthesis {
      *  (it refuses a mapping of an association the model has not, whichever its kind). */
     static @com.legend.base.Nullable FunctionDefinition synthesizeAssociationMapping(ResolvedMapping md,
                                                                   int position,
-                                                                  ModelBuilder model,
                                                                   MappingLedger ledger) {
         AssociationMapping am = md.associationMappings().get(position);
         AssociationDefinition ad = java.util.Objects.requireNonNull(md.association(position),
@@ -376,10 +372,10 @@ final class AssociationSynthesis {
         ResolvedAssociation.Predicate resolved;
         switch (am) {
             case AssociationMapping.ModelJoin mj -> {
-                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, resolved(md, position), model);
+                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, resolved(md, position));
             }
             case AssociationMapping.Cross xs -> {
-                return MappingNormalizer.synthesizeXStoreMapping(md, xs, ad, resolved(md, position), model);
+                return MappingNormalizer.synthesizeXStoreMapping(md, xs, ad, resolved(md, position));
             }
             case AssociationMapping.Relational rel -> resolved = resolved(md, position);
         }
@@ -428,8 +424,7 @@ final class AssociationSynthesis {
         // ENGINE RULE: an end written with a set id (prop[sourceId, targetId])
         // anchors on THAT set (RelationalValidator.validateAssociationId); an
         // end without one keeps the class rule below
-        EndAnchors anchors = endAnchors(java.util.Objects.requireNonNull(resolved.anchors(),
-                "the ends' tables of an association's predicate line"), firstJoin, resolved.join());
+        EndAnchors anchors = resolved.anchors() == null ? null : resolved.anchors().get();
         if (anchors == null) {
             // WITHHELD, with the reason recorded: navigating this association
             // is loud at resolve time, and before audit 2026-09-15 P3-3 the
@@ -470,14 +465,8 @@ final class AssociationSynthesis {
             ClassMapping srcSet = md.set(firstAm.sourceSetId());
             targetIsA = srcSet != null && srcSet.className().equals(classB);
         }
-        SetNode predicateBody = buildAssocPredicateBody(firstJoin, java.util.Objects.requireNonNull(resolved.join(),
-                        "the join of an association's predicate"), classA,
-                classB, srcRow, tgtRow, am.associationName(), md, model, targetIsA,
-                anchors.a().table(), anchors.b().table());
-        // predicateBody's tgtRow reads the JOIN's landing table; the call
-        // declares tgtRow's row type as classB's ~mainTable. Those must be
-        // the SAME table or the lambda would silently mistype (checked
-        // inside buildAssocPredicateBody, which knows the landing table).
+        SetNode predicateBody = predicate(java.util.Objects.requireNonNull(resolved.landed(),
+                "the join of an association's predicate").found(), anchors.a().table(), srcRow, tgtRow, targetIsA, md);
 
         SetNode.Row a = new SetNode.Row("a");
         SetNode.Row b = new SetNode.Row("b");
@@ -489,8 +478,8 @@ final class AssociationSynthesis {
         // re-deriving them from the classes' mappings.
         SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
                 a, b,
-                ViewRelation.sourceRefFor(anchors.a(), model, md),
-                ViewRelation.sourceRefFor(anchors.b(), model, md),
+                anchors.a().rows(md.views()),
+                anchors.b().rows(md.views()),
                 new SetNode.Lambda(List.of(srcRow, tgtRow),
                                          List.of(predicateBody))));
 
@@ -529,19 +518,15 @@ final class AssociationSynthesis {
      * when neither end is visible (there is nothing to orient the join
      * by) or the join does not name exactly one other table. */
     /** The two ends' anchor tables, {@code a} for classA and {@code b} for classB. */
-    record EndAnchors(LegacyMappingDefinition.TableReference a,
-            LegacyMappingDefinition.TableReference b) {
+    record EndAnchors(StoreRelation a, StoreRelation b) {
     }
 
     /** The two ends' OWN anchors for an association mapping's line, {@code a} for classA and {@code b} for
      *  classB, either null when that end has no table this mapping sees. */
-    record OwnAnchors(LegacyMappingDefinition.@com.legend.base.Nullable TableReference a,
-            LegacyMappingDefinition.@com.legend.base.Nullable TableReference b) {
+    record OwnAnchors(@com.legend.base.Nullable StoreRelation a, @com.legend.base.Nullable StoreRelation b) {
     }
 
-    /** {@code line}'s own anchors (the engine's rule, {@link #endAnchor}): ONE answer, read by the predicate's
-     *  synthesis ({@link #endAnchors}) and by the record (MappingReferences, which looks the line's join up
-     *  exactly where the synthesis does). */
+    /** {@code line}'s own anchors (the engine's rule, {@link #endAnchor}). */
     static OwnAnchors lineAnchors(ResolvedMapping md, AssociationDefinition ad, AssociationPropertyMapping line,
             ModelBuilder model) {
         String srcId = line.sourceSetId();
@@ -552,118 +537,91 @@ final class AssociationSynthesis {
                 endAnchor(md, ad.property2().targetClassFqn(), onProperty1 ? srcId : tgtId, model));
     }
 
-    private static @com.legend.base.Nullable EndAnchors endAnchors(OwnAnchors own, PropertyMapping.Join join,
-            DatabaseDefinition.@com.legend.base.Nullable JoinDefinition resolved) {
-        LegacyMappingDefinition.TableReference a = own.a();
-        LegacyMappingDefinition.TableReference b = own.b();
+    static @com.legend.base.Nullable EndAnchors endAnchors(OwnAnchors own, String joinDb,
+            ModelBuilder.IndexedJoin join, ModelBuilder model) {
+        StoreRelation a = own.a();
+        StoreRelation b = own.b();
         if (a != null && b != null) {
             return new EndAnchors(a, b);
         }
-        if ((a == null && b == null) || join.joins().size() != 1) {
+        StoreRelation known = a != null ? a : b;
+        if (known == null) {
             return null;
         }
-        JoinChainElement hop = join.joins().get(0);
-        String db = hop.databaseName() != null ? hop.databaseName() : join.database();
-        DatabaseDefinition.JoinDefinition jd = java.util.Objects.requireNonNull(resolved,
-                "the join an association's end takes its table from");
-        LegacyMappingDefinition.TableReference known =
-                java.util.Objects.requireNonNull(a != null ? a : b);
-        String other;
-        if (MappingNormalizer.containsTargetColumnRef(jd.operation())) {
-            other = known.table();   // a self-join: {target} is the same table
-        } else {
-            Set<String> tables = new java.util.LinkedHashSet<>();
-            RelOpTranslator.collectTablesIn(jd.operation(), tables);
-            tables.remove(known.table());
-            if (tables.size() != 1) {
-                return null;
-            }
-            other = tables.iterator().next();
+        if (join.navigates()) {
+            throw RelOpTranslator.gap("JoinNavigation inside join condition");
         }
-        LegacyMappingDefinition.TableReference derived =
-                new LegacyMappingDefinition.TableReference(db, other);
-        return a != null ? new EndAnchors(a, derived)
-                : new EndAnchors(derived, java.util.Objects.requireNonNull(b));
+        String other = join.landsOn(known.table());     // a self-join: {target} is the same table
+        if (other == null) {
+            return null;
+        }
+        StoreRelation derived = StoreRelation.of(new LegacyMappingDefinition.TableReference(joinDb, other), model);
+        return a != null ? new EndAnchors(a, derived) : new EndAnchors(derived, known);
     }
 
-    /** {@code targetIsA}: on a self-join, {@code {target}} is classA's row
-     * (the table-named side classB's) — see synthesizeAssociationMapping. */
-    static SetNode buildAssocPredicateBody(PropertyMapping.Join join,
-                                                             DatabaseDefinition.JoinDefinition jd,
-                                                             String classA, String classB,
-                                                             SetNode.Row srcRow, SetNode.Row tgtRow,
-                                                             String associationName,
-                                                             ResolvedMapping md,
-                                                             ModelBuilder model,
-                                                             boolean targetIsA,
-                                                             String sourceTable,
-                                                             String classBTable) {
-        if (join.joins().size() == 1) {
-            JoinChainElement hop = join.joins().get(0);
-            String hopDb = hop.databaseName() != null ? hop.databaseName() : join.database();
-            // The synthesized legacyAssocPredicate call declares tgtRow's row
-            // type as classB's ~mainTable; the join must actually land there,
-            // or the lambda's column reads would silently mistype.
-            RelationalOperation cond2 = MappingNormalizer.resolveViewRefsInJoin(
-                    jd.operation(), hopDb, sourceTable, model, md,
-                    model.findView(hopDb, sourceTable).isPresent() ? sourceTable : null,
-                    null,
-                    model.findView(hopDb, classBTable).isPresent() ? classBTable : null,
-                    /*anySide*/ true);
-            String targetTable = MappingNormalizer.determineTargetTable(cond2, sourceTable,
-                    hop.joinName(), associationName, 1, md.qualifiedName());
-            if (!targetTable.equals(classBTable)) {
-                // a join landing on classB's OWN main source is fine even
-                // when that source is a VIEW — the class-source override
-                // already expands it, so tgtRow IS the view relation's row
-                // (declared column names); any OTHER view target stays a
-                // named wall
-                MappingNormalizer.requireNonViewTarget(targetTable, hopDb,
-                        hop.joinName(), model, md);
-            }
-            if (!targetTable.equals(classBTable)) {
-                throw new NotImplementedException(
-                        "AssociationMapping join '" + hop.joinName() + "' lands on table '"
-                      + targetTable + "' but the target end class '" + classB
-                      + "' is mapped to ~mainTable '" + classBTable + "'; an "
-                      + "association joining through a non-mainTable row is not "
-                      + "supported. Association='" + associationName + "', mapping="
-                      + md.qualifiedName());
-            }
-            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(cond2);
-            SetNode.Row tableSide = swap ? tgtRow : srcRow;
-            SetNode.Row targetSide = swap ? srcRow : tgtRow;
-            Map<String, SetNode> condScope = new LinkedHashMap<>();
-            condScope.put(sourceTable, tableSide);
-            if (!targetTable.equals(sourceTable)) condScope.put(targetTable, targetSide);
-            // translate the SAME view-resolved tree the target was picked
-            // from — raw refs name pre-resolution tables (T1.10)
-            return RelOpTranslator.translate(cond2, condScope, targetSide, /*rowBind*/ null,
-                    RelOpTranslator.PipelineView.outside(true, md.names()));
-        }
-        // Unreachable: multi-hop associations are intercepted in
-        // synthesizeAssociationMapping (returns null) and realized as per-end
-        // navigation injected into the class realizing functions (Option A;
-        // see docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.1b). A (A,B)->Boolean
-        // predicate cannot bind the intermediate row(s). This guard fires only
-        // if that interception is bypassed — a compiler invariant violation:
-        // a bug, never a model error (the normalizer on demand, 2026-12-16)
-        throw new IllegalStateException(
-                "Multi-hop AssociationMapping for '" + associationName + "' ("
-              + join.joins().size() + " join hops) reached the predicate "
-              + "builder; it should have been handled by per-end injection. "
-              + "Mapping=" + md.qualifiedName());
+    /** The one hop of a predicate's line, {@code join} read from {@code hopDb}, between the tables of {@code ends}:
+     *  its condition, {@code on}, each plain view it names but an end's own read as the table that reads, and the
+     *  table it lands on, the second end's. */
+    record Landed(RelationalOperation on, String table) {
     }
 
-    /** The predicate ANCHOR table for an association end: the class's own
-     * root/sole set's ~mainTable, or — for a class mapped ONLY as an
-     * EMBEDDED block — the OWNING set's main table (engine: an embedded
+    static Landed landed(ModelBuilder.IndexedJoin join, String joinName, String hopDb, EndAnchors ends,
+            String association, AssociationDefinition ad, ResolvedMapping md, ModelBuilder model) {
+        String sourceTable = ends.a().table();
+        String classBTable = ends.b().table();
+        if (!Landing.mayReadAView(join, model) && classBTable.equals(join.landsOn(sourceTable))) {
+            return new Landed(join.on(), classBTable);
+        }
+        RelationalOperation on = MappingNormalizer.resolveViewRefsInJoin(
+                join.on(), hopDb, sourceTable, model, md.views(), md,
+                model.findView(hopDb, sourceTable).isPresent() ? sourceTable : null,
+                model.findView(hopDb, classBTable).isPresent() ? classBTable : null,
+                /*anySide*/ true);
+        String targetTable = MappingNormalizer.determineTargetTable(on, sourceTable,
+                joinName, association, 1, md.qualifiedName());
+        if (!targetTable.equals(classBTable)) {
+            // a join landing on classB's OWN main source is fine even
+            // when that source is a VIEW — the class-source override
+            // already expands it, so tgtRow IS the view relation's row
+            // (declared column names); any OTHER view target stays a
+            // named wall
+            MappingNormalizer.requireNonViewTarget(targetTable, hopDb, joinName, model, md);
+            // the call declares tgtRow's row type as classB's ~mainTable; the
+            // join must actually land there, or the lambda's column reads
+            // would silently mistype
+            throw new NotImplementedException(
+                    "AssociationMapping join '" + joinName + "' lands on table '"
+                  + targetTable + "' but the target end class '" + ad.property2().targetClassFqn()
+                  + "' is mapped to ~mainTable '" + classBTable + "'; an "
+                  + "association joining through a non-mainTable row is not "
+                  + "supported. Association='" + association + "', mapping="
+                  + md.qualifiedName());
+        }
+        return new Landed(on, targetTable);
+    }
+
+    /** The predicate over the two ends' rows, {@code sourceTable} the first end's. {@code targetIsA}: on a self-join,
+     *  {@code {target}} is classA's row (the table-named side classB's) — see synthesizeAssociationMapping. */
+    private static SetNode predicate(Landed landed, String sourceTable, SetNode.Row srcRow, SetNode.Row tgtRow,
+            boolean targetIsA, ResolvedMapping md) {
+        boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(landed.on());
+        SetNode.Row tableSide = swap ? tgtRow : srcRow;
+        SetNode.Row targetSide = swap ? srcRow : tgtRow;
+        Map<String, SetNode> condScope = new LinkedHashMap<>();
+        condScope.put(sourceTable, tableSide);
+        if (!landed.table().equals(sourceTable)) condScope.put(landed.table(), targetSide);
+        return RelOpTranslator.translate(landed.on(), condScope, targetSide, /*rowBind*/ null,
+                RelOpTranslator.PipelineView.outside(true, md.names()));
+    }
+
+    /** The set whose table ANCHORS an association end in the predicate: the class's own
+     * root/sole set, or — for a class mapped ONLY as an
+     * EMBEDDED block — the OWNING set (engine: an embedded
      * set implementation shares its owner's table; Join Firm_Organizations
-     * anchors on PERSON_FIRM_DENORM). Null when neither resolves. */
-    static LegacyMappingDefinition.@com.legend.base.Nullable TableReference
-            anchorTableOf(ResolvedMapping md, String classFqn,
+     * anchors on PERSON_FIRM_DENORM). Null when neither has a table. */
+    static ClassMapping.@com.legend.base.Nullable Relational anchorOf(ResolvedMapping md, String classFqn,
             ModelBuilder model) {
-        LegacyMappingDefinition.TableReference own = md.mainOf(classFqn);
+        ClassMapping.Relational own = md.readFrom(classFqn);
         if (own != null) {
             return own;
         }
@@ -683,11 +641,8 @@ final class AssociationSynthesis {
                     TypeExpression pt = owner == null ? null
                             : model.knowledge().propertyType(owner, pm.propertyName());
                     if (pt instanceof TypeExpression.NameRef nr
-                            && nr.name().equals(classFqn)) {
-                        LegacyMappingDefinition.TableReference mt = md.mainOf(rcm);
-                        if (mt != null) {
-                            return mt;
-                        }
+                            && nr.name().equals(classFqn) && md.mainNameOf(rcm) != null) {
+                        return rcm;
                     }
                 }
             }
@@ -696,29 +651,24 @@ final class AssociationSynthesis {
     }
 
     /** One end's anchor: the set its id names when written and resolvable
-     * (the engine's rule), else the class's ({@link #anchorTableOf}). An
+     * (the engine's rule), else the class's ({@link #anchorOf}). An
      * unresolvable id is only a WARNING in the engine
      * (validateAssociationId's useWarning), so the class rule stands in. */
-    private static LegacyMappingDefinition.@com.legend.base.Nullable TableReference endAnchor(
-            ResolvedMapping md, String classFqn, @com.legend.base.Nullable String setId,
-            ModelBuilder model) {
-        if (setId != null) {
-            LegacyMappingDefinition.TableReference byId = anchorOfSet(md, setId);
-            if (byId != null) {
-                return byId;
-            }
-        }
-        return anchorTableOf(md, classFqn, model);
+    private static @com.legend.base.Nullable StoreRelation endAnchor(ResolvedMapping md, String classFqn,
+            @com.legend.base.Nullable String setId, ModelBuilder model) {
+        ClassMapping.Relational byId = setId == null ? null : anchorOfSet(md, setId);
+        ClassMapping.Relational anchor = byId != null && md.mainNameOf(byId) != null ? byId
+                : anchorOf(md, classFqn, model);
+        return anchor == null ? null : md.mainOf(anchor, model);
     }
 
-    /** The table of the set {@code setId} names: a Relational set's
-     * ~mainTable, or — an EMBEDDED set, id {@code <ownerId>_<property>} —
-     * its owner's (engine findMainTableAlias: an embedded set shares its
+    /** The set whose table the set {@code setId} names has: a Relational set
+     * itself, or — an EMBEDDED set, id {@code <ownerId>_<property>} —
+     * its owner (engine findMainTableAlias: an embedded set shares its
      * owner's main table). Null when the id names no such set. */
-    private static LegacyMappingDefinition.@com.legend.base.Nullable TableReference anchorOfSet(
-            ResolvedMapping md, String setId) {
+    private static ClassMapping.@com.legend.base.Nullable Relational anchorOfSet(ResolvedMapping md, String setId) {
         if (md.set(setId) instanceof ClassMapping.Relational rcm) {
-            return md.mainOf(rcm);
+            return rcm;
         }
         for (int cut = setId.lastIndexOf('_'); cut > 0; cut = setId.lastIndexOf('_', cut - 1)) {
             String prop = setId.substring(cut + 1);
@@ -727,7 +677,7 @@ final class AssociationSynthesis {
                             (pm instanceof PropertyMapping.Embedded
                                     || pm instanceof PropertyMapping.OtherwiseEmbedded)
                                     && pm.propertyName().equals(prop))) {
-                return md.mainOf(owner);
+                return owner;
             }
         }
         return null;
