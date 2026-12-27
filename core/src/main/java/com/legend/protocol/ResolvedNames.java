@@ -1,5 +1,6 @@
 package com.legend.protocol;
 
+import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
@@ -120,6 +121,52 @@ public final class ResolvedNames {
                 t.inputData().stream().map(d -> d.relational() ? d : new Protocol.PLegacyInputData(false,
                         names.apply(d.targetPath()), d.inputType(), d.data(), d.sourceInformation())).toList(),
                 t.expectedOutput(), t.assertSourceInformation(), t.sourceInformation())).toList();
+    }
+
+    /** A data quality rule's names: the class and the place of a rule on a class, the classes its tree casts to, and
+     *  what its filter, its queries and its assertions name. A constraint, a key and a column are names of their own. */
+    public static Protocol.PDataQuality dataQuality(Protocol.PDataQuality rule, UnaryOperator<String> names,
+            UnaryOperator<ValueSpecification> specs) {
+        return switch (rule) {
+            case Protocol.PDataQualityValidation v -> new Protocol.PDataQualityValidation(v.pkg(), v.name(),
+                    v.stereotypes(), v.taggedValues(), v.contextKind(), names.apply(v.contextPath()), v.contextPathSpan(),
+                    // a runtime is an element's name; a data space's context is a key
+                    v.onMappingAndRuntime() ? names.apply(v.contextSecond()) : v.contextSecond(), v.contextSecondSpan(),
+                    dataQualityTree(v.validationTree(), names, specs), v.filter() == null ? null
+                            : resolved(v.filter(), specs), v.sourceInformation());
+            case Protocol.PDataQualityRelationValidation v -> new Protocol.PDataQualityRelationValidation(v.pkg(),
+                    v.name(), v.stereotypes(), v.taggedValues(), resolved(v.query(), specs), v.validations().stream()
+                            .map(c -> new Protocol.PDqRelationCheck(c.name(), c.description(), resolved(c.assertion(),
+                                    specs), c.type())).toList(), dataQualityTests(v.testSuites(), names, specs),
+                    v.sourceInformation());
+            case Protocol.PDataQualityRelationComparison c -> new Protocol.PDataQualityRelationComparison(c.pkg(),
+                    c.name(), resolved(c.source(), specs), resolved(c.target(), specs), c.keys(), c.columnsToCompare(),
+                    c.expectedMatch(), c.strategy(), dataQualityTests(c.testSuites(), names, specs),
+                    c.sourceInformation());
+        };
+    }
+
+    /** A lambda resolved is a lambda. */
+    private static LambdaFunction resolved(LambdaFunction lambda, UnaryOperator<ValueSpecification> specs) {
+        return (LambdaFunction) specs.apply(lambda);
+    }
+
+    private static Protocol.PDqTreeNode dataQualityTree(Protocol.PDqTreeNode node, UnaryOperator<String> names,
+            UnaryOperator<ValueSpecification> specs) {
+        return new Protocol.PDqTreeNode(node.className() == null ? null : names.apply(node.className()), node.property(),
+                node.constraints(), node.subTrees().stream().map(t -> dataQualityTree(t, names, specs)).toList(),
+                node.subType() == null ? null : names.apply(node.subType()), node.sourceInformation(), node.alias(),
+                node.parameters().stream().map(specs).toList());
+    }
+
+    private static @com.legend.base.Nullable List<Protocol.PDqTestSuite> dataQualityTests(
+            @com.legend.base.Nullable List<Protocol.PDqTestSuite> suites, UnaryOperator<String> names,
+            UnaryOperator<ValueSpecification> specs) {
+        return suites == null ? null : suites.stream().map(s -> new Protocol.PDqTestSuite(s.id(), s.testData() == null
+                ? null : new Protocol.PDqTestData(s.testData().testData().stream().map(d -> new Protocol.PDqStoreData(
+                        names.apply(d.store()), d.storeSpan(), embeddedData(d.data(), names, specs),
+                        d.sourceInformation())).toList(), s.testData().sourceInformation()), s.tests(),
+                s.sourceInformation())).toList();
     }
 
     /** A service's post validations, each parameter and assertion resolved. */

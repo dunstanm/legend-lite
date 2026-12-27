@@ -416,12 +416,12 @@ Postgres	Postgres	call	LIST_SLICE	emulated	(…)[…:…]	via Postgres.listCall	
 Postgres	Postgres	call	REPEAT_VALUE	emulated	array_fill(…, ARRAY[CAST(… AS INTEGER)])		0
 Postgres	Postgres	call	LIST_BOOL_AND	emulated	overReduce: …bool_and()	via Postgres.listCall	0
 Postgres	Postgres	call	LIST_BOOL_OR	emulated	overReduce: …bool_or()	via Postgres.listCall	0
-Postgres	Postgres	call	IS_DISTINCT_FROM	emulated	nullSafe		7
+Postgres	Postgres	call	IS_DISTINCT_FROM	emulated	sameOrBothMissing		7
 Postgres	Postgres	call	ALL_DISTINCT	emulated	allDistinct		0
-Postgres	Postgres	call	NULL_SAFE_EQUAL	emulated	nullSafe		3
-Postgres	Postgres	call	NULL_SAFE_NOT_EQUAL	emulated	nullSafe		10
-Postgres	Postgres	call	SAME_IN_ORDER	emulated	nullSafe		0
-Postgres	Postgres	call	SAME_IN_ANY_ORDER	emulated	nullSafe		0
+Postgres	Postgres	call	NULL_SAFE_EQUAL	emulated	sameOrBothMissing		3
+Postgres	Postgres	call	NULL_SAFE_NOT_EQUAL	emulated	sameOrBothMissing		10
+Postgres	Postgres	call	SAME_IN_ORDER	emulated	sameOrBothMissing		0
+Postgres	Postgres	call	SAME_IN_ANY_ORDER	emulated	sameOrBothMissing		0
 Postgres	Postgres	call	STRFTIME	emulated	strftime		193
 Postgres	Postgres	call	STRPTIME	refused	to_timestamp(text, fmt) is lenient and zone-bound; not yet probed against the reference reached Postgres:		0
 Postgres	Postgres	call	PARSE_DATE	emulated	castAs: TIMESTAMP		4
@@ -1615,7 +1615,7 @@ DuckDb	DuckDB	call	LIST_MAX	spelled	list_max	via DuckDb.listCall	58
 DuckDb	DuckDB	call	LIST_AVG	spelled	list_avg	via DuckDb.listCall	3
 DuckDb	DuckDB	call	LIST_MEDIAN	spelled	list_median	via DuckDb.listCall	6
 DuckDb	DuckDB	call	LIST_MODE	emulated	list_aggregate(…, 'mode')	via DuckDb.listCall	6
-DuckDb	DuckDB	call	LIST_SORT	spelled	list_sort	via DuckDb.listCall	15
+DuckDb	DuckDB	call	LIST_SORT	emulated	by its operands: list_sort(…, 'ASC', 'NULLS LAST') / …list_sort	via DuckDb.listCall	15
 DuckDb	DuckDB	call	LIST_SORT_DESC	spelled	list_reverse_sort	via DuckDb.listCall	5
 DuckDb	DuckDB	call	LIST_TAIL	emulated	…[2:]	via DuckDb.listCall	1
 DuckDb	DuckDB	call	LIST_INIT	emulated	…[:-2]	via DuckDb.listCall	0

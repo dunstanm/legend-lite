@@ -48,6 +48,7 @@ public sealed interface PackageableElement
                 IngestDefinition,
                 DeploymentDefinition,
                 DataProductDefinition,
+                DataQualityDefinition,
                 MappingDefinition,
                 LegacyMappingDefinition,
                 PrimitiveExtensionDefinition,

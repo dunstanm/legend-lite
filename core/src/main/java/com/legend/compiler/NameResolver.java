@@ -450,6 +450,12 @@ public final class NameResolver {
             case com.legend.model.IngestDefinition ing -> resolveIngest(ing, scope);
             case com.legend.model.DeploymentDefinition dp -> resolveDeployment(dp, scope);
             case com.legend.model.DataProductDefinition dp -> resolveDataProduct(dp, scope);
+            case com.legend.model.DataQualityDefinition dq -> {
+                com.legend.protocol.Protocol.PDataQuality rule = com.legend.protocol.ResolvedNames.dataQuality(dq.rule(),
+                        n -> resolveName(n, scope), v -> nn(resolveVs(v, scope)));
+                yield rule.equals(dq.rule()) ? dq
+                        : new com.legend.model.DataQualityDefinition(dq.qualifiedName(), rule);
+            }
             case com.legend.model.ModelConnectionDefinition mc -> {
                 String cls = resolveName(mc.className(), scope);
                 yield cls.equals(mc.className()) ? mc
