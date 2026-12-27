@@ -9,6 +9,8 @@ import com.legend.sql.SqlQuery;
 import com.legend.sql.SqlRewriter;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
+import com.legend.sql.SqlType;
+import com.legend.sql.TypeFact;
 
 import java.util.List;
 
@@ -39,9 +41,14 @@ final class ArgumentsBesideGroups extends SqlRewriter {
                     && r.fn() != SqlAgg.Fn.QUANTILE_DISC) {
                 return was;
             }
-            return e instanceof SqlExpr.PlanParam ? new SqlExpr.ScalarSubquery(new SqlSelect(List.of(new SqlSelect.Projection(e, null,
+            return e instanceof SqlExpr.PlanParam p && !list(p) ? new SqlExpr.ScalarSubquery(new SqlSelect(List.of(new SqlSelect.Projection(e, null,
                     null)), false, new SqlSource.Dual(), null, List.of(), null, null, List.of(), null, null, List.of())) : e;
         }
+    }
+
+    /** A list is a query of its own wherever it is read ({@code DuckDb#inGiven}). */
+    private static boolean list(SqlExpr.PlanParam p) {
+        return p.type() instanceof TypeFact.Typed t && t.type() instanceof SqlType.Array;
     }
 
     /** What {@link Asked} made of a parameter, as the parameter again. */

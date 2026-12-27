@@ -747,7 +747,7 @@ public class Snowflake extends AnsiSqlRenderer {
             case SqlExpr.Column c -> column(writer, c);
             case SqlExpr.OrderedListAgg ola -> writer.append("ARRAY_AGG(").piece(keepNull(ola.value()))
                     .append(") WITHIN GROUP (ORDER BY ").expr(ola.orderBy(), 0).append(")");
-            case SqlExpr.Membership m when m.collection() instanceof SqlExpr.PlanParam p -> throw new DialectCapability(
+            case SqlExpr.Membership m when m.collection() instanceof SqlExpr.PlanParam p && !takesLists() -> throw new DialectCapability(
                     "list parameter '" + p.name() + "' reached Snowflake, which binds no array (= ANY(?))");
             // a decimal literal is the DECIMAL of its digits (SqlTyping.decimalLitType): Snowflake drops a trailing
             // zero's scale (1.0 is a NUMBER(2,0), its text '1', measured), so such a literal spells its type
@@ -1406,6 +1406,13 @@ public class Snowflake extends AnsiSqlRenderer {
                 .expr(m.needle(), 0).append("), ").expr(m.collection(), 0).append(") END)");
     }
 
+    /** {@inheritDoc} A row of no value would match a list that holds none ({@code ARRAY_CONTAINS} of two NULLs is TRUE). */
+    @Override
+    protected SqlWriter inGiven(SqlWriter writer, SqlExpr needle, String list) {
+        return writer.append("(CASE WHEN ").expr(needle, 5).append(" IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(")
+                .expr(needle, 0).append("), " + list + ") END)");
+    }
+
     /** A named aggregate over a list's non-NULL elements, in list order. */
     @Override
     protected SqlWriter reduceCollection(SqlWriter writer, SqlExpr.ReduceCollection rc) {
@@ -1934,10 +1941,26 @@ public class Snowflake extends AnsiSqlRenderer {
         };
     }
 
+    /** {@inheritDoc} A function's argument is a list, where no statement is handed one. */
+    @Override
+    public SqlDialect ofAFunction() {
+        return new Snowflake() {
+            @Override
+            protected boolean takesLists() {
+                return true;
+            }
+        };
+    }
+
+    /** Whether the text under way may read a parameter that is a list. */
+    protected boolean takesLists() {
+        return keptText();
+    }
+
     /** The {@code IN} arm of {@link #call}. */
     private SqlWriter inArm(SqlWriter writer, SqlExpr.Call c, int parentPrec) {
         List<SqlExpr> a = c.args();
-        if (a.size() == 2 && a.get(1) instanceof SqlExpr.PlanParam p) {
+        if (a.size() == 2 && a.get(1) instanceof SqlExpr.PlanParam p && !takesLists()) {
             throw new DialectCapability("list parameter '" + p.name() + "' reached Snowflake, which binds"
                     + " no array (= ANY(?))");
         }

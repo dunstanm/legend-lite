@@ -110,10 +110,22 @@ public final class PlanMaker {
         return read(query, given, features, projectDatabase, java.util.function.UnaryOperator.identity());
     }
 
+    /** {@link #read(TypedQuery, String, Set, boolean)} of a function's body, whose parameters are the function's: its
+     *  statement is no run's, and is written by its dialect's {@link SqlDialect#ofAFunction}. */
+    static Read readOfAFunction(TypedQuery query, String given) {
+        return read(query, given, Set.of(), false, java.util.function.UnaryOperator.identity(), SqlDialect::ofAFunction);
+    }
+
     /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once every call in it is inlined, is
      *  {@code afterInlining}'s reading of it ({@link ProductStatements#prepare}). */
     static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
             java.util.function.UnaryOperator<List<TypedSpec>> afterInlining) {
+        return read(query, given, features, projectDatabase, afterInlining, java.util.function.UnaryOperator.identity());
+    }
+
+    private static Read read(TypedQuery query, @Nullable String given, Set<Feature> features, boolean projectDatabase,
+            java.util.function.UnaryOperator<List<TypedSpec>> afterInlining,
+            java.util.function.UnaryOperator<SqlDialect> as) {
         // a comparison across types in the query (B3 step 5, the one equality): a compile error, refused by name before
         // anything else is read -- a compatibility door rewrote upstream's before this (edge.EngineComparisons,
         // edge.PureComparisons)
@@ -174,7 +186,7 @@ public final class PlanMaker {
                 withStamps(slots, frames), new ObjectSites()),
                 planned.body().get(planned.body().size() - 1), query.context());
         Decided decided = decide(l.ctx(), runtime);
-        SqlDialect dialect = decided.dialect();
+        SqlDialect dialect = as.apply(decided.dialect());
         if (st.stores().contains(SystemMetamodel.STORE_FQN)) {
             // a query that reads the metamodel: on the process's CATALOG, the model's rows registered in the run's turn
             // and rolled back with it (L4's product half, 2026-11-10, docs/SYSTEM_CATALOG_DESIGN_2026_11_08.md 4.4: the

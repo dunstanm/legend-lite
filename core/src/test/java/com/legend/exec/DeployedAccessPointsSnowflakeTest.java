@@ -489,6 +489,32 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     }
 
     @Override
+    String list(String... values) {
+        return "[" + String.join(", ", values) + "]";
+    }
+
+    @Override
+    String emptyList() {
+        return "[]";
+    }
+
+    @Override
+    String noList() {
+        return "NULL::ARRAY";
+    }
+
+    @Override
+    String day(String iso) {
+        return "TO_DATE('" + iso + "', 'YYYY-MM-DD')";
+    }
+
+    /** {@inheritDoc} Snowflake takes one of the parameter's own type alone. */
+    @Override
+    String decimal(String digits) {
+        return digits + "::NUMBER(38,18)";
+    }
+
+    @Override
     String unmarked(String name) {
         return "COMMENT ON FUNCTION " + name + "(VARCHAR, DATE) IS 'somebody else''s'";
     }

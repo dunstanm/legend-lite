@@ -174,7 +174,7 @@ public final class AccessPointPlanner {
         String path = product + "." + point.id();
         TypedQuery read = Compiler.queryResolved(ctx, DataProductAccessor.withItsOwnParameters(product, point.id(),
                 point.func().parameters()));
-        PlanMaker.Read planned = PlanMaker.read(read, deployment, Set.of(), false);
+        PlanMaker.Read planned = PlanMaker.readOfAFunction(read, deployment);
         SqlQuery body = planned.statement();
         if (body == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult rows)) {
             throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
@@ -195,7 +195,7 @@ public final class AccessPointPlanner {
                 argument(path, p))).toList();
         names.distinct("the access point " + path + " has two parameters", parameters.stream().map(SqlDdl.Parameter::name)
                 .toList());
-        List<SqlDdl.Worded> raises = dialect.renderStatement(body).sites().stream().map(site -> new SqlDdl.Worded(
+        List<SqlDdl.Worded> raises = dialect.ofAFunction().renderStatement(body).sites().stream().map(site -> new SqlDdl.Worded(
                 site.kind(), site.operands(), words(path, site))).toList();
         String name = names.object(schema, point.id(), path);
         String comment = DeployedViews.comment(point.description(), path);
@@ -205,24 +205,31 @@ public final class AccessPointPlanner {
                 : new SqlDdl.CreateFunction(schema, name, parameters, columns, comment, body, raises);
     }
 
-    /** The type of a function's argument for the parameter {@code p}: one value or none, of a type every database
-     *  lite deploys on takes as an argument. */
+    /** The type of a function's argument for the parameter {@code p}: one value or none, or a list, of a type every
+     *  database lite deploys on takes as such an argument. */
     private static SqlType argument(String path, QueryParameters.Declared p) {
         boolean one = p.multiplicity() instanceof Multiplicity.Bounded b && Integer.valueOf(1).equals(b.upper());
-        SqlType type = !one || !(p.type() instanceof Type.Primitive primitive) ? null : TAKEN.get(primitive);
+        boolean many = p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null;
+        SqlType type = !(p.type() instanceof Type.Primitive primitive) || !one && !many ? null : one ? TAKEN.get(primitive)
+                : LISTED.contains(primitive) ? new SqlType.Array(java.util.Objects.requireNonNull(TAKEN.get(primitive))) : null;
         if (type == null) {
             throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
                     "the access point " + path + " takes " + p.name() + ": " + p.pureType()
                     + p.multiplicity().text() + ", and a function's parameter is one value or none of a String,"
-                    + " an Integer, a Float, a Boolean, a StrictDate or a DateTime");
+                    + " an Integer, a Float, a Decimal, a Number, a Boolean, a StrictDate, a DateTime or a Date, or a list of String,"
+                    + " Integer or StrictDate");
         }
         return type;
     }
 
     private static final Map<Type.Primitive, SqlType> TAKEN = Map.of(Type.Primitive.STRING, SqlType.Scalar.VARCHAR,
             Type.Primitive.INTEGER, SqlType.Scalar.BIGINT, Type.Primitive.FLOAT, SqlType.Scalar.DOUBLE,
+            Type.Primitive.DECIMAL, new SqlType.Decimal(38, 18), Type.Primitive.NUMBER, new SqlType.Decimal(38, 18),
             Type.Primitive.BOOLEAN, SqlType.Scalar.BOOLEAN, Type.Primitive.STRICT_DATE, SqlType.Scalar.DATE,
-            Type.Primitive.DATE_TIME, SqlType.Scalar.TIMESTAMP);
+            Type.Primitive.DATE_TIME, SqlType.Scalar.TIMESTAMP, Type.Primitive.DATE, SqlType.Scalar.TIMESTAMP);
+
+    private static final Set<Type.Primitive> LISTED = Set.of(Type.Primitive.STRING, Type.Primitive.INTEGER,
+            Type.Primitive.STRICT_DATE);
 
     /** The words {@code site} raises with in a view's text, whose reader has no plan to read a site's number in: its
      *  kind's sentence over the words the program wrote. A value only a run's writer prints is refused by name. */
