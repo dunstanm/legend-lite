@@ -52,7 +52,7 @@ H2	H2	call	CBRT	spelled	cbrt		3
 H2	H2	call	EXP	spelled	exp		4
 H2	H2	call	LN	spelled	ln		3
 H2	H2	call	LOG10	spelled	log10		2
-H2	H2	call	POW	spelled	power		9
+H2	H2	call	POW	emulated	by its operands: CAST('1e' || … AS DOUBLE PRECISION) / …power		9
 H2	H2	call	PI	spelled	pi		1
 H2	H2	call	ERF	not_here	renderer bug: is expanded before any dialect reads it		0
 H2	H2	call	SIN	spelled	sin		3
@@ -295,7 +295,7 @@ Postgres	Postgres	call	CBRT	spelled	cbrt		3
 Postgres	Postgres	call	EXP	emulated	exp(CAST(… AS DOUBLE PRECISION))		4
 Postgres	Postgres	call	LN	emulated	ln(CAST(… AS DOUBLE PRECISION))		3
 Postgres	Postgres	call	LOG10	emulated	log10(CAST(… AS DOUBLE PRECISION))		2
-Postgres	Postgres	call	POW	emulated	power(CAST(… AS DOUBLE PRECISION), CAST(… AS DOUBLE PRECISION))		9
+Postgres	Postgres	call	POW	emulated	pow		9
 Postgres	Postgres	call	PI	spelled	pi		1
 Postgres	Postgres	call	ERF	spelled	erf		0
 Postgres	Postgres	call	SIN	spelled	sin		3
@@ -781,7 +781,7 @@ Trino	Trino	call	CBRT	spelled	cbrt		3
 Trino	Trino	call	EXP	spelled	exp		4
 Trino	Trino	call	LN	spelled	ln		3
 Trino	Trino	call	LOG10	spelled	log10		2
-Trino	Trino	call	POW	spelled	power		9
+Trino	Trino	call	POW	emulated	by its operands: CAST('1e' || CAST(… AS VARCHAR) AS DOUBLE) / …power		9
 Trino	Trino	call	PI	spelled	pi		1
 Trino	Trino	call	ERF	emulated	erfByNormalCdf		0
 Trino	Trino	call	SIN	spelled	sin		3
@@ -1510,7 +1510,7 @@ DuckDb	DuckDB	call	CBRT	spelled	cbrt		3
 DuckDb	DuckDB	call	EXP	spelled	exp		4
 DuckDb	DuckDB	call	LN	spelled	ln		3
 DuckDb	DuckDB	call	LOG10	spelled	log10		2
-DuckDb	DuckDB	call	POW	spelled	power		9
+DuckDb	DuckDB	call	POW	emulated	by its operands: CAST('1e' || … AS DOUBLE) / …power		9
 DuckDb	DuckDB	call	PI	spelled	pi		1
 DuckDb	DuckDB	call	ERF	not_here	renderer bug: is expanded before any dialect reads it		0
 DuckDb	DuckDB	call	SIN	spelled	sin		3
@@ -1996,7 +1996,7 @@ SQLite	SQLite	call	CBRT	emulated	(CASE WHEN … < 0 THEN -pow(-(…), 1.0 / 3) E
 SQLite	SQLite	call	EXP	spelled	exp		4
 SQLite	SQLite	call	LN	spelled	ln		3
 SQLite	SQLite	call	LOG10	spelled	log10		2
-SQLite	SQLite	call	POW	spelled	pow		9
+SQLite	SQLite	call	POW	emulated	by its operands: CAST('1e' || … AS REAL) / …pow		9
 SQLite	SQLite	call	PI	spelled	pi		1
 SQLite	SQLite	call	ERF	not_here	renderer bug: is expanded before any dialect reads it		0
 SQLite	SQLite	call	SIN	spelled	sin		3

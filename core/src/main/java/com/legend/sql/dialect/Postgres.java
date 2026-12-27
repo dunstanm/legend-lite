@@ -1080,10 +1080,7 @@ public class Postgres extends AnsiSqlRenderer {
             case LOG10 -> writer.append("log10(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION))");
 
             // ---- arithmetic
-            // Pure's pow is a Float, as DuckDB's power answers; Postgres's power over numeric is numeric
-            // (9.0 delivered as 9.0000000000000000, found by the Postgres PCT lane, 2026-10-02)
-            case POW -> writer.append("power(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION), CAST(")
-                    .expr(a.get(1), 0).append(" AS DOUBLE PRECISION))");
+            case POW -> pow(writer, a);
             // Pure's divide is a Float division: both operands DOUBLE PRECISION
             case DIVIDE -> writer.append("(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION) / CAST(")
                     .expr(a.get(1), 0).append(" AS DOUBLE PRECISION))");
@@ -1323,6 +1320,13 @@ public class Postgres extends AnsiSqlRenderer {
      *  database's own cast of a text as given. */
     private SqlWriter parses(SqlWriter writer, SqlExpr.Call c, int parentPrec) {
         return c.fn() == SqlFn.PARSE_INT ? parseInt(writer, c.args().get(0)) : rawCast(writer, c, parentPrec);
+    }
+
+    /** Pure's pow is a Float; Postgres's power over numeric is numeric. */
+    private static SqlWriter pow(SqlWriter writer, List<SqlExpr> a) {
+        return powerOfTen(a) ? writer.append("CAST('1e' || ").expr(a.get(1), 7).append(" AS DOUBLE PRECISION)")
+                : writer.append("power(CAST(").expr(a.get(0), 0).append(" AS DOUBLE PRECISION), CAST(").expr(a.get(1), 0)
+                        .append(" AS DOUBLE PRECISION))");
     }
 
     /** The {@code ROUND_HALF_UP}, {@code ROUND_RAW} and {@code DECIMAL_RAW} arm of {@link #call}: Pure's HALF_UP
