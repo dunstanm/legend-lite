@@ -1134,7 +1134,7 @@ final class ResolvedSet implements Resolved {
                 routes.unread();
             }
             if (in.owner() != null) {
-                routes.routed(j.propertyName(), new Routes.Way(j.targetSetId(), chain), in.owner(), target, !unread);
+                routes.routed(j.propertyName(), new Routes.Way(pin.setId(), chain), in.owner(), target, !unread);
             }
             return new Line(chain, pin, List.of(), null, null, unread,
                     unbound(in, at), null, null);

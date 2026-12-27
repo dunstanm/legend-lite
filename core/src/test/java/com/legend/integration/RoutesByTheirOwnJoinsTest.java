@@ -12,12 +12,13 @@ import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
-/** A property routed to one set or several by joins to a view that only renames columns of the table its class is read
- *  from. Each route is read by its own join. The answers are legend-engine 4.145.0's. */
-class RoutesThroughAViewTest extends AbstractDatabaseTest {
+/** A property routed to one set or several: each route is read by its own join, whatever the other lines of the property
+ *  read. The answers are legend-engine 4.145.0's. */
+class RoutesByTheirOwnJoinsTest extends AbstractDatabaseTest {
 
     private static final String MODEL = """
             ###Pure
@@ -25,6 +26,8 @@ class RoutesThroughAViewTest extends AbstractDatabaseTest {
             Class t::Q { s: String[0..1]; }
             Class t::Q1 extends t::Q { }
             Class t::Q2 extends t::Q { }
+            Class t::C { e: Integer[0..1]; }
+            Association t::A { a: t::C[*]; b: t::C[*]; }
             ###Relational
             Database t::DB
             (
@@ -36,6 +39,7 @@ class RoutesThroughAViewTest extends AbstractDatabaseTest {
               Join TT(T.FK = {target}.ID)
               Join TF(T.FK = F.ID)
               Join FV(F.ID = V.I)
+              Join FF(F.K = {target}.ID)
             )
             ###Mapping
             Mapping t::M
@@ -46,10 +50,21 @@ class RoutesThroughAViewTest extends AbstractDatabaseTest {
               *t::Q1[q1]: Relational { ~mainTable [t::DB]V  s: [t::DB]V.N }
               *t::Q2[q2]: Relational { ~mainTable [t::DB]T  s: [t::DB]T.N }
             )
+            Mapping t::Routed
+            (
+              t::C[c0]: Relational { ~mainTable [t::DB]F  e: [t::DB]F.K }
+              *t::C[c1]: Relational { ~mainTable [t::DB]T  e: [t::DB]T.ID }
+              t::A: Relational { AssociationMapping ( b[c1, c0]: [t::DB]@TF, a[c0, c1]: [t::DB]@TF ) }
+            )
+            Mapping t::Unrouted
+            (
+              include mapping t::Routed
+              t::A: Relational { AssociationMapping ( b: [t::DB]@FF, a: [t::DB]@FF ) }
+            )
             ###Connection
-            RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            RelationalDatabaseConnection t::X { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
-            Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+            Runtime t::RT { mappings: [ t::M, t::Unrouted ]; connections: [ t::DB: [ c: t::X ] ]; }
             """;
 
     @BeforeEach
@@ -82,9 +97,20 @@ class RoutesThroughAViewTest extends AbstractDatabaseTest {
         "r[q2]: [t::DB]@TT, r[q1]: [t::DB]@TV          ; [[1, a], [1, a], [2, b], [2, b], [3, a], [3, a], [4, b], [4, b], [5, b], [5, b]]",
         "r[q1]: [t::DB]@TVK, r[q2]: [t::DB]@TT         ; [[1, a], [1, a], [1, b], [2, a], [2, b], [2, b], [3, a], [3, c], [3, d], [4, b], [4, c], [4, d], [5, a], [5, b]]",
         "r[q1]: [t::DB]@TF > @FV, r[q2]: [t::DB]@TT    ; [[1, a], [1, a], [2, b], [2, b], [3, a], [3, a], [4, b], [4, b], [5, b], [5, b]]"})
-    void eachRouteIsReadByItsOwnJoin(String lines, String rows) {
-        assertEquals(rows, Lean.run(MODEL.replace("r[q1]: [t::DB]@TV", lines),
-                "|t::P.all()->project([x|$x.k, x|$x.r.s], ['k', 's'])->from(t::M, t::RT)", "t::RT", connection)
-                .rows().stream().map(String::valueOf).sorted().toList().toString());
+    void joinsToAViewOfTheClassesOwnTable(String lines, String rows) {
+        assertEquals(rows, rows(MODEL.replace("r[q1]: [t::DB]@TV", lines),
+                "|t::P.all()->project([x|$x.k, x|$x.r.s], ['k', 's'])->from(t::M, t::RT)"));
+    }
+
+    /** The mapping's own lines name no set and join another table's rows: none of the set's. */
+    @Test
+    void besideAnAssociationsLinesFromAnotherTable() {
+        assertEquals("[[1, 100], [2, 200], [3, 100], [4, 200], [5, 200]]", rows(MODEL,
+                "|t::C.all()->project([x|$x.e, x|$x.b.e], ['k', 's'])->from(t::Unrouted, t::RT)"));
+    }
+
+    private String rows(String model, String query) {
+        return Lean.run(model, query, "t::RT", connection).rows().stream().map(String::valueOf).sorted().toList()
+                .toString();
     }
 }

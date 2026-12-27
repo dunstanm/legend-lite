@@ -450,7 +450,8 @@ final class JoinChainEmission {
                     throw RelOpTranslator.gap("JoinNavigation inside expression");
                 }
                 String only = land == null ? null : join.beside(rPrev);
-                String tgt = only != null && land.view(join, only) != null ? only : join.landsOn(rPrev);
+                String tgt = land != null && only != null && land.view(join, only) != null ? only
+                        : join.landsOn(rPrev);
                 if (tgt == null) {
                     tgt = MappingNormalizer.determineTargetTable(join.on(), rPrev, chain.written().get(at).joinName(),
                             propName, last + 1, md.qualifiedName());

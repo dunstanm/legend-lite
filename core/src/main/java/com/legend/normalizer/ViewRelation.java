@@ -84,17 +84,17 @@ final class ViewRelation {
         RelationalOperation viewFilter = null;
         Hoist filterThrough = null;
         Found<RelationalOperation> filterKeeps = null;
-        if (viewFilterDef != null && through == null) {
-            viewFilter = JoinChainEmission.nullSafe(
-                    com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
-            hoist(viewFilter, viewName + "_filter", root, model, hoists);
-        } else if (viewFilterDef != null) {
+        if (viewFilterDef != null && through != null) {
             String of = through.inner() ? null : viewName + "_filter";
             ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model);
             filterThrough = new Hoist(of, chain);
             filterKeeps = ResolvedSet.kept(viewFilterDef,
                     through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
                     null, model);
+        } else if (viewFilterDef != null) {
+            viewFilter = JoinChainEmission.nullSafe(
+                    com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
+            hoist(viewFilter, viewName + "_filter", root, model, hoists);
         }
         for (RelationalOperation keyOp : view.groupByColumns()) {
             hoist(keyOp, viewName + "_groupBy", root, model, hoists);
@@ -107,7 +107,7 @@ final class ViewRelation {
             throw new NotImplementedException("a filter through joins of the table '" + phys + "', which " + db
                     + " neither declares nor includes, is not supported yet");
         }
-        if (filterThrough != null && through.inner()) {
+        if (through != null && filterThrough != null && through.inner()) {
             source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, root), through, filterThrough.chain(),
                     filterKeeps, null);
         }
@@ -124,7 +124,7 @@ final class ViewRelation {
             // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
             // spells otherwise than its join does, are the translator's to answer
             kept = RelOpTranslator.translate(viewFilter, scope, null, r, vp.view());
-        } else if (filterThrough != null && !through.inner()) {
+        } else if (through != null && filterThrough != null && !through.inner()) {
             // after the columns' scope: a table only the filter joins is none of theirs
             filterThrough.onto(vp);
             kept = JoinChainEmission.filterThroughJoins(vp, through, filterThrough.chain(), filterKeeps, r);

@@ -1576,7 +1576,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      * {@code navigates}: whether it navigates another join.
      */
     public record IndexedJoin(JoinDefinition definition, List<String> tables, boolean target, boolean navigates) {
-        static IndexedJoin of(JoinDefinition join) {
+        public static IndexedJoin of(JoinDefinition join) {
             List<String> tables = new ArrayList<>(2);
             boolean target = false;
             boolean navigates = false;

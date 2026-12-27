@@ -156,8 +156,10 @@ record Landing(DatabaseDefinition.@Nullable ViewDefinition start, DatabaseDefini
         int at = chain.joins().size() - 1;
         Found<Place> landed = Found.of(() -> {
             String only = beside(spelled, reached);
-            Optional<DatabaseDefinition.ViewDefinition> view = only == null ? Optional.empty()
-                    : model.findView(chain.db(at), only);
+            if (only == null) {
+                return null;
+            }
+            Optional<DatabaseDefinition.ViewDefinition> view = model.findView(chain.db(at), only);
             RelationalOperation on = view.isPresent()
                     ? onTheClassesTable(spelled, only, view.get(), target, chain.db(at), model, md) : null;
             return on == null ? null : onItsTables(on, chain, at, reached, property, md, model);
