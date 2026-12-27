@@ -32,6 +32,7 @@ import { writerBodies } from '../../model-changes/src/wire.ts';
 import type { AssociationAction, ClassAction, DataSpaceAction, GridSource, ModelAnswer, ModelWriter } from './model-writer.ts';
 import type { PrintStyle } from './planner-types.ts';
 import { pureType, type Plan, type PlanColumn } from '../../engine-client/src/relation-type.ts';
+import { saidInJson } from '../../engine-client/src/types.ts';
 import { statementParams } from '../../engine-client/src/plan-params.ts';
 import { declareSites } from '../../engine-client/src/declared-raises.ts';
 import type {
@@ -166,7 +167,7 @@ export interface TsNode {
 /** A node of a plan as a grid reads it (PlanJson): its kind, its columns, its statement, and a sequence's steps. */
 interface GridPlanNode {
   readonly _type?: string;
-  readonly columns?: readonly { readonly name: string; readonly type: string }[];
+  readonly columns?: readonly { readonly name: string; readonly type: string; readonly slot?: string | null }[];
   readonly sql?: { readonly statement: string; readonly request?: unknown;
     readonly target?: { readonly database?: { readonly _type?: string } };
     readonly slots?: readonly { readonly parameter: string; readonly binding: { readonly _type: string; readonly digest?: string } }[];
@@ -216,7 +217,7 @@ export function gridPlan(answer: string, subject: Lambda | string): Plan {
   // the statement as its database reads it, where that is a binary protocol (relation-type.ts Plan.request, PlanJson
   // v63: a Deephaven statement's request), carried unread for the session that sends it; its text stays the readable
   // form
-  return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type) })),
+  return { sql: fromPlan(sql.statement), columns: root.columns!.map((c) => ({ name: c.name, type: pureType(c.type), ...(saidInJson(c) && { slot: c.slot }) })),
     ...(params.length > 0 ? { params } : {}), ...(sql.request != null ? { request: sql.request } : {}),
     ...(steps ? { steps: steps.slice(0, -1).map((s) => s.sql!.request) } : {}) };
 }
