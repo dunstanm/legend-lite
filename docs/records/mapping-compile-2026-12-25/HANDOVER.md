@@ -66,12 +66,28 @@ includes it). An inferred main table is never written into the set: code asks wh
 `MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution.
 A failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
 
-**Item 1.17: the guard at zero.** What the writing classes still look up, by the compiled calls (`javap -c`), without the
-load's own methods among them: `JoinChainEmission` (whether a hop's table is a view, eight places; a hop's columns),
-`MappingNormalizer` (views in a join's condition; a Pure set's target class), `UnionSynthesis` (a table's primary key, a
-key thread's column kind), `M2mTypings` (a Pure line's property, multiplicity and class), `ViewRelation`,
-`RelationReads`, `AssociationSynthesis`. Most of them ask of a join's hop what the join's resolution can keep: the
-table it lands on, and that table's view.
+**Item 1.17: the guard at zero.** The rule: the load step has the model, and what is written reads only what the load
+step found, held by the thing that names it. The count is `reach` over the compiled call graph, from the entries that write
+(`LegacyExpansion.check`, `expand`, `write`): 70 calls of a lookup in 38 methods when the step began. Its commits:
+
+1. *Views.* A view is lifted at load, a view it reads first; what is written reads a lifted one (`LiftedViews.body`),
+   never lifts it.
+2. *Joins.* What a join's condition reads (its tables, a `{target}`, another join) is read once, where its database
+   declares the join (`ModelBuilder.IndexedJoin`), not in each hop of each line, five or six passes a hop. A chain with a
+   hop whose join names a view keeps where each hop lands and on what condition (`ResolvedSet.Landing`), found at load from
+   the set's main table; any other chain's hops land by their joins alone. The views a condition names are found from the
+   database the chain looks in, not the join's own (`main`'s answer). A navigation inside an expression finds its slot by
+   the chain the walk wrote, not by resolving it again.
+3. *Relations.* A set's main table is found with its columns in its frame (`SetFrame`), which the set, its unions, its
+   routes and its associations read: its key columns, whether it has a column of a property's name, the rows an
+   `(INNER)` filter keeps. A filter through joins keeps its condition as read.
+4. *Properties.* What a line's property holds, a class of the model or a platform kind, is found with its type
+   (`Declared`), for the line's join, its column's coercion and a property mapped twice.
+5. *Includes.* The mappings a mapping includes are found once, as a tree, with their substitutions.
+6. *The guard*, an ArchUnit test over the same call graph, at zero.
+
+What the four entries that type legend-engine's rules of a mapping ask (`M2mTypings`, `BoundDocument`: 33 calls) writes no
+function. It is read at legend-engine's door alone, once a mapping, and is not in the guard's count.
 
 **Then** the timing on both hosts, and part 2, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how
 much of it goes is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no
