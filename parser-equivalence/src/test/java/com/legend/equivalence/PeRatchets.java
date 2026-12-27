@@ -353,7 +353,12 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java 0 -> 1 (2026-12-26,"
                     + " step 1 of docs/designs/2026-12-26-query-from-anywhere.md, signed by the user that day): its model of"
                     + " classes over the tables a test loads on the account, plain Legend, whose package, schema and"
-                    + " connection are each a %s the test fills, which the reference parser cannot read");
+                    + " connection are each a %s the test fills, which the reference parser cannot read",
+            "own_corpus.rejected:src/test/java/com/legend/server/CheckCommandTest.java 0 -> 1 (2026-12-27, step (c) of"
+                    + " docs/designs/2026-12-24-data-quality-rules.md, a rule on a class): the function its class is"
+                    + " mapped over, which reads an ingest's dataset (#I{...}#), lite's own declared grammar, which"
+                    + " legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse); its class, mapping"
+                    + " and rules match (own_corpus.matched 6 -> 10)");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

@@ -20,11 +20,15 @@ import java.util.List;
  * where it runs.
  *
  * @param query   a query as any other, Pure text: a row for each of {@code rules} with the count of its breaks, or the
- *                first breaks of each, every row with the count of them all ({@link DataQualityQuery})
- * @param rules   what the query's rows name as broken, in the order they are written
- * @param runtime what the query is planned on: the runtime it names itself, or the deployment its caller did
+ *                first breaks of each, every row with the count of them all ({@link DataQualityQuery}); of a rule on a class,
+ *                the first objects that break it, each with its defects
+ * @param rules   what is broken by its name, in the order the rule writes them: a relation's validations, or a class's
+ *                constraints
+ * @param counts  the query that gives a row for each of {@code rules} with the count of its breaks, beside a {@code query}
+ *                that gives objects; null for any other, which gives them itself
+ * @param runtime what they are planned on: the runtime the rule or its query names, or the deployment its caller did
  */
-public record RuleCheck(String query, List<String> rules, String runtime) {
+public record RuleCheck(String query, List<String> rules, @Nullable String counts, String runtime) {
 
     /** The column that names the one of {@code rules} a row breaks, or is the count of. */
     public static final String RULE = DataQualityQuery.RULE;
@@ -48,11 +52,12 @@ public record RuleCheck(String query, List<String> rules, String runtime) {
             case Protocol.PDataQualityRelationComparison c -> c.source();
             case Protocol.PDataQualityValidation v -> v.fetched();
         });
-        DataQualityQuery.Asked asked = DataQualityQuery.of(checks, rows, reads.specs());
-        String own = reads.runtime(null);
+        DataQualityQuery.Asked asked = DataQualityQuery.of(checks, rows, reads.specs(), text -> PlanMaker.inlined(
+                Compiler.query(model, text)));
+        String own = asked.runtime() != null ? asked.runtime() : reads.runtime(null);
         if (own != null && deployment != null) {
-            throw new IllegalArgumentException("the data quality rule '" + rule + "' runs on '" + own + "', as its query"
-                    + " says, and '" + deployment + "' was named too: name none");
+            throw new IllegalArgumentException("the data quality rule '" + rule + "' runs on '" + own + "', as it says"
+                    + " itself, and '" + deployment + "' was named too: name none");
         }
         if (own == null && deployment == null) {
             throw new IllegalArgumentException("the query of the data quality rule '" + rule + "' names no place to run:"
@@ -61,6 +66,7 @@ public record RuleCheck(String query, List<String> rules, String runtime) {
         if (deployment != null && model.findDeployment(deployment).isEmpty()) {
             throw new IllegalArgumentException("the model has no deployment '" + deployment + "'");
         }
-        return new RuleCheck(asked.query(), asked.rules(), own != null ? own : java.util.Objects.requireNonNull(deployment));
+        return new RuleCheck(asked.query(), asked.rules(), asked.counts(), own != null ? own
+                : java.util.Objects.requireNonNull(deployment));
     }
 }

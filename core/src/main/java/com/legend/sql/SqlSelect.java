@@ -102,6 +102,32 @@ public record SqlSelect(List<Projection> projections, boolean distinct,
         }
     }
 
+    /** The columns a star over {@code table} (null: every source) passes through from {@code src}, each a labeled
+     *  projection, but those named in {@code except}: a join's sides in turn, a padded side's columns nullable (as the
+     *  select's own outputs expand a star: {@link #expandStar}). False when a source it reads declares no columns, whose
+     *  names only the database knows. */
+    public static boolean starred(SqlSource src, @Nullable String table, List<String> except, boolean padded,
+            List<Projection> into) {
+        if (src instanceof SqlSource.Join j) {
+            boolean left = starred(j.left(), table, except, padded || j.kind().padsLeft(), into);
+            return starred(j.right(), table, except, padded || j.kind().padsRight(), into) && left;
+        }
+        if (src instanceof SqlSource.Dual || (table != null && !table.equals(src.alias()))) {
+            return true;
+        }
+        if (src.outputs().isEmpty()) {
+            return false;
+        }
+        for (OutputCol c : src.outputs()) {
+            if (except.contains(c.name())) {
+                continue;
+            }
+            OutputCol slot = padded && !c.nullable() ? new OutputCol(c.name(), c.type(), true, c.origin()) : c;
+            into.add(new Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
+        }
+        return true;
+    }
+
     /** {@code SELECT * FROM source} with every other clause empty. */
     public static SqlSelect starOf(SqlSource from) {
         return new SqlSelect(List.of(), false, from, null, List.of(), null, null,

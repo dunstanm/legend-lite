@@ -375,9 +375,10 @@ java -jar server_deploy.jar check --model my-model --deployment trades::OnPostgr
 ```
 
 It prints how many rows break each of the rule's validations, then up to that many of the rows, each with an id that is
-the same whenever it is asked for. It exits with 1 where anything breaks the rule, so whatever runs it after a load can
-hold back who reads. A rule is a query as any other, and changes nothing. `java -jar server_deploy.jar check --help` says
-the rest.
+the same whenever it is asked for. Of a rule on a class, which says itself where it runs, it prints how many objects
+break each constraint the rule names, then those objects, one a line as JSON, each with every constraint it breaks. It
+exits with 1 where anything breaks the rule, so whatever runs it after a load can hold back who reads. A rule is a query
+as any other, and changes nothing. `java -jar server_deploy.jar check --help` says the rest.
 
 **From anywhere else:** the compiler answers the plan of the same load, refresh or deploy (`POST
 /api/lite/v1/deployment/plan`, on every build of it), and a runner beside your code runs it. A page runs one on its own
@@ -492,7 +493,8 @@ give one: a whole number past 2^53 with every digit, a decimal's digits as they 
 text. Python's `ll.run_query` asks DuckDB, Postgres and Snowflake.
 
 **Check a data quality rule** wherever a query runs, from a page (`engine-client/src/doors/rule-check.ts`) or from
-Python (`ll.check_rule`): each validation, how many rows break it, and those asked for.
+Python (`ll.check_rule`): each validation, how many rows break it, and those asked for; of a rule on a class, each
+constraint it names, how many objects break it, and those.
 
 ```ts
 const asked = { rule: 'trades::TradeRules', deployment: 'trades::OnSnowflake', rows: 10 };

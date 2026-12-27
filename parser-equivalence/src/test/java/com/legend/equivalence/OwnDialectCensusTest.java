@@ -111,6 +111,11 @@ class OwnDialectCensusTest {
                     // ingest and the Deployments
                     // that land it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
                     "LoadCommandTest.java",
+                    // the check command, 2026-12-27 (docs/designs/2026-12-24-data-quality-rules.md, signed by the user on
+                    // 2026-12-26, its pull request (c)): its model, an ingest, the Deployments that land it and a function
+                    // over its dataset, which a class is mapped to, the declared extension LITE-DESIGN-lakehouse
+                    // (OWN_CORPUS_DECISIONS §16)
+                    "CheckCommandTest.java",
                     // materialized views typed by their functions, 2026-12-24 (the first pull request of step 2 of
                     // docs/designs/2026-12-24-materialized-views-and-availability.md, signed by the user that day):
                     // its stores, a database that includes three ingests, the declared extension LITE-DESIGN-lakehouse
@@ -298,6 +303,9 @@ class OwnDialectCensusTest {
                     // 0 -> 1 (2026-12-22, with the host's declaration above): its model's ingest and deployments
                     // (OwnCorpusConformanceTest's lakehouse 14 -> 15)
                     java.util.Map.entry("LoadCommandTest.java", 1),
+                    // 0 -> 1 (2026-12-27, with the host's declaration above): its model's ingest, its deployments and the
+                    // function over its dataset (OwnCorpusConformanceTest's lakehouse 21 -> 22)
+                    java.util.Map.entry("CheckCommandTest.java", 1),
                     // 0 -> 1 (2026-12-26, with the host's declaration above): its model's ingest and deployment
                     // (OwnCorpusConformanceTest's lakehouse 18 -> 19)
                     java.util.Map.entry("KerberosDataCubePostgresTest.java", 1),

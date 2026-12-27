@@ -385,7 +385,7 @@ final class LookupsAsJoins extends SqlRewriter {
     // ── a select's terms ──
 
     /** {@code s}, its terms each as {@code of} gives them, and what its rows are kept and grouped by as {@code ofRows} does. */
-    private static SqlSelect terms(SqlSelect s, UnaryOperator<SqlExpr> of, UnaryOperator<SqlExpr> ofRows) {
+    static SqlSelect terms(SqlSelect s, UnaryOperator<SqlExpr> of, UnaryOperator<SqlExpr> ofRows) {
         return new SqlSelect(
                 s.projections().stream().map(p -> new SqlSelect.Projection(of.apply(p.expr()), p.alias(), p.out())).toList(),
                 s.distinct(), s.from(), s.where() == null ? null : ofRows.apply(s.where()),
