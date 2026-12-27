@@ -523,7 +523,7 @@ final class SourceQueries {
     /** Whether {@code object} is the row's own, or one that a property leads to within its owner's row. */
     private boolean inTheRow(TypedSpec object) {
         TypedSpec of = Pipelines.unwrapToOne(object);
-        if (!Questions.isRead(of)) {
+        if (!Questions.isRead(of) || RowReads.held(List.of()).equals(Questions.propertyOf(of))) {
             return of instanceof TypedVariable;
         }
         String owner = ((Type.ClassType) java.util.Objects.requireNonNull(
@@ -651,10 +651,6 @@ final class SourceQueries {
         if (!keeps && !SUMS.contains(id)) {
             throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);
         }
-        if (!keeps && isLeftOut(m.base(), f -> f.source() instanceof TypedVariable)) {
-            throw new Cannot("whether the row's own object is there, or how many are, where its set's filter may leave it"
-                    + " out");
-        }
         List<TypedSpec> args = new ArrayList<>(List.of(m.base()));
         c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l ? lambda(l, m, m.base(), env)
                 : plain(a, env)));
@@ -764,7 +760,9 @@ final class SourceQueries {
         }
         String document = JsonSourceFrame.mappingOf(extent.setId());
         if (document != null) {
-            return JsonSourceFrame.holds(sources.ctx(), document, extent.classFqn(), path);
+            return !path.isEmpty() ? JsonSourceFrame.holds(sources.ctx(), document, extent.classFqn(), path)
+                    : sources.get(document, extent.classFqn(), extent.setId(), context).bindings()
+                            .containsKey(RowReads.held(path));
         }
         String mapping = mappingOf(extent.classFqn(), dispatch, sourceContext);
         return mapping != null && sources.pureSet(mapping, extent.classFqn(), extent.setId()) != null;
@@ -772,6 +770,9 @@ final class SourceQueries {
 
     private Val read(Val of, TypedPropertyAccess pa) {
         if (of instanceof Mapped m && RowReads.heldAt(pa.property()) instanceof List<RowReads.Step> path) {
+            if (path.isEmpty()) {
+                return m.seen(itself(m.base()));
+            }
             TypedVariable object = new TypedVariable(unused(), ExprType.one(new Type.ClassType(m.set().classFqn())));
             return eval(walked(sources.ctx(), object, path), Env.MAPPING.with(object.name(), m));
         }
@@ -787,8 +788,11 @@ final class SourceQueries {
             return nothing(pa.info().type());
         }
         Val to = linked(of, pa.property(), List.of(), false);
-        return to != null ? to : isAnothers((Plain) of, pa.property()) ? absent(objects, pa.info())
-                : ((Plain) of).leading(new TypedPropertyAccess(objects, pa.property(), of(objects, pa.info())));
+        if (to != null || isAnothers((Plain) of, pa.property())) {
+            return to != null ? to : absent(objects, pa.info());
+        }
+        TypedSpec from = pa.info().multiplicity().isMany() ? apart(objects) : objects;
+        return ((Plain) of).leading(new TypedPropertyAccess(from, pa.property(), of(from, pa.info())));
     }
 
     private Val read(Val of, TypedMilestonedAccess ma, List<TypedSpec> dates) {
@@ -1005,6 +1009,22 @@ final class SourceQueries {
             throw new Cannot("a value of " + of.fqn() + " for a set from " + to.from().fqn());
         }
         return new Mapped(kept(values, to.extent()), sources.taking(to, rows, context), at, rows);
+    }
+
+    /** {@code objects}; where they are what filters keep of a JSON document's record that is the row itself, of what the
+     *  step from it to itself leads to, as the objects it holds are reached. */
+    TypedSpec apart(TypedSpec objects) {
+        if (!isLeftOut(objects, f -> f.source() instanceof TypedVariable)) {
+            return objects;
+        }
+        TypedSpec from = objects.children().get(0);
+        TypedSpec of = from instanceof TypedVariable v ? itself(v) : apart(from);
+        return of == from ? objects : Questions.replaced(objects, from, of);
+    }
+
+    private TypedSpec itself(TypedSpec object) {
+        return object instanceof TypedVariable v && isHeld(rows.get(v), List.of())
+                ? new TypedPropertyAccess(v, RowReads.held(List.of()), v.info()) : object;
     }
 
     /** {@code values} that the filters of {@code extent}, a set's own, keep. */

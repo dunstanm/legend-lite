@@ -246,6 +246,9 @@ final class Questions {
             return l.parameters().isEmpty() ? l.mapChildren(c -> of(c, row, enclosing)) : l;
         }
         if (n instanceof TypedNativeCall c && asks(c)) {
+            if (ofItself(c) instanceof TypedSpec own) {
+                return of(own, row, enclosing);
+            }
             TypedSpec list = listOf(c);
             TypedSpec value = theOneOf(list);
             TypedSpec any = value == null && inAnyOrder(c) ? unsorted(list) : list;
@@ -513,6 +516,40 @@ final class Questions {
         TypedSpec list = listOf(q);
         return !(Type.asClassType(list.info().type()) instanceof Type.ClassType)
                 && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
+    }
+
+    /** What {@code question}, asked of the row's own object or of what filters keep of it, comes to: what it answers of
+     *  one object where they keep it, and of none where one does not. Null where it asks of others, or something else. */
+    private @Nullable TypedSpec ofItself(TypedNativeCall question) {
+        FunctionId id = question.callee().id();
+        boolean all = Pure.AT_COLLECTION_FOR_ALL.contains(id);
+        boolean such = all || Pure.AT_COLLECTION_EXISTS.contains(id);
+        boolean none = all || Pure.AT_COLLECTION_IS_EMPTY.contains(id);
+        boolean size = Pure.AT_COLLECTION_SIZE.contains(id) || Pure.AT_COLLECTION_COUNT.contains(id);
+        if (!such && !none && !size && !Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id)) {
+            return null;
+        }
+        List<TypedSpec> where = new ArrayList<>();
+        TypedSpec object = listOf(question);
+        while (object instanceof TypedFilter f && f.predicate().body().size() == 1) {
+            where.add(0, f.predicate());
+            object = f.source();
+        }
+        if (!isThere(object)) {
+            return null;
+        }
+        if (such) {
+            where.add(question.args().get(1));
+        }
+        TypedSpec itself = object;
+        TypedSpec holds = where.stream().map(l -> {
+            TypedSpec of = applied((TypedLambda) l, itself);
+            return all && l == question.args().get(1) ? notSo(of) : of;
+        }).reduce((a, b) -> new TypedNativeCall(callees.and(), List.of(a, b), ExprType.one(Type.Primitive.BOOLEAN)))
+                .orElse(null);
+        TypedSpec one = size ? number(1, question.info()) : bool(!none);
+        return holds == null ? one : new TypedIf(holds, one, Optional.of(size ? number(0, question.info()) : bool(none)),
+                question.info());
     }
 
     /** The value {@code list}, made of a written value or of the one at the end of a plain to-one path, is, or none;

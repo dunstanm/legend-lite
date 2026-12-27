@@ -261,8 +261,9 @@ final class SourceTrees {
         // a property of many holds a list, whatever its line gives
         Multiplicity as = !isStated(t) && property != null ? property.multiplicity()
                 : SourceQueries.base(value).info().multiplicity();
-        if (value instanceof Mapped m) {
-            return written(key, v, value, t.valueClass() != null ? t.valueClass() : m.set().classFqn(),
+        if (value instanceof Mapped own) {
+            Mapped m = own.seen(queries.apart(own.base()));
+            return written(key, v, m, t.valueClass() != null ? t.valueClass() : m.set().classFqn(),
                     tree(t.children().isEmpty() ? values(m.set()) : t.children(), m, under, t.rules()), t.defectsOnly(), as);
         }
         TypedSpec n = SourceQueries.base(value);

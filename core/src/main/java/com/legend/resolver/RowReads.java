@@ -43,9 +43,10 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
      *  it is one value, by {@code toOne()}. */
     record Step(String property, boolean one) {}
 
-    /** What a row whose object is a record has at the end of a path of it, given the row's columns by their names. */
+    /** What a row whose object is a record has at the end of a path of it, given the row's columns by their names. Of no
+     *  path it is a step to the object itself; null where the row has none. */
     interface Record {
-        TypedSpec at(Function<String, TypedSpec> columns, List<Step> path);
+        @com.legend.base.Nullable TypedSpec at(Function<String, TypedSpec> columns, List<Step> path);
     }
 
     private final Map<String, TypedSpec> lines;
@@ -85,9 +86,12 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
                 .collect(java.util.stream.Collectors.joining(STEP));
     }
 
-    /** The path {@code property} is such a name of; null where it is none. */
+    /** The path {@code property} is such a name of, of no step where it is that of the object itself; null where it is
+     *  none, as the name of some of what such a path leads to is. */
     static @com.legend.base.Nullable List<Step> heldAt(String property) {
-        return !property.startsWith(HELD) ? null : Arrays.stream(property.substring(HELD.length()).split(STEP))
+        return !property.startsWith(HELD) || !SyntheticHeads.realHead(property).equals(property) ? null
+                : property.equals(HELD) ? List.of()
+                : Arrays.stream(property.substring(HELD.length()).split(STEP))
                 .map(s -> s.endsWith(ONE) ? new Step(s.substring(0, s.length() - ONE.length()), true) : new Step(s, false))
                 .toList();
     }

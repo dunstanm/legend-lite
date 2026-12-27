@@ -108,6 +108,9 @@ final class JsonSourceFrame {
         return setId == null || !setId.startsWith(DOCUMENT + OF) ? null : setId.split(OF, 3)[1];
     }
 
+    /** The step from a record to itself, an object as those it holds are. */
+    private static final RowReads.Step ITSELF = new RowReads.Step("", false);
+
     /** What holds the objects {@code id} names, those at {@code step} of the objects {@code setId} names. */
     record Holder(String setId, String classFqn, RowReads.Step step) {
 
@@ -219,13 +222,18 @@ final class JsonSourceFrame {
      *  record's keys, and in a list its place there. Of a step held to one, a row a record: what is there is asked where
      *  it is read. */
     static ClassSource held(ModelContext ctx, ClassSource of, RowReads.Step step) {
-        Property p = properties(ctx, of.mappingFqn(), of.classFqn()).stream().filter(q -> q.name().equals(step.property()))
-                .findFirst().orElseThrow();
         TypedSpec records = of.pipeline();
         while (records instanceof TypedNavigate || records instanceof TypedJoinSlot) {
             records = records.children().get(0);
         }
         String setId = Objects.requireNonNull(of.setId());
+        if (step.equals(ITSELF)) {
+            TypedVariable r = new TypedVariable("r_record", ExprType.one(Type.requireRelationSchema(records.info().type())));
+            return source(ctx, of.mappingFqn(), of.classFqn(), new Holder(setId, of.classFqn(), step).id(), keyed(records,
+                    r, keys(records), DATA, record(ctx, setId, data(r)), null), of.context());
+        }
+        Property p = properties(ctx, of.mappingFqn(), of.classFqn()).stream().filter(q -> q.name().equals(step.property()))
+                .findFirst().orElseThrow();
         return source(ctx, of.mappingFqn(), Objects.requireNonNull(objects(p)).fqn(),
                 new Holder(setId, of.classFqn(), step).id(), step.one() ? under(ctx, setId, records, p)
                         : p.multiplicity().isMany() ? each(ctx, setId, records, p, DATA, VARIANT)
@@ -353,12 +361,18 @@ final class JsonSourceFrame {
             throw new NotImplementedException("JSON-sourced class '" + classFqn
                     + "' declares no properties — nothing to realize");
         }
+        Type.Column itself = new Type.Column(free("itself", columns), new Type.ClassType(classFqn), Multiplicity.Bounded.ONE);
+        if (!keys.isEmpty()) {
+            pipeline = navigate(pipeline, columns, itself, new Holder(setId, classFqn, ITSELF), ofItsRecord(ctx, record,
+                    keys, held(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE), keys, false)));
+        }
         Type.RelationType row = new Type.RelationType(columns);
         TypedVariable each = new TypedVariable("src_json", ExprType.one(row));
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         reads.forEach((property, read) -> bindings.put(property, read.apply(each)));
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, each.name(), new RowReads(bindings, each.name(),
-                row, "", (cells, path) -> path.size() == 1 && ones.get(path.get(0).property()) instanceof String one
+                row, "", (cells, path) -> path.isEmpty() ? keys.isEmpty() ? null : cells.apply(itself.name())
+                        : path.size() == 1 && ones.get(path.get(0).property()) instanceof String one
                         ? cells.apply(one) : behind(ctx, classFqn, record(ctx, setId, cells.apply(DATA)), path)), row,
                 false, context);
     }
