@@ -301,6 +301,21 @@ door in Chromium, a tab a build; the turns say 1.7% (0.9). On the made-up model 
   platform. `main` makes that pass once a set; 633's load made it again for each mapping that routes to such a set. An
   element's place in the model is now kept where it is registered, one array in place of a linked set of numbers.
 
+**What item 1.17's slowdown was.** As first pushed (`c183067e`) it read about 3% slower on the projects model as JSON
+in Chromium, and once that was gone, 2.5% (0.6) on the JVM (24 rounds). What the load step finds more of,
+legend-engine's door pays for and never reads. Two causes in what was new, and an older waste beside it:
+
+- Where a join that meets a view lands is found at load, and each time the view's main table was worked out from every
+  column it has: 162 times for 50 views. It is its record's now, found once where the view itself is checked
+  (`e1b94928`).
+- A line's one column was looked for twice in its table (`99499e97`).
+- What each line's property holds costs 0.9 ms on the JVM, a lookup by name a line, and stays: it is what the writing
+  code reads. The same step built a text key and a list for each line of each set that extends another, and looked at
+  every inherited line for each own one, about 2 ms: now one pass (`8cc9e0c0`).
+
+Counted (`scripts/Work.java`), one compile of the projects model as JSON allocates 81.6 MB where 707 allocates 84.8, and
+makes 55.1 million calls where 707 makes 55.6.
+
 ### The benchmark's other rows
 
 The same door on text, for the record (three rounds): the projects model 143, 126 and 127 ms on the JVM, 358, 315 and
