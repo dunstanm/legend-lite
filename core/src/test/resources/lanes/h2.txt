@@ -146,8 +146,10 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-11-05 (H2 2.5.252): sourceUrl reached a dialect without an external-source encoding:
+JsonM2MChainIntegrationTest$FileSource#whatAFilesRecordsHold	measured 2026-12-27 (H2 2.5.252): LIST_SUM reached a dialect without a list encoding
 JsonM2MIntegrationTest#aDateOfAnObjectOfAListIsReadWithItsOffset	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#aListIsAskedLikeAnyOther	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
+JsonM2MIntegrationTest#aListOfObjectsIsCounted	measured 2026-12-27: a list's places over a list that is no literal reached H2, which writes a literal's places alone here
 JsonM2MIntegrationTest#aListOfValuesIsAList	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#aProjectedListHasARowForEachValue	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
 JsonM2MIntegrationTest#aProjectedListUnderASort	measured 2026-12-25: UNNEST reached a dialect without an unnest placement
@@ -157,7 +159,7 @@ JsonM2MIntegrationTest#aReadThroughAListOfObjectsIsComputedOver	measured 2026-12
 JsonM2MIntegrationTest#anObjectOfAListIsWhatItsClassSays	measured 2026-12-25: LIST_TRANSFORM reached a dialect without a list encoding
 JsonM2MIntegrationTest#oneValueOfAListIsAListOfOne	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#whatIsRequiredIsRequiredOfTheObjectAbove	measured 2026-12-25: LIST_FILTER reached a dialect without a list encoding
-JsonM2MIntegrationTest#whetherThereAreObjects	measured 2026-12-25: variant navigation reached a dialect without JSON support
+JsonM2MIntegrationTest#whetherThereAreObjects	measured 2026-12-27: a list's places over a list that is no literal reached H2, which writes a literal's places alone here
 JsonM2MIntegrationTest#testFilterOverTheElementsOfAList	measured 2026-12-24: collection membership reached a dialect without a list encoding [collection: Case]
 JsonM2MIntegrationTest#testFilterOverTheSizeOfAList	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
 JsonM2MIntegrationTest#testListOfBooleans	measured 2026-12-24: LIST_FILTER reached a dialect without a list encoding
@@ -449,7 +451,7 @@ WorkedAnswersTest#answers[#2383]	measured 2026-12-27 (a new test): mapped-featur
 WorkedAnswersTest#answers[#2384]	measured 2026-12-27 (a new test): mapped-features: J/handedlist_fetch answers !! DialectCapability: a list's places over a list that is no literal reached
 WorkedAnswersTest#answers[#2500]	measured 2026-12-27 (a new test): json-objects: N/p_best_nums answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::X.a
 WorkedAnswersTest#answers[#2501]	measured 2026-12-27 (a new test): json-objects: N/p_best_nums_sum answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to m::X
-WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B]
+WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B] [C] [D] [null] [null] to m::X.all().best.code->sort() ==> expected: <[B] [C] [D]
 WorkedAnswersTest#answers[#2514]	measured 2026-12-27 (a new test): json-objects: N/p_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
 WorkedAnswersTest#answers[#2515]	measured 2026-12-27 (a new test): json-objects: N/p_firms_sum answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
 WorkedAnswersTest#answers[#2516]	measured 2026-12-27 (a new test): json-objects: N/p_firms_join answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
@@ -465,9 +467,9 @@ WorkedAnswersTest#answers[#2525]	measured 2026-12-27 (a new test): json-objects:
 WorkedAnswersTest#answers[#2526]	measured 2026-12-27 (a new test): json-objects: N/p_firms_mapup answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
 WorkedAnswersTest#answers[#2528]	measured 2026-12-27 (a new test): json-objects: N/p_firms_ex answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
 WorkedAnswersTest#answers[#2529]	measured 2026-12-27 (a new test): json-objects: N/f_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
-WorkedAnswersTest#answers[#2530]	measured 2026-12-27 (a new test): json-objects: N/o_code answers [B]
+WorkedAnswersTest#answers[#2530]	measured 2026-12-27 (a new test): json-objects: N/o_code answers [B] [C] [D] [null] [null] to m::Order.all().best.code->sort() ==> expected: <[B] [C] [D]>
 WorkedAnswersTest#answers[#2532]	measured 2026-12-27 (a new test): json-objects: N/o_firms answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
-WorkedAnswersTest#answers[#2535]	measured 2026-12-27 (a new test): json-objects: N/x_mapup answers [B!]
+WorkedAnswersTest#answers[#2535]	measured 2026-12-27 (a new test): json-objects: N/x_mapup answers [B!] [C!] [D!] [null] [null] to m::X.all()->map(o|$o.best.up)->sort() ==> expected: <[B!
 WorkedAnswersTest#answers[#2536]	measured 2026-12-27 (a new test): json-objects: N/o_mapcode answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
 WorkedAnswersTest#answers[#2537]	measured 2026-12-27 (a new test): json-objects: N/o_eq8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
 WorkedAnswersTest#answers[#2538]	measured 2026-12-27 (a new test): json-objects: N/o_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
@@ -479,8 +481,8 @@ WorkedAnswersTest#answers[#2545]	measured 2026-12-27 (a new test): json-objects:
 WorkedAnswersTest#answers[#2546]	measured 2026-12-27 (a new test): json-objects: N/o_cnt_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
 WorkedAnswersTest#answers[#2547]	measured 2026-12-27 (a new test): json-objects: N/x_key_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
 WorkedAnswersTest#answers[#2548]	measured 2026-12-27 (a new test): json-objects: N/o_cnt_best_nums answers !! DialectCapability: a list's places over a list that is no literal reached H2,
-WorkedAnswersTest#answers[#2558]	measured 2026-12-27 (a new test): json-objects: Q/r_best_up answers [B#]
-WorkedAnswersTest#answers[#2568]	measured 2026-12-27 (a new test): json-objects: D/o_main_name_all answers [G]
+WorkedAnswersTest#answers[#2558]	measured 2026-12-27 (a new test): json-objects: Q/r_best_up answers [B#] [C!] [C#] [D#] [null] [null] to m::X.all().best.up->sort() ==> expected: <[B#] [C
+WorkedAnswersTest#answers[#2568]	measured 2026-12-27 (a new test): json-objects: D/o_main_name_all answers [G] [M] [null] [null] to d::Order.all().main.name->sort() ==> expected: <[G] [M]
 WorkedAnswersTest#answers[#2569]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_each answers !! DialectCapability: a list's places over a list that is no literal reached H
 WorkedAnswersTest#answers[#2570]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_n answers !! DialectCapability: a list's places over a list that is no literal reached H2,
 WorkedAnswersTest#answers[#2571]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_none answers !! DialectCapability: a list's places over a list that is no literal reached H
@@ -560,7 +562,7 @@ WorkedAnswersTest#answers[#2653]	measured 2026-12-27 (a new test): json-lists: J
 WorkedAnswersTest#answers[#2654]	measured 2026-12-27 (a new test): json-lists: J/p_filto answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
 WorkedAnswersTest#answers[#2655]	measured 2026-12-27 (a new test): json-lists: J/f_osize answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
 WorkedAnswersTest#answers[#2663]	measured 2026-12-27 (a new test): json-lists: T/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
-WorkedAnswersTest#answers[#2671]	measured 2026-12-27 (a new test): json-lists: T/p_d8 answers [1, r~]
+WorkedAnswersTest#answers[#2671]	measured 2026-12-27 (a new test): json-lists: T/p_d8 answers [1, r~] [1, r~] [1, z] [1, z] [2, z] [2, z] [2, z] [3, r~] [3, r~] [3, z] [3, z] [4, z] [4 to
 WorkedAnswersTest#answers[#2682]	measured 2026-12-27 (a new test): json-lists: R/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
 WorkedAnswersTest#answers[#2684]	measured 2026-12-27 (a new test): json-lists: R/f_d2 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t::T.all()-
 WorkedAnswersTest#answers[#2685]	measured 2026-12-27 (a new test): json-lists: R/p_d2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro

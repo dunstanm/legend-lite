@@ -59,6 +59,7 @@ JsonM2MChainIntegrationTest$FileSource#testUnstructuredGraphFetch	measured 2026-
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredProject	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHop	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
 JsonM2MChainIntegrationTest$FileSource#testUnstructuredTwoHopFilter	measured 2026-10-29: sourceUrl reached a dialect without an external-source encoding: file:///root/.cache/bazel/_bazel_root/e8817d619d2dbe750
+JsonM2MChainIntegrationTest$FileSource#whatAFilesRecordsHold	measured 2026-12-27 (SQLite): sourceUrl reached a dialect without an external-source encoding:
 LookedUpRowsTest#twoRowsForOneObjectAreRefused	measured 2026-12-23: Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 LookedUpValuesTest#twoRowsAreRefused	measured 2026-12-23: two rows for one value ==> Expected java.lang.RuntimeException to be thrown, but nothing was thrown.
 PivotCheckerTest$MultiColumnPivot#testTwoColumnPivot	measured 2026-11-11 (B3, the text plan is the keyed plan the lane runs; SQLite has no EXCLUDE): Should use EXCLUDE to remove pivot columns ==> expected: <true> but was: <false>
@@ -98,16 +99,16 @@ WorkedAnswersTest#answers[#1847]	measured 2026-12-26 (a new test): mapped-unions
 WorkedAnswersTest#answers[#1853]	measured 2026-12-26 (a new test): mapped-unions: MIX/left_out_decimal answers [1, 1.500000000000000000]
 WorkedAnswersTest#answers[#2276]	measured 2026-12-27 (a new test): mapped-features: T/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
 WorkedAnswersTest#answers[#2370]	measured 2026-12-27 (a new test): mapped-features: J/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
-WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B]
-WorkedAnswersTest#answers[#2521]	measured 2026-12-27 (a new test): json-objects: N/r_firms_code answers [F]
-WorkedAnswersTest#answers[#2530]	measured 2026-12-27 (a new test): json-objects: N/o_code answers [B]
-WorkedAnswersTest#answers[#2532]	measured 2026-12-27 (a new test): json-objects: N/o_firms answers [F]
-WorkedAnswersTest#answers[#2535]	measured 2026-12-27 (a new test): json-objects: N/x_mapup answers [B!]
-WorkedAnswersTest#answers[#2558]	measured 2026-12-27 (a new test): json-objects: Q/r_best_up answers [B#]
-WorkedAnswersTest#answers[#2568]	measured 2026-12-27 (a new test): json-objects: D/o_main_name_all answers [G]
-WorkedAnswersTest#answers[#2575]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_all answers [F]
-WorkedAnswersTest#answers[#2582]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_all answers [f1]
-WorkedAnswersTest#answers[#2589]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_all answers [Al]
-WorkedAnswersTest#answers[#2596]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_all answers [Cy]
-WorkedAnswersTest#answers[#2603]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_all answers [30]
+WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B] [C] [D] [null] [null] to m::X.all().best.code->sort() ==> expected: <[B] [C] [D]
+WorkedAnswersTest#answers[#2521]	measured 2026-12-27 (a new test): json-objects: N/r_firms_code answers [F] [G] [H] [I] [J] [K] [null] [null] to m::X.all().firms.code->sort() ==> expected
+WorkedAnswersTest#answers[#2530]	measured 2026-12-27 (a new test): json-objects: N/o_code answers [B] [C] [D] [null] [null] to m::Order.all().best.code->sort() ==> expected: <[B] [C] [D]>
+WorkedAnswersTest#answers[#2532]	measured 2026-12-27 (a new test): json-objects: N/o_firms answers [F] [G] [H] [I] [J] [K] [null] [null] to m::Order.all().firms.code->sort() ==> expected:
+WorkedAnswersTest#answers[#2535]	measured 2026-12-27 (a new test): json-objects: N/x_mapup answers [B!] [C!] [D!] [null] [null] to m::X.all()->map(o|$o.best.up)->sort() ==> expected: <[B!
+WorkedAnswersTest#answers[#2558]	measured 2026-12-27 (a new test): json-objects: Q/r_best_up answers [B#] [C!] [C#] [D#] [null] [null] to m::X.all().best.up->sort() ==> expected: <[B#] [C
+WorkedAnswersTest#answers[#2568]	measured 2026-12-27 (a new test): json-objects: D/o_main_name_all answers [G] [M] [null] [null] to d::Order.all().main.name->sort() ==> expected: <[G] [M]
+WorkedAnswersTest#answers[#2575]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_all answers [F] [F] [F] [null] [null] [null] to d::Order.all().firms.name->sort() ==> expec
+WorkedAnswersTest#answers[#2582]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_all answers [f1] [f3] [f4] [g1] [null] [null] to d::Order.all().firms.code->sort() ==> expe
+WorkedAnswersTest#answers[#2589]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_all answers [Al] [Bo] [null] [null] [null] to d::Order.all().main.staff.who->sort() ==>
+WorkedAnswersTest#answers[#2596]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_all answers [Cy] [Cy] [Di] [null] [null] [null] [null] to d::Order.all().firms.staff.w
+WorkedAnswersTest#answers[#2603]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_all answers [30] [44] [5] [6] [null] [null] [null] to d::Order.all().firms.staff.age->
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
