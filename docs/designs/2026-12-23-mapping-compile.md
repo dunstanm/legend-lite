@@ -157,8 +157,9 @@ the queries that read that property, instead of every query on the class?"
 was not bound, so every query on its class was refused with that line's reason. The set is bound now, and the line is
 its property's refusal, as a line's type error already is (`TypedRefusal`): a query that reads the property is refused
 for the same reason, and one that does not is answered. What lite cannot write of a set's rows, its filter, its
-grouping, its main table or what `~distinct` tells them apart by, still refuses every query on the class, for the same
-reason as before. A compile is as it was: a mistake fails lite's edition, and lite's own gap fails none
+grouping, its main table, what `~distinct` tells them apart by or a model-to-model explosion (`property*`, an instance
+for each of its values), still refuses every query on the class, for the same reason as before. A compile is as it was: a
+mistake fails lite's edition, and lite's own gap fails none
 (`docs/decisions/check-what-is-asked.md`). What is a gap and what a mistake is decided as before, by the list of the
 functions legend-engine has (`DynaFn`). For everything else "What it will not do" stands.
 
