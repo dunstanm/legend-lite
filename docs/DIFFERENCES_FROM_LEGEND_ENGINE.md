@@ -917,7 +917,8 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **legend-engine** answers a graph fetch of the class, and fails the projection with an internal error ("Cast exception:
   OperationSetImplementation cannot be cast to PureInstanceSetImplementation").
 - **Lite** answers both, in every edition: each set's rows put together, with the values the graph fetch gives. A property
-  that an object's own set has no line for, though another set of the union has, is empty for it.
+  that an object's own set has no line for, though another set of the union has, is its source's own of the same name,
+  else empty.
 - **Measured:** legend-engine 4.145.0, 2026-12-26 (F99 in `docs/UPSTREAM_FINDINGS.md`).
 
 ## Gaps lite has today (not differences by design)
