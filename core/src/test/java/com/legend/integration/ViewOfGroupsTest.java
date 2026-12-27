@@ -20,7 +20,8 @@ import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 
 /** A view whose columns aggregate: each of its rows is of a group, and a column worked out from an aggregate is worked
- *  out from the group's. The answers are legend-engine 4.145.0's, and so are the failures, H2's of its SQL. */
+ *  out from the group's. The answers are legend-engine 4.145.0's; of what is refused by name, it answers an aggregate
+ *  of two columns alone. */
 class ViewOfGroupsTest extends AbstractDatabaseTest {
 
     private static final String MODEL = """
