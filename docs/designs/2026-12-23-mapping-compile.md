@@ -153,13 +153,31 @@ benchmarked after 1 and 2, and step 3 is decided on that. No step is done until 
 **Signed off:** the user, 2026-12-27: "Yes", answering "when a line is correct but lite doesn't support it yet, refuse only
 the queries that read that property, instead of every query on the class?"
 
-**The one answer that changes.** Until now a set with a line lite cannot write (a dynafunction it does not support yet) was
-not bound, so every query on its class was refused with that line's reason. The set is bound now, and the line is its
-property's refusal, as a line's type error already is (`TypedRefusal`): a query that reads the property is refused for the
-same reason, and one that does not is answered. What lite cannot write of a set's rows, its filter, its grouping or its main
-table, still refuses every query on the class, for the same reason as before. A compile is as it was: a mistake fails lite's
-edition, and lite's own gap fails none (`docs/decisions/check-what-is-asked.md`). What is a gap and what a mistake is decided
-as before, by the list of the functions legend-engine has (`DynaFn`). For everything else "What it will not do" stands.
+**The one answer that changes.** Until now a set with a line lite cannot write (a dynafunction it does not support yet)
+was not bound, so every query on its class was refused with that line's reason. The set is bound now, and the line is
+its property's refusal, as a line's type error already is (`TypedRefusal`): a query that reads the property is refused
+for the same reason, and one that does not is answered. What lite cannot write of a set's rows, its filter, its
+grouping, its main table or what `~distinct` tells them apart by, still refuses every query on the class, for the same
+reason as before. A compile is as it was: a mistake fails lite's edition, and lite's own gap fails none
+(`docs/decisions/check-what-is-asked.md`). What is a gap and what a mistake is decided as before, by the list of the
+functions legend-engine has (`DynaFn`). For everything else "What it will not do" stands.
+
+**What came with it when it was built:**
+
+- *A mistake beside a gap is seen.* Nothing of a set with a gap was typed, so a mistake in another of its lines was
+  reported by no compile. It is now, as in a set without a gap.
+- *Lite's own gap failed a compile, and does no more.* A union or an inheritance one of whose sets lite cannot write, and a
+  class with a link to it, failed lite's compile check: they call that set's function, which was not declared. It is
+  declared now, with the gap for a body, so what names the set compiles, and a query that needs the set's rows is refused
+  with the reason.
+- *Nothing answers in the place of what is refused:* not another set of the class, not another mapping of the runtime, not
+  another line, join or association mapping of the same property's name. Where one did, with rows that are not the
+  mapping's, the query is refused.
+- *In a union* a line lite does not support refuses its property alone too. A mistake in a member's line, and a function
+  nothing defines, still refuse every query on the union.
+- *A property with several lines in one set* is refused if lite cannot write one of them: the others are not its rows.
+- *One property name routed under two classes of one set* (a person's `firm` and an embedded address's `firm`, each to a
+  named set) is a gap of lite's: it refused the whole model, and refuses those two properties now.
 
 **Why.** It is that ruling's own measure: the query that reaches a gap is refused. And it is what lets a function be written
 once. To leave a set unbound for one of its lines, every set of a mapping a query reads would have to be written a second

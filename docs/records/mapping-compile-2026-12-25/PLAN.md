@@ -141,7 +141,7 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | # | Item | Old mechanism that goes | Share of a lite-door check today (JVM profile, trading / projects) | Status |
 |---|---|---|---|---|
 | 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
-| 2.1a | A line lite does not support refuses its own property, not its class (the design's amendment of 2026-12-27: the one answer that changes) | a set left unbound for one of its lines | none | **in progress** |
+| 2.1a | A line lite does not support refuses its own property, not its class (the design's amendment of 2026-12-27: the one answer that changes) | a set left unbound for one of its lines; a property routed under two classes refusing the model | none | **in progress**, pull request 729 |
 | 2.1b | What writes a mapping goes through one set of building operations and looks inside nothing it built; every generated function stays the same | nodes made in place, in 15 files; the eight places that look inside one | none | not started |
 | 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
 | 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
@@ -319,6 +319,12 @@ Item 1.17 (`8cc9e0c0`) against item 1.16, which it stands on: faster in Chromium
 JSON projects 116 ms to 116 (+0.6%, 24 rounds) and trading 121 to 119 (-1.4%, 8), as text projects 195 to 193 (-1.6%, 8)
 and trading 200 to 195 (-1.7%, 8). Counted, one compile at `0f04e67a` allocates 3.7% (projects as JSON), 7.8% (trading as
 JSON), 6.1% (projects as text) and 4.5% (trading as text) fewer bytes than at item 1.16, in 0.5% to 2.6% fewer calls.
+
+Item 2.1a (`c5734da1`, 2026-12-27) against the `main` part 1 closed with (`aa582f1c`): level in all eight cases, as it changes an
+answer and not the work. On the JVM, 12 rounds, projects as JSON 92 ms to 90 (+0.3% by round), trading 89 to 88 (-2.5%), as
+text projects 150 to 149 (-0.2%) and trading 161 to 159 (-0.8%); in Chromium, three launches, projects as JSON 225 to 225
+(0.0% (1.1)), trading 217 to 216 (-0.4% (1.9)), as text projects 420 to 419 (-0.4% (1.2),
+six launches) and trading 425 to 425 (-0.2% (1.1)). Counted, one compile allocates 0.0% to 0.1% more bytes in 0.2% to 0.3% more calls.
 
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.
