@@ -1,4 +1,4 @@
-# Handover: the mapping compile (2026-12-26)
+# Handover: the mapping compile (2026-12-27)
 
 For a session that takes this work over with none of its conversation. The plan is `PLAN.md` beside this page and it
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 1 has
@@ -10,7 +10,7 @@ landed and nothing here is news any more.
 2. `PLAN.md`: its rules, part 1's table, item 1.15's steps.
 3. `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, and what it will
    not do. Then `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2): part 2's.
-4. The descriptions of pull requests 601, 628, 633 and 662, and of the one for item 1.16.
+4. The descriptions of pull requests 601, 628, 633, 662 and 707.
 5. The code, in `core/src/main/java/com/legend/normalizer`: `MappingPrePass` (the load step), `MappingValidation`
    (its rules and the record), `MappingReferences`, `ResolvedMapping` (the record), `SetFrame`, `ResolvedSet`,
    `SetWalk` (the one walk, deciding or building).
@@ -35,7 +35,7 @@ Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc
 
 | Pull request | Branch | Holds |
 |---|---|---|
-| to be opened | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
+| 707 | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
 | to be opened | | item 1.17 |
 
 What each is worth: `PLAN.md`, "Each pull request by itself".
@@ -169,6 +169,9 @@ else may run during a timing; `bazel shutdown` first.
   `joinStrings(T.N, ',')`, is refused at the query with words that say nothing ("relation has no column 'i'");
   legend-engine answers it. A view's such column is answered since item 1.16 (`GroupBySynthesis.viewRows`), and a set's
   could be written the same way.
+- A view's column whose worked-out type is another than the one lite infers for it, `divide(T.X, 2)` or
+  `plus(average(T.X), 1)` over an INTEGER column, is refused where the view is read directly ("declares return type …
+  but body returns …"): the inference of a view's signature (`ViewSignatures`, `RelationalTypeInference`).
 - Refused or wrong at the query, each with a rare shape: a model's ordinary function called in a relational line;
   `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
   in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a

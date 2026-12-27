@@ -16,7 +16,7 @@ itself: level or faster in every case (below).
 
 **Part 1: 16 of its 17 items are done.** What is left of it, in order:
 
-1. Landing item 1.16, with the wrong answers of `main`'s it found: a pull request of its own.
+1. Landing item 1.16, with the wrong answers of `main`'s it found: pull request 707.
 2. Item 1.17: the code that writes a mapping's functions looks nothing up by name, and a test holds it to that. From
    the two entries that write a mapping's functions 70 calls of a lookup are reached, in 38 methods, half of them
    whether a table is a view; from the four that type legend-engine's rules of a mapping, 33 more (from the compiled
@@ -196,10 +196,32 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 
 ## The numbers
 
-### The benchmark of record (2026-12-26)
+### The benchmark of record (2026-12-27)
 
 **Legend-engine's door is measured on the model in JSON** (the user, 2026-12-26: "We have to measure against engine in
 json not grammar"): Studio sends it a model that way. Lite's door is measured on text, which its own pages send.
+Medians, in ms, of one run (five rounds on JSON, three on text; the rest as the run below was taken):
+
+| Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`1dc56fe6`: 601, 628, 633, 662) | With item 1.16 (`fedcd192`) |
+|---|---|---|---|---|---|---|
+| Projects | legend-engine's, JSON | JVM | 191 | 113 | 107 | 107 |
+| Projects | legend-engine's, JSON | Chromium | | 291 | 269 | 271 |
+| Trading | legend-engine's, JSON | JVM | 525 | 130 | 110 | 110 |
+| Trading | legend-engine's, JSON | Chromium | | 315 | 252 | 253 |
+| Projects | lite's, text | JVM | | 296 | 175 | 182 |
+| Projects | lite's, text | Chromium | | 862 | 488 | 474 |
+| Trading | lite's, text | JVM | | 380 | 184 | 189 |
+| Trading | lite's, text | Chromium | | 1,208 | 508 | 499 |
+
+`main` against December 23, over the rounds: at legend-engine's door 7.5 and 14.8% faster on the JVM (projects,
+trading), 8.3 and 19.6% in Chromium; at lite's 40.7 and 51.6%, 43.4 and 57.9%. Against legend-engine on the JVM, lite
+is 1.8 times faster on the projects model and 4.8 times on the trading model; in the browser it is 2.1 times faster on
+the trading model and still takes 1.4 times as long on the projects model. legend-engine's 191 ms are 53 reading the
+JSON and 138 compiling; its 525 ms are 44 and 481. The machine ran faster than the day before: compare within one table
+only.
+
+### The run of the day before (2026-12-26)
+
 Medians, in ms:
 
 | Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`34f8806f`) | With 628 and 633 (`37ca487d`) |
@@ -263,6 +285,11 @@ the other six: trading as JSON -5.1% (0.8) in Chromium and -5.2% on the JVM; as 
 288 (-0.7% (1.0)), trading 269 to 265 (-1.4% (0.8)), as text at lite's door projects 490 to 481 (-1.9% (0.9)) and
 trading 513 to 506 (-1.4% (1.0)); on the JVM, six rounds, projects as JSON 108 to 105 (-3.7%), trading 113 to 109
 (-3.3%), as text 192 to 181 (-5.0%) and 195 to 192 (-2.3%).
+
+Item 1.16 (`fedcd192`) against the `main` with 662 on it (`1dc56fe6`): level in all eight cases. In Chromium projects
+as JSON 280 ms to 283 (+1.0% (0.6)) in four launches and 275 to 276 (+0.3% (0.4)) in eight more, trading 287 to 287
+(0.0% (1.2)), as text at lite's door projects 520 to 519 (0.0% (1.8)), trading 530 to 524 (-1.2% (1.2)); on the JVM, 11
+rounds as JSON, projects -2%, trading -1%, 17 rounds as text, +1% and +1%.
 
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.
