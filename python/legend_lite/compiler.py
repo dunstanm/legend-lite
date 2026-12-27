@@ -129,6 +129,7 @@ OPERATIONS = {
     "query/type": "lite_query_type",
     "query/plan": "lite_query_plan",
     "deployment/plan": "lite_deployment_plan",
+    "rule/query": "lite_rule_query",
     "model/createClass": "lite_model_create_class",
     "model/createAssociation": "lite_model_create_association",
     "model/createDataSpace": "lite_model_create_data_space",

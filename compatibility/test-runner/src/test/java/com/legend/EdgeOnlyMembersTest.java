@@ -207,8 +207,8 @@ class EdgeOnlyMembersTest {
                     "2026-11-18: a query's execution target (U3), lite's own; the edge's appeal codec rebuilds and reads it"),
             Map.entry("com.legend.Compiler$Target#store()",
                     "2026-11-18: a query's execution target (U3), lite's own; the edge's appeal codec rebuilds and reads it"),
-            Map.entry("com.legend.TypedQuery#runtime(java.lang.String)",
-                    "2026-11-18: the runtime a query runs on, lite's one rule for every door"),
+            // (com.legend.TypedQuery#runtime(java.lang.String): the product's own since 2026-12-27, a data quality rule's place
+            // read from its query, planner.RuleCheck -- a shrink)
             Map.entry("com.legend.TypedQuery#target()",
                     "2026-11-18: the query's execution target (Compiler.Target), lite's own"),
             Map.entry("com.legend.arrowipc.ZstdFrame#of([B)",

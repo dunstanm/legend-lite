@@ -817,7 +817,7 @@ public final class PureComposer {
     }
 
     /** {@code PureGrammarComposerUtility.convertString(val, escape)} with single quotes. */
-    static String convertString(String val, boolean escape) {
+    public static String convertString(String val, boolean escape) {
         String body = val;
         if (escape) {
             body = escapeJava(val).replace("'", "\\'").replace("\\\"", "\"");
@@ -920,7 +920,7 @@ public final class PureComposer {
     // ---------------------------------------------------------------------
 
     /** {@code PureGrammarComposerUtility.convertIdentifier}: bare when it is one, else quoted. */
-    static String convertIdentifier(String val) {
+    public static String convertIdentifier(String val) {
         if (val == null || val.isEmpty()) {
             return "";
         }

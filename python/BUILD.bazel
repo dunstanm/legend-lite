@@ -107,6 +107,7 @@ _COMPILER_SRCS = glob(
         "legend_lite/deployment.py",
         "legend_lite/projects.py",
         "legend_lite/queries.py",
+        "legend_lite/rules.py",
         "legend_lite/server.py",
         # the engine's seam for the edge's routes (:legend_lite's), and the edge itself (:edge) -- the edge program's
         # H5 groundwork, 2026-11-17
@@ -129,8 +130,9 @@ py_library(
 )
 
 # THE HOST'S DOORS OVER BOTH SIDES (C5-P, 2026-11-15): a host's named operations (_host.py) and a project's own database
-# (projects.py), and a deployment's commands (deployment.py) and a query (queries.py) on a session of their own
-# (_sessions.py), each planned by the compiler, then handed to the run side; or both asked of lite's server (server.py)
+# (projects.py), and a deployment's commands (deployment.py) and a query (queries.py), a data quality rule's too
+# (rules.py), on a session of their own (_sessions.py), each planned by the compiler, then handed to the run side; or both
+# asked of lite's server (server.py)
 py_library(
     name = "host",
     srcs = [
@@ -139,6 +141,7 @@ py_library(
         "legend_lite/deployment.py",
         "legend_lite/projects.py",
         "legend_lite/queries.py",
+        "legend_lite/rules.py",
         "legend_lite/server.py",
     ],
     imports = ["."],

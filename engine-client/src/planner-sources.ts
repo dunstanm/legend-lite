@@ -9,7 +9,7 @@ import type { Lambda } from '../../pure-protocol/src/index.ts';
 import type { PlannedSql, PlanText } from './planned-sql.ts';
 import type {
   DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
-  RemoteMountRequest,
+  RemoteMountRequest, RuleAsked, RuleQuery,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from './requests.ts';
 
@@ -64,6 +64,11 @@ export interface QuerySource {
 /** Where the plan of a command on a deployment comes from, and what follows it: legend-lite's planner (WasmGrammar). */
 export interface DeploymentSource {
   deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand>;
+}
+
+/** Where a data quality rule's query comes from: legend-lite's planner (WasmGrammar), or lite's server (LiteServer). */
+export interface RuleSource {
+  ruleQuery(model: string, asked: RuleAsked): Promise<RuleQuery>;
 }
 
 /** What checks the lines of a file a runner is about to send: Java's own routine, in the module (WasmGrammar). */

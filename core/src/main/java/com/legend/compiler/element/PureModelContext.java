@@ -666,6 +666,12 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public java.util.Optional<com.legend.model.DataQualityDefinition> findDataQualityRule(String fqn) {
+        Objects.requireNonNull(fqn, "fqn");
+        return model.findDataQualityRule(fqn);
+    }
+
+    @Override
     public java.util.stream.Stream<com.legend.model.DataDefinition> dataElements() {
         return model.dataElements();
     }

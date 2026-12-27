@@ -10,13 +10,17 @@ import { runfileFromEnv } from '../../tools/js/runfiles.mts';
 import type { RunAnswer } from '../src/doors/command-run.ts';
 import { heldFile, type HeldFile, type PageCommand, type PageFile } from '../src/doors/deployment.ts';
 import type { PlanRows } from '../src/plan-runner.ts';
-import type { CommandRows } from '../src/doors/runs.ts';
+import { checkRule } from '../src/doors/rule-check.ts';
+import type { CommandRows, LiteRuns } from '../src/doors/runs.ts';
 import type { PlanText } from '../src/planned-sql.ts';
-import type { DeploymentSource } from '../src/planner-sources.ts';
+import type { DeploymentSource, RuleSource } from '../src/planner-sources.ts';
 
 interface CaseFile { readonly dataset: string; readonly name: string; readonly text?: string; readonly base64?: string; readonly handed?: string }
+type Break = readonly [rule: string, breaks: number, rows: readonly (readonly unknown[])[]];
 interface Step {
   readonly says: string;
+  readonly check?: { readonly rule: string; readonly rows?: number };
+  readonly breaks?: readonly Break[];
   readonly command: { readonly load: { readonly files: readonly CaseFile[]; readonly ingest: string } } | { readonly refresh: { readonly ingest: string } } | { readonly deploy: Record<string, never> };
   readonly answer?: readonly (readonly unknown[])[];
   readonly refused?: string;
@@ -49,6 +53,8 @@ export const TWO = 'ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n';
 export interface Place {
   /** A command given to the door whole. */
   command(deployment: string, command: PageCommand): Promise<RunAnswer<CommandRows>>;
+  /** What runs the page's queries on it. */
+  readonly runs: Pick<LiteRuns, 'queryRun'>;
   /** A command's plan, and the files its run is handed. */
   run(plan: PlanText, files: readonly HeldFile[]): Promise<PlanRows>;
   rows(sql: string): Promise<readonly (readonly unknown[])[]>;
@@ -71,6 +77,13 @@ async function answer(at: Place, planner: DeploymentSource, deployment: string, 
   return { ...await at.run(plan, await Promise.all(files.map((f) => heldFile(file(f, f.handed ?? f.text))))), next: [] };
 }
 
+/** What breaks the rule a step asks for, as the case says it: each row by its ID, beside the id it has everywhere. */
+async function breaks(at: Place, planner: RuleSource, deployment: string, check: NonNullable<Step['check']>): Promise<readonly Break[]> {
+  const { columns, rules } = await checkRule(at.runs, planner, MODEL, { ...check, deployment });
+  const [id, digest] = ['ID', 'DQ_LOGICAL_DEFECT_ID'].map((name) => columns.findIndex((c) => c.name === name));
+  return rules.map(({ rule, breaks: n, rows }) => [rule, n, rows.map((r) => [r[id!], r[digest!]]).toSorted((a, b) => Number(a[0]) - Number(b[0]))]);
+}
+
 /** What the run went on to is what the step says: what each answered, or words its failure holds. */
 function wentOn(went: RunAnswer<CommandRows>['next'], step: Step): void {
   assert.deepEqual(went.map((n) => n.name), (step.next ?? []).map((n) => n.name), step.says);
@@ -83,7 +96,7 @@ function wentOn(went: RunAnswer<CommandRows>['next'], step: Step): void {
 }
 
 /** Every case, by the runner that `by` names, each on a database `opened` for it. */
-export function sharedCases(by: string, planner: () => DeploymentSource, opened: () => Promise<Place>): void {
+export function sharedCases(by: string, planner: () => DeploymentSource & RuleSource, opened: () => Promise<Place>): void {
   describe(`the shared cases, by ${by}`, () => {
     assert.ok(FIXTURE.cases.length > 0, 'the file holds cases');
     for (const one of FIXTURE.cases) {
@@ -91,7 +104,9 @@ export function sharedCases(by: string, planner: () => DeploymentSource, opened:
         const deployment = one.deployment ?? DEPLOYMENT;
         const at = await opened();
         for (const step of one.steps) {
-          if (step.refused !== undefined) {
+          if (step.check !== undefined) {
+            assert.deepEqual(await breaks(at, planner(), deployment, step.check), step.breaks, step.says);
+          } else if (step.refused !== undefined) {
             await assert.rejects(answer(at, planner(), deployment, step.command), (e: Error) => {
               assert.ok(e.message.includes(step.refused!), `${step.says}: ${e.message}`);
               return true;
