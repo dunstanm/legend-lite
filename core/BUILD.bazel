@@ -230,7 +230,7 @@ legend_java_library(
     name = "validation",
     visibility = [":test_machinery"],
     srcs = glob(["src/main/java/com/legend/validation/*.java"]),
-    deps = ["//base", ":builtin", ":compiler", ":compiler_element_type", ":error", ":model", ":protocol"],
+    deps = ["//base", ":builtin", ":compiler", ":compiler_element_type", ":error", ":model", ":platform", ":protocol"],
 )
 legend_java_library(
     name = "lowering",
@@ -903,6 +903,7 @@ legend_java_library(
             "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
             # and so do the functions a data quality rule is written with
             "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
+            "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -1300,9 +1301,9 @@ _CORE_LANES = {
     visibility = ["//gates:__pkg__"],
 ) for lane, (data, flags, tags, compatible) in _CORE_LANES.items()]
 
-# LOOKED-UP VALUES, erf AND A JSON DATE ON THE WAREHOUSES (2026-12-23): the integration tests of each that make no table, on
-# each account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL of either is a
-# database's own, and until then their answers there were measured by hand alone.
+# LOOKED-UP VALUES, erf, A JSON DATE AND A DATA QUALITY RULE ON THE WAREHOUSES (2026-12-23): the integration tests of each
+# that make no table, on each account, and on Snowflake, where a test has a schema of its own, those that make one. The SQL
+# of either is a database's own, and until then their answers there were measured by hand alone.
 [junit_test(
     name = "values_%s_test" % cloud,
     memory_mb = 1024,
@@ -1324,7 +1325,11 @@ _CORE_LANES = {
             "itsValuesFromMinusSevenToSeven",
             "ofANaNItIsANaN",
         ]
-    ] + (["--select-class=com.legend.integration.LookedUpRowsTest"] if cloud == "snowflake" else [
+    ] + ([
+        "--select-class=com.legend.integration.LookedUpRowsTest",
+        # what a data quality rule's query answers, its MD5 and a number's text being each database's own
+        "--select-class=com.legend.integration.DataQualityRuleRunTest",
+    ] if cloud == "snowflake" else [
         # a date of a JSON document, whose cast and whose raise beside it are the database's own (Snowflake reads no
         # JSON source yet: its records' column is written quoted and read unquoted)
         "--select-method=com.legend.integration.JsonM2MIntegrationTest#" + m
@@ -3801,6 +3806,7 @@ junit_test(
     srcs = [
         "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
+        "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3811,6 +3817,7 @@ junit_test(
     select = [
         "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
         "--select-class=com.legend.integration.DataQualityFunctionsPostgresTest",
+        "--select-class=com.legend.integration.DataQualityRuleRunPostgresTest",
         "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
     ],
     runtime_deps = [":drivers"],

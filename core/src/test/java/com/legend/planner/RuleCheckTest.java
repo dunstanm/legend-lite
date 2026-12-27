@@ -1,0 +1,127 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.planner;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.legend.Compiler;
+import com.legend.error.NotImplementedException;
+import org.junit.jupiter.api.Test;
+
+/** A data quality rule as the query that answers it: the Pure of it, and what lite does not write yet, refused by name.
+ *  What it answers is {@code integration.DataQualityRuleRunTest}'s; where it runs, {@code server.CheckCommandTest}'s and
+ *  the API's own cases'. */
+class RuleCheckTest {
+
+    private static final String MODEL = """
+            ###Pure
+            Class t::Trade [ positive: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }
+            ###Relational
+            Database t::DB
+            (
+              Table TRADE (ID INTEGER PRIMARY KEY, QTY INTEGER)
+              Table SCAN (ID INTEGER PRIMARY KEY, PAGE VARBINARY(20))
+            )
+            ###Mapping
+            Mapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )
+            ###Connection
+            RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+            ###Runtime
+            Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+            ###DataQualityValidation
+            DataQualityRelationValidation t::Rows
+            {
+              query: |#>{t::DB.TRADE}#->from(t::RT);
+              validations: [
+                { name: 'positive'; assertion: r|$r.QTY > 0; type: ROW_LEVEL; },
+                { name: 'counted'; assertion: rel|$rel->rowsWithEmptyColumn(~QTY)->assertRelationEmpty(~[ID]); },
+                { name: 'some'; assertion: rel|$rel->assertRelationNotEmpty(); }
+              ];
+            }
+            DataQualityRelationValidation t::OfADay
+            {
+              query: {least: Integer[1]|#>{t::DB.TRADE}#->filter(r|$r.ID > $least)->from(t::RT)};
+              validations: [ { name: 'positive'; assertion: r|$r.QTY > 0; type: ROW_LEVEL; } ];
+            }
+            DataQualityRelationValidation t::Pages
+            {
+              query: |#>{t::DB.SCAN}#->from(t::RT);
+              validations: [ { name: 'paged'; assertion: r|$r.PAGE->isNotEmpty(); type: ROW_LEVEL; } ];
+            }
+            DataQualityValidation t::Objects
+            {
+              context: fromMappingAndRuntime(t::M, t::RT);
+              validationTree: $[ t::Trade<positive>{ id, qty } ]$;
+            }
+            DataQualityRelationComparison t::Copy
+            {
+              source: |#>{t::DB.TRADE}#;
+              target: |#>{t::DB.TRADE}#;
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            """;
+
+    private static RuleCheck asked(String rule, long rows) {
+        return RuleCheck.of(Compiler.compileModel(MODEL), rule, rows, null);
+    }
+
+    @Test
+    void aRulesCountsAreOneQuery() {
+        assertEquals("""
+                {|let rel = #>{t::DB.TRADE}#->from(t::RT); \
+                $rel->filter(r|if($r.QTY->meta::pure::functions::boolean::greaterThan(0), |false, |true))\
+                ->aggregate(~DEFECT_COUNT: x|1 : y|$y->size())->extend(~DQ_RULE_NAME: row|'positive')\
+                ->select(~[DQ_RULE_NAME, DEFECT_COUNT])\
+                ->concatenate($rel->rowsWithEmptyColumn(~QTY)->select(~[ID])\
+                ->aggregate(~DEFECT_COUNT: x|1 : y|$y->size())->extend(~DQ_RULE_NAME: row|'counted')\
+                ->select(~[DQ_RULE_NAME, DEFECT_COUNT]))\
+                ->concatenate($rel->aggregate(~COUNT: x|1 : y|$y->size())->filter(row|$row.COUNT == 0)\
+                ->aggregate(~DEFECT_COUNT: x|1 : y|$y->size())->extend(~DQ_RULE_NAME: row|'some')\
+                ->select(~[DQ_RULE_NAME, DEFECT_COUNT]));}""", asked("t::Rows", 0).query());
+    }
+
+    /** Counted before they are cut, digested after; each validation's rows with every column any of them shows. */
+    @Test
+    void itsRowsAreOneQueryToo() {
+        assertEquals("""
+                {|let rel = #>{t::DB.TRADE}#->from(t::RT); \
+                $rel->filter(r|if($r.QTY->meta::pure::functions::boolean::greaterThan(0), |false, |true))\
+                ->extend(~DEFECT_COUNT: x|1 : y|$y->size())->limit(5)->extend(~DQ_RULE_NAME: row|'positive')\
+                ->extend(~DQ_LOGICAL_DEFECT_ID: row|meta::pure::functions::hash::hash(\
+                '~DQ_RULE_NAME~positive' + if($row.ID->isEmpty(), |'', |'~ID~' + $row.ID->toOne()->toString())\
+                 + if($row.QTY->isEmpty(), |'', |'~QTY~' + $row.QTY->toOne()->toString()), MD5))\
+                ->extend(~[COUNT: row|NONE])\
+                ->select(~[COUNT, DEFECT_COUNT, DQ_LOGICAL_DEFECT_ID, DQ_RULE_NAME, ID, QTY])\
+                ->concatenate($rel->rowsWithEmptyColumn(~QTY)->select(~[ID])\
+                ->extend(~DEFECT_COUNT: x|1 : y|$y->size())->limit(5)->extend(~DQ_RULE_NAME: row|'counted')\
+                ->extend(~DQ_LOGICAL_DEFECT_ID: row|meta::pure::functions::hash::hash(\
+                '~DQ_RULE_NAME~counted' + if($row.ID->isEmpty(), |'', |'~ID~' + $row.ID->toOne()->toString()), MD5))\
+                ->extend(~[COUNT: row|NONE, QTY: row|NONE])\
+                ->select(~[COUNT, DEFECT_COUNT, DQ_LOGICAL_DEFECT_ID, DQ_RULE_NAME, ID, QTY]))\
+                ->concatenate($rel->aggregate(~COUNT: x|1 : y|$y->size())->filter(row|$row.COUNT == 0)\
+                ->extend(~DEFECT_COUNT: x|1 : y|$y->size())->limit(5)->extend(~DQ_RULE_NAME: row|'some')\
+                ->extend(~DQ_LOGICAL_DEFECT_ID: row|meta::pure::functions::hash::hash(\
+                if($row.COUNT->isEmpty(), |'', |'~COUNT~' + $row.COUNT->toOne()->toString()) + '~DQ_RULE_NAME~some', MD5))\
+                ->extend(~[ID: row|NONE, QTY: row|NONE])\
+                ->select(~[COUNT, DEFECT_COUNT, DQ_LOGICAL_DEFECT_ID, DQ_RULE_NAME, ID, QTY]));}"""
+                .replace(", MD5)", ", meta::pure::functions::hash::HashType.MD5)")
+                .replace("NONE", "[]->cast(@meta::pure::metamodel::type::Integer)")
+                .replaceAll("~([A-Z_]+)~", "\\\\u001E\\\\u001F\\\\u001D$1\\\\u001E\\\\u001F\\\\u001D"),
+                asked("t::Rows", 5).query());
+    }
+
+    @Test
+    void whatIsNotWrittenYetIsRefusedByName() {
+        for (String[] refused : new String[][] {{"t::OfADay", "takes parameters"}, {"t::Pages", "the column 'PAGE' is Binary"},
+                {"t::Objects", "is on a class"}, {"t::Copy", "compares two relations"}}) {
+            String why = assertThrows(NotImplementedException.class, () -> asked(refused[0], 5), refused[0]).getMessage();
+            assertTrue(why.contains(refused[1]), why);
+        }
+        // nothing digests a Binary value where no row is shown
+        assertEquals(java.util.List.of("paged"), asked("t::Pages", 0).rules());
+    }
+}

@@ -23,7 +23,7 @@ public final class PlanSessions {
      *  a write runs on a database of its own, a database the user names or a URL reaches keeps it). A closed set of
      *  exec's own (2026-11-09, the user's question "why do we have any callbacks?"): a caller names one, exec decides by
      *  its rule; until then a caller's function decided, inside the run, which session a statement went to. */
-    public sealed interface Source permits Marked, Admitting, Shared, SignedIn, Asking, Given, Acquired, Refusing, Lane,
+    public sealed interface Source permits Marked, Admitting, Shared, Asking, Given, Acquired, Refusing, Lane,
             OnCatalog {
         Sessions.Session open(ExecutionPlan.Target target);
 
@@ -113,23 +113,33 @@ public final class PlanSessions {
         return shared(null);
     }
 
-    /** {@link #shared()} of a run for {@code caller}, null where nobody signed in. */
-    static Source shared(com.legend.caller.@com.legend.base.Nullable Caller caller) {
-        return new Shared(caller);
+    /** {@link #shared()} of a run that signs in as {@code signIn} says, null where nobody does. */
+    static Source shared(com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
+        return new Shared(signIn);
     }
 
-    private record Shared(com.legend.caller.@com.legend.base.Nullable Caller caller) implements Source {
+    private record Shared(com.legend.caller.@com.legend.base.Nullable SignIn signIn) implements Source {
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
-            Sessions.Session theirs = asCaller(target, caller);
+            Sessions.Session theirs = signedIn(target, signIn);
             return theirs != null ? theirs : openShared(target);
         }
 
         @Override
         public Sessions.Session openToChange(ExecutionPlan.Target target) {
-            Sessions.Session theirs = asCaller(target, caller);
+            Sessions.Session theirs = signedIn(target, signIn);
             return theirs != null ? theirs : openOwn(target);
         }
+    }
+
+    /** The session of a connection that signs in, as {@code signIn} says, for this use alone; null for any other. */
+    private static Sessions.@com.legend.base.Nullable Session signedIn(ExecutionPlan.Target target,
+            com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
+        return switch (signIn) {
+            case null -> asCaller(target, null);
+            case com.legend.caller.SignIn.Asking a -> asCaller(target, a.who());
+            case com.legend.caller.SignIn.Environment e -> byItsSecrets(target, e.values());
+        };
     }
 
     /** The session of a connection that signs in as the person asking ({@code auth: DelegatedKerberos}, or a database
@@ -198,51 +208,36 @@ public final class PlanSessions {
         return Sessions.withToken(server, connector, connector.tokenAccess(token), token, opens, target.settings());
     }
 
-    /** A session of the plan's own for each target, never shared, opened as {@code signIn} says. */
+    /** The sessions of a plan that writes, a command's: each opened as {@code signIn} says. */
     static Source signedIn(com.legend.caller.SignIn signIn) {
         return switch (signIn) {
-            case com.legend.caller.SignIn.Environment e -> new SignedIn(e.values());
+            case com.legend.caller.SignIn.Environment e -> shared(e);
             case com.legend.caller.SignIn.Asking a -> new Asking(a.who());
         };
     }
 
-    /** Where a connection's model names its secrets by reference and its database is signed in to so
+    /** The session of a connection whose model names its secrets by reference and whose database is signed in to so
      *  ({@link DatabaseConnector#signsIn}), signed in with the values {@code environment} holds under those names, as
-     *  legend-engine's environment vault reads them. */
-    private record SignedIn(java.util.Map<String, String> environment) implements Source {
-        @Override
-        public Sessions.Session open(ExecutionPlan.Target target) {
-            return openToChange(target);
+     *  legend-engine's environment vault reads them; null for any other connection. */
+    private static Sessions.@com.legend.base.Nullable Session byItsSecrets(ExecutionPlan.Target target,
+            java.util.Map<String, String> environment) {
+        if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
+            return null;
         }
-
-        @Override
-        public Sessions.Session openToChange(ExecutionPlan.Target target) {
-            if (!(target.database() instanceof ExecutionPlan.Database.Declared d)) {
-                return openOwn(target);
-            }
-            DatabaseConnector connector = Connectors.of(d.connection().databaseType());
-            java.util.Properties credentials = connector.signsIn(d.connection().authentication(), name -> value(d, name));
-            if (credentials == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
-                return openOwn(target);
-            }
-            refuseLoads(target, d, "a database reached by a URL");
-            return Sessions.signedIn(server, connector, credentials, target.settings());
-        }
-
-        private String value(ExecutionPlan.Database.Declared d, String variable) {
+        DatabaseConnector connector = Connectors.of(d.connection().databaseType());
+        java.util.Properties credentials = connector.signsIn(d.connection().authentication(), variable -> {
             String value = environment.get(variable);
             if (value == null || value.strip().isEmpty()) {
                 throw new IllegalArgumentException("connection '" + d.connection().qualifiedName() + "' signs in with the"
                         + " environment variable " + variable + ", which is not set");
             }
             return value;
+        });
+        if (credentials == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
+            return null;
         }
-
-        /** Without the environment, whose values are secrets. */
-        @Override
-        public String toString() {
-            return "SignedIn";
-        }
+        refuseLoads(target, d, "a database reached by a URL");
+        return Sessions.signedIn(server, connector, credentials, target.settings());
     }
 
     /** Opened as {@code caller}, for this run alone: a connection that opens as anybody else is refused by name. */
@@ -564,9 +559,10 @@ public final class PlanSessions {
         return projectDatabase(target, null);
     }
 
-    /** {@link #projectDatabase(ExecutionPlan.Target)} of a run for {@code caller}, null where nobody signed in. */
+    /** {@link #projectDatabase(ExecutionPlan.Target)} of a run that signs in as {@code signIn} says, null where nobody
+     *  does. */
     static Sessions.Session projectDatabase(ExecutionPlan.Target target,
-            com.legend.caller.@com.legend.base.Nullable Caller caller) {
+            com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
         // a plan the server did not plan names no project: refused by name, never an empty database shared by every
         // model (the follow-up audit, 2026-11-09: since the project is the server's road's alone, TypedQuery.projectPlan)
         ExecutionPlan.Project project = switch (target.database()) {
@@ -578,7 +574,7 @@ public final class PlanSessions {
             throw new IllegalArgumentException("the server's project databases run a plan the server planned "
                     + "(TypedQuery.projectPlan); this plan's target names no project: " + target.database());
         }
-        Sessions.Session theirs = asCaller(target, caller);
+        Sessions.Session theirs = signedIn(target, signIn);
         if (theirs != null) {
             return theirs;
         }

@@ -566,7 +566,10 @@ final class ArchitectureTest {
             "com.legend.caller.SignIn", "com.legend.server.CommandRun", "com.legend.server.DeployCommand",
             "com.legend.server.SentFiles",
             // 2026-12-26, the same step: the folder each person's files go to, decided from who they are
-            "com.legend.server.UploadLinks");
+            "com.legend.server.UploadLinks",
+            // 2026-12-27 (docs/designs/2026-12-24-data-quality-rules.md, step b): the command that checks a data quality rule,
+            // its database opened with the environment's values as a command's is
+            "com.legend.server.CheckCommand");
 
     private static com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass> beside(
             java.util.Set<String> named) {
@@ -1270,6 +1273,14 @@ final class ArchitectureTest {
             "planner.DeploymentCommand$DatasetFile$Handed#ref()", "com.legend.server.SentFiles",
             // 2026-12-26 (docs/designs/2026-12-26-query-from-anywhere.md, step 2): one sent as a text is refused there by name
             "planner.DeploymentCommand$DatasetFile$AsText#ref()", "com.legend.server.SentFiles",
+            // 2026-12-27 (docs/designs/2026-12-24-data-quality-rules.md, step b): a data quality rule as the query that answers
+            // it and where that runs, asked by the server program's `check` and by the API's rule/query; whoever asked plans
+            // and runs it as any query
+            "planner.RuleCheck#of(com.legend.compiler.element.ModelContext, java.lang.String, long, java.lang.String)",
+            "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
+            "planner.RuleCheck#query()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
+            "planner.RuleCheck#rules()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
+            "planner.RuleCheck#runtime()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
             // is the test planner's, and Compiler.hasStatementEffects asks the compiler's effect scan itself)
             "planner.QueryDoor#refuseRawSql(java.util.List, com.legend.compiler.spec.SpecCompiler)",

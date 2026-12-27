@@ -125,6 +125,15 @@ class TheSharedCases(OnAFile):
             )
         return [list(row.values()) for row in rows]
 
+    def breaks(self, deployment, check):
+        """What breaks the rule a step asks for, each row by its ID beside the id it has everywhere."""
+        found = ll.check_rule(self.model(), check["rule"], deployment, rows=check.get("rows", 0), **self.road())
+        by_id = [sorted((each["rows"]), key=lambda row: row["ID"] or 0) for each in found]
+        return [
+            [each["rule"], each["breaks"], [[row["ID"], row["DQ_LOGICAL_DEFECT_ID"]] for row in rows]]
+            for each, rows in zip(found, by_id, strict=True)
+        ]
+
     def handed(self, model, deployment, asked, files, handed):
         """A run handed another file than its plan names: the door plans what it hands, so its two halves are apart."""
         from legend_lite.deployment import _measured
@@ -161,7 +170,9 @@ class TheSharedCases(OnAFile):
                 deployment = case.get("deployment", DEPLOYMENT)
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
-                    if "refused" in step:
+                    if "check" in step:
+                        self.assertEqual(self.breaks(deployment, step["check"]), step["breaks"], says)
+                    elif "refused" in step:
                         with self.assertRaises(Exception) as refused:
                             self.answer(deployment, step["command"])
                         words = step.get("refusedOn", {}).get(self.database_type, step["refused"])
