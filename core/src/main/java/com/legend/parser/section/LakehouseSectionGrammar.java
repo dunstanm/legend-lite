@@ -133,9 +133,19 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         return List.copyOf(out);
     }
 
-    /** {@code conn keep [ scope: rule, ... ]}, the keep list optional (an engine that keeps all it is sent). */
+    /** {@code conn as Iceberg keep [ scope: rule, ... ]}: how its tables are kept is optional (the database's own way), and
+     *  so is the keep list (an engine that keeps all it is sent). */
     private static Protocol.PDeploymentTarget parseTarget(TokenStreamCursor c) {
         String connection = c.parseQualifiedName();
+        Protocol.PTableFormat format = null;
+        if (c.isIdentifierToken(c.peek()) && "as".equals(c.safeText())) {
+            c.advance();
+            String word = c.parseIdentifier();
+            format = Protocol.PTableFormat.of(word);
+            if (format == null) {
+                throw c.error("unknown table format '" + word + "' (Iceberg)");
+            }
+        }
         List<Protocol.PKeep> keep = new ArrayList<>();
         if (c.isIdentifierToken(c.peek()) && "keep".equals(c.safeText())) {
             c.advance();
@@ -154,7 +164,7 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             }
             c.expect(TokenType.BRACKET_CLOSE);
         }
-        return new Protocol.PDeploymentTarget(connection, keep);
+        return new Protocol.PDeploymentTarget(connection, format, keep);
     }
 
     /** {@code LastRows(n)}, {@code Last('PT8H')}, {@code all}, {@code current}, {@code versions}. */

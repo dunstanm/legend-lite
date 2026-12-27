@@ -245,6 +245,11 @@ public class Snowflake extends AnsiSqlRenderer {
     }
 
     @Override
+    public BatchLanding icebergLanding() {
+        return new SnowflakeIcebergLanding();
+    }
+
+    @Override
     public DeployedViews deployedViews() {
         return new SnowflakeDeployedViews(new Snowflake());
     }
@@ -270,7 +275,7 @@ public class Snowflake extends AnsiSqlRenderer {
     /** {@inheritDoc} With the grants of the one before it of the same parameter types. */
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
-        KeptText kept = keptText(f.body(), f.parameters(), f.raises());
+        KeptText kept = keptText(asReturned(f), f.parameters(), f.raises());
         String body = kept.sql();
         if (body.contains("$$")) {
             throw new DialectCapability("the function " + f.schema() + "." + f.name() + " would hold $$ in its text, which"
@@ -282,6 +287,24 @@ public class Snowflake extends AnsiSqlRenderer {
                 + ") COPY GRANTS RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") LANGUAGE SQL COMMENT = " + stringLit(f.comment()) + " AS $$ " + body + " $$";
+    }
+
+    /** The body of {@code f}, each time of it with the digits {@code f} says it returns: Snowflake takes a number or a text
+     *  of fewer digits for the type declared, a time never, and an Iceberg table's have six. */
+    private static SqlQuery asReturned(com.legend.sql.SqlDdl.CreateFunction f) {
+        List<com.legend.sql.SqlDdl.Returned> returns = f.returns();
+        if (returns.stream().noneMatch(c -> c.type() == SqlType.Scalar.TIMESTAMP)) {
+            return f.body();
+        }
+        List<com.legend.sql.OutputCol> read = f.body().outputs();
+        List<SqlSelect.Projection> projections = new ArrayList<>();
+        for (int i = 0; i < returns.size(); i++) {
+            SqlExpr column = SqlExpr.Column.of("returned", read.get(i));
+            projections.add(new SqlSelect.Projection(returns.get(i).type() == SqlType.Scalar.TIMESTAMP ? new SqlExpr.Cast(column,
+                    SqlType.Scalar.TIMESTAMP, SqlExpr.Reason.DIALECT) : column, read.get(i).name(), read.get(i)));
+        }
+        return new SqlSelect(projections, false, new SqlSource.Subselect(f.body(), "returned", null), null, List.of(), null, null,
+                List.of(), null, null, read);
     }
 
     @Override

@@ -130,6 +130,76 @@ class HistoryPlannerTest {
         }
     }
 
+    /** A Snowflake target may keep its tables as Iceberg ones, and no other database's: each table a load keeps is made so,
+     *  its batches' record among them, and what a load keeps to itself is not. */
+    @Test
+    void whoKeepsIcebergTables() {
+        String open = " as Iceberg";
+        for (String on : List.of("t::File", "t::Server", "t::Billed", "t::Bricks")) {
+            assertTrue(problems(appended(TRADES), on + open).stream().anyMatch(p -> p.contains("history target " + on
+                    + " says as Iceberg, and is a ") && p.endsWith("lite keeps Iceberg tables on Snowflake alone so far")),
+                    problems(appended(TRADES), on + open).toString());
+        }
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, UNTIL: DateTime, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(appended(dated), "t::Cloud" + open));
+        String made = "(ID VARCHAR NOT NULL, QTY INTEGER NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, DOC VARIANT"
+                + " NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL) CATALOG = 'SNOWFLAKE' ICEBERG_VERSION = 3";
+        String kept = statements(load(model(appended(dated), "t::Trades", "t::Cloud" + open), "a", Set.of())).replace("\"", "");
+        assertTrue(kept.contains("Create Iceberg Table if not exists TRADES" + made), kept);
+        assertEquals(2, times("Create Iceberg Table ", kept), kept);
+        assertTrue(kept.contains("Create Iceberg Table if not exists BATCH_METADATA("), kept);
+        assertTrue(!statements(load(model(appended(dated), "t::Trades", "t::Cloud"), "a", Set.of())).contains("Iceberg"));
+    }
+
+    /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another
+     *  view, and every other time, its rows' own dates among them, in the years a {@code DateTime} has. */
+    @Test
+    void aViewsTimesAreKeptAsWhatTheyAreReadFrom() {
+        String ingests = appended("TRADES( ID: Varchar(20)[1], SEEN: Timestamp, UNTIL: DateTime ) pk=[ ID ];") + """
+
+                Ingest t::Views
+                [
+                  NEWEST( |#I{t::Views.EACH}#->latest()->groupBy(~[ID], ~[LAST: r|$r.AT:y|$y->max(), ENDS: r|$r.UNTIL:y|$y->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
+                  EACH( |#I{t::Trades.TRADES}#->join(#I{t::Trades.TRADES}#->select(~[ID, SEEN])->rename(~ID, ~TOLD)->rename(~SEEN, ~ALSO),
+                      JoinKind.LEFT, {a, b|$a.ID == $b.TOLD && $a.UNTIL == $b.ALSO})->extend(~[AT: r|if($r.ALSO->isEmpty(), |$r.SEEN, |$r.ALSO->toOne()->adjust(1, DurationUnit.DAYS))])
+                      ->select(~[ID, AT, UNTIL]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  DATED( |#I{t::Trades.TRADES}#->select(~[ID, SEEN]) )
+                    pk=[ ID ] businessTemporalField=SEEN writeMode=BatchMilestonedBusinessTemporal;
+                  CHOSEN( |#I{t::Trades.TRADES}#->extend(over(~ID, ~SEEN->ascending()), ~[NEXT: {p,w,r|$p->lead($r).UNTIL}, SOON: {p,w,r|$p->lead($r).SEEN}])
+                      ->extend(~[EITHER: r|if($r.SEEN->isEmpty(), |$r.UNTIL, |%9999-12-31T00:00:00),
+                        LATER: r|[$r.SEEN->toOne(), $r.UNTIL->toOne()]->max(), KEPT: r|[$r.UNTIL->toOne(), %2026-01-01T00:00:00]->filter(t|$t != $r.SEEN)->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
+                  LISTED( |#I{t::Trades.TRADES}#->extend(~[TOP: r|OF->sort(~UNTIL->descending())->map(x|$x.SEEN->toOne())->first(),
+                      LOW: r|OF->map(x|$x.SEEN->toOne())->sort()->first(), NOT: r|OF->map(x|$x.SEEN->toOne())->filter(t|$t != $r.UNTIL)->max(),
+                      ANY: r|OF->map(x|$x.SEEN->toOne())->concatenate([$r.UNTIL->toOne()])->max(),
+                      ENDS: r|OF->sort(~SEEN->descending())->map(x|$x.UNTIL->toOne())->first(), SAID: r|$r.SEEN->toOne()->toString()])
+                      ->select(~[ID, TOP, LOW, NOT, ANY, ENDS, SAID]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TURNED( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), DAY: r|if($r.ID->toOne() == 'a', |$r.UNTIL->toOne(),
+                      |$r.SEEN->toOne()->datePart())])->select(~[ID, K, SEEN, UNTIL, DAY])->pivot(~K, ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max(),
+                      D: r|$r.DAY:y|$y->max()])->cast(@Relation<(ID:String, 'k__|__P':DateTime, 'k__|__Q':DateTime, 'k__|__D':DateTime)>)
+                      ->select(~[ID, 'k__|__P', 'k__|__Q', 'k__|__D'])->distinct()->rename(~'k__|__P', ~P)->rename(~'k__|__Q', ~Q)
+                      ->rename(~'k__|__D', ~D) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TWICE( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), L: r|'m'])->select(~[ID, K, L, SEEN, UNTIL])
+                      ->pivot(~[K, L], ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max()])
+                      ->cast(@Relation<(ID:String, 'k__|__m__|__P':DateTime, 'k__|__m__|__Q':DateTime)>)
+                      ->rename(~'k__|__m__|__P', ~P)->rename(~'k__|__m__|__Q', ~Q)->select(~[ID, P, Q]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                ]""".replace("OF->", "#I{t::Trades.TRADES}#->filter(t|$t.ID == $r.ID)->");
+        String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
+                "t::Views", Set.of())).replace("\"", "");
+        for (String table : List.of("EACH(ID VARCHAR NOT NULL, AT TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, ",
+                "NEWEST(ID VARCHAR NOT NULL, LAST TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, ",
+                "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)",
+                "CHOSEN(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, NEXT TIMESTAMP_NTZ(6) NULL,"
+                        + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ",
+                "LISTED(ID VARCHAR NOT NULL, TOP TIMESTAMP_NTZ(9) NULL, LOW TIMESTAMP_NTZ(9) NULL, NOT TIMESTAMP_NTZ(9) NULL,"
+                        + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ",
+                "TURNED(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, D TIMESTAMP_NTZ(6) NULL, ",
+                "TWICE(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, ")) {
+            assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
+        }
+    }
+
     /** Rows that say the dates they hold for: on DuckDB, Postgres and Snowflake. */
     @Test
     void whoKeepsBusinessDates() {

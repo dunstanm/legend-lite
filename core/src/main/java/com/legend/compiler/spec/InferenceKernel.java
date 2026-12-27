@@ -956,6 +956,7 @@ public final class InferenceKernel {
             // dynamicColumns (pivot templates) RIDE resolution — rebuilding
             // without them silently degraded downstream pivot column typing
             // to SQL-type derivation (audit finding).
+            case Type.RelationType r when !r.namesVariable() -> r;
             case Type.RelationType r -> {
                 List<Type.Column> columns = each(r.columns(), c -> resolveColumn(c, b));
                 yield columns == r.columns() ? r : new Type.RelationType(columns, r.dynamicColumns());
@@ -993,7 +994,7 @@ public final class InferenceKernel {
     }
 
     /** {@code items} with {@code resolved} applied to each: the list itself where it changes none, so that resolving
-     *  a type that names no variable (a table's row, most often) builds nothing. */
+     *  a type that names no variable builds nothing. */
     private static <E> List<E> each(List<E> items, java.util.function.UnaryOperator<E> resolved) {
         List<E> out = null;
         for (int i = 0; i < items.size(); i++) {

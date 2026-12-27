@@ -2206,15 +2206,42 @@ public final class Protocol {
 
     /** {@code market::InTab keep [ appended: LastRows(10000), MARKET_TRADE: LastRows(25000) ]}: a target's connection
      *  and what it keeps, each entry a scope -- {@code appended}, {@code milestoned} (a write mode's default) or a
-     *  dataset's name -- and its rule. */
-    public record PDeploymentTarget(String connection, List<PKeep> keep) {
+     *  dataset's name -- and its rule. {@code format}: how its tables are kept, where that is not the database's own
+     *  way ({@code market::Snow as Iceberg}). */
+    public record PDeploymentTarget(String connection, @com.legend.base.Nullable PTableFormat format, List<PKeep> keep) {
         public PDeploymentTarget {
             keep = List.copyOf(keep);
         }
 
         /** This target on {@code connection} (the name resolver's rewrite to a full path). */
         public PDeploymentTarget withConnection(String connection) {
-            return new PDeploymentTarget(connection, keep);
+            return new PDeploymentTarget(connection, format, keep);
+        }
+    }
+
+    /** How a target's tables are kept, by the word that says it: as Apache Iceberg's, open files that other programs read
+     *  too. */
+    public enum PTableFormat {
+        ICEBERG("Iceberg");
+
+        private final String word;
+
+        PTableFormat(String word) {
+            this.word = word;
+        }
+
+        public String word() {
+            return word;
+        }
+
+        /** The format {@code word} says, or null. */
+        public static @com.legend.base.Nullable PTableFormat of(String word) {
+            for (PTableFormat f : values()) {
+                if (f.word.equals(word)) {
+                    return f;
+                }
+            }
+            return null;
         }
     }
 

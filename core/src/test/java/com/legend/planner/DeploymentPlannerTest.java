@@ -417,6 +417,8 @@ class DeploymentPlannerTest {
                 + " ELSEWHERE: all ];", "keeps ELSEWHERE, which is no dataset of an ingest it deploys");
         refused("deploys: [ t::Feed ]; " + sources + " " + keep + " history: t::InTab keep [ appended: all ];",
                 "history target t::InTab is a database in the memory of the program that opens it");
+        refused("deploys: [ t::Feed ]; " + sources + " " + keep.replace("InTab", "InTab as Iceberg"),
+                "live target t::InTab says as Iceberg: a live target keeps what is asked now in tables of its own");
         // a live target is a database lite runs a host's loads on: a topic store's brokers are none
         refused("deploys: [ t::Feed ]; " + sources + " live: t::Brokers keep [ appended: all, milestoned: current ];",
                 "live target t::Brokers is a Kafka connection");

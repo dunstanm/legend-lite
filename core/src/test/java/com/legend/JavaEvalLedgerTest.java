@@ -912,6 +912,10 @@ class JavaEvalLedgerTest {
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
                     "WrittenTimes.java",
+                    // 2026-12-27 (docs/designs/2026-12-27-iceberg-tables.md, point 6): which columns of a view's statement hold
+                    // times its ingests keep to the nanosecond, so that the view's table keeps them so too; a planned
+                    // statement and the ingests' declared types in, no row and no value: the database keeps every time
+                    "FinestTimes.java",
                     // 2026-12-24 (the same design's step 2(f)): how an ingest's files are laid out, read from its format's
                     // own settings into the characters and the count a dialect writes into its reader's options; model
                     // text alone, no row and no value: the database parts every value

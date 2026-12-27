@@ -2464,7 +2464,7 @@ junit_test(
 # //gates:heavy: a run needs the account and costs money. A small load takes some seconds, so each case is a shard of its
 # own, a Bazel test has 50 of them at most, and the milestoned cases are a test apart, as a desk's whole pipeline is.
 [junit_test(
-    name = "history_%sloads_%s_test" % (which, database.lower()),
+    name = "history_%sloads_%s%s_test" % (which, database.lower(), "_" + tables.lower() if tables else ""),
     memory_mb = 192,
     shard_count = shards,
     size = "enormous",
@@ -2478,7 +2478,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistorySnapshots.java",
         "src/test/java/com/legend/exec/HistoryViews.java",
         "src/test/java/com/legend/exec/KeptQuestions.java",
-    ],
+    ] + (["src/test/java/com/legend/exec/HistoryLoads%s%sTest.java" % (database, tables)] if tables else []),
     data = _HISTORY_LOADS_DATA,
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"] + env,
     # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
@@ -2491,7 +2491,7 @@ junit_test(
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ] + (["--add-opens=java.base/java.nio=ALL-UNNAMED"] if database == "Databricks" else []),
     select = [
-        "--select-class=com.legend.exec.HistoryLoads%sTest" % database,
+        "--select-class=com.legend.exec.HistoryLoads%s%sTest" % (database, tables),
         its,
     ],
     exclude_tags = [] if which == "desk_" else ["desk"],
@@ -2513,12 +2513,14 @@ junit_test(
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
-) for database, env, others, milestoned in [
+) for database, tables, env, others, milestoned in [
     # a load there signs in as every client of Google's does; the test's own session by the account's properties.
     # Its cases have a shard each: two in a shard made the job's longest (346 s)
-    ("BigQuery", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 43),
-    ("Snowflake", [], 30, 50),
-    ("Databricks", [], 30, 41),
+    ("BigQuery", "", ["GOOGLE_APPLICATION_CREDENTIALS"], 39, 43),
+    ("Snowflake", "", [], 30, 50),
+    # each table a load keeps an Iceberg one
+    ("Snowflake", "Iceberg", [], 30, 50),
+    ("Databricks", "", [], 30, 41),
 ] for which, its, shards in [
     ("", "--exclude-tag=milestoned", others),
     ("milestoned_", "--include-tag=milestoned", milestoned),
@@ -2576,8 +2578,8 @@ junit_test(
     visibility = ["//gates:__pkg__"],
 )
 
-junit_test(
-    name = "deployed_access_points_snowflake_test",
+[junit_test(
+    name = "deployed_access_points_snowflake%s_test" % ("_" + tables.lower() if tables else ""),
     memory_mb = 192,
     shard_count = 6,
     size = "enormous",
@@ -2585,14 +2587,14 @@ junit_test(
         "src/test/java/com/legend/exec/DeployedAccessPoints.java",
         "src/test/java/com/legend/exec/DeployedAccessPointsSnowflakeTest.java",
         "src/test/java/com/legend/sql/dialect/PassedTrees.java",
-    ],
+    ] + (["src/test/java/com/legend/exec/DeployedAccessPointsSnowflake%sTest.java" % tables] if tables else []),
     env_inherit = ["LEGENDLITE_PCT_CLOUD_PROPERTIES"],
     # most of a case is a program starting, for a minute of waiting: compiled quickly, not well
     jvm_flags = [
         "-XX:TieredStopAtLevel=1",
         "-XX:+UseSerialGC",
     ],
-    select = ["--select-class=com.legend.exec.DeployedAccessPointsSnowflakeTest"],
+    select = ["--select-class=com.legend.exec.DeployedAccessPointsSnowflake%sTest" % tables],
     runtime_deps = [
         ":drivers",
         "@snowflake_jdbc//jar",
@@ -2610,7 +2612,11 @@ junit_test(
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
     visibility = ["//gates:__pkg__"],
-)
+) for tables in [
+    "",
+    # the tables they read Iceberg ones
+    "Iceberg",
+]]
 
 # (THE DATA DELIVERY MATRIX ON POSTGRES, :data_delivery_matrix_postgres_test (A1, 2026-11-10): the matrix runs every door,
 # the test door among them, so it is compatibility/test-runner's since step 9, 2026-11-30, with this leg)
