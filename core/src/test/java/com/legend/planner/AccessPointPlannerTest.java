@@ -206,7 +206,7 @@ class AccessPointPlannerTest {
         String rows = "#I{t::Trades.TRADE}#->latest()->select(~[ID, VENUE, DAY, SEEN])";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
             for (String[] rare : new String[][] {{"parseDate($t.VENUE->toOne())", "PARSE_DATE"},
-                {"$t.VENUE->toOne()->split('X')->size()", "SPLIT"},
+                {"[$t.ID->toOne(), 3, 1]->median()", "LIST_MEDIAN"},
                 {"$t.SEEN->toOne()->convertTimeZone('EST', 'yyyy-MM-dd')", "TIMEZONE"},
                 {"[$t.ID->toOne(), 3, 1]->sort()->at(0)", "LIST_SORT"}}) {
                 String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(

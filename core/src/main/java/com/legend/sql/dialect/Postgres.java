@@ -2586,10 +2586,17 @@ public class Postgres extends AnsiSqlRenderer {
         if (literal != null && (m = RE2_FLAGS.matcher(literal)).lookingAt()) {
             flags = m.group(1);
             literal = literal.substring(m.end());
-        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT && c.args().size() == 2
-                && c.args().get(0) instanceof SqlExpr.StringLit lit && (m = RE2_FLAGS.matcher(lit.value())).matches()) {
-            flags = m.group(1);
-            body = c.args().get(1);
+        } else if (p instanceof SqlExpr.Call c && c.fn() == SqlFn.CONCAT) {
+            List<SqlExpr> parts = new java.util.ArrayList<>(flattenConcat(c.args()));
+            if (parts.getFirst() instanceof SqlExpr.StringLit first && (m = RE2_FLAGS.matcher(first.value())).lookingAt()) {
+                // the text after the flags is the body's own first part
+                flags = m.group(1);
+                parts.set(0, new SqlExpr.StringLit(first.value().substring(m.end())));
+                if (m.end() == first.value().length()) {
+                    parts.removeFirst();
+                }
+                body = parts.size() == 1 ? parts.getFirst() : SqlExpr.Call.of(SqlFn.CONCAT, parts.toArray(SqlExpr[]::new));
+            }
         }
         boolean multiline = flags.contains("m");
         boolean dotAll = flags.contains("s");

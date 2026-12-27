@@ -950,13 +950,22 @@ abstract class DeployedAccessPoints {
                 "part", "regexpLike($x.S, $t)->toString()",
                 "put_in", "regexpReplace($x.S, '[A-M]', $t, true)",
                 "taken_out", "regexpReplace($x.S, $t, '-', false)",
-                "hashed", "hash($t + $x.S, meta::pure::functions::hash::HashType.SHA256)");
-        Project p = new Project(database(), String.join(", ", made.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
-                + "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|$x.SYMBOL->toOne()])->extend(~[A: x|"
-                + e.getValue() + "])->select(~[ID, A]))").toList()));
+                "hashed", "hash($t + $x.S, meta::pure::functions::hash::HashType.SHA256)",
+                "cut_in", "$x.S->split($t)->size()->toString()",
+                "first_part", "'-' + ($x.S + $t + 'end')->split($t)->at(1)",
+                "among", "$x.S->split('M')->contains($t)->toString()",
+                "how_often", "regexpCount($x.S, $t)->toString()",
+                "where", "regexpIndexOf($x.S, $t)->toString()",
+                "between", "joinStrings([$x.S, 'and', $x.S], $t)",
+                "one_of", "joinStrings([$x.S, $t], '/')");
+        Map<String, String> forms = new java.util.LinkedHashMap<>();
+        made.forEach((point, form) -> forms.put(point, "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty())->extend(~[S: x|"
+                + "$x.SYMBOL->toOne()])->extend(~[A: x|" + form + "])"));
+        Project p = new Project(database(), String.join(", ", forms.entrySet().stream().map(e -> e.getKey() + ": LH(t: String[1]|" + FILL
+                + e.getValue() + "->select(~[ID, A]))").toList()));
         p.load("Fills", "FILL", FILLS);
         p.deploy();
-        for (String point : made.keySet()) {
+        for (String point : forms.keySet()) {
             for (String given : List.of("IBM", "[A-M]", "é")) {
                 assertEquals(inOrder(p.query("|#P{" + p.point(point) + "('" + given + "')}#")), inOrder(p.read(UTC, "ID, A", called(
                         p.deployed(point), "'" + given + "'"))), point + " of " + given);
@@ -1364,6 +1373,14 @@ abstract class DeployedAccessPoints {
                 + hash + "MD5), S1: x|hash($x.T, " + hash + "SHA1), S256: x|hash($x.T, " + hash + "SHA256), H_T: x|hashCode($x.T),"
                 + " H_Q: x|hashCode($x.QTY->toOne()), H_P: x|hashCode($x.PX->toOne()), H_D: x|hashCode($x.DAY->toOne()),"
                 + " H_AT: x|hashCode($x.DAY->toOne()->adjust(5, DurationUnit.HOURS))])", "ID", "M", "S1", "S256", "H_T", "H_Q", "H_P", "H_D", "H_AT"));
+        // a text cut in parts, one of them and how many; the least, greatest, sum and mean of some numbers, and texts joined
+        out.put("parts", shape(FILL + odd + "->extend(~[PIECES: x|$x.T->replace(' ', '.')->split('.')->size(), SECOND: x|$x.T->replace(' ', '.')->split('.')->at(1),"
+                + " HAS: x|$x.T->split('.')->contains('A'), VOWELS: x|regexpCount($x.T, '[AIé]'), AT: x|regexpIndexOf($x.T, '[Lé]'),"
+                + " FOUND: x|regexpExtract($x.T, '([A-Z])(.)', false, 2)->toOne(), JOINED: x|joinStrings([$x.T, 'é', $x.T], '/')])",
+                "ID", "PIECES", "SECOND", "HAS", "VOWELS", "AT", "FOUND", "JOINED"));
+        out.put("some_numbers", shape(FILL + "->filter(x|$x.QTY->isNotEmpty())->extend(~[LOW: x|[$x.QTY->toOne(), 3, $x.ID]->min(),"
+                + " HIGH: x|[$x.QTY->toOne(), 3, $x.ID]->max(), ALL: x|[$x.QTY->toOne(), 3, $x.ID]->sum(),"
+                + " MEAN_9: x|round([$x.QTY->toOne(), 3, $x.ID]->average(), 9)])", "ID", "LOW", "HIGH", "ALL", "MEAN_9"));
         List<String> angles = List.of("sin", "cos", "tan", "atan", "sinh", "cosh", "tanh", "cbrt", "toDegrees", "toRadians");
         out.put("angles", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[" + String.join(", ", angles.stream().map(fn -> fn
                 + "_9: x|round(" + fn + "($x.FEE->toOne()), 9)").toList()) + ", COT_9: x|round(cot($x.FEE->toOne()), 9), TWO_9: x|round(atan2("
