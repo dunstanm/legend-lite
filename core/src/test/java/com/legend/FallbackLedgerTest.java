@@ -100,7 +100,10 @@ class FallbackLedgerTest {
             // a run of its lines, which the model may lack, is met there by the record's own site
             // (MappingReferences.linesClass) and no longer where an instance of it is written: that site went with
             // the instance builder that read the model (6 -> 5). The package's total goes from 29 to 28
-            Map.entry("MappingNormalizer.java", 5),
+            // 2026-12-27, the same design, item 1.16: whether a set's main table is a view is found where its record
+            // is written (ResolvedSet.view), so the build no longer asks by the table's name and takes the miss as
+            // "a table" (5 -> 4). The package's total goes from 28 to 27
+            Map.entry("MappingNormalizer.java", 4),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just
