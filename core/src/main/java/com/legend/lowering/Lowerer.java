@@ -3922,8 +3922,9 @@ public final class Lowerer {
     }
 
     /**
-     * Literal Integer args (ntile n, lag/lead offset) ride along; variable
-     * refs are the window params; a value that reads no row (a library word's
+     * Literal Integer args (ntile n, lag/lead offset) ride along; a variable
+     * that is one value is a query's parameter, lowered as any scalar, and any
+     * other is the window's own (its rows, its window, its row); a value that reads no row (a library word's
      * parameter, arithmetic over one: the frame offset's rule,
      * docs/TS_LIBRARY_DEFINES_THE_LANGUAGE_2026_10_31.md C1, S1d) lowered as
      * any scalar, the database's to compute; anything else is LOUD, never
@@ -3933,6 +3934,8 @@ public final class Lowerer {
         for (TypedSpec a : call.args()) {
             if (a instanceof TypedCInteger c) {
                 args.add(new SqlExpr.IntLit(c.value().longValue()));
+            } else if (a instanceof TypedVariable v && v.info().type() instanceof Type.Primitive) {
+                args.add(scalar(v, scopedResolver(base, null)));
             } else if (a instanceof TypedNativeCall && rowFree(a)) {
                 args.add(scalar(refusingFail(a), scopedResolver(base, null)));
             } else if (!(a instanceof TypedVariable)) {

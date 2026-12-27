@@ -31,19 +31,10 @@ final class ViewRelation {
     private ViewRelation() {
     }
 
-    /** A class's MAIN SOURCE as a relation expression: the physical
-     * tableReference, or — when the ~mainTable is a VIEW — the view's
+    /** An already-resolved table reference as a relation expression: the physical
+     * tableReference, or — when the table is a VIEW — the view's
      * RELATION expression (the identity-carrying frame; a bare
      * tableReference would name an unknown physical table). */
-    static SetNode mainSourceRef(ResolvedMapping md,
-            String classFqn, ModelBuilder model) {
-        return sourceRefFor(MappingNormalizer.mainTableDefOf(md, classFqn, model),
-                model, md);
-    }
-
-    /** The relation expression for an already-resolved table reference —
-     * the tail of {@link #mainSourceRef} for callers that anchor a class
-     * on a table other than its own ~mainTable (embedded-owner anchors). */
     static SetNode sourceRefFor(
             LegacyMappingDefinition.TableReference ref, ModelBuilder model,
             ResolvedMapping md) {
@@ -113,7 +104,7 @@ final class ViewRelation {
         }
         if (through != null && throughCondition != null && through.inner()) {
             source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, db, model), through,
-                    throughCondition, null, db, phys, model, md);
+                    throughCondition, db, phys, model, md);
         }
         // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
         // slots on a real Pipeline — the same pass-2 machinery PM bodies
@@ -126,8 +117,7 @@ final class ViewRelation {
             JoinChainEmission.collectJoinNavigations(vc0.expression(), navs0);
             for (JoinChainEmission.JoinNavSpec nav : navs0) {
                 JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        vc0.name(), null, db, phys, r, model, md,
-                        /*classTypedTerminus*/ false);
+                        vc0.name(), db, phys, model, md);
             }
         }
         // The ~filter condition and ~groupBy key ops can navigate joins
@@ -145,8 +135,7 @@ final class ViewRelation {
             JoinChainEmission.collectJoinNavigations(viewFilter, navs);
             for (JoinChainEmission.JoinNavSpec nav : navs) {
                 JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        viewName + "_filter", null, db, phys, r, model, md,
-                        /*classTypedTerminus*/ false);
+                        viewName + "_filter", db, phys, model, md);
             }
         }
         for (RelationalOperation keyOp : view.groupByColumns()) {
@@ -154,8 +143,7 @@ final class ViewRelation {
             JoinChainEmission.collectJoinNavigations(keyOp, navs);
             for (JoinChainEmission.JoinNavSpec nav : navs) {
                 JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        viewName + "_groupBy", null, db, phys, r, model, md,
-                        /*classTypedTerminus*/ false);
+                        viewName + "_groupBy", db, phys, model, md);
             }
         }
         Map<String, SetNode> scope = new LinkedHashMap<>();
@@ -169,8 +157,8 @@ final class ViewRelation {
             kept = RelOpTranslator.translate(viewFilter, scope, null, r, vp.view());
         } else if (through != null && throughCondition != null && !through.inner()) {
             // after the columns' scope: a table only the filter joins is none of theirs
-            JoinChainEmission.emitJoinChain(vp, through.joins(), through.sourceDb(), viewName + "_filter", null, db,
-                    phys, r, model, md, /*classTypedTerminus*/ false);
+            JoinChainEmission.emitJoinChain(vp, through.joins(), through.sourceDb(), viewName + "_filter", db,
+                    phys, model, md);
             kept = JoinChainEmission.filterThroughJoins(vp, through, throughCondition, r, db, phys, model, md);
         }
         SetNode src = vp.expr;

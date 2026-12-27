@@ -1776,7 +1776,10 @@ final class ArchitectureTest {
                     "inlineRootSource", "refBody", "liftAssocInline",
                     // shared with the record, which calls it first on the same set; the expansion's caller raises an
                     // IllegalStateException
-                    "inferMainTable")),
+                    // (2026-12-26, the mapping compile's plan, item 1.15's steps 5 and 6: inferMainTable's refusals are
+                    // made by mainTableByColumns, which answers them beside the table so that a set's frame keeps
+                    // them, SetFrame; inferMainTable, which raised what it answers, is deleted with that item's part C)
+                    "mainTableByColumns")),
                     // (2026-12-17, the second audit of PR #323, M1: determineTargetTable and mainTableDefOf left this
                     // list. A landing with no table but the source is a gap of lite's view resolution in a mapping
                     // (RelOpTranslator.gap), the declared join's shape refused in phase F; a set with no main table
@@ -1802,11 +1805,7 @@ final class ArchitectureTest {
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
                     // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
                     // by the query whichever it is, so what is left to refuse is a set the mapping does not write
-                    "requireRoute")),
-            java.util.Map.entry("com.legend.normalizer.UnionSynthesis", java.util.Set.of(
-                    // shared with the record (MappingReferences), which calls it first; the expansion's caller
-                    // raises an IllegalStateException
-                    "collectRoutedJoins")));
+                    "requireRoute")));
 
     /**
      * <strong>The expansion raises no model error</strong> (2026-12-16, the normalizer on demand, step 1:

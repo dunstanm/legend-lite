@@ -443,6 +443,62 @@ public enum CompileKind implements ErrorCode {
     TEST_SUITE_EMPTY("TestSuites should have at least 1 test", Raised.COMPILING),
     /** A mapping's test with other than one assertion (legend-engine's TestCompilerHelper). */
     MAPPING_TEST_ONE_ASSERTION("Mapping Tests can only have one assertion", Raised.COMPILING),
+    // a data quality rule's rules: legend-engine's DataQualityCompilerExtension and DataQualityValidationUtils at the
+    // pin, its words (legend-pure has no such element; compiler.spec.DataQualityChecks)
+    /** A rule's query or assertion of more than one statement. */
+    DATA_QUALITY_ONE_STATEMENT("Multiline lambda is not supported.", Raised.COMPILING),
+    /** A rule's query that gives no relation: the type it gives (an operand the sentence does not print). */
+    DATA_QUALITY_NO_RELATION("Relation expected from lambda", Raised.COMPILING),
+    /** A relation's rule that writes one validation's name twice: the name. */
+    DATA_QUALITY_VALIDATION_TWICE("Duplicated validation '%1$s'", Raised.COMPILING),
+    /** A row rule's assertion of other than one parameter: how many. */
+    DATA_QUALITY_ROW_PARAMETER("Assertion should have one input param!%1$s", Raised.COMPILING),
+    /** A row rule's assertion that gives no Boolean: the type it gives (an operand the sentence does not print). */
+    DATA_QUALITY_ROW_BOOLEAN("Assertion should return Boolean", Raised.COMPILING),
+    /** An assertion about a whole relation that takes no parameter of the relation's name: the name. */
+    DATA_QUALITY_RELATION_PARAMETER("Assertion param '%1$s' is missing!", Raised.COMPILING),
+    /** An assertion about a whole relation with a parameter that is not one of the query's: the parameter. */
+    DATA_QUALITY_PARAMETER_UNKNOWN("Invalid parameter specified on assertion - %1$s. Please validate that it is exactly"
+            + " the same as query parameters(name/type/multiplicity)", Raised.COMPILING),
+    /** An assertion about a whole relation that ends in neither of the two functions a break is read from. */
+    DATA_QUALITY_ASSERTION_END("Assertion should end in either assertRelationEmpty or assertRelationNotEmpty functions",
+            Raised.COMPILING),
+    /** A comparison that writes one of its columns twice, whatever their case: the field, the columns joined by
+     *  ", ". */
+    DATA_QUALITY_COLUMNS_TWICE("Duplicate %1$s column(s) found: [%2$s]", Raised.COMPILING),
+    /** A comparison whose columns one side does not have: the field, the columns joined by ", ", the side. */
+    DATA_QUALITY_COLUMNS_MISSING("%1$s column(s) [%2$s] not found in the %3$s relation", Raised.COMPILING),
+    /** A comparison whose own digest column its side does not have: the side, the column. */
+    DATA_QUALITY_DIGEST_MISSING("%1$sHashColumn '%2$s' is not present in the %1$s relation", Raised.COMPILING),
+    /** A rule's test suite with no test: the rule's kind. */
+    DATA_QUALITY_TEST_SUITE_EMPTY("%1$s TestSuites should have at least 1 test", Raised.COMPILING),
+    /** A rule's test with no assertion: the rule's kind. */
+    DATA_QUALITY_TEST_NO_ASSERT("%1$s Tests should have at least 1 assert", Raised.COMPILING),
+    /** A rule's test with more than one assertion: the rule's kind. */
+    DATA_QUALITY_TEST_ONE_ASSERT("%1$s Tests support only 1 assertion per test", Raised.COMPILING),
+    /** A rule on a class whose tree holds neither a property nor a constraint its class has: lite's words
+     *  (legend-engine says it as a broken constraint of its own metamodel). */
+    DATA_QUALITY_TREE_EMPTY("The tree of a rule on a class names a property to show or a constraint of the class: this"
+            + " one names neither", Raised.COMPILING),
+    // and what legend-engine says only when it writes the rule's query (dataquality.pure), its words
+    /** A constraint a rule names on an object below its own class: the property. */
+    DATA_QUALITY_CONSTRAINT_NESTED("Nested constraints are not currently supported!", Raised.RUNNING),
+    /** A relation's rule with no validation. */
+    DATA_QUALITY_NO_VALIDATION("Expect at least one validation to exist on data quality validation", Raised.RUNNING),
+    // and what it never says: lite's words
+    /** A constraint a rule names that its class has not, nor any class above it: the constraint, the class. */
+    DATA_QUALITY_CONSTRAINT_MISSING("The class '%2$s' has no constraint '%1$s'", Raised.RUNNING),
+    /** A filter of a rule on a class that does not say of one object whether it is checked: how many parameters it
+     *  takes, the type it gives. */
+    DATA_QUALITY_FILTER("The filter of a rule on a class takes one object and gives a Boolean: this one takes %1$s and"
+            + " gives %2$s", Raised.RUNNING),
+    /** Two columns a comparison holds against each other whose types no two values are equal of: the source's column,
+     *  its type, the target's column, its type. */
+    DATA_QUALITY_TYPES_APART("The comparison holds '%1$s' of the source, which is %2$s, against '%3$s' of the target, which"
+            + " is %4$s: two values are equal only when they have the same type and the same value, so every row would be"
+            + " a break -- convert one side in the rule's query", Raised.RUNNING),
+    /** A context a rule names that its data space has not: the context, the data space. */
+    DATA_QUALITY_CONTEXT_MISSING("The data space '%2$s' has no execution context '%1$s'", Raised.RUNNING),
     /** An execution environment's execution that writes both a runtime and runtime components. */
     EXECUTION_ENVIRONMENT_RUNTIME_AND_COMPONENTS("Cannot use both runtime and runtime components", Raised.COMPILING),
     /** An execution environment's runtime components whose binding is no binding: why (legend-engine's words follow

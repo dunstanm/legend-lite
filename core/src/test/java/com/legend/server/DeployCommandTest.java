@@ -144,11 +144,11 @@ class DeployCommandTest {
                 {
                   title: 'Own'
                   accessPoints: [
-                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->concatenate(#I{desk::Trades.TRADES}#)) ]
+                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~X: t|parseDate('2026-12-26'))) ]
                   ]
                 }
                 """);
-        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: a union of all rows in a"
+        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: PARSE_DATE in a"
                 + " view's or a function's text: not yet shown to answer the same for a reader of other settings on DuckDB;"
                 + " a query through lite still runs it", Map.of(),
                 args("desk::OwnOnFile"));
