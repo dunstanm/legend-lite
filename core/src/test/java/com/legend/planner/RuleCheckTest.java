@@ -12,13 +12,15 @@ import com.legend.error.NotImplementedException;
 import org.junit.jupiter.api.Test;
 
 /** A data quality rule as the query that answers it: the Pure of it, and what lite does not write yet, refused by name.
- *  What it answers is {@code integration.DataQualityRuleRunTest}'s; where it runs, {@code server.CheckCommandTest}'s and
- *  the API's own cases'. */
+ *  What it answers is {@code integration.DataQualityRuleRunTest}'s and {@code integration.DataQualityClassRuleRunTest}'s;
+ *  where it runs, {@code server.CheckCommandTest}'s and the API's own cases'. */
 class RuleCheckTest {
 
     private static final String MODEL = """
             ###Pure
-            Class t::Trade [ positive: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }
+            Class t::Trade [ positive: $this.qty > 0, small: t::small ] { id: Integer[1]; qty: Integer[0..1]; }
+            function t::small(t: t::Trade[1]): Boolean[1] { $t.qty->toOne() < 100 }
+            Class <<temporal.businesstemporal>> t::Position [ positive: $this.qty > 0 ] { qty: Integer[1]; }
             ###Relational
             Database t::DB
             (
@@ -78,7 +80,13 @@ class RuleCheckTest {
             DataQualityValidation t::Objects
             {
               context: fromMappingAndRuntime(t::M, t::RT);
-              validationTree: $[ t::Trade<positive>{ id, qty } ]$;
+              filter: t: t::Trade[1]|$t.id > 2;
+              validationTree: $[ t::Trade<positive, small>{ id } ]$;
+            }
+            DataQualityValidation t::Positions
+            {
+              context: fromMappingAndRuntime(t::M, t::RT);
+              validationTree: $[ t::Position<positive>{ qty } ]$;
             }
             DataQualityRelationComparison t::Copy
             {
@@ -138,10 +146,27 @@ class RuleCheckTest {
                 asked("t::Rows", 5).query());
     }
 
+    /** A rule on a class is two: its objects, with what its constraints read of them, and its counts. */
+    @Test
+    void aRuleOnAClassIsItsObjectsAndItsCounts() {
+        String all = "t::Trade.all()->filter(t: t::Trade[1]|$t.id->meta::pure::functions::boolean::greaterThan(2))";
+        String positive = "if($this.qty->meta::pure::functions::boolean::greaterThan(0), |false, |true)";
+        String small = "if(t::small($this), |false, |true)";
+        RuleCheck shown = asked("t::Objects", 5);
+        assertEquals("{|" + all + "->filter(this|" + positive + " || " + small + ")->take(5)"
+                + "->graphFetchChecked(#{t::Trade{id,qty}}#)->serialize(#{t::Trade{id,qty}}#)->from(t::M, t::RT)}", shown.query());
+        String counted = "->project(~[BROKEN: this|1])->aggregate(~DEFECT_COUNT: x|1 : y|$y->size())->extend(~DQ_RULE_NAME: row|'";
+        String counts = "{|" + all + "->filter(this|" + positive + ")" + counted + "positive')->select(~[DQ_RULE_NAME, DEFECT_COUNT])"
+                + "->concatenate(" + all + "->filter(this|" + small + ")" + counted + "small')"
+                + "->select(~[DQ_RULE_NAME, DEFECT_COUNT]))->from(t::M, t::RT)}";
+        assertEquals(counts, shown.counts());
+        assertEquals(new RuleCheck(counts, java.util.List.of("positive", "small"), null, "t::RT"), asked("t::Objects", 0));
+    }
+
     @Test
     void whatIsNotWrittenYetIsRefusedByName() {
         for (String[] refused : new String[][] {{"t::OfADay", "takes parameters"}, {"t::Pages", "the column 'PAGE' is Binary"},
-                {"t::Objects", "is on a class"}, {"t::Copy", "compares two relations"},
+                {"t::Positions", "whose objects are asked for at a date"}, {"t::Copy", "compares two relations"},
                 {"t::Tallies", "show a column 'COUNT', one of String and one of Integer"},
                 {"t::Totals", "show a column 'QTY', one of Integer and one of Float"},
                 {"t::Batches", "shows a column 'DEFECT_COUNT', and its answer has one of that name"}}) {

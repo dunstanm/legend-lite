@@ -166,7 +166,8 @@ public final class LiteV1Planning {
         try {
             com.legend.planner.RuleCheck check = com.legend.planner.RuleCheck.of(ctx, rule, rows, deployment);
             return "{\"query\":" + com.legend.Compiler.parseQueryJson(check.query()) + ",\"runtime\":"
-                    + Json.toCompact(check.runtime()) + ",\"rules\":" + Json.toCompact(check.rules()) + "}";
+                    + Json.toCompact(check.runtime()) + ",\"rules\":" + Json.toCompact(check.rules())
+                    + (check.counts() == null ? "" : ",\"counts\":" + com.legend.Compiler.parseQueryJson(check.counts())) + "}";
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }

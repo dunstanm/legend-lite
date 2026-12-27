@@ -2,15 +2,15 @@
 // SPDX-License-Identifier: Apache-2.0
 package com.legend.resolver;
 
+import com.legend.compiler.element.HeldConstraint;
 import com.legend.compiler.element.ModelContext;
-import com.legend.compiler.element.TypedClass;
 import com.legend.compiler.element.TypedConstraint;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.CompiledFunction;
+import com.legend.compiler.spec.ConstraintReads;
 import com.legend.compiler.spec.typed.TypedGraphTree;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -37,12 +37,8 @@ import java.util.function.Function;
 record CheckedObject(Set<String> above, ConstraintReads added, boolean written, boolean many, boolean shared,
         boolean bare) {
 
-    /** A constraint this object is checked by, and the class that declares it. */
-    record Check(TypedConstraint constraint, String definer) {
-    }
-
     /** What is checked of an object: its own constraints, and what is read of it in all. */
-    record Checks(List<Check> own, ConstraintReads read) {
+    record Checks(List<HeldConstraint> own, ConstraintReads read) {
     }
 
     static CheckedObject root() {
@@ -60,10 +56,10 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
         ConstraintReads read = added.copy();
         tree.stream().filter(t -> t.subTypeFqn() == null).forEach(t -> read.child(t.property()));
         boolean inFull = !bare && (written || !above.contains(classFqn));
-        List<Check> all = declared(classFqn, ctx);
+        List<HeldConstraint> all = HeldConstraint.of(classFqn, ctx);
         List<ConstraintReads> needs = all.stream()
                 .map(c -> ConstraintReads.of(bodies.apply(c.constraint()))).toList();
-        List<Check> own = new ArrayList<>();
+        List<HeldConstraint> own = new ArrayList<>();
         for (int i = 0; i < all.size(); i++) {
             if (inFull || read.contains(needs.get(i))) {
                 own.add(all.get(i));
@@ -101,7 +97,7 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
 
     /** Whether a constraint is declared on {@code classFqn} or on a class the fetch goes on to from it. */
     static boolean constrained(String classFqn, ConstraintReads read, List<TypedGraphTree> tree, ModelContext ctx) {
-        if (!declared(classFqn, ctx).isEmpty()) {
+        if (!HeldConstraint.of(classFqn, ctx).isEmpty()) {
             return true;
         }
         for (var e : read.children().entrySet()) {
@@ -118,23 +114,5 @@ record CheckedObject(Set<String> above, ConstraintReads added, boolean written, 
             }
         }
         return false;
-    }
-
-    /** The constraints an object of {@code classFqn} must hold: its supertypes', then its own. */
-    static List<Check> declared(String classFqn, ModelContext ctx) {
-        List<Check> supers = new ArrayList<>();
-        ArrayDeque<String> work = new ArrayDeque<>(List.of(classFqn));
-        Set<String> seen = new LinkedHashSet<>();
-        List<Check> own = new ArrayList<>();
-        while (!work.isEmpty()) {
-            String fqn = work.poll();
-            TypedClass c = seen.add(fqn) ? ctx.findClass(fqn).orElse(null) : null;
-            if (c != null) {
-                c.constraints().forEach(k -> (fqn.equals(classFqn) ? own : supers).add(new Check(k, fqn)));
-                work.addAll(c.superClassFqns());
-            }
-        }
-        supers.addAll(own);
-        return supers;
     }
 }

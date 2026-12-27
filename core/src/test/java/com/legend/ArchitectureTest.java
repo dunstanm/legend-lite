@@ -1279,6 +1279,8 @@ final class ArchitectureTest {
             "planner.RuleCheck#of(com.legend.compiler.element.ModelContext, java.lang.String, long, java.lang.String)",
             "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
             "planner.RuleCheck#query()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
+            // (2026-12-27, the same page's step (c): a rule on a class is two queries, its objects and its counts)
+            "planner.RuleCheck#counts()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
             "planner.RuleCheck#rules()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
             "planner.RuleCheck#runtime()", "com.legend.server.CheckCommand com.legend.server.LiteV1Planning",
             // (planner.ProgramFacts#of and #effects(), from com.legend.Compiler: gone 2026-11-30, step 9's S9 -- the record
