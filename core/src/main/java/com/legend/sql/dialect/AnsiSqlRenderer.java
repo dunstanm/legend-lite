@@ -239,7 +239,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
                     SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
                     SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
-                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG)),
+                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.MODE)),
             java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
                     SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
                     SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
@@ -261,11 +261,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
                     "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
                     "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
+                    "STDDEV_SAMP over a window", "STDDEV_POP over a window", "VAR_SAMP over a window", "VAR_POP over a window",
+                    "CORR over a window", "COVAR_SAMP over a window", "COVAR_POP over a window", "STRING_AGG over a window",
+                    "MEDIAN over a window", "MODE over a window", "QUANTILE_CONT over a window", "QUANTILE_DISC over a window",
                     "ROW_NUMBER over a window", "RANK over a window", "DENSE_RANK over a window",
                     "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
                     "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
                     "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS", "a given list counted", "a given list held to written texts"),
+                    "a window framed by RANGE of DAYS", "a window framed by RANGE of WEEKS",
+                    "a window framed by RANGE of MONTHS", "a window framed by RANGE of YEARS", "a given list counted", "a given list held to written texts"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so

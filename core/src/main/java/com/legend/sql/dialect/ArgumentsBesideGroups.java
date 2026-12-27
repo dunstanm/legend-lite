@@ -41,6 +41,11 @@ final class ArgumentsBesideGroups extends SqlRewriter {
                     && r.fn() != SqlAgg.Fn.QUANTILE_DISC) {
                 return was;
             }
+            // an aggregate over a window takes one as it is too
+            if (e instanceof SqlExpr.WindowCall w && w.fn() instanceof SqlAgg.Reducer r && r.fn() != SqlAgg.Fn.QUANTILE_CONT
+                    && r.fn() != SqlAgg.Fn.QUANTILE_DISC) {
+                return new SqlExpr.WindowCall((SqlAgg.Reducer) GIVEN.in(r), w.partitionBy(), w.orderBy(), w.frame());
+            }
             return e instanceof SqlExpr.PlanParam p && !list(p) ? new SqlExpr.ScalarSubquery(new SqlSelect(List.of(new SqlSelect.Projection(e, null,
                     null)), false, new SqlSource.Dual(), null, List.of(), null, null, List.of(), null, null, List.of())) : e;
         }
@@ -68,7 +73,7 @@ final class ArgumentsBesideGroups extends SqlRewriter {
 
     @Override
     protected SqlQuery select(SqlSelect s) {
-        if (s.groupBy().isEmpty() && s.having() == null && s.projections().stream().noneMatch(p -> aggregates(p.expr()))) {
+        if (s.groupBy().isEmpty() && s.having() == null && s.projections().stream().noneMatch(p -> SqlAgg.aggregatesSelect(p.expr()))) {
             return s;
         }
         Asked asked = new Asked(s.groupBy());
@@ -78,9 +83,5 @@ final class ArgumentsBesideGroups extends SqlRewriter {
                 k.nullOrder(), k.outputName())).toList();
         return new SqlSelect(projections, s.distinct(), s.from(), s.where(), s.groupBy(),
                 s.having() == null ? null : asked.in(s.having()), s.qualify(), keys, s.limit(), s.offset(), s.outputs());
-    }
-
-    private static boolean aggregates(SqlExpr e) {
-        return e instanceof SqlAgg.Reducer || e.children().stream().anyMatch(ArgumentsBesideGroups::aggregates);
     }
 }
