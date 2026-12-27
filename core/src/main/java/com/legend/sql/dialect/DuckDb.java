@@ -1255,14 +1255,14 @@ public class DuckDb extends AnsiSqlRenderer {
      * scheme dispatch). A {@code data:} source never reaches here: it is one bound parameter its own
      * {@link #sourceUrl(SqlWriter, SqlSource.SourceUrl)} splits ({@code planner.DataSources}; the JSON pass, 2026-11-11).
      */
-    @Override
-    protected SqlWriter sourceUrl(SqlWriter writer, String url) {
-        if (url.startsWith("file:")) {
-            return writer.append("SELECT json AS data FROM read_json_objects(").bind(new RenderedStatement.Bind("",
-                    new RenderedStatement.Binding.Source(url))).append(")");
+    private SqlWriter file(SqlWriter writer, SqlSource.SourceUrl u) {
+        writer.append("SELECT json AS ").append(aliasIdent(payloadColumn(u).name()));
+        if (u.placed()) {
+            // counted in the file's own order: a window with none of its own reads its rows as they come, one after another
+            writer.append(", row_number() OVER () - 1 AS ").append(aliasIdent(placeColumn(u).name()));
         }
-        // a data: source never reaches here (AnsiSqlRenderer.refuseUnread); any other scheme has no reader here
-        return super.sourceUrl(writer, url);
+        return writer.append(" FROM read_json_objects(").bind(new RenderedStatement.Bind("",
+                new RenderedStatement.Binding.Source(u.url()))).append(")");
     }
 
     /** {@inheritDoc} The payload bound as one parameter, split by the database (the JSON pass, 2026-11-11: until then
@@ -1277,6 +1277,9 @@ public class DuckDb extends AnsiSqlRenderer {
      *  payload's order); an empty array no row. */
     @Override
     protected SqlWriter sourceUrl(SqlWriter writer, SqlSource.SourceUrl u) {
+        if (u.url().startsWith("file:")) {
+            return file(writer, u);
+        }
         if (!u.url().startsWith("data:")) {
             return super.sourceUrl(writer, u);
         }

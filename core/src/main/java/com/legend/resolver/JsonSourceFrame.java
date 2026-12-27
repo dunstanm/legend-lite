@@ -142,13 +142,12 @@ final class JsonSourceFrame {
     /** A value of a list. */
     private static final String VALUE = "u_frame_value";
 
-    /** {@code classFqn}'s frame over the JSON connection's {@code url}: the
-     *  payload's {@code data:} source relation, each class property a typed
-     *  read of a record's {@code data} cell. */
+    /** {@code classFqn}'s frame over the JSON connection's {@code url}, a
+     *  {@code data:} payload or a file: its source relation, each class
+     *  property a typed read of a record's {@code data} cell. */
     static ClassSource frame(ModelContext ctx, String mappingFqn,
             String classFqn, String url, StoreResolver.Context context) {
-        boolean payload = url.startsWith("data:application/json,");
-        if (!payload && !url.startsWith("file:")) {
+        if (!url.startsWith("data:application/json,") && !url.startsWith("file:")) {
             throw new NotImplementedException("JsonModelConnection url for '"
                     + classFqn + "' is not a data:application/json literal or a file —"
                     + " remote/parameterized sources are not supported yet");
@@ -158,17 +157,15 @@ final class JsonSourceFrame {
                     + classFqn + "' unknown to the model");
         }
         // one row per record: its RAW TEXT, a Variant cell the database parses,
-        // and the HIDDEN ROW ORDINAL, its place in the payload: two sets
-        // composed over the SAME frame read one table and correlate on it
-        // (mixed-union per-member children, XSTORE_LEG design). Not a class
+        // and the HIDDEN ROW ORDINAL, its place in the document: what a record
+        // holds is rows of their own that find it by it. Not a class
         // property: excluded from bindings, so no serialize leaf or query
-        // read ever sees it. The payload's records are the planner's cut
+        // read ever sees it. A payload's records are the planner's cut
         // (DataSources), loaded by the plan: never rows in the statement.
-        Type.Column record = new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE);
-        Type.RelationType row = new Type.RelationType(payload ? List.of(record, new Type.Column(FRAME_ORDINAL,
-                Type.Primitive.INTEGER, Multiplicity.Bounded.ONE)) : List.of(record));
+        Type.RelationType row = new Type.RelationType(List.of(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE),
+                new Type.Column(FRAME_ORDINAL, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE)));
         return source(ctx, mappingFqn, classFqn, records(mappingFqn), new TypedSourceUrl(url,
-                ExprType.one(Type.relation(row)), payload), context);
+                ExprType.one(Type.relation(row)), true), context);
     }
 
     /** The columns that together say which object of a document each of {@code rows} is; none where they are rows of no
@@ -328,10 +325,8 @@ final class JsonSourceFrame {
         for (Property p : properties(ctx, mappingFqn, classFqn)) {
             Type.ClassType of = objects(p);
             boolean list = of == null && p.multiplicity().isMany() && !(rows instanceof TypedSourceUrl);
-            if (!list && (of == null || keys.isEmpty())) {
-                if (of == null || !p.multiplicity().isMany()) {   // a file's objects have no step: a read of a list is refused by name
-                    reads.put(p.name(), row -> inPlace(ctx, record(ctx, setId, data(row)), p));
-                }
+            if (of == null && !list) {
+                reads.put(p.name(), row -> inPlace(ctx, record(ctx, setId, data(row)), p));
                 continue;
             }
             String slot = free(p.name(), columns);
@@ -362,16 +357,14 @@ final class JsonSourceFrame {
                     + "' declares no properties — nothing to realize");
         }
         Type.Column itself = new Type.Column(free("itself", columns), new Type.ClassType(classFqn), Multiplicity.Bounded.ONE);
-        if (!keys.isEmpty()) {
-            pipeline = navigate(pipeline, columns, itself, new Holder(setId, classFqn, ITSELF), ofItsRecord(ctx, record,
-                    keys, held(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE), keys, false)));
-        }
+        pipeline = navigate(pipeline, columns, itself, new Holder(setId, classFqn, ITSELF), ofItsRecord(ctx, record,
+                keys, held(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE), keys, false)));
         Type.RelationType row = new Type.RelationType(columns);
         TypedVariable each = new TypedVariable("src_json", ExprType.one(row));
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         reads.forEach((property, read) -> bindings.put(property, read.apply(each)));
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, each.name(), new RowReads(bindings, each.name(),
-                row, "", (cells, path) -> path.isEmpty() ? keys.isEmpty() ? null : cells.apply(itself.name())
+                row, "", (cells, path) -> path.isEmpty() ? cells.apply(itself.name())
                         : path.size() == 1 && ones.get(path.get(0).property()) instanceof String one
                         ? cells.apply(one) : behind(ctx, classFqn, record(ctx, setId, cells.apply(DATA)), path)), row,
                 false, context);
