@@ -103,4 +103,10 @@ describe('the plain grid sorts a column by what its cells are', () => {
     assert.deepEqual(sorted('StrictDate', ['2024-01-02', '2023-12-31', null], -1), ['2024-01-02', '2023-12-31', null]);
     assert.deepEqual(sorted('Boolean', [true, false]), [false, true]);
   });
+
+  it('puts the numbers of a column of several kinds before its texts', () => {
+    const type = 'meta::pure::metamodel::type::Any';
+    assert.deepEqual(sorted(type, ['b', 10, null, 'a', 9]), [9, 10, 'a', 'b', null]);
+    assert.deepEqual(sorted(type, [9, 'a', 10, null, 'b'], -1), ['b', 'a', 10, 9, null]);
+  });
 });
