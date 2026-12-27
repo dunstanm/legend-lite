@@ -40,20 +40,19 @@ final class RelOpTranslator {
         return DynaFn.of(call.name()).orElseGet(MissProbe::miss);
     }
 
+    /** The end of a hoisted chain: its last join step's {@code slot}, the {@code table} that reads, and what that is,
+     *  known where an expression reads another table's column there. */
+    record Hoisted(String slot, String table, @com.legend.base.Nullable StoreRelation end) {
+    }
+
     /** What the surrounding pipeline exposes to expression translation. */
     interface PipelineView {
         Set<String> ambiguousTables();
 
         boolean hasSlots();
 
-        /** Alias of the hoisted join step for {@code chain}, written from {@code db}; loud if absent. */
-        @com.legend.base.Nullable String slotFor(@com.legend.base.Nullable String db, List<JoinChainElement> chain);
-
-        @com.legend.base.Nullable String targetTable(@com.legend.base.Nullable String alias);
-
-        /** Whether the hoisted slot's target relation declares {@code column}
-         * (unquoted-identifier case rules). */
-        boolean targetHasColumn(@com.legend.base.Nullable String alias, String column);
+        /** Where the hoisted join steps of {@code chain}, written from {@code db}, end; loud if there are none. */
+        Hoisted hoisted(@com.legend.base.Nullable String db, List<JoinChainElement> chain);
 
         /** Whether this translation expands a MAPPING or lifts a store VIEW (E.5, LiftedViews). Each has a record
          *  that checked the model first (MappingReferences; compiler.element.ViewRecord), and a shape lite cannot
@@ -69,23 +68,15 @@ final class RelOpTranslator {
          *  conditions): nothing is ambiguous, no slots exist. */
         static PipelineView outside(boolean mapping, SynthesizedNames.Section names) {
             return new PipelineView() {
-                @Override public boolean targetHasColumn(
-                        @com.legend.base.Nullable String alias, String column) {
-                    return false;
-                }
                 @Override public Set<String> ambiguousTables() {
                     return Set.of();
                 }
                 @Override public boolean hasSlots() {
                     return false;
                 }
-                @Override public String slotFor(@com.legend.base.Nullable String db,
+                @Override public Hoisted hoisted(@com.legend.base.Nullable String db,
                         List<JoinChainElement> chain) {
                     throw new IllegalStateException("no pipeline slots in this context");
-                }
-                @Override public @com.legend.base.Nullable String targetTable(
-                        @com.legend.base.Nullable String alias) {
-                    return null;
                 }
                 @Override public boolean expandsMapping() {
                     return mapping;
@@ -729,14 +720,9 @@ final class RelOpTranslator {
             throw gap("a join navigation that reads no column at its end (" + chainText(jn.chain())
                     + ") is not supported by this platform yet as a value");
         }
-        String alias = java.util.Objects.requireNonNull(pipeline.slotFor(jn.databaseName(), jn.chain()),
-                "no pipeline slot for join chain");
-        SetNode subRow = new SetNode.Read(rowBindOrNull, alias);
-        String terminalTable = pipeline.targetTable(alias);
+        Hoisted at = pipeline.hoisted(jn.databaseName(), jn.chain());
         Map<String, SetNode> innerScope = new LinkedHashMap<>(tableScope);
-        if (terminalTable != null) {
-            innerScope.put(terminalTable, subRow);
-        }
+        innerScope.put(at.table(), new SetNode.Read(rowBindOrNull, at.slot()));
         // ENGINE (pureToSQLQuery.pure resolveJoinElement): the terminal's
         // columns are re-resolved in the JOINED cursor — reprocessAliases
         // (OldAliasToNewAlias(tac.alias -> op.alias)) for a plain column,
@@ -750,11 +736,9 @@ final class RelOpTranslator {
         // spelled (TestMappingWithViewJoins: `| firmTable.LEGALNAME` after
         // a hop onto a view without LEGALNAME reads the root — the
         // engine's extracted-column projection finds it there). Batch 62.
-        RelationalOperation terminal = terminalTable == null
-                ? jn.terminal()
-                : rebaseToTable(jn.terminal(), terminalTable,
-                        c -> !c.table().equals(terminalTable)
-                                && pipeline.targetHasColumn(alias, c.column()));
+        RelationalOperation terminal = rebaseToTable(jn.terminal(), at.table(),
+                c -> !c.table().equals(at.table()) && java.util.Objects.requireNonNull(at.end(),
+                        "the end of a chain another table's column is read at").has(c.column()));
         return translate(terminal, innerScope, targetVarOrNull, rowBindOrNull,
                 pipeline);
     }

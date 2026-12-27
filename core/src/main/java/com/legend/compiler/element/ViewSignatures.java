@@ -66,10 +66,7 @@ public final class ViewSignatures {
             DatabaseDefinition.ViewDefinition view,
             Set<DatabaseDefinition.ViewDefinition> expanding) {
         if (!expanding.add(view)) {
-            throw new com.legend.error.ModelException(
-                    com.legend.error.LegendCompileException.Phase.MODEL,
-                    "view '" + view.name() + "' of '" + dbFqn + "' reads its own columns"
-                    + " (cyclic view-on-view chain)");
+            throw ViewColumnPath.readsItself(view, dbFqn);
         }
         try {
             DatabaseDefinition db = store.findDatabase(dbFqn).orElse(null);

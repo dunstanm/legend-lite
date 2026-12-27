@@ -32,7 +32,8 @@ import java.util.Set;
  *   SELECT g.c0 AS k, SUM(g.c1) AS s FROM (SELECT t.v + ? AS c0, t.x AS c1 FROM t) AS g GROUP BY g.c0
  * </pre>
  *
- * Distinct rows are sorted by the name of what they show.
+ * Distinct rows are sorted by the name of what they show; from a select above them where another of their names differs from it
+ * only in case, which a database may take for it.
  */
 final class KeysWrittenOnce extends SqlRewriter {
 
@@ -42,8 +43,22 @@ final class KeysWrittenOnce extends SqlRewriter {
     @Override
     protected SqlQuery select(SqlSelect s) {
         SqlSelect at = s.groupBy().stream().anyMatch(KeysWrittenOnce::takesAValue) ? overItsKeys(s) : s;
-        return at.distinct() && at.orderBy().stream().anyMatch(k -> takesAValue(k.expr()))
-                ? at.withOrderBy(at.orderBy().stream().map(k -> byName(at, k)).toList()) : at;
+        if (!at.distinct() || at.orderBy().stream().noneMatch(k -> takesAValue(k.expr()))) {
+            return at;
+        }
+        return NamesApart.apart(at.outputs().stream().map(OutputCol::name).toList()).isEmpty()
+                ? at.withOrderBy(at.orderBy().stream().map(k -> byName(at, k)).toList()) : overItsRows(AnsiSqlRenderer.labeledSelect(at));
+    }
+
+    private SqlSelect overItsRows(SqlSelect s) {
+        String alias = "__k" + levels[0]++;
+        Map<SqlExpr, SqlSelect.Projection> columns = new LinkedHashMap<>();
+        List<SqlSelect.Projection> shown = s.projections().stream().map(p -> new SqlSelect.Projection(column(alias, columns, p.expr()),
+                p.outputName(), p.out())).toList();
+        SqlSelect rows = s.withProjections(List.copyOf(columns.values())).withOrderBy(List.of()).withLimit(null).withOffset(null);
+        return SqlSelect.starOf(new SqlSource.Subselect(rows, alias, null)).withProjections(shown).withOrderBy(s.orderBy().stream()
+                .map(k -> new SqlSelect.SortKey(column(alias, columns, k.expr()), k.ascending(), k.nullOrder(), k.outputName())).toList())
+                .withLimit(s.limit()).withOffset(s.offset());
     }
 
     private SqlSelect overItsKeys(SqlSelect s) {

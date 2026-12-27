@@ -14,7 +14,6 @@ import com.legend.model.AssociationDefinition;
 import com.legend.protocol.ConstraintDefinition;
 import com.legend.protocol.DerivedPropertyDefinition;
 import com.legend.model.ClassDefinition;
-import com.legend.model.DatabaseDefinition;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.PackageableElement;
 import com.legend.protocol.Realization;
