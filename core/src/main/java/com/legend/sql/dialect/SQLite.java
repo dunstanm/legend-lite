@@ -2072,8 +2072,14 @@ public class SQLite extends AnsiSqlRenderer {
             if (a.size() > 1) {
                 w.expr(a.get(1), 6).append(" || char(30) || ");
             }
-            // the error text quotes the path SQL-style ('' for '): each quote travels as the envelope's quote mark
-            w.append("replace(").expr(a.get(0), 0).append(", '''', char(29)) || char(31))");
+            // the error text quotes the path SQL-style ('' for '): each quote travels as the envelope's quote mark, and
+            // a text written here without one, a site's token, has none to replace
+            if (a.get(0) instanceof SqlExpr.StringLit text && text.value().indexOf('\'') < 0) {
+                w.expr(text, 6);
+            } else {
+                w.append("replace(").expr(a.get(0), 0).append(", '''', char(29))");
+            }
+            w.append(" || char(31))");
         };
     }
 
