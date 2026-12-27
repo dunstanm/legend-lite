@@ -18,8 +18,10 @@ import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.LambdaFunction;
 import com.legend.validation.DataQualityQuery.Asked;
 
+import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Set;
 import java.util.stream.Collectors;
@@ -110,11 +112,13 @@ final class ComparisonQuery {
     }
 
     private void once(List<String> names) {
-        Set<String> seen = new HashSet<>();
-        names.stream().filter(n -> !seen.add(n)).findFirst().ifPresent(n -> {
-            throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the query of the data quality rule '" + rule
-                    .qualifiedName() + "' has two columns '" + n + "', one of them its own: rename what the rule compares");
-        });
+        Map<String, String> seen = new HashMap<>();
+        for (String name : names) {
+            String before = seen.putIfAbsent(name.toLowerCase(Locale.ROOT), name);
+            if (before != null) {
+                throw DataQualityQuery.oneName(rule.qualifiedName(), before, name);
+            }
+        }
     }
 
     // ---- the breaks

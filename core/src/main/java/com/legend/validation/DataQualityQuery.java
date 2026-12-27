@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -87,7 +86,7 @@ public final class DataQualityQuery {
         refuseParameters(rule.qualifiedName(), rule.query());
         ExprType checked = specs.typeQueryBody(rule.query()).getLast().info();
         List<Breaks> each = rule.validations().stream().map(v -> breaks(v, checked, specs)).toList();
-        Map<String, Type.Column> shown = new TreeMap<>();
+        Map<String, Type.Column> shown = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (rows > 0) {
             each.forEach(b -> b.columns().forEach(c -> show(c, shown, rule.qualifiedName())));
         }
@@ -106,17 +105,29 @@ public final class DataQualityQuery {
 
     /** {@code c} beside what {@code rule}'s rows show already. */
     private static void show(Type.Column c, Map<String, Type.Column> shown, String rule) {
-        if (Set.of(RULE, ID, COUNT).contains(c.name())) {
+        if (Stream.of(RULE, ID, COUNT).anyMatch(c.name()::equalsIgnoreCase)) {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the data quality rule '" + rule
                     + "' shows a column '" + c.name() + "', and its answer has one of that name of its own: rename the"
                     + " column in the rule");
         }
-        Type before = shown.computeIfAbsent(c.name(), name -> c).type();
-        if (!before.equals(c.type())) {
+        Type.Column before = shown.computeIfAbsent(c.name(), name -> c);
+        if (!before.name().equals(c.name())) {
+            throw oneName(rule, before.name(), c.name());
+        }
+        if (!before.type().equals(c.type())) {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "two validations of the data quality rule '"
-                    + rule + "' show a column '" + c.name() + "', one of " + before.typeName() + " and one of "
+                    + rule + "' show a column '" + c.name() + "', one of " + before.type().typeName() + " and one of "
                     + c.type().typeName() + ", and one answer holds the rows of both: rename the column in the rule");
         }
+    }
+
+    /** The refusal of two columns that {@code rule}'s query would have under one name, or under two that differ only in case,
+     *  which to a database such as DuckDB are one. */
+    static NotImplementedException oneName(String rule, String column, String other) {
+        return new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the query of the data quality rule '" + rule + "' has "
+                + (column.equals(other) ? "two columns '" + column + "', one of them its own: rename the other in the rule"
+                        : "the columns '" + column + "' and '" + other + "', one name to a database that takes no notice of case:"
+                                + " rename one in the rule"));
     }
 
     private static Breaks breaks(Protocol.PDqRelationCheck check, ExprType checked, SpecCompiler specs) {

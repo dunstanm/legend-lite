@@ -30,7 +30,8 @@ class RuleCheckTest {
               Table TALLY (ID INTEGER PRIMARY KEY, COUNT VARCHAR(20))
               Table BATCH (ID INTEGER PRIMARY KEY, DEFECT_COUNT INTEGER)
               Table SUMMED (ID INTEGER PRIMARY KEY, DIGEST VARCHAR(20))
-              Table COUNTED (ID INTEGER PRIMARY KEY, ROWS_SOURCE INTEGER)
+              Table COUNTED (ID INTEGER PRIMARY KEY, rows_source INTEGER)
+              Table SMALL (ID INTEGER PRIMARY KEY, qty INTEGER, count INTEGER, defect_count INTEGER)
             )
             ###Mapping
             Mapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )
@@ -81,6 +82,19 @@ class RuleCheckTest {
               query: |#>{t::DB.BATCH}#->from(t::RT);
               validations: [ { name: 'clean'; assertion: r|$r.DEFECT_COUNT == 0; type: ROW_LEVEL; } ];
             }
+            DataQualityRelationValidation t::Smalls
+            {
+              query: |#>{t::DB.SMALL}#->select(~[ID, count])->from(t::RT);
+              validations: [
+                { name: 'some'; assertion: r|$r.count > 0; type: ROW_LEVEL; },
+                { name: 'any'; assertion: rel|$rel->assertRelationNotEmpty(); }
+              ];
+            }
+            DataQualityRelationValidation t::SmallBatches
+            {
+              query: |#>{t::DB.SMALL}#->from(t::RT);
+              validations: [ { name: 'clean'; assertion: r|$r.defect_count == 0; type: ROW_LEVEL; } ];
+            }
             DataQualityValidation t::Objects
             {
               context: fromMappingAndRuntime(t::M, t::RT);
@@ -124,6 +138,13 @@ class RuleCheckTest {
             {
               source: |#>{t::DB.SCAN}#->from(t::RT);
               target: |#>{t::DB.SCAN}#->from(t::RT);
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Cases
+            {
+              source: |#>{t::DB.TRADE}#->from(t::RT);
+              target: |#>{t::DB.SMALL}#->select(~[ID, qty])->from(t::RT);
               keys: [ID];
               strategy: MD5Hash;
             }
@@ -235,7 +256,9 @@ class RuleCheckTest {
                 {"t::Positions", "whose objects are asked for at a date"}, {"t::Apart", "run on 't::RT' and on 't::Other'"},
                 {"t::Grouped", "digests a group of rows as one (aggregatedHash)"}, {"t::Since", "takes parameters"},
                 {"t::Scans", "the column 'PAGE' is Binary"}, {"t::Sums", "has two columns 'DIGEST_SOURCE'"},
-                {"t::Counts", "has two columns 'ROWS_SOURCE'"},
+                {"t::Counts", "has the columns 'rows_source' and 'ROWS_SOURCE', one name to a database that takes no notice of"},
+                {"t::Cases", "has the columns 'QTY' and 'qty'"}, {"t::Smalls", "has the columns 'count' and 'COUNT'"},
+                {"t::SmallBatches", "shows a column 'defect_count', and its answer has one of that name"},
                 {"t::Tallies", "show a column 'COUNT', one of String and one of Integer"},
                 {"t::Totals", "show a column 'QTY', one of Integer and one of Float"},
                 {"t::Batches", "shows a column 'DEFECT_COUNT', and its answer has one of that name"}}) {
