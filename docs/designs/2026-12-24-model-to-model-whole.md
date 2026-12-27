@@ -111,7 +111,9 @@ relational corpus as its judge, and is a step of its own after the rest lands.
 **Asked.** Two tests of `main` expect a refusal and would get an answer: a constraint that reads a property with no
 line (`GraphFetchCheckedIntegrationTest.aConstraintOnAnUnmappedPropertyIsRefused`: the defect is reported, as
 legend-engine's tests expect) and a union's object projected (`LineSetRowsTest.aUnionsMembersRouteApart`: the same
-values its graph fetch gives; legend-engine has not been asked this one yet, and is before the test changes).
+values its graph fetch gives; legend-engine has not been asked this one yet, and is before the test changes). (Asked
+2026-12-26: its graph fetch gives those values, and its projection fails with an internal error; register
+`union-object-projected`.)
 
 ## What it will not do: not solved, or not this design's
 
@@ -218,7 +220,10 @@ taken yet and for nothing else:
 1. A query that answers a table, over a class mapped in Pure from one class over tables, and mapping over mapping; but
    for the step above, which waits for step 4.
 2. A graph fetch and a query that ends in objects, over the same.
-3. A union one of whose sets is mapped in Pure, and an association between two such sets.
+3. A union one of whose sets is mapped in Pure, and an association between two such sets. Left as they were: the whole
+   objects of a sorted or cut union with no tree given; after a sort or a cut, `distinct()`, a cast or another function,
+   and a step to objects of tables from sets all mapped in Pure; what leads to a union whose sets are not told apart, or
+   are partly in tables. A list or a step after a cut that no row holds is refused by name.
 
 A source a JSON text gives, and a dated class made of one that keeps no dates, come with step 3, the sources that are
 nested JSON: both are read there in the one way a record is. The second needs an answer first, because legend-engine has
@@ -230,6 +235,13 @@ them the list, the exception and the old composition are gone.
 Each piece is held to one rule, told to the user before the first landed: a query over a mapped class answers as the same
 query over its tables, and nothing `main` answers right is lost. What a query over plain tables gets wrong too is the
 planner's: it goes on the list of `FOLLOW-UPS.md` and does not hold a piece up.)
+
+(Amended 2026-12-26: what is left, in what order and with which finish lines, is in the plan of record,
+`docs/records/parity-program-2026-12-23/MODEL-TO-MODEL-PLAN.md`. The user: "Let's write this down as the formal execution
+plan". The steps above are renumbered there: what this page calls step 3 and step 4 are its steps 2 to 7. The question of a
+dated class made from one that keeps no dates is answered: Pure gives the object, at any date, as legend-engine does over
+JSON. A property with no line, "empty" in this page's table, is to take the source's property of the same name where it can
+hold it, as Pure and legend-engine do: the plan's step 2. The user's go-ahead on the plan, 2026-12-27, is quoted there.)
 
 ## For your decision
 

@@ -144,7 +144,7 @@ final class UnionSynthesis {
                   + u.className() + ", mapping=" + md.qualifiedName());
         }
         Members found = md.members(u);
-        if (found.mixed()) {
+        if (found.mixed() && md.isRootOrSole(u)) {
             ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
         }
         List<NamedSet> members = found.stacked();

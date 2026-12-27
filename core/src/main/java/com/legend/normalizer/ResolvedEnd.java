@@ -11,8 +11,10 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.SetNode;
 
 import java.util.ArrayList;
+import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -26,6 +28,8 @@ sealed interface ResolvedEnd {
     /** The properties the set maps for itself alone ({@code +p}). */
     Set<String> locals();
 
+    ResolvedEnd withLocals(Set<String> locals);
+
     /** An end whose set has rows. */
     sealed interface OfRows extends ResolvedEnd {
         /** The set's lines, as columns of its rows. */
@@ -35,6 +39,10 @@ sealed interface ResolvedEnd {
     /** A Relation set. */
     record OfRelation(String setId, Set<String> locals, ClassMapping.RelationFunction columns,
             ResolvedRelation.Rows rows) implements OfRows {
+        @Override
+        public ResolvedEnd withLocals(Set<String> locals) {
+            return new OfRelation(setId, locals, columns, rows);
+        }
     }
 
     /**
@@ -44,10 +52,18 @@ sealed interface ResolvedEnd {
      */
     record OfTable(String setId, Set<String> locals, ClassMapping.RelationFunction columns,
             StoreRelation table, boolean lossy) implements OfRows {
+        @Override
+        public ResolvedEnd withLocals(Set<String> locals) {
+            return new OfTable(setId, locals, columns, table, lossy);
+        }
     }
 
     /** A Pure set: its rows exist only once the resolver composes it over its source. */
     record OfPure(String setId, Set<String> locals) implements ResolvedEnd {
+        @Override
+        public ResolvedEnd withLocals(Set<String> locals) {
+            return new OfPure(setId, locals);
+        }
     }
 
     /** The set an end of class {@code classFqn} goes to, by {@code setId} where the association's line names one: the
@@ -88,6 +104,29 @@ sealed interface ResolvedEnd {
                 + "' resolves to no Relation or Relational set"
                 + (setId != null ? " for set id '" + setId + "'" : "")
                 + " in '" + md.qualifiedName() + "'");
+    }
+
+    /** The end of class {@code classFqn} that an association's lines name {@code setId} first and all of {@code sets}: in
+     *  Pure where one of the sets is, with the local properties of each. */
+    static ResolvedEnd of(ResolvedMapping md, String classFqn, @Nullable String setId, List<String> sets,
+            ModelBuilder model) {
+        Map<String, ResolvedEnd> each = new LinkedHashMap<>();
+        for (String id : sets) {
+            ClassMapping set = md.set(id);
+            if (set != null && set.className().equals(classFqn) && !(set instanceof ClassMapping.Union)
+                    && !(set instanceof ClassMapping.Inheritance)) {
+                each.computeIfAbsent(id, one -> of(md, classFqn, one, model));
+            }
+        }
+        ResolvedEnd end = setId == null ? null : each.get(setId);
+        if (end == null) {
+            end = md.set(setId) instanceof ClassMapping.Union && !each.isEmpty() ? each.values().iterator().next()
+                    : of(md, classFqn, setId, model);
+        }
+        Set<String> locals = new LinkedHashSet<>(end.locals());
+        each.values().forEach(one -> locals.addAll(one.locals()));
+        return each.values().stream().anyMatch(OfPure.class::isInstance) ? new OfPure(end.setId(), locals)
+                : end.withLocals(locals);
     }
 
     private static ResolvedEnd relation(ClassMapping.RelationFunction rf, ModelBuilder model) {

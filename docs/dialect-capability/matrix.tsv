@@ -1575,7 +1575,7 @@ DuckDb	DuckDB	call	MD5	spelled	md5		1
 DuckDb	DuckDB	call	SHA1	spelled	sha1		1
 DuckDb	DuckDB	call	SHA256	spelled	sha256		1
 DuckDb	DuckDB	call	RANDOM	spelled	random		0
-DuckDb	DuckDB	call	EXTRACT	emulated	stringLit, datePart, part: date_part(…, …)		24
+DuckDb	DuckDB	call	EXTRACT	emulated	by its operands: CAST(NULL AS BIGINT) / date_part(…, …)		24
 DuckDb	DuckDB	call	TODAY	emulated	keptText: CAST(make_timestamp(epoch_us(now())) AS DATE)current_date		0
 DuckDb	DuckDB	call	NOW	emulated	keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)		0
 DuckDb	DuckDB	call	CLOCK	emulated	keptText: make_timestamp(epoch_us(now()))CAST(now() AS TIMESTAMP)		0

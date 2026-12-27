@@ -2211,6 +2211,124 @@
       }
     },
     {
+      "name": "a data quality rule as a query, on the deployment that holds what it reads: its validations by name, each to be counted",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTrades",
+        "deployment": "t::OnFile"
+      },
+      "answerIncludes": {
+        "runtime": "t::OnFile",
+        "rules": [
+          "quantityIsPositive",
+          "everyTradeHasADesk"
+        ],
+        "query": {
+          "_type": "lambda",
+          "parameters": []
+        }
+      }
+    },
+    {
+      "name": "a rule whose query says where it runs is given no deployment, up to ten of its rows asked for",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTable",
+        "rows": 10
+      },
+      "answerIncludes": {
+        "runtime": "t::RT",
+        "rules": [
+          "quantityIsPositive"
+        ],
+        "query": {
+          "_type": "lambda"
+        }
+      }
+    },
+    {
+      "name": "a rule whose query says no place, and none is named, is refused, kind request",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTrades"
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a rule whose query says a place, and another is named too, is refused, kind request",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTable",
+        "deployment": "t::OnFile"
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a rule on a deployment the model does not declare is refused, kind request",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTrades",
+        "deployment": "t::Nowhere"
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "fewer rows than none are refused, kind request",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfTable",
+        "rows": -1
+      },
+      "refusal": {
+        "kind": "request"
+      }
+    },
+    {
+      "name": "a rule the model does not declare is refused, kind compile",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::Nothing"
+      },
+      "refusal": {
+        "kind": "compile"
+      }
+    },
+    {
+      "name": "a rule that does not compile is refused when it is asked for, kind compile; the rules beside it are not",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::Misspelt"
+      },
+      "refusal": {
+        "kind": "compile"
+      }
+    },
+    {
+      "name": "a rule on a class is refused by name, kind unsupported",
+      "op": "rule/query",
+      "request": {
+        "model": "###Pure\nClass t::Trade [ positiveQty: $this.qty > 0 ] { id: Integer[1]; qty: Integer[0..1]; }\n###Lakehouse\nIngest t::Trades Snapshot<CSV> writeMode=BatchMilestoned\n[ TRADES( ID: Int, QTY: Int, DESK: Varchar(20) ) pk=[ ID ]; ]\nDeployment t::OnFile { deploys: [ t::Trades ]; history: t::File; }\n###DataQualityValidation\nDataQualityRelationValidation t::OfTrades\n{\n  query: |#I{t::Trades.TRADES}#->latest();\n  validations: [\n    { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; },\n    { name: 'everyTradeHasADesk'; assertion: rel|$rel->rowsWithEmptyColumn(~DESK)->assertRelationEmpty(~[ID]); }\n  ];\n}\nDataQualityRelationValidation t::OfTable\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityRelationValidation t::Misspelt\n{\n  query: |#>{t::DB.TRADE}#->from(t::RT);\n  validations: [ { name: 'quantityIsPositive'; assertion: row|$row.QTTY > 0; type: ROW_LEVEL; } ];\n}\nDataQualityValidation t::OfObjects\n{\n  context: fromMappingAndRuntime(t::M, t::RT);\n  validationTree: $[ t::Trade<positiveQty>{ id, qty } ]$;\n}\n###Relational\nDatabase t::DB ( Table TRADE ( ID INTEGER PRIMARY KEY, QTY INTEGER ) )\n###Mapping\nMapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )\n###Connection\nRelationalDatabaseConnection t::File { store: t::DB; type: DuckDB; specification: DuckDB { path: 'trades.duckdb'; }; auth: Test; }\n###Runtime\nRuntime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::File ] ]; }\n",
+        "rule": "t::OfObjects"
+      },
+      "refusal": {
+        "kind": "unsupported"
+      }
+    },
+    {
       "name": "a run's format is the caller's ask: a query/run naming none is refused, kind request",
       "op": "query/run",
       "bindings": [

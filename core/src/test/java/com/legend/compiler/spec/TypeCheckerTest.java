@@ -771,9 +771,9 @@ class TypeCheckerTest {
         // never the signature's Relation<Any> placeholder.
         TypedSpec n = typeQuery("""
                 #TDS
-                  id:Integer, name, score:Float
-                  1, joe, 1.5
-                  2, bob, 2.5
+                  id:Integer, name, score:Float, price:Decimal
+                  1, joe, 1.5, 1.25
+                  2, bob, 2.5, 7
                 #""");
         TypedTds tds = assertInstanceOf(TypedTds.class, n);
         assertEquals(2, tds.rows().size());
@@ -781,6 +781,7 @@ class TypeCheckerTest {
         assertEquals(Type.Primitive.INTEGER, columnType(rt, "id"));
         assertEquals(Type.Primitive.STRING, columnType(rt, "name"), "inferred from 'joe'");
         assertEquals(Type.Primitive.FLOAT, columnType(rt, "score"));
+        assertEquals(Type.Primitive.DECIMAL, columnType(rt, "price"), "with no digits, as Pure has it");
     }
 
     @Test

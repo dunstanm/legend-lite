@@ -4,6 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.model.AssociationPropertyMapping;
+import com.legend.model.MappingDefinition;
 import com.legend.model.SetNode;
 import com.legend.protocol.spec.ValueSpecification;
 
@@ -30,12 +31,13 @@ sealed interface ResolvedAssociation {
 
     /**
      * A cross-store association mapping. {@code first}: for each of its lines, whether it maps the association's
-     * first property; it maps the second otherwise. {@code a}, {@code b}: the first and the second property's ends.
+     * first property; it maps the second otherwise. {@code between}: the sets its lines go between, one of each end.
+     * {@code a}, {@code b}: the first and the second property's ends.
      * {@code conditions}: each line's condition over the two ends' rows; null where a condition is written over the
      * ends' classes instead, an end having no rows of its own or a line that is no column.
      */
-    record Cross(boolean[] first, Found<ResolvedEnd> a, Found<ResolvedEnd> b,
-            @Nullable Found<List<Condition>> conditions) implements ResolvedAssociation {
+    record Cross(boolean[] first, List<MappingDefinition.AssociationBinding.Ends> between, Found<ResolvedEnd> a,
+            Found<ResolvedEnd> b, @Nullable Found<List<Condition>> conditions) implements ResolvedAssociation {
     }
 
     /** A model join. {@code a}, {@code b}: the association's two ends. {@code read}: its condition, where both ends

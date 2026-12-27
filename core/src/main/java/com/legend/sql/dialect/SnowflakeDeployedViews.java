@@ -134,7 +134,8 @@ final class SnowflakeDeployedViews extends DeployedViews {
 
     /** A parameter's type as {@code SHOW USER FUNCTIONS} writes it. */
     private static String shown(SqlType type) {
-        String shown = SHOWN.get(type);
+        // a decimal's digits and a list's type are not in a signature
+        String shown = type instanceof SqlType.Decimal ? "NUMBER" : type instanceof SqlType.Array ? "ARRAY" : SHOWN.get(type);
         if (shown == null) {
             throw new DialectCapability("a function's parameter of type " + type + " on Snowflake: how its catalog writes"
                     + " that type is not measured");

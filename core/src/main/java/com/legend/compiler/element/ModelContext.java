@@ -140,6 +140,11 @@ public interface ModelContext extends StoreLookups {
     Optional<com.legend.model.AssociationDefinition.AssociationEndDefinition>
             findAssociationEnd(String ownerClassFqn, String propName);
 
+    /** A view of this model that has, beside its own, the association {@code more} gives of a class and a property of
+     *  it: those a plan makes for itself between the classes it reads. */
+    ModelContext withAssociations(java.util.function.BiFunction<String, String,
+            Optional<com.legend.model.AssociationDefinition>> more);
+
     /** The association at {@code fqn}, if any (its ends in declaration order: the Cypher seam reads the first as
      *  the relationship's forward direction, docs/CYPHER_STUDY_2026_10_15.md §12.17). */
     Optional<com.legend.model.AssociationDefinition> findAssociation(String fqn);
@@ -204,6 +209,11 @@ public interface ModelContext extends StoreLookups {
     /** The {@code ###DataSpace} element for {@code fqn}, if present &mdash; the graph a Cypher island's
      *  {@code USE} names (docs/CYPHER_STUDY_2026_10_15.md §12.45). */
     default Optional<com.legend.model.DataSpaceDefinition> findDataSpace(String fqn) {
+        return Optional.empty();
+    }
+
+    /** The {@code ###DataQualityValidation} rule for {@code fqn}, if present: what {@code check} asks for by name. */
+    default Optional<com.legend.model.DataQualityDefinition> findDataQualityRule(String fqn) {
         return Optional.empty();
     }
 

@@ -10,7 +10,7 @@ import type { PureModelContextData } from '../legend/pmcd.ts';
 import type { LiteAnswer, LiteEngine } from '../legend/browser-engine.ts';
 import { liteError, LiteRefusal, type LiteError } from '../lite-error.ts';
 import type { QueryColumn } from '../relation-type.ts';
-import type { DeploymentCommand, ParameterValue } from '../requests.ts';
+import type { DeploymentCommand, ParameterValue, RuleAsked, RuleQuery } from '../requests.ts';
 import { parseExact } from '../exact-json.ts';
 import { jsonFailedEnd } from '../answer-end.ts';
 import { arrowIpcEnd, arrowIpcTyped } from '../arrow-ipc.ts';
@@ -112,6 +112,11 @@ export class LiteServer implements LiteEngine {
   async queryPlan(model: string, query: Lambda, runtime: string): Promise<string> {
     // the plan's JSON, its numbers exact (a constant's 2^63-1 stays its digits)
     return toJson((fromJson(await this.#text('query/plan', { model, query, runtime })) as { readonly plan: unknown }).plan);
+  }
+
+  async ruleQuery(model: string, asked: RuleAsked): Promise<RuleQuery> {
+    const answer = fromJson(await this.#text('rule/query', { model, ...asked })) as RuleQuery;
+    return { ...answer, query: readLambda(answer.query) };
   }
 
   /** What sends `file`, one a person chose, to where Snowflake reads it (`PageSnowflake.link`), on a server started with

@@ -63,7 +63,7 @@ final class PostgresDeployedViews extends DeployedViews {
     @Override
     public List<String> making(SqlDdl.CreateFunction function, Made made) {
         String make = block(dialect.render(function));
-        String its = named(made) + "(" + function.parameters().stream().map(p -> dialect.castTypeName(p.type()))
+        String its = named(made) + "(" + function.parameters().stream().map(p -> dialect.argumentType(p.type()))
                 .collect(Collectors.joining(", ")) + ")";
         String found = "to_regprocedure(" + literal(its) + ")";
         String anew = make + "; REVOKE ALL ON FUNCTION " + its + " FROM PUBLIC;";

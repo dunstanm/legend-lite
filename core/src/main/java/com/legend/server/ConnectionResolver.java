@@ -58,8 +58,8 @@ public final class ConnectionResolver {
             java.util.function.Supplier<com.legend.caller.@com.legend.base.Nullable Caller> caller) {
         return (query, runtime, values, output) -> {
             try (com.legend.caller.Caller asking = caller.get()) {
-                com.legend.Execution.runOnProjectDatabases(query, runtime, admittedSources, values, asking, output,
-                        control.get());
+                com.legend.Execution.runOnProjectDatabases(query, runtime, admittedSources, values,
+                        asking == null ? null : new com.legend.caller.SignIn.Asking(asking), output, control.get());
             }
         };
     }

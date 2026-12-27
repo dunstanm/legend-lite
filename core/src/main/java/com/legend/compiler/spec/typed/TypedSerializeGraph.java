@@ -111,6 +111,20 @@ public record TypedSerializeGraph(TypedSpec source, String rowVar,
                 removeEmptySets, objectReference, readThroughExecuteValues);
     }
 
+    /** This graph, {@code written} its leaves. */
+    public TypedSerializeGraph withLeaves(List<TypedFuncCol> written) {
+        return new TypedSerializeGraph(source, rowVar, written, nested, arrayWrap, bareValue, classFqn, info,
+                inlineChild, subTypePatches, typeKeyName, fqTypePath, checkedConstraints, removeNullKeys,
+                removeEmptySets, objectReference, readThroughExecuteValues);
+    }
+
+    /** The one object this graph writes of {@code row}, {@code written} its leaves. */
+    public TypedSerializeGraph ofItsRow(TypedSpec row, List<TypedFuncCol> written) {
+        return new TypedSerializeGraph(row, rowVar, written, nested, false, bareValue, classFqn,
+                ExprType.one(info.type()), inlineChild, subTypePatches, typeKeyName, fqTypePath, checkedConstraints,
+                removeNullKeys, removeEmptySets, objectReference, readThroughExecuteValues);
+    }
+
     /** The reference each root object is answered with, when the fetch asks for one: the text every one of them starts
      *  with, and the reads of the row's primary key, in the key's order, that name its object. */
     public record ObjectReference(String prefix, List<TypedFuncCol> primaryKey) {

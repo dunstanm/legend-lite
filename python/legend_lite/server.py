@@ -139,6 +139,10 @@ class LiteServer:
             for row in answer["rows"]
         ]
 
+    def rule_query(self, asked: Mapping[str, Any]) -> dict[str, Any]:
+        """A data quality rule as a query for ``rows_of`` (rules.py): ``{query, runtime, rules}``."""
+        return self._asked("rule/query", asked, None)
+
     def command(
         self, model: str, deployment: str, command: Mapping[str, Any], files: Mapping[str, Path]
     ) -> dict[str, Any]:

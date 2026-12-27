@@ -28,6 +28,7 @@ export interface PlannerModule {
     queryTypeOrError(request: string): string;
     queryPlanOrError(request: string): string;
     deploymentPlanOrError(request: string): string;
+    ruleQueryOrError(request: string): string;
     modelCreateClassOrError(request: string): string;
     modelCreateAssociationOrError(request: string): string;
     modelCreateDataSpaceOrError(request: string): string;

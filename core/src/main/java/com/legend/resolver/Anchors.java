@@ -262,6 +262,8 @@ final class Anchors {
                     spaceOf(c.args().get(0)) == Space.OBJECT;
             case TypedNativeCall c when isDeactivate(c) ->
                     spaceOf(c.args().get(0)) == Space.OBJECT;
+            case TypedNativeCall c when ListsTogether.twoLists(c) ->
+                    c.args().stream().allMatch(list -> spaceOf(list) == Space.OBJECT);
             default -> false;
         };
     }

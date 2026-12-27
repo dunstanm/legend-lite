@@ -3,19 +3,20 @@
 Written when step 2's first piece landed (#665), kept as each later piece lands. The user, 2026-12-26: "Let's do nested json but let's not lose all the
 planner fixes as follow-up / Let's also not lose pure m2m and typed m2m/graph fetch as later follow-ups too".
 
-An item leaves this page in the pull request that settles it.
+An item leaves this page in the pull request that settles it. **The order, and what each step has to reach:
+`MODEL-TO-MODEL-PLAN.md`**, the plan of record; the steps named here are its steps.
 
 ## The order
 
 | | What | Its page |
 |---|---|---|
-| Next: step 2, third piece | classes put together from two sources, and an association between two mapped classes | `docs/designs/2026-12-24-model-to-model-whole.md` |
-| Step 3 | a source that is JSON, nested or not; a dated class made of one that keeps no dates | the same |
-| Step 4 | the rest, one at a time: **section 1 first**, then checked fetches, merges and explosions, JSON in a table's column, computed properties in a table's mapping | the same |
-| Then | computed properties of an object that is not there | section 3; needs a design page |
+| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a property with no line; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
+| Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
+| Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
+| Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
 | Then | what only Pure has of model to model; typed objects in place of JSON text | sections 4 and 5 |
 
-## 1. The planner, after a step (step 4, first)
+## 1. The planner, after a step (step 7, first)
 
 `F.all().people->…` asks of other objects than it starts from. After such a step the planner has faults, and they are
 `main`'s: a query over plain tables shows each. In these rows firm 1 has Ann (1) and Bob (2), Ann the pets rex and tom
@@ -63,6 +64,7 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 | The query | It answers | Right |
 |---|---|---|
 | `$x.pets->filter(t\|$t.pn != 'rex')->first().pn` | every pet's: the `first()` is dropped | the first one's |
+| `$x.boss.home->filter(h\|$h.city != 'a').rooms.nm`, `home` an embedded object; and compared in a filter | the rooms of a home in `a` too: the filter is dropped. With no step before it (`$x.home->filter(…)`) an internal error | the rooms of the homes kept |
 | `if($x.id > 1, \|$x.pets.pn, \|[])->isEmpty()` | a row for each pet; on H2 and SQLite an error | one answer |
 | `$x.tags->concatenate('z')->joinStrings(',')`, and `$x.nick->concatenate($x.tags)->joinStrings(',')` | a row for each tag: `x,z` and `y,z` | `x,y,z` |
 | `$x.nick->map(n\|$x.tags)->isNotEmpty()`, and with `contains('x')` | a row for each tag | one answer |
@@ -78,12 +80,45 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 | `'<' + $x.nick->toOne() + '>'`, for Ann; `$x.pets->toOneMany()`, for no pets | `<>`; no pets | an error (S384) |
 | `$x.tags->plus()` on SQLite | 0 | the texts joined; DuckDB and H2: an error |
 | `P.all().nick->sort()` on H2 and SQLite | an empty row for each person without | none |
+| `P.all()->filter(x\|$x.nick->isEmpty()).nick->isEmpty()`: the only rows hold no value | false | true |
 
 And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
 where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
 
+**A test of a list, where there is nothing in the list.** It is nothing in place of false, so an object is left out that Pure
+keeps (asked 2026-12-27; legend-engine keeps it too, asked with `!` and `!=`). Over plain tables too, where one old test
+expects the wrong answer (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). With `T` for
+`$x.pets->filter(t|$t.age > 3).pn == 'rex'`, of somebody none of whose pets the filter keeps:
+
+- `!T`, and `!=` in place of `==`. Right where nothing filters the list. Built in `3da18ef86d`
+  (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`).
+- `T == false`, `eq(T, false)`, `T->in([false])`, `T->toString() == 'false'`, `xor(T, true)`, and `T` compared with another
+  test; a list that nothing filters has this fault too (`($x.pets.pn == 'rex') == false` of somebody with no pets). Two such
+  values that are both missing are not equal. In a sort by `T` the object comes last. As a column, or in a tree, `T` is null.
+  Not built.
+
+`T` itself, under `&&` and `||`, and as the condition of an `if` is right, but that two pets that match give the object
+twice, as legend-engine's rows do; in Pure `['rex', 'rex'] == 'rex'` is false.
+
+Until the fix, a graph fetch of objects told, or sorted, by a list that the query or a line filters is refused, `T` itself too
+(`SyntheticHeads.filtersAList`), as it always was: `T.all()->filter(t|$t.mainPet.pn == 'rex')->graphFetch(…)`, `mainPet` a line
+that filters. But where the tree holds a value that a line works out, the fetch is planned as a table's rows (`GraphValues`)
+and answers: `T` right, the rest of the list above wrong, as on `main`. Whole objects with no tree are read alike, and are refused
+since #665 where no line works a value out; before it `T` was right there and `!T` wrong.
+
+Several lists put together, a merged class's sets or two that the query puts together, are answered as one of them is, so
+wrong in a table where that is wrong; a fetch of them is refused whatever the lines (`ListsTogether.ofEachObject` asks each
+list for a fetch of no property: that goes with the fix). Where two steps are filtered,
+`$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
+
+**A cut that counts rows.** Over plain tables: `P.all()->sortBy(x|-$x.id)->take(3)->filter(x|($x.pets.pn == 'rex') ==
+false)->take(5)`: only the last cut is put beneath the join of the list (`FlattenOps.cutBeneathAList`), and the first counts a
+person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')`, gives a person once for each pet too.
+
 **Refused, or an internal error.** Asked again the same day:
 
+- A join named as a column of the main table: every query of a class that reads through it, "the column 'ST' already exists in
+  the relation".
 - An internal error: `$x.friends->filter(c|$c.boss.boss.firm.nm == 'one').staff->size()`; `$x.tags->tail()->count()`, and
   with `init()`; `$x.tags->sort()->reverse()`; `P.all()->distinct().tags`; `P.all()->exists(p|$p.id == 1)`, but on SQLite.
 - A raw database error: `if($x.id > 1, |$x.tags, |[])->joinStrings(',')`; `$x.tags->sort()->map(…)`.
@@ -108,7 +143,7 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   second in words that name no feature.
 - Refused, over the class of the tables too: a fetch of what a step leads to whose tree goes on through a join
   (`S.all().ws->graphFetch(#{W{lab,zs{zz}}}#)`), so a line of two steps (`ws: $src.next.ws`) whose objects are fetched with such a list.
-- Refused, and step 4's, with the checked fetches: a checked fetch of the object itself (`view: $src`), or of an embedded one, whose
+- Refused, and step 3's, with the checked fetches: a checked fetch of the object itself (`view: $src`), or of an embedded one, whose
   class has constraints, and of a list of one (`views: $src`) with constraints below it. legend-engine reports them, the path of a list's with
   its index, 0. The place is `GraphEmission.ofTheRow`; `CheckedDefectsToLists.prefixed` writes no index but a path's last.
 - A computed property of a class over tables that gives a list (`$this.tags->map(…)`): refused; with `first()`, `sort()` or
@@ -130,15 +165,33 @@ where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/le
   (`$s.vs(%2021-06-01).now` of f above; legend-engine answers it); a dated list behind the row's own filtered object:
   refused.
 
+**Classes merged from two sets, and links.** Found with step 2's third piece, 2026-12-26, and `main`'s too:
+
+- Wrong, with no error. A union one of whose sets maps a subclass leaves that set's objects out of `T.all()` (the subtypes
+  step). A cross-store association between two classes in tables, its line written for one set of a union, gives the
+  other set's objects the link too.
+- A raw error: a list of values read through a link, after a sort or a cut of a union all of whose sets are mapped in Pure
+  ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
+  `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
+- Refused by name: a list read as a value, or a step, after a cut of several lists, two that the query puts together or a
+  union's (a question of the list is answered): `main` refuses the first, and leaves out what the objects of the sets mapped in
+  Pure hold in a union with a set in tables. To answer it the lists are to be joined after the cut, or the objects numbered
+  before; a link from one set to its class's default set and to a further one, or to several, that no union puts together, where
+  `main` gives the default set's objects alone; a line that names a second union of a class, and a union of unions,
+  where a set of it is mapped in Pure; a list a join gathers, of a union in tables, by a property-space link that only
+  some of its sets have; `reverse()`, `toOneMany()`, `distinct()`, `tail()` and `exists(…)` of two lists the query puts
+  together; a checked fetch of every version of a dated class whose rules read a dated property, which `main` answers
+  wrong (every version's objects counted).
+- Refused in unclear words: `$o.ts->forAll(…)`, `ts` leading to a merged class; an inheritance union over sets mapped in
+  Pure ("has 0 mappings binding class").
+- legend-engine matches two empty keys in a cross-store it reads in memory (null is null), lite none. It reads nothing by
+  the direction an association's lines leave out; lite reads that direction from the other's line, as `main` does.
+
 **Noted while working and not asked again since: ask each before touching it.**
 
 - The date of an object of an all-versions step is taken as the query's. An embedded object read at another date in a filter,
   its own list read after it: an internal error. A class's `~filter` through a dated table, under an embedded step at another
   date.
-- A mapped class put together from sets whose members read a list through joins: a row for each of the list's. An association
-  with a line for each member of a union: only the first line's objects. Values "together … not reduced to one" over a union
-  (11 of the copied services); one object given to a to-one property of a union; a graph fetch's child through a union split
-  by a filter.
 - An association whose own side is read through a join: an internal error. A mapping's `~filter` through the same join as a
   property: a type error. An embedded object's own step (`P.all().firm.addr.sites.id`): refused. Two columns through one
   mapped step, one of them a count: an internal error.
@@ -195,7 +248,7 @@ What Pure's mapping language has and legend-engine keeps only in part. A trial o
 | Subtypes (`instanceOf`, a cast, `match`) | 12 | `typeName()`; a `match` that gives a list |
 | JSON held in a table's column | 41 of 156 (32 before) | a table with no single key; a column reached through a join; `extractFromSemiStructured` |
 
-Step 4 takes what legend-engine has of these. What only Pure has comes after it: the same over tables, and whatever else
+Steps 2, 4 and 5 take what legend-engine has of these. What only Pure has comes after them: the same over tables, and whatever else
 legend-pure's own reference and executor (`core/store/m2m/inMemory.pure`) allow, still to be read through for it.
 
 ## 5. Typed objects in place of JSON text
@@ -223,5 +276,6 @@ json strings from m2m and graph fetch - I'm not 100% sure it's possible or even 
 
 - #603, chains of joins between sets: green and reviewed, a draft. Six answers move, each `main`'s and legend-engine's.
 - `claude/parity-union-direct-join` (`679460f73f`) and `claude/parity-gathered-lists`: no pull request.
-- #604, the first whole draft of model to model: steps 2 to 4 take parts from it. Not to be merged.
-- #495, #545, #586; and #486, #521, #565, #567, whose place JSON in a table's column takes (step 4).
+- #604, the first whole draft of model to model: its parts are taken by the steps. Not to be merged.
+- #495, #545, #586; and #486, #521, #565, #567, whose place JSON in a table's column takes: under a class mapped in Pure in
+  step 2, under a table's mapping in a project of its own after the plan.

@@ -727,11 +727,11 @@ public final class MappingNormalizer {
                 String fnFqn = SynthFqn.mappingAssoc(md.qualifiedName(), ab.associationFqn());
                 lifted.add(liftAssocInline(md, ab, inl, fnFqn, model));
                 assocBindings.add(new MappingDefinition.AssociationBinding(
-                        ab.associationFqn(), fnFqn, null));
+                        ab.associationFqn(), fnFqn, List.of()));
             } else {
                 assocBindings.add(new MappingDefinition.AssociationBinding(
                         ab.associationFqn(),
-                        ((Realization.Ref) ab.realization()).functionFqn(), null));
+                        ((Realization.Ref) ab.realization()).functionFqn(), List.of()));
             }
         }
         return new MappingDefinition(md.qualifiedName(), md.includes(),

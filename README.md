@@ -368,6 +368,17 @@ reads do not use it. `currentUserId()` alone is its reader's, the database user 
 each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
 refused, and who may read.
 
+**Check a data quality rule** over what has landed, or over any table the rule's query reads:
+
+```bash
+java -jar server_deploy.jar check --model my-model --deployment trades::OnPostgres --rule trades::TradeRules --rows 10
+```
+
+It prints how many rows break each of the rule's validations, then up to that many of the rows, each with an id that is
+the same whenever it is asked for. It exits with 1 where anything breaks the rule, so whatever runs it after a load can
+hold back who reads. A rule is a query as any other, and changes nothing. `java -jar server_deploy.jar check --help` says
+the rest.
+
 **From anywhere else:** the compiler answers the plan of the same load, refresh or deploy (`POST
 /api/lite/v1/deployment/plan`, on every build of it), and a runner beside your code runs it. A page runs one on its own
 DuckDB, from the files a person chose in it (`engine-client/src/doors/deployment.ts`), and the history it keeps there is
@@ -479,6 +490,14 @@ which kind it is: declare it an `Integer`, a `Decimal` or a `Float`.
 Each value comes back exact, as a page's own DuckDB and lite's server (`LiteServer.queryRun`, which a page asks for Postgres)
 give one: a whole number past 2^53 with every digit, a decimal's digits as they are, a day, a time and a date-time as their
 text. Python's `ll.run_query` asks DuckDB, Postgres and Snowflake.
+
+**Check a data quality rule** wherever a query runs, from a page (`engine-client/src/doors/rule-check.ts`) or from
+Python (`ll.check_rule`): each validation, how many rows break it, and those asked for.
+
+```ts
+const asked = { rule: 'trades::TradeRules', deployment: 'trades::OnSnowflake', rows: 10 };
+const { columns, rules } = await checkRule(snowflake, planner, model, asked);
+```
 
 **DataCube opens a deployment or a data space on Snowflake** with no server of lite's: its queries, Load a file (a CSV or a
 JSON one), Refresh and Deploy go from the page to Snowflake as the person signed in there. They paste a token of their own, which stays in the tab, or a
