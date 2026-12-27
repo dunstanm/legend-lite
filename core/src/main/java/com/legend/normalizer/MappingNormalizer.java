@@ -2323,9 +2323,20 @@ public final class MappingNormalizer {
             @com.legend.base.Nullable String backingView,
             @com.legend.base.Nullable String keepTargetView,
             boolean anySide) {
+        return resolveViewRefsInJoin(op, db, sourceTable, model, views, md, backingView, keepTargetView, anySide,
+                null);
+    }
+
+    /** {@code path}: the views' columns gone into to reach {@code op}. */
+    private static RelationalOperation resolveViewRefsInJoin(RelationalOperation op,
+            String db, @com.legend.base.Nullable String sourceTable,
+            ModelBuilder model, LiftedViews views, @com.legend.base.Nullable ResolvedMapping md,
+            @com.legend.base.Nullable String backingView,
+            @com.legend.base.Nullable String keepTargetView,
+            boolean anySide, com.legend.compiler.element.@com.legend.base.Nullable ViewColumnPath path) {
         if (!(op instanceof RelationalOperation.ColumnRef cr)) {
             return op.mapChildren(x -> resolveViewRefsInJoin(x, db, sourceTable, model, views, md, backingView,
-                    keepTargetView, anySide));
+                    keepTargetView, anySide, path));
         }
         String crDb = cr.databaseName() != null ? cr.databaseName() : db;
         var view = model.findView(crDb, cr.table()).orElseGet(MissProbe::miss);
@@ -2363,7 +2374,8 @@ public final class MappingNormalizer {
                 // .id) — re-resolve so the chain flattens to the
                 // physical root.
                 return resolveViewRefsInJoin(vc.expression(), db, sourceTable, model, views, md, backingView,
-                        keepTargetView, anySide);
+                        keepTargetView, anySide,
+                        com.legend.compiler.element.ViewColumnPath.into(vc, view, crDb, path));
             }
         }
         return cr;
