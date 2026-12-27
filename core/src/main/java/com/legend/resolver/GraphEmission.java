@@ -513,8 +513,7 @@ final class GraphEmission {
                             new ExprType(fnType,
                                     com.legend.compiler.element.type.Multiplicity.Bounded.ONE))));
         }
-        TypedSerializeGraph node = new TypedSerializeGraph(arrayWrap ? inItsDocumentsOrder(pipeline) : pipeline, rowVar,
-                leaves, children, arrayWrap, false,
+        TypedSerializeGraph node = new TypedSerializeGraph(pipeline, rowVar, leaves, children, arrayWrap, false,
                 written != null && written.classFqn() != null ? written.classFqn() : cs.classFqn(), info, false,
                 subTypePatches);
         if (written != null && written.rules() != null) {
@@ -523,12 +522,6 @@ final class GraphEmission {
         return checks == null ? node : withChecked(node, cs, slotPrefixes, stripped,
                 rowVar, rowType, context, toRow, checks.own(),
                 unwrittenChildren(cs, tree, checks, context, rowVar, rowType, pipeline));
-    }
-
-    /** {@code rows}, those of a list a document holds in the order it holds them. */
-    static TypedSpec inItsDocumentsOrder(TypedSpec rows) {
-        return JsonSourceFrame.places(rows).isEmpty() || rows.anyNode(n -> n instanceof com.legend.compiler.spec.typed.TypedSort
-                || n instanceof com.legend.compiler.spec.typed.TypedSortBy) ? rows : FlattenOps.byDeclarationOrder(rows);
     }
 
     /** A node that holds its line's value: a value of the row, or the graph of the objects it leads to. */
@@ -967,7 +960,7 @@ final class GraphEmission {
                         new ExprType(fnType,
                                 com.legend.compiler.element.type
                                         .Multiplicity.Bounded.ONE)));
-        TypedSerializeGraph node = new TypedSerializeGraph(childRel, childVar,
+        TypedSerializeGraph node = new TypedSerializeGraph(FlattenOps.inDocumentOrder(childRel), childVar,
                 List.of(leaf), List.of(), /*arrayWrap*/ true, /*bareValue*/ true,
                 colRead.info());
         return new TypedSerializeGraph.Child(property, node);
@@ -1419,7 +1412,8 @@ final class GraphEmission {
         Set<String> childStripped = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));
         childStripped.removeAll(slotPrefixes.keySet());
-        TypedSerializeGraph child = at(inside, checked).buildGraphNode0(target, childRel,
+        TypedSerializeGraph child = at(inside, checked).buildGraphNode0(target,
+                toMany ? FlattenOps.inDocumentOrder(childRel) : childRel,
                 slotPrefixes, childStripped, childVar,
                 node.children(), context, toMany, childInfo, Written.of(node));
         return new TypedSerializeGraph.Child(

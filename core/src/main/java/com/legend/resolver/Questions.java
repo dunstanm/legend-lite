@@ -14,6 +14,10 @@ import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.Literals;
 import com.legend.compiler.spec.typed.TypedAggCol;
+import com.legend.compiler.spec.typed.TypedCDecimal;
+import com.legend.compiler.spec.typed.TypedCFloat;
+import com.legend.compiler.spec.typed.TypedCInteger;
+import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedConcatenate;
 import com.legend.compiler.spec.typed.TypedCollection;
@@ -896,6 +900,38 @@ final class Questions {
 
     private static TypedSpec bool(boolean value) {
         return new com.legend.compiler.spec.typed.TypedCBoolean(value, ExprType.one(Type.Primitive.BOOLEAN));
+    }
+
+    /** What Pure answers {@code question} of no values; null where that is no value. */
+    static @Nullable TypedSpec ofNoValues(TypedNativeCall question, ModelContext ctx) {
+        FunctionId id = question.callee().id();
+        ExprType one = ExprType.one(question.info().type());
+        if (Pure.AT_COLLECTION_AND.contains(id) || Pure.AT_COLLECTION_OR.contains(id)) {
+            return bool(Pure.AT_COLLECTION_AND.contains(id));
+        }
+        if (Pure.AT_STRING_JOIN_STRINGS.contains(id) && question.args().size() == 4) {
+            // the prefix and the suffix
+            return new TypedNativeCall(GraphEmission.stringPlusCallee(ctx), List.of(new TypedCollection(
+                    List.of(question.args().get(1), question.args().get(3)),
+                    new ExprType(Type.Primitive.STRING, new Multiplicity.Bounded(2, 2)), false)), one);
+        }
+        if (Pure.AT_STRING_JOIN_STRINGS.contains(id) || Pure.AT_STRING_PLUS.contains(id)) {
+            return new TypedCString("", one);
+        }
+        boolean times = Pure.AT_MATH_TIMES.contains(id);
+        return times || Pure.AT_MATH_SUM.contains(id) || Pure.AT_MATH_PLUS.contains(id) ? number(times ? 1 : 0, one)
+                : CorrelatedSubselects.emptyGroupValue(question);
+    }
+
+    private static TypedSpec number(long value, ExprType as) {
+        return as.type() == Type.Primitive.FLOAT ? new TypedCFloat(value, null, as)
+                : as.type() == Type.Primitive.DECIMAL ? new TypedCDecimal(java.math.BigDecimal.valueOf(value), as)
+                : new TypedCInteger(value, as);
+    }
+
+    /** {@code answer}, a question's, {@code none} where the database answers no value. */
+    static TypedSpec orOfNone(TypedSpec answer, @Nullable TypedSpec none, Callees callees) {
+        return none == null ? answer : new TypedNativeCall(callees.coalesce(), List.of(answer, none), answer.info());
     }
 
     /** {@code value}, where it is one. */

@@ -67,8 +67,6 @@ final class QuestionPlanner {
     private final Questions questions;
     /** The rows each question is over, by the name its extent carries. */
     private final Map<String, Rows> extents = new HashMap<>();
-    /** The rows a query's root is read from where a JSON text gives them, by the name they are given. */
-    private final Map<String, ClassSource> roots = new HashMap<>();
     /** Those of a question with one answer whatever their order. */
     private final Set<String> inAnyOrder = new LinkedHashSet<>();
     /** The enclosing queries' rows, by the variable each is read by. */
@@ -104,19 +102,7 @@ final class QuestionPlanner {
         return all.setId() == null ? null : extents.get(all.setId());
     }
 
-    /** The name a query reads {@code rows} by as its root's. */
-    String named(ClassSource rows) {
-        String id = EXTENT + fresh.getAsInt();
-        roots.put(id, rows);
-        return id;
-    }
-
-    /** The rows {@link #named} gave the name {@code all} carries; null where they are a class's own. */
-    @Nullable ClassSource root(TypedGetAll all) {
-        return all.setId() == null ? null : roots.get(all.setId());
-    }
-
-    /** Whether {@code all} are read by a name given here: a question's own objects, or a JSON text's. */
+    /** Whether {@code all} are the objects a question asks about, read by the name they are given here. */
     static boolean holds(TypedGetAll all) {
         return all.setId() != null && all.setId().startsWith(EXTENT);
     }
@@ -327,6 +313,7 @@ final class QuestionPlanner {
         Questions.Places places = Questions.Places.of(q, placesAround);
         TypedSpec over = q.query();
         List<TypedSpec> lists = Questions.sources(Questions.listOf(over));
+        boolean ofADocument = false;
         if (lists.size() > 1 && Type.asClassType(lists.get(0).info().type()) instanceof Type.ClassType) {
             throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of"
                     + " several lists joined into one, told apart, sorted or cut together, is not supported yet");
@@ -339,6 +326,7 @@ final class QuestionPlanner {
                         : onTheRow.apply(q.filled(), context);
             }
             Rows extent = extentOf(hop.from(), hop.leads(), places);
+            ofADocument |= JsonSourceFrame.ofADocument(extent.of().pipeline());
             String id = EXTENT + fresh.getAsInt();
             extents.put(id, extent);
             if (q.query() instanceof TypedNativeCall c && Questions.inAnyOrder(c)) {
@@ -363,8 +351,11 @@ final class QuestionPlanner {
         if (answered instanceof TypedSerializeGraph graph && !q.info().multiplicity().isMany()) {
             answered = graph.ofOne();
         }
-        return places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered), row.keySet(),
-                places)), q.info());
+        TypedSpec question = places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered),
+                row.keySet(), places)), q.info());
+        // over tables no value, as legend-engine has it
+        return ofADocument && q.query() instanceof TypedNativeCall c && !CorrelatedSubselects.isCountFamily(c)
+                ? Questions.orOfNone(question, Questions.ofNoValues(c, ctx), callees) : question;
     }
 
     /** {@code graph}, of what the row {@code of} holds itself: an object's nodes are the row's own, each read through

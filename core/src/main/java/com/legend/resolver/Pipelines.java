@@ -362,6 +362,12 @@ public final class Pipelines {
         return stepAlias(n) != null || n instanceof TypedJoin;
     }
 
+    /** Whether {@code rows} are joined to others, or some of those that are. */
+    static boolean joined(TypedSpec rows) {
+        return rows instanceof TypedJoin
+                || rows instanceof TypedFilter f && joined(f.source());
+    }
+
     /** The rows the join {@code step} is made to. */
     static TypedSpec stepSource(TypedSpec step) {
         return step instanceof TypedNavigate nv ? nv.source() : step instanceof TypedJoin j ? j.left()

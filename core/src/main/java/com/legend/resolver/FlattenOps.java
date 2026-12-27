@@ -7,7 +7,10 @@ import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
+import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedSort;
+import com.legend.compiler.spec.typed.TypedSortBy;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
@@ -677,29 +680,51 @@ final class FlattenOps {
      * objects are in its order, by their places. A sort already in
      * force wins; an unordered row passes through untouched. */
     static TypedSpec byDeclarationOrder(TypedSpec pipeline) {
-        if (pipeline instanceof com.legend.compiler.spec.typed.TypedSortBy
-                || pipeline instanceof com.legend.compiler.spec.typed.TypedSort) {
+        Type.RelationType row = Type.schemaView(pipeline.info().type());
+        if (row == null || sorted(pipeline)) {
             return pipeline;
         }
-        com.legend.compiler.element.type.Type.RelationType row =
-                com.legend.compiler.element.type.Type.schemaView(pipeline.info().type());
-        if (row == null) {
-            return pipeline;
+        List<Type.Column> order = JsonSourceFrame.places(pipeline);
+        if (order.isEmpty()) {
+            String ord = com.legend.builtin.SystemMetamodel.ORDINAL_COLUMN;
+            String col = pipeline instanceof com.legend.compiler.spec.typed.TypedJoin j
+                    && j.prefix().isPresent() ? j.prefix().get() + ord : ord;
+            order = row.columns().stream().filter(c -> c.name().equals(col)).toList();
         }
-        List<Type.Column> places = JsonSourceFrame.places(pipeline);
-        if (!places.isEmpty()) {
-            return new com.legend.compiler.spec.typed.TypedSort(pipeline, places.stream()
-                    .map(c -> new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c.name(), true, null)).toList(),
-                    pipeline.info());
+        return order.isEmpty() ? pipeline : new TypedSort(pipeline, order.stream()
+                .map(c -> new TypedSort.TypedSortKey(c.name(), true, null)).toList(), pipeline.info());
+    }
+
+    /** {@code rows} in the order a JSON document holds what they are made of; as they are where it is no document's. */
+    static TypedSpec inDocumentOrder(TypedSpec rows) {
+        return JsonSourceFrame.places(rows).isEmpty() ? rows : byDeclarationOrder(rows);
+    }
+
+    /** {@code answer}, what a query answers of each of its rows, those of a document in its order where they are read
+     *  beside others: joined to them, they may come in any. */
+    static TypedSpec besideOthers(TypedSpec answer) {
+        List<TypedSpec> parts = new ArrayList<>(answer.children());
+        TypedSpec rows = parts.get(0);
+        TypedSpec ordered = inDocumentOrder(rows);
+        if (ordered == rows || !Pipelines.joined(rows) && parts.subList(1, parts.size()).stream()
+                .noneMatch(v -> v.anyNode(n -> !(n instanceof TypedVariable) && Type.schemaView(n.info().type()) != null))) {
+            return answer;
         }
-        String ord = com.legend.builtin.SystemMetamodel.ORDINAL_COLUMN;
-        String col = pipeline instanceof com.legend.compiler.spec.typed.TypedJoin j
-                && j.prefix().isPresent() ? j.prefix().get() + ord : ord;
-        if (row.columns().stream().noneMatch(c -> c.name().equals(col))) {
-            return pipeline;
-        }
-        return new com.legend.compiler.spec.typed.TypedSort(pipeline,
-                List.of(new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(col, true, null)),
-                pipeline.info());
+        parts.set(0, ordered);
+        return answer.withChildren(parts);
+    }
+
+    /** Whether a sort orders {@code rows}, or those they are some or the values of. */
+    private static boolean sorted(TypedSpec rows) {
+        return switch (rows) {
+            case TypedSortBy ignored -> true;
+            case TypedSort ignored -> true;
+            case TypedFilter f -> sorted(f.source());
+            case TypedLimit l -> sorted(l.source());
+            case TypedDrop d -> sorted(d.source());
+            case TypedSlice s -> sorted(s.source());
+            case TypedProject p -> sorted(p.source());
+            default -> false;
+        };
     }
 }

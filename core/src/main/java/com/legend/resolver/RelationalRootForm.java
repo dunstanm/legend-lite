@@ -47,20 +47,13 @@ public final class RelationalRootForm {
                 }
             }
         }
-        List<Type.Column> frame = JsonSourceFrame.places(source);
-        if (!frame.isEmpty()) {
-            return frame.stream().map(Type.Column::name).toList();
-        }
         TypedSpec cur = source;
         TypedTableReference tref = null;
         while (tref == null) {
             if (cur instanceof TypedTableReference tr) {
                 tref = tr;
-            } else if (cur instanceof com.legend.compiler.spec.typed.TypedSourceUrl json && json.records()) {
-                return Type.requireRelationSchema(source.info().type()).columns().stream().map(Type.Column::name)
-                        .filter(JsonSourceFrame::isKey).toList();
             } else if (cur.children().isEmpty()) {
-                return List.of();
+                return JsonSourceFrame.keys(source).stream().map(Type.Column::name).toList();
             } else {
                 cur = cur.children().get(0);
             }

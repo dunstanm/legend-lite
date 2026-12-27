@@ -11,9 +11,7 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.ConstraintReads;
-import com.legend.compiler.spec.typed.TypedCBoolean;
 import com.legend.compiler.spec.typed.TypedCDate;
-import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedGraphFetch;
 import com.legend.compiler.spec.typed.TypedGraphTree;
@@ -26,7 +24,6 @@ import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import com.legend.model.FunctionId;
 import com.legend.resolver.SourceQueries.Cannot;
 import com.legend.resolver.SourceQueries.Env;
 import com.legend.resolver.SourceQueries.Mapped;
@@ -160,8 +157,10 @@ final class SourceTrees {
 
     /** One of the objects {@code of}, as a node's value or a rule reads it. */
     private TypedVariable one(Val of) {
-        return new TypedVariable(queries.unused(), ExprType.one(of instanceof Mapped m ? m.set().from()
+        TypedVariable v = new TypedVariable(queries.unused(), ExprType.one(of instanceof Mapped m ? m.set().from()
                 : SourceQueries.base(of).info().type()));
+        queries.isOneOf(v, SourceQueries.base(of));
+        return v;
     }
 
     private TypedGraphTree.Rule rule(HeldConstraint check, Mapped of) {
@@ -336,27 +335,16 @@ final class SourceTrees {
     }
 
     /** {@code n}, a value a fetched object holds: what a call answers of no values, where the database answers no
-     *  value, is what Pure answers. */
+     *  value, is what Pure answers, but for a number, which is none, as legend-engine has it over tables. */
     private TypedSpec ofNone(TypedSpec n) {
         TypedSpec now = n.mapChildren(this::ofNone);
         if (!(now instanceof TypedNativeCall c) || c.args().isEmpty() || !(c.args().get(0).info().multiplicity()
                 instanceof Multiplicity.Bounded given) || given.lower() > 0) {
             return now;
         }
-        FunctionId id = c.callee().id();
-        TypedSpec none = null;
-        if (Pure.AT_COLLECTION_AND.contains(id) || Pure.AT_COLLECTION_OR.contains(id)) {
-            none = new TypedCBoolean(Pure.AT_COLLECTION_AND.contains(id), ExprType.one(Type.Primitive.BOOLEAN));
-        } else if (Pure.AT_STRING_JOIN_STRINGS.contains(id)) {
-            ExprType text = ExprType.one(Type.Primitive.STRING);
-            // the prefix and the suffix, where it is given them
-            none = c.args().size() != 4 ? new TypedCString("", text)
-                    : new TypedNativeCall(GraphEmission.stringPlusCallee(sources.ctx()), List.of(new TypedCollection(
-                            List.of(c.args().get(1), c.args().get(3)),
-                            new ExprType(Type.Primitive.STRING, new Multiplicity.Bounded(2, 2)), false)), text);
-        }
-        return none == null ? now : new TypedNativeCall(new Callees(sources.ctx()).coalesce(), List.of(now, none),
-                c.info());
+        TypedSpec none = Questions.ofNoValues(c, sources.ctx());
+        return none == null || none.info().type() instanceof Type.Primitive p && p.isNumeric() ? now
+                : Questions.orOfNone(now, none, new Callees(sources.ctx()));
     }
 
     /** The node of {@code value}, an expression over {@code v}, the source's object: the source's own node where the
@@ -370,7 +358,8 @@ final class SourceTrees {
         List<TypedGraphTree> kids = below.nodes();
         List<TypedGraphTree.Rule> rules = below.rules();
         boolean one = isOne(as);
-        if (read instanceof TypedPropertyAccess pa && pa.source() == v && (rules == null || rules.isEmpty())
+        if (read instanceof TypedPropertyAccess pa && pa.source() == v && RowReads.heldAt(pa.property()) == null
+                && (rules == null || rules.isEmpty())
                 && SourceQueries.toOne(n) == one && SourceQueries.toOne(read) == one && declaresOne(pa) == one
                 && kids.stream().allMatch(k -> isReadOffItsRows(k, value instanceof Mapped m ? m.rows() : null))) {
             return new TypedGraphTree(pa.property(), kids, key, List.of(), false, null, null, cls, rules, defects);
@@ -380,7 +369,8 @@ final class SourceTrees {
         }
         ExprType text = new ExprType(Type.Primitive.STRING, as);
         if (!(Type.asClassType(n.info().type()) instanceof Type.ClassType)) {
-            TypedSpec held = one || SourceQueries.toOne(n) ? n
+            // (an earlier layer has written a list as one already)
+            TypedSpec held = one || SourceQueries.toOne(n) || n instanceof TypedSerialize ? n
                     : new TypedSerialize(n, List.of(), Optional.empty(), text);
             return TypedGraphTree.of(key, over(v, held, as), cls, kids).written(cls, rules, defects);
         }

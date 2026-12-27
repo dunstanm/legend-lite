@@ -38,7 +38,6 @@ import com.legend.model.MappingDefinition;
 import com.legend.model.MappingInclude;
 import com.legend.model.Withheld;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -308,9 +307,8 @@ public final class ClassSources {
         if (cached != null) {
             return cached;
         }
-        var objects = held.get(heldBy(mappingFqn, classFqn, setId, context));
-        if (objects != null) {
-            ClassSource read = objects.get();
+        if (JsonSourceFrame.mappingOf(setId) != null) {
+            ClassSource read = document(classFqn, setId, context);
             memo.put(asked, read);
             return read;
         }
@@ -334,20 +332,14 @@ public final class ClassSources {
         return source;
     }
 
-    /** The frames of the objects a JSON record holds, each made when a step first goes to it: a class may hold itself. */
-    private final Map<Asked, java.util.function.Supplier<ClassSource>> held = new HashMap<>();
-
-    private static Asked heldBy(String mappingFqn, String classFqn, @com.legend.base.Nullable String setId,
-            StoreResolver.Context context) {
-        return new Asked(mappingFqn, classFqn, setId, context.withConstructedScope(null).ofSources());
-    }
-
-    /** {@code frame}, and those its steps go to. */
-    private ClassSource withHeld(ClassSource frame) {
-        JsonSourceFrame.objects(ctx, frame.mappingFqn(), frame.classFqn()).forEach((property, of) -> held.put(
-                heldBy(frame.mappingFqn(), of.fqn(), JsonSourceFrame.heldId(frame.setId(), frame.classFqn(), property),
-                        frame.context()), () -> withHeld(JsonSourceFrame.held(ctx, frame, property))));
-        return frame;
+    /** The rows of a JSON document that {@code setId} names: its records, or the objects they hold. */
+    private ClassSource document(String classFqn, String setId, StoreResolver.Context context) {
+        String mapping = Objects.requireNonNull(JsonSourceFrame.mappingOf(setId));
+        JsonSourceFrame.Holder holder = JsonSourceFrame.Holder.of(setId);
+        return holder == null
+                ? JsonSourceFrame.frame(ctx, mapping, classFqn, Objects.requireNonNull(jsonConnection(classFqn, context)),
+                        context)
+                : JsonSourceFrame.held(ctx, get(mapping, holder.classFqn(), holder.setId(), context), holder.property());
     }
 
     /** The subclass of {@code classFqn} whose set {@code setId} names, where it names none of the class's own: a
@@ -656,8 +648,8 @@ public final class ClassSources {
 
     /** Whether the class {@code step}, a navigate step of {@code source}, goes to is bound where the step finds it. */
     boolean bindsTarget(ClassSource source, com.legend.compiler.spec.typed.TypedNavigate step) {
-        return step.target() instanceof TypedGetAll ga && (binds(source.mappingOf(step), ga.classFqn())
-                || held.containsKey(heldBy(source.mappingOf(step), ga.classFqn(), ga.setId(), source.context())));
+        return step.target() instanceof TypedGetAll ga && (JsonSourceFrame.mappingOf(ga.setId()) != null
+                || binds(source.mappingOf(step), ga.classFqn()));
     }
 
     /** The id of the set an un-routed step's line goes to: the class the step navigates to has it, or
@@ -1108,13 +1100,6 @@ public final class ClassSources {
                 TypedFilter.Stamp.OF_A_SET) : extent;
     }
 
-    /** The records a JSON connection gives {@code classFqn}, which {@code mappingFqn} does not map; null where none does. */
-    @com.legend.base.Nullable ClassSource records(String mappingFqn, String classFqn, StoreResolver.Context context) {
-        return jsonConnection(classFqn, context) == null || ctx.mixedUnionMembers(mappingFqn, classFqn) != null
-                || ctx.findMapping(mappingFqn).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isPresent()
-                ? null : get(mappingFqn, classFqn, null, context);
-    }
-
     /** A constraint's function over {@code $this}, its calls inlined. */
     Derived constraintBody(String fqn) {
         CompiledFunction cf = compileConstraintFn(fqn);
@@ -1228,16 +1213,15 @@ public final class ClassSources {
                 .anyMatch(m -> ctx.mixedUnionMembers(m.qualifiedName(), classFqn) != null);
     }
 
-    /** The rows of the class {@code set} maps from where a JSON connection gives them; null where a mapping does. */
-    @com.legend.base.Nullable ClassSource jsonSource(PureSet set, StoreResolver.Context context) {
-        String from = set.from().fqn();
-        String url = jsonConnection(from, context);
-        return url == null ? null : withHeld(JsonSourceFrame.frame(ctx, set.mappingFqn(), from, url, context));
+    /** The id of the rows of the class {@code set} maps from where a JSON connection gives them; null where a mapping
+     *  does. */
+    @com.legend.base.Nullable String documentOf(PureSet set, StoreResolver.Context context) {
+        return jsonConnection(set.from().fqn(), context) == null ? null : JsonSourceFrame.records(set.mappingFqn());
     }
 
     /** The context the class {@code set} maps from is read in: the query's own where a JSON connection gives it. */
     StoreResolver.Context contextOf(PureSet set, StoreResolver.Context context) {
-        if (jsonConnection(set.from().fqn(), context) != null) {
+        if (documentOf(set, context) != null) {
             return context;
         }
         boolean itself = set.from().equals(set.ctor().info().type());
@@ -1271,11 +1255,9 @@ public final class ClassSources {
                         instanceof com.legend.compiler.element.Property.Stored)) {
             return Optional.empty();
         }
-        if (rows != null) {
-            return Optional.of(rows.give(property));
-        }
-        if (jsonConnection(classFqn, context) != null) {
-            return Optional.of(true);
+        SourceRows from = rows != null || documentOf(set, context) == null ? rows : rowsOf(set, context);
+        if (from != null) {
+            return Optional.of(from.give(property));
         }
         StoreResolver.Context in = contextOf(set, context);
         String mapping = mappingOfSource(set, context, in);
@@ -1294,12 +1276,16 @@ public final class ClassSources {
         return ctx.findMapping(mappingFqn).map(m -> findBinding(m, classFqn, new LinkedHashSet<>())).isPresent();
     }
 
-    /** What holds the objects of the set in tables that {@code set}, read in {@code context}, maps from; null where it
-     *  maps from no such set. */
+    /** What holds the objects of the set in tables, or of the JSON document, that {@code set}, read in {@code context},
+     *  maps from; null where it maps from neither. */
     @com.legend.base.Nullable SourceRows rowsOf(PureSet set, StoreResolver.Context context) {
         String classFqn = set.from().fqn();
         StoreResolver.Context in = contextOf(set, context);
-        String mapping = jsonConnection(classFqn, context) != null ? null : mappingOfSource(set, context, in);
+        String document = documentOf(set, context);
+        if (document != null) {
+            return new SourceRows.One(get(set.mappingFqn(), classFqn, document, in));
+        }
+        String mapping = mappingOfSource(set, context, in);
         return mapping == null || !hasRoot(mapping, classFqn) || hasPureSet(mapping, classFqn) ? null
                 : new SourceRows.One(get(mapping, classFqn, in));
     }
@@ -1421,8 +1407,8 @@ public final class ClassSources {
             // schema.
             String jsonUrl = jsonConnection(classFqn, context);
             if (jsonUrl != null && withheld(List.of(mappingFqn), classFqn).isEmpty()) {
-                return withHeld(JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
-                        jsonUrl, context));
+                return JsonSourceFrame.frame(ctx, mappingFqn, classFqn,
+                        jsonUrl, context);
             }
             @com.legend.base.Nullable Withheld withheld = ctx.mappingPoison(mappingFqn, classFqn).orElse(null);
             throw Withheld.refusing(new MappingResolutionException("class '" + classFqn
