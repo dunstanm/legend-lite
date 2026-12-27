@@ -1391,14 +1391,18 @@ public final class MappingNormalizer {
                     rcm.distinct(), rcm.groupBy(), rcm.primaryKey(),
                     rcm.propertyMappings(), rcm.propertyTargetSets(), rcm.aggregation());
         }
-        var vMain = java.util.Objects.requireNonNull(rcm.mainTable(),
-                "table-backed set without ~mainTable");
-        DatabaseDefinition.ViewDefinition view = model.findView(
-                vMain.database(), vMain.table()).orElseGet(MissProbe::miss);
-        if (view != null) {
-            return synthViewBackedMapping(md, rcm, view, model, ledger);
+        ResolvedSet written = resolved.over(rcm);
+        DatabaseDefinition.ViewDefinition view = written.view();
+        if (view == null) {
+            return synthTableBackedMapping(md, written, model, ledger, null);
         }
-        return synthTableBackedMapping(md, rcm, resolved, model, ledger, null);
+        // a view reached as a relation is an IDENTITY-CARRYING FRAME: a row-defining subselect as the pipeline's
+        // source (its ~filter / ~groupBy / ~distinct inside), as the engine's ViewSelectSQLQuery extends TABLE: a
+        // view never flattens. Every reference the set makes to the view's root table resolves to the declared
+        // column that carries it, loud when none does
+        SetNode source = md.views().body(view);
+        return synthTableBackedMapping(md, written.through(new ViewRelation.Frame(view, main.table(), md)), model,
+                ledger, source);
     }
 
     /** A relational set whose function is written, as the mapping's record resolved it. */
@@ -1672,54 +1676,6 @@ public final class MappingNormalizer {
     // View-backed mapping  —  doc §5.3.7
     // ====================================================================
 
-    /**
-     * A view-backed set: the view is the set's FRAME (a subselect —
-     * {@code pureToSQLQuery.pure:5187 ViewSelectSQLQuery}), the set's own
-     * references to the view's root table resolve through the frame
-     * ({@link ViewRelation#frameRewrite}), its ~filter / ~distinct /
-     * ~groupBy apply over the frame's rows. (Historical shape of the
-     * deleted flattening fallback, for the record:)
-     * <ol>
-     *   <li>Infer the view's single underlying physical table from its
-     *       non-join column expressions ({@code ModelBuilder.viewMainTable}).
-     *       That physical table &mdash; <em>not</em> the view name &mdash;
-     *       is the pipeline's {@code tableReference} source.</li>
-     *   <li>Resolve user PMs against the view's column mappings: a PM that
-     *       references a view column is rewritten to the physical
-     *       expression behind it (column / join-terminal / dyna); PMs
-     *       unrelated to the view pass through.</li>
-     *   <li>Run the rewritten PMs through the table-backed pipeline over
-     *       the inferred physical table.</li>
-     *   <li>View-level {@code ~filter}/{@code ~distinct}/{@code ~groupBy}
-     *       are layered before user-level directives (the view filter
-     *       sequences first).</li>
-     * </ol>
-     */
-    private static com.legend.model.SetBody synthViewBackedMapping(ResolvedMapping md,
-                                                            ClassMapping.Relational rcm,
-                                                            DatabaseDefinition.ViewDefinition view,
-                                                            ModelBuilder model,
-                                                            MappingLedger ledger) {
-        String mainDb = java.util.Objects.requireNonNull(rcm.mainTable(),
-                "view-backed set without ~mainTable").database();
-        // a view reached as a relation is an IDENTITY-CARRYING FRAME — a
-        // row-defining subselect as the pipeline SOURCE (its ~filter /
-        // ~groupBy / ~distinct inside); PMs read view columns VERBATIM
-        // (engine: ViewSelectSQLQuery extends TABLE; a view never flattens)
-        // the view is the set's FRAME (its subselect); every reference the set
-        // makes to the view's root table resolves to the declared column that
-        // carries it (ViewRelation.frameRewrite — loud when none does); joins
-        // depart from the view by name. No other emission exists (the
-        // flattening fallback of docs/TRANSLATOR_AUDIT_2026_09_15.md F1 was
-        // ours alone and is gone).
-        String viewName = rcm.mainTable().table();
-        SetNode viewSource = md.views().body(view);
-        ClassMapping.Relational overView = ViewRelation.throughFrame(rcm, view, viewName, md);
-        return synthTableBackedMapping(md, overView, null, model, ledger, viewSource);
-    }
-
-
-
     // ====================================================================
     // Table-backed mapping  —  the main pipeline synthesis
     // ====================================================================
@@ -1754,19 +1710,19 @@ public final class MappingNormalizer {
     }
 
     private static com.legend.model.SetBody synthTableBackedMapping(ResolvedMapping md,
-                                                              ClassMapping.Relational rcm,
-                                                              @com.legend.base.Nullable ResolvedSet resolved,
+                                                              ResolvedSet resolved,
                                                               ModelBuilder model,
                                                               MappingLedger ledger,
                                                               @com.legend.base.Nullable SetNode sourceOverride) {
-        Built parent = resolved == null ? null : ledger.built(rcm.extendsSetId());
-        Built extended = resolved == null || parent == null ? null : extended(md, rcm, resolved, parent, model);
+        ClassMapping.Relational rcm = resolved.set();
+        Built parent = ledger.built(rcm.extendsSetId());
+        Built extended = parent == null ? null : extended(rcm, resolved, parent);
         if (extended != null) {
             ledger.built(ResolvedMapping.idOf(rcm), extended);
             return body(rcm, extended.parts(), extended.lines());
         }
         int written = ledger.written();
-        RelationalParts parts = synthTableBackedParts(md, rcm, resolved, model, ledger, sourceOverride);
+        RelationalParts parts = synthTableBackedParts(md, resolved, model, ledger, sourceOverride);
         java.util.Set<String> trusted = new java.util.HashSet<>();
         Map<String, SetNode.Bound> declared = declaredValues(parts.fields(), parts.declared(), trusted);
         Map<String, SetNode.Bound> again = parts.again();
@@ -1777,7 +1733,7 @@ public final class MappingNormalizer {
         List<com.legend.model.SetBody.Line> kept = List.copyOf(lines);
         // what the expansion recorded is recorded against this set's class: a set built from this one would record
         // nothing
-        if (resolved != null && ledger.written() == written) {
+        if (ledger.written() == written) {
             ledger.built(ResolvedMapping.idOf(rcm), new Built(rcm, parts, kept, resolved));
         }
         return body(rcm, parts, kept);
@@ -1799,8 +1755,8 @@ public final class MappingNormalizer {
      * filter that walks no join adds nothing to the pipeline, and is read against the parent's as it would be
      * against the set's own.
      */
-    private static @com.legend.base.Nullable Built extended(ResolvedMapping md, ClassMapping.Relational rcm,
-            ResolvedSet resolved, Built parent, ModelBuilder model) {
+    private static @com.legend.base.Nullable Built extended(ClassMapping.Relational rcm, ResolvedSet resolved,
+            Built parent) {
         ClassMapping.Relational of = parent.set();
         if (!ResolvedSet.sameLines(rcm.propertyMappings(), of.propertyMappings())
                 || !java.util.Objects.equals(rcm.mainTable(), of.mainTable())
@@ -1850,13 +1806,10 @@ public final class MappingNormalizer {
      * names the SOURCE ROW SCOPE (the view name) that column PMs and join
      * conditions resolve against.
      */
-    static RelationalParts synthTableBackedParts(ResolvedMapping md,
-                                                             ClassMapping.Relational written,
-                                                             @com.legend.base.Nullable ResolvedSet resolved,
-                                                             ModelBuilder model, MappingLedger ledger,
-                                                              @com.legend.base.Nullable SetNode sourceOverride) {
-        return java.util.Objects.requireNonNull(
-                new SetWalk(written, resolved, md, model, ledger, sourceOverride).run(),
+    static RelationalParts synthTableBackedParts(ResolvedMapping md, ResolvedSet resolved, ModelBuilder model,
+                                                 MappingLedger ledger,
+                                                 @com.legend.base.Nullable SetNode sourceOverride) {
+        return java.util.Objects.requireNonNull(new SetWalk(resolved, md, model, ledger, sourceOverride).run(),
                 "a walk with a ledger builds the set's parts");
     }
 
@@ -2432,9 +2385,8 @@ public final class MappingNormalizer {
                         : !viewChainReaches(phys, sourceTable, crDb, md, model)) {
                     yield cr;
                 }
-                if ((view.filter() != null || !view.groupByColumns().isEmpty()
-                        || view.distinct()) && !cr.table().equals(backingView)
-                        && onlyView == null) {
+                if (!cr.table().equals(backingView) && onlyView == null && (view.filter() != null
+                        || view.distinct() || GroupBySynthesis.groups(view))) {
                     // substituting the column expression alone would DROP the
                     // view's row semantics (filter/distinct/groupBy) — the
                     // join would match rows the view excludes. EXEMPT: the

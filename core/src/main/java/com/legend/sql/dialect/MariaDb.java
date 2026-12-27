@@ -1958,6 +1958,7 @@ public class MariaDb extends AnsiSqlRenderer {
             case PURE_SPLIT_PART -> splitPartCall(writer, c.args());
             case LIST_EXISTS -> listExists(writer, c.args());
             case LIST_FOR_ALL -> listForAll(writer, c.args());
+            case LIST_HOLDS_OTHER -> throw ofAGivenList();
             case ALL_DISTINCT -> allDistinct(writer, c.args());
             case TO_VARIANT -> variantConstruct(writer, c.args());
             case VARIANT_GET -> variantGet(writer, c.args());

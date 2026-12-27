@@ -50,7 +50,7 @@ export function holds(its: TypedCase, answer: LiteAnswer, rows = its.rows): void
 }
 
 function value(type: string, text: string): unknown {
-  if (isVariant(type)) return parseExact(text);
+  if (isVariant(type) || plainType(type) === 'Any') return parseExact(text);
   if (isBoolean(type)) return text === 'true';
   if (!isNumeric(type) || plainType(type) === 'Decimal') return text;
   return /^-?\d+$/.test(text) ? exactInteger(BigInt(text)) : Number(text);

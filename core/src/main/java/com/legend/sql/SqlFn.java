@@ -144,6 +144,9 @@ public enum SqlFn {
     // Runtime
     CURRENT_USER_FN,
     LIST_LENGTH,
+    /** Whether a list a function is given holds a value that is none of the texts written after it, a missing one too; no
+     *  value for no list. */
+    LIST_HOLDS_OTHER,
     // Lists (beyond the lambda family)
     LIST_ZIP, LIST_DISTINCT, LIST_APPEND, LIST_SUM, LIST_MIN, LIST_MAX,
     LIST_AVG, LIST_MEDIAN, LIST_MODE, LIST_SORT, LIST_SORT_DESC,

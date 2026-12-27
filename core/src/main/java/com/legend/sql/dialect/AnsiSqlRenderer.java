@@ -258,7 +258,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
                     "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
                     "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS", "a given list counted"),
+                    "a window framed by RANGE of DAYS", "a given list counted", "a given list held to written texts"),
             java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
 
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
@@ -413,7 +413,22 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** How many values the function's list {@code p} was given, none where it was given no list. */
     private SqlWriter countOfGiven(SqlWriter writer, SqlExpr.PlanParam p) {
-        return counted(writer, keptText() ? w -> w.append(given(p)) : w -> w.bind(listBind(p)));
+        return counted(writer, listOfGiven(p));
+    }
+
+    private SqlWriter.Piece listOfGiven(SqlExpr.PlanParam p) {
+        return keptText() ? w -> w.append(given(p)) : w -> w.bind(listBind(p));
+    }
+
+    /** {@link SqlFn#LIST_HOLDS_OTHER} where the text is no function's: only a function is given such a list. */
+    protected final DialectCapability ofAGivenList() {
+        return new DialectCapability("whether a given list holds another value, in a statement that is no function's, reached "
+                + product());
+    }
+
+    /** {@link SqlFn#LIST_HOLDS_OTHER} of {@code list}, a list given to a function, and {@code texts}. */
+    protected SqlWriter holdsOther(SqlWriter writer, SqlWriter.Piece list, List<SqlExpr> texts) {
+        throw new DialectCapability("whether a function's list holds another value: " + product() + " writes none");
     }
 
     /** The number of {@code list}'s values, a list given to a function. */
@@ -1438,6 +1453,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.StructGet g -> structGet(writer, g);
             // a function's list counted: the one thing beside membership asked of it
             case SqlExpr.Call c when KeptForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
+            case SqlExpr.Call c when c.fn() == SqlFn.LIST_HOLDS_OTHER && takesLists() -> holdsOther(writer,
+                    listOfGiven((SqlExpr.PlanParam) c.args().get(0)), c.args().subList(1, c.args().size()));
             case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {

@@ -268,3 +268,13 @@ describe("query/run on legend-lite's server through the TS client, in Arrow and 
     }
   });
 });
+
+describe('query/run through the TS client, on a list of several kinds', () => {
+  for (const format of ['arrow', 'json'] as const) {
+    it(`answers a list of several kinds, each as what it is, in ${format}`, async () => {
+      const lite = new LiteServer(server.api(), undefined, format);
+      const answer = await lite.queryRun(modelOn('type: DuckDB; specification: DuckDB { }; auth: Test;'), await lite.queryParse("|[1, 2.5D, 4.5, %2024-01-05, 'a', true]"), runtime);
+      assert.deepEqual(answer.rows.flat(), [1, '2.5', 4.5, '2024-01-05', 'a', true]);
+    });
+  }
+});

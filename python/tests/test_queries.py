@@ -35,11 +35,13 @@ def value(column_type, text):
         return [value(column_type, one) for one in text]
     if text is None or _types.is_string(column_type):
         return text
+    if _types.plain_type(column_type) == "Any":
+        return json.loads(text)
     if column_type == "StrictTime":
         return datetime.time.fromisoformat(text)
     if _types.is_strict_date(column_type):
         return datetime.date.fromisoformat(text)
-    if _types.is_date_time(column_type):
+    if _types.is_date_time(column_type) or (_types.is_date(column_type) and "T" in text):
         return datetime.datetime.fromisoformat(text)
     if _types.is_boolean(column_type):
         return text == "true"

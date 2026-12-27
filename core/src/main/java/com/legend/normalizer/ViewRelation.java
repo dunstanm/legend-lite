@@ -165,77 +165,8 @@ final class ViewRelation {
         if (kept != null) {
             src = SetNodes.platform("filter", List.of(src, new SetNode.Lambda(List.of(r), List.of(kept))));
         }
-        boolean syntheticKeyCols = false;
-        if (!view.groupByColumns().isEmpty()) {
-            List<RelationalOperation> keyOps = view.groupByColumns();
-            boolean[] claimed = new boolean[keyOps.size()];
-            List<SetNode.Col> keyCols = new ArrayList<>();
-            List<SetNode.Col> aggCols = new ArrayList<>();
-            for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                RelationalOperation expr = vc.expression();
-                if (expr instanceof RelationalOperation.FunctionCall fc
-                        && GroupBySynthesis.isGroupReducer(fc)) {
-                    SetNode selector = RelOpTranslator.translate(
-                            fc.args().get(0), scope, null, r, vp.view());
-                    SetNode.Row vals = new SetNode.Row("vals");
-                    aggCols.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(r), List.of(selector)),
-                            new SetNode.Lambda(List.of(vals),
-                                    List.of(declaredOne(ones, vc.name(), SetNodes.platform(
-                                            RelOpTranslator.dynaFnName(fc),
-                                            List.of(vals)))))));
-                    continue;
-                }
-                int match = -1;
-                for (int i = 0; i < keyOps.size(); i++) {
-                    if (!claimed[i] && GroupBySynthesis.groupByOpsMatch(expr, keyOps.get(i))) {
-                        match = i;
-                        break;
-                    }
-                }
-                if (match < 0) {
-                    // H2-LENIENT per-row column under view ~groupBy
-                    // (modelJoins LegalEntity_View: name/value bare over
-                    // group by ENTITY_ID — H2 1.x returns a per-group
-                    // witness): an implicit first()-reduced aggregate —
-                    // DB-side (ANY_VALUE), the engine-style text spells
-                    // the bare column exactly like the golden
-                    SetNode wSel = RelOpTranslator.value(
-                            expr, scope, null, r, vp.view());
-                    if (wSel instanceof SetNode.Many none && none.values().isEmpty()) {
-                        // absent in every row: one more key that parts no group
-                        keyCols.add(new SetNode.Col(vc.name(), new SetNode.Lambda(List.of(r), List.of(wSel)), null));
-                        continue;
-                    }
-                    SetNode.Row wVals = new SetNode.Row("vals");
-                    aggCols.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(r), List.of(wSel)),
-                            new SetNode.Lambda(List.of(wVals),
-                                    List.of(declaredOne(ones, vc.name(),
-                                            SetNodes.platform("first", List.of(wVals)))))));
-                    continue;
-                }
-                claimed[match] = true;
-                SetNode keyValue = RelOpTranslator.value(expr, scope,
-                        null, r, vp.view());
-                keyCols.add(new SetNode.Col(vc.name(),
-                        new SetNode.Lambda(List.of(r), List.of(declaredOne(ones, vc.name(), keyValue))),
-                        null));
-            }
-            for (int i = 0; i < keyOps.size(); i++) {
-                if (!claimed[i]) {
-                    // grouped-but-unprojected key: keep the grouping exact
-                    SetNode keyValue = RelOpTranslator.translate(keyOps.get(i),
-                            scope, null, r, vp.view());
-                    keyCols.add(new SetNode.Col("k" + i,
-                            new SetNode.Lambda(List.of(r), List.of(keyValue)), null));
-                    syntheticKeyCols = true;
-                }
-            }
-            // the view's rows grouped by key EXPRESSIONS: the internal-desugar
-            // identity (Pure.Lite.GROUP_BY_COMPUTED_KEYS, batch 5 leg 5d)
-            src = SetNodes.exact(com.legend.builtin.Pure.Lite.GROUP_BY_COMPUTED_KEYS, List.of(src,
-                    new SetNode.Cols(keyCols), new SetNode.Cols(aggCols)));
+        if (GroupBySynthesis.groups(view)) {
+            src = GroupBySynthesis.viewRows(src, view, viewName, scope, r, ones, vp.view());
         } else {
             List<SetNode.Col> cols = new ArrayList<>(view.columnMappings().size());
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
@@ -248,25 +179,7 @@ final class ViewRelation {
             src = SetNodes.platform("project", List.of(src, new SetNode.Cols(cols)));
         }
         if (view.distinct()) {
-            // ~distinct is over the view's DECLARED columns (the engine
-            // projects only those, pureToSQLQuery.pure:5147-5157). The
-            // grouped path may carry synthetic k<i> columns keeping the
-            // grouping exact — distinct over rows already unique per
-            // keys+aggs removes NOTHING; drop the synthetic columns first
-            // so groups agreeing on declared columns collapse (audit 18
-            // finding 4).
-            if (syntheticKeyCols) {
-                SetNode.Row vd = new SetNode.Row("vd");
-                List<SetNode.Col> declared = new ArrayList<>(view.columnMappings().size());
-                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc
-                        : view.columnMappings()) {
-                    declared.add(new SetNode.Col(vc.name(),
-                            new SetNode.Lambda(List.of(vd),
-                                    List.of(new SetNode.Read(vd, vc.name()))), null));
-                }
-                src = SetNodes.platform("project",
-                        List.of(src, new SetNode.Cols(declared)));
-            }
+            // over the view's DECLARED columns, as the engine projects them (pureToSQLQuery.pure:5147-5157)
             src = SetNodes.platform("distinct", List.of(src));
         }
         return src;
@@ -275,7 +188,7 @@ final class ViewRelation {
     /** A column value the signature declares {@code [1]}, trusted to one
      *  (the store's contract: a view's PRIMARY KEY, a NOT NULL column);
      *  any other column as emitted. */
-    private static SetNode declaredOne(java.util.Set<String> ones, String column,
+    static SetNode declaredOne(java.util.Set<String> ones, String column,
             SetNode value) {
         return ones.contains(column)
                 ? new SetNode.Trusted(value)
@@ -353,53 +266,76 @@ final class ViewRelation {
      * ~filter conditions, ~groupBy keys, ~primaryKey) passes through here;
      * a join condition departs from the view by name and needs nothing.
      */
-    static RelationalOperation frameRewrite(RelationalOperation op,
-            DatabaseDefinition.ViewDefinition view, String viewName, ResolvedMapping md) {
-        if (!(op instanceof RelationalOperation.ColumnRef cr)) {
-            return op.mapChildren(x -> frameRewrite(x, view, viewName, md));
-        }
-        String table = MappingNormalizer.canonicalTable(cr.table());
-        // a reference to the VIEW itself spells the column as the view
-        // declares it (unquoted identifiers are case-insensitive; the frame
-        // row carries the declared spelling)
-        if (table.equalsIgnoreCase(viewName)) {
+    record Frame(DatabaseDefinition.ViewDefinition view, String viewName, ResolvedMapping md) {
+
+        /**
+         * The view's column {@code column} of {@code table} is read as: the view's own of the name, which spells it
+         * as the view declares it (unquoted identifiers are case-insensitive; the frame row carries the declared
+         * spelling); else the declared column whose expression is exactly that table's column (the view's own column
+         * mappings are the fact, no root inference). Null where the reference is to neither, and stands as it is; a
+         * table the view reads but a column it does not carry is loud.
+         */
+        DatabaseDefinition.ViewDefinition.@com.legend.base.Nullable ViewColumnMapping carrying(String table,
+                String column) {
+            String read = MappingNormalizer.canonicalTable(table);
+            if (read.equalsIgnoreCase(viewName)) {
+                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+                    if (vc.name().equalsIgnoreCase(column)) {
+                        return vc;
+                    }
+                }
+                return null;
+            }
+            boolean readsTable = false;
             for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                if (vc.name().equalsIgnoreCase(cr.column())) {
-                    return vc.name().equals(cr.column()) ? cr
-                            : new RelationalOperation.ColumnRef(cr.databaseName(), cr.table(), vc.name());
+                if (vc.expression() instanceof RelationalOperation.ColumnRef vcr
+                        && MappingNormalizer.canonicalTable(vcr.table()).equalsIgnoreCase(read)) {
+                    readsTable = true;
+                    if (vcr.column().equalsIgnoreCase(column)) {
+                        return vc;
+                    }
                 }
             }
-            return cr;
-        }
-        // a reference to a column the view CARRIES (a declared column whose
-        // expression is exactly that table's column) resolves to the declared
-        // column — the view's own column mappings are the fact, no root
-        // inference; a reference to a table the view reads but a column it
-        // does not carry is loud
-        boolean readsTable = false;
-        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-            if (vc.expression() instanceof RelationalOperation.ColumnRef vcr
-                    && MappingNormalizer.canonicalTable(vcr.table()).equalsIgnoreCase(table)) {
-                readsTable = true;
-                if (vcr.column().equalsIgnoreCase(cr.column())) {
-                    return new RelationalOperation.ColumnRef(cr.databaseName(), viewName, vc.name());
-                }
+            if (readsTable) {
+                throw new NotImplementedException("column '" + table + "." + column
+                        + "' is read under view '" + viewName + "', which declares no column"
+                        + " carrying it; mapping=" + md.qualifiedName());
             }
+            return null;
         }
-        if (readsTable) {
-            throw new NotImplementedException("column '" + cr.table() + "." + cr.column()
-                    + "' is read under view '" + viewName + "', which declares no column"
-                    + " carrying it; mapping=" + md.qualifiedName());
+
+        /** The table a column of {@code table} the view carries is read from: the view, as the reference spells it
+         *  where it names the view. */
+        String spelled(String table) {
+            return MappingNormalizer.canonicalTable(table).equalsIgnoreCase(viewName) ? table : viewName;
         }
-        return cr;
+
+        /** {@code op}, each column it reads the view's. */
+        RelationalOperation read(RelationalOperation op) {
+            if (!(op instanceof RelationalOperation.ColumnRef cr)) {
+                return op.mapChildren(this::read);
+            }
+            DatabaseDefinition.ViewDefinition.ViewColumnMapping vc = carrying(cr.table(), cr.column());
+            String table = vc == null ? cr.table() : spelled(cr.table());
+            return vc == null || vc.name().equals(cr.column()) && table.equals(cr.table()) ? cr
+                    : new RelationalOperation.ColumnRef(cr.databaseName(), table, vc.name());
+        }
+
+        List<RelationalOperation> read(List<RelationalOperation> ops) {
+            List<RelationalOperation> out = new ArrayList<>(ops.size());
+            for (RelationalOperation op : ops) {
+                out.add(read(op));
+            }
+            return out;
+        }
     }
 
-    /** {@link #frameRewrite} when {@code (db, table)} names a view — the
+    /** {@code op} read through the {@link Frame} of {@code (db, table)} where that names a view — the
      * set's main relation is its frame; the operation unchanged otherwise. */
     static RelationalOperation frameRewriteIfView(RelationalOperation op, String db,
             String table, ResolvedMapping md, ModelBuilder model) {
         DatabaseDefinition.ViewDefinition view = model.findView(db, table).orElseGet(MissProbe::miss);
-        RelationalOperation out = view == null ? op : frameRewrite(op, view, table, md);
+        RelationalOperation out = view == null ? op : new Frame(view, table, md).read(op);
         return declaredSpelling(out, db, model);
     }
 
@@ -440,66 +376,5 @@ final class ViewRelation {
             return cr;
         }
         return op.mapChildren(x -> declaredSpelling(x, db, model));
-    }
-
-    /** The set rewritten through its view's frame: property mappings,
-     * ~groupBy keys and ~primaryKey name the view's declared columns. */
-    static ClassMapping.Relational throughFrame(ClassMapping.Relational rcm,
-            DatabaseDefinition.ViewDefinition view, String viewName, ResolvedMapping md) {
-        List<PropertyMapping> pms = new ArrayList<>(rcm.propertyMappings().size());
-        for (PropertyMapping pm : rcm.propertyMappings()) {
-            pms.add(pmThroughFrame(pm, view, viewName, md));
-        }
-        List<RelationalOperation> groupBy = new ArrayList<>(rcm.groupBy().size());
-        for (RelationalOperation k : rcm.groupBy()) {
-            groupBy.add(frameRewrite(k, view, viewName, md));
-        }
-        List<RelationalOperation> pk = new ArrayList<>(rcm.primaryKey().size());
-        for (RelationalOperation k : rcm.primaryKey()) {
-            pk.add(frameRewrite(k, view, viewName, md));
-        }
-        return new ClassMapping.Relational(rcm.className(), rcm.setId(), rcm.extendsSetId(),
-                rcm.root(), rcm.mainTable(), rcm.filter(), rcm.distinct(), groupBy, pk, pms,
-                rcm.propertyTargetSets(), rcm.aggregation());
-    }
-
-    private static PropertyMapping pmThroughFrame(PropertyMapping pm,
-            DatabaseDefinition.ViewDefinition view, String viewName, ResolvedMapping md) {
-        return switch (pm) {
-            case PropertyMapping.Column col -> {
-                RelationalOperation.ColumnRef r = (RelationalOperation.ColumnRef) frameRewrite(
-                        new RelationalOperation.ColumnRef(col.database(), col.table(), col.column()),
-                        view, viewName, md);
-                yield new PropertyMapping.Column(col.propertyName(), col.database(), r.table(), r.column(),
-                        col.binding());
-            }
-            case PropertyMapping.EnumeratedColumn ec -> {
-                RelationalOperation.ColumnRef r = (RelationalOperation.ColumnRef) frameRewrite(
-                        new RelationalOperation.ColumnRef(ec.database(), ec.table(), ec.column()),
-                        view, viewName, md);
-                yield new PropertyMapping.EnumeratedColumn(ec.propertyName(), ec.enumMappingId(),
-                        ec.database(), r.table(), r.column());
-            }
-            case PropertyMapping.Expression ex -> new PropertyMapping.Expression(ex.propertyName(),
-                    frameRewrite(ex.expression(), view, viewName, md), ex.binding());
-            case PropertyMapping.LocalProperty lp -> new PropertyMapping.LocalProperty(
-                    lp.propertyName(), lp.type(), lp.multiplicity(),
-                    pmThroughFrame(lp.body(), view, viewName, md));
-            case PropertyMapping.Embedded em -> {
-                List<PropertyMapping> subs = new ArrayList<>(em.propertyMappings().size());
-                for (PropertyMapping s : em.propertyMappings()) {
-                    subs.add(pmThroughFrame(s, view, viewName, md));
-                }
-                List<RelationalOperation> epk = new ArrayList<>(em.primaryKey().size());
-                for (RelationalOperation k : em.primaryKey()) {
-                    epk.add(frameRewrite(k, view, viewName, md));
-                }
-                yield new PropertyMapping.Embedded(em.propertyName(), subs, epk);
-            }
-            // joins depart from the view by name (their conditions are
-            // translated against the frame row at emission); the other
-            // kinds carry no column of the root
-            default -> pm;
-        };
     }
 }
