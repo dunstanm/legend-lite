@@ -100,6 +100,18 @@ the database beside the query and is never written into it: to Postgres by psyco
 version 5 or later. A pivot may leave its columns to the data: it is two queries then, which on DuckDB and Postgres read as of
 one moment, and on Snowflake one after the other.
 
+## Checking a data quality rule
+
+```python
+for each in ll.check_rule(model_text, "trades::TradeRules", "trades::OnPostgres", rows=10,
+                          opens=lambda: psycopg.connect("host=lake.example dbname=lake")):
+    each["rule"], each["breaks"], each["rows"]  # a validation, how many rows break it, and up to 10 of them
+```
+
+A rule is a query as any other, so it runs wherever `ll.run_query` does: on the file the model names, by `opens=`, or on
+lite's server (`server=lite`). A row's `DQ_LOGICAL_DEFECT_ID` is the same whenever the rule is checked. The deployment is
+the one that holds what the rule's query reads; a rule whose query says where it runs (`->from(...)`) is given none.
+
 ## Dataframes as Legend tables
 
 ```python

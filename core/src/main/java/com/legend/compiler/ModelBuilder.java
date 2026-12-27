@@ -1365,6 +1365,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
         return Optional.ofNullable(idGet(dataSpaces, symbols.resolveId(fqn)));
     }
 
+    /** O(1). Returns the {@code ###DataQualityValidation} rule for {@code fqn}, if any. */
+    public Optional<com.legend.model.DataQualityDefinition> findDataQualityRule(String fqn) {
+        return Optional.ofNullable(idGet(dataQualityRules, symbols.resolveId(fqn)));
+    }
+
     /** O(1). Returns {@link RuntimeDefinition} for {@code fqn}, if any. */
     public Optional<RuntimeDefinition> findRuntime(@com.legend.base.Nullable String fqn) {
         if (fqn == null) {

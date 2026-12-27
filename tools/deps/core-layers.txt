@@ -108,7 +108,10 @@ compiler	base builtin compiler_element_type door error model platform protocol s
 normalizer	base builtin compiler compiler_element_type error model platform protocol
 javaclasses	base builtin compiler compiler_element_type model protocol values
 lineage	base builtin compiler compiler_element_type error model platform protocol sql
-validation	base builtin compiler compiler_element_type error model protocol
+# 2026-12-27 (docs/designs/2026-12-24-data-quality-rules.md, step b: a data quality rule's query, DataQualityQuery):
+# `validation` reaches `platform` -- which of the two asserts a rule's assertion ends in is the platform's form of it
+# (CoreFn), as every reader of a call after the resolver asks (lineage, lowering)
+validation	base builtin compiler compiler_element_type error model platform protocol
 lowering	base builtin compiler compiler_element_type error model platform protocol sql values
 plan	base builtin compiler compiler_element_type error execution_plan lineage model sql
 # 2026-11-15 (C5-J item 3, the Java lock-down): `resolver` no longer reaches `lowering` -- its reads of the lowering's

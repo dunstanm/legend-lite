@@ -1004,6 +1004,13 @@ public final class SpecCompiler {
         }));
     }
 
+    /** {@code rule} as it is about to run: refused as a compile refuses it, and for what a compile of its edition lets
+     *  pass. */
+    public void checkToRun(com.legend.protocol.Protocol.PDataQuality rule) {
+        com.legend.base.RunScope.planning("check a data quality rule");
+        DataQualityChecks.checkToRun(rule, this);
+    }
+
     /** {@link #typeQueryBody} for the body a door receives ({@code TypedQuery.body}): each comparison across types in it
      *  is the comparison setting's answer for the query ({@link CrossTypeRule#inQuery}; B3 step 5, the one equality) --
      *  lite's the marker its planner refuses. */

@@ -212,6 +212,11 @@ public interface ModelContext extends StoreLookups {
         return Optional.empty();
     }
 
+    /** The {@code ###DataQualityValidation} rule for {@code fqn}, if present: what {@code check} asks for by name. */
+    default Optional<com.legend.model.DataQualityDefinition> findDataQualityRule(String fqn) {
+        return Optional.empty();
+    }
+
     /** Every {@code ###Data} element, in ingest order &mdash; what a project's own database is filled from
      *  ({@code com.legend.setup.ProjectData}, docs/ONE_PLATFORM_PROGRAM_2026_10_12.md C5). */
     default java.util.stream.Stream<com.legend.model.DataDefinition> dataElements() {

@@ -903,6 +903,11 @@ class JavaEvalLedgerTest {
                     // function planned as any query is -- model text and typed trees in, no row and no value: the database
                     // answers it, and a refresh's own statements carry it
                     "IngestBarrier.java",
+                    // 2026-12-27 (docs/designs/2026-12-24-data-quality-rules.md, step b): a data quality rule asked for -- its
+                    // query, written as Pure text (validation.DataQualityQuery), and the runtime or the deployment it runs on;
+                    // model text and typed trees in, no row and no value: whoever asked plans the query as any other, and the
+                    // database counts, digests and gives every row
+                    "RuleCheck.java",
                     // 2026-12-22 (the same design, its dates and times added that day; the user: "Why not do it properly
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
@@ -1521,6 +1526,11 @@ class JavaEvalLedgerTest {
                             // read and handed to Execution.command, and the answer printed -- no session, no JDBC, no
                             // value computed
                             "RefreshCommand.java",
+                            // 2026-12-26, the server program's `check` (docs/designs/2026-12-24-data-quality-rules.md, step b):
+                            // its command line read, a data quality rule's query run as any query through
+                            // Execution.runOnProjectDatabases, and its answer printed, each count as the database gave it
+                            // -- no session, no JDBC, no value computed
+                            "CheckCommand.java",
                             // 2026-12-25, step 3 of the same page, the trigger: a load or a refresh run to its end, the
                             // commands that follow it handed to Execution.command one after another, and which failed
                             // kept by name -- no session, no JDBC, no value computed

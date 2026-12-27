@@ -15,8 +15,8 @@ import java.util.Set;
 /**
  * LITE'S OWN OPERATIONS ON THE MODEL AND THE QUERY (lite's API v1 spec §2, the user's go of 2026-11-17; the server
  * binding: {@code /api/lite/v1/<operation>}): {@code model/check}, {@code model/elements}, {@code query/parse},
- * {@code query/print}, {@code query/type}, {@code query/plan} and {@code query/run}; and {@code deployment/plan}, a
- * command on a deployment planned. Each operation is a product function
+ * {@code query/print}, {@code query/type}, {@code query/plan} and {@code query/run}; {@code deployment/plan}, a
+ * command on a deployment planned; and {@code rule/query}, a data quality rule as a query. Each operation is a product function
  * here -- text and trees in, JSON out -- which every binding is a thin layer over: the server's routes
  * ({@link LiteV1Api#route}), the browser's planner exports and Python's native entries call the same functions. A model travels as its text, a
  * query as its tree (the V1 protocol's lambda JSON); every refusal is lite's one error shape ({@link LiteV1Api#refusal}).
@@ -151,6 +151,22 @@ public final class LiteV1Planning {
             return "{\"plan\":" + com.legend.executionplan.PlanJson.write(
                     com.legend.planner.DeploymentCommand.plan(ctx, deployment, command)) + ",\"next\":"
                     + CommandRequest.write(com.legend.planner.DeploymentCommand.next(ctx, deployment, command)) + "}";
+        } catch (IllegalArgumentException e) {
+            throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
+        }
+    }
+
+    /** {@code rule/query}: {@code {query, runtime, rules}}, the data quality rule {@code rule} as a query to plan and run
+     *  as any other on {@code runtime}, the place its own query names or the {@code deployment} asked: a row for each of
+     *  {@code rules} with the count of its breaks, or up to {@code rows} breaks of each, every one with the count of them
+     *  all ({@code validation.DataQualityQuery}). A rule that names no place and is given none, or names one and is given
+     *  another, is the request's fault. */
+    public static String ruleQuery(com.legend.compiler.element.ModelContext ctx, String rule, long rows,
+            @com.legend.base.Nullable String deployment) {
+        try {
+            com.legend.planner.RuleCheck check = com.legend.planner.RuleCheck.of(ctx, rule, rows, deployment);
+            return "{\"query\":" + com.legend.Compiler.parseQueryJson(check.query()) + ",\"runtime\":"
+                    + Json.toCompact(check.runtime()) + ",\"rules\":" + Json.toCompact(check.rules()) + "}";
         } catch (IllegalArgumentException e) {
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
         }
