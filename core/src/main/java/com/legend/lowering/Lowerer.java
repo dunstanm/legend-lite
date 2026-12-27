@@ -5204,12 +5204,7 @@ public final class Lowerer {
                     throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
                             + known.name() + "' has no typed slot in the pivot's source");
                 }
-                OutputCol.Origin origin = sc.origin();
-                if (origin == null) {
-                    throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
-                            + known.name() + "' carries no origin in the pivot's source");
-                }
-                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), origin);
+                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), OutputCol.Origin.DERIVED);
                 out = new OutputCol(tc.name(), typed.type(), typed.nullable());
             } else {
                 String physical = physicalPivotName(tc.name());

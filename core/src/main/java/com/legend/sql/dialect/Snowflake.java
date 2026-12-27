@@ -3811,12 +3811,10 @@ public class Snowflake extends AnsiSqlRenderer {
             }
             List<SqlSelect.Projection> ps = new ArrayList<>();
             List<SqlExpr> group = new ArrayList<>();
-            for (com.legend.sql.OutputCol oc : p.outputs()) {
-                if (SqlSource.Pivot.groupsBy(oc)) {
-                    SqlExpr g = p.ofSource(oc);
-                    group.add(g);
-                    ps.add(new SqlSelect.Projection(g, oc.name(), oc));
-                }
+            for (com.legend.sql.OutputCol oc : p.groups()) {
+                SqlExpr g = p.ofSource(oc);
+                group.add(g);
+                ps.add(new SqlSelect.Projection(g, oc.name(), oc));
             }
             for (SqlExpr v : p.values()) {
                 for (SqlSource.Pivot.Using u : p.usings()) {

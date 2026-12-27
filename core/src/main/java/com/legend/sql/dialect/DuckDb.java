@@ -1093,9 +1093,8 @@ public class DuckDb extends AnsiSqlRenderer {
         writer.append(" USING ").join(p.usings(), ", ", (w, u) -> reducer(w, u.agg()).append(" AS ")
                 .append(ident("_|__" + u.alias())));
         // not told, it groups by every other column of its source, which a table may have more of than the statement says
-        List<com.legend.sql.OutputCol> groups = p.outputs().stream().filter(SqlSource.Pivot::groupsBy).toList();
-        if (!groups.isEmpty() && SaidColumns.ofATable(p.source(), Set.of())) {
-            writer.append(" GROUP BY ").join(groups, ", ", (w, g) -> w.expr(p.ofSource(g).withoutTable(), 0));
+        if (!p.groups().isEmpty() && SaidColumns.ofATable(p.source(), Set.of())) {
+            writer.append(" GROUP BY ").join(p.groups(), ", ", (w, g) -> w.expr(p.ofSource(g).withoutTable(), 0));
         }
         return writer.append(") AS ").append(ident(p.alias()));
     }

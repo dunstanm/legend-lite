@@ -36,7 +36,7 @@ final class UnqualifyPivotArgs extends SqlRewriter {
     /** The source of {@code p}. A pivot that groups by nothing cannot say so, and DuckDB groups by whatever else a table has:
      *  the table's columns are said then. */
     private static SqlSource said(SqlSource.Pivot p) {
-        return p.outputs().stream().noneMatch(SqlSource.Pivot::groupsBy) && SaidColumns.ofATable(p.source(), Set.of())
+        return p.groups().isEmpty() && SaidColumns.ofATable(p.source(), Set.of())
                 ? new SqlSource.Subselect(SaidColumns.said(SqlSelect.starOf(p.source()), Set.of()), p.source().alias(), null)
                 : p.source();
     }

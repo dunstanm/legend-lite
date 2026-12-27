@@ -3434,7 +3434,7 @@ core	DuckDB	TypedCDate	8	336	17104	0	0	0
 core	DuckDB	TypedCDecimal	1	20	2303	0	0	0
 core	DuckDB	TypedCFloat	3	65	6692	0	0	0
 core	DuckDB	TypedCInteger	6	104	6889	0	0	0
-core	DuckDB	TypedCast	3	421	9826	0	0	0
+core	DuckDB	TypedCast	3	421	9825	0	0	0
 core	DuckDB	TypedCollection	3	2042	40535	4	210	0
 core	DuckDB	TypedConcatenate	4	1318	17304	4	148	0
 core	DuckDB	TypedDelete	10	339	8999	1	0	0
@@ -3660,7 +3660,7 @@ core	H2	TypedCDate	7	317	24785	0	0	0
 core	H2	TypedCDecimal	1	22	3367	0	0	0
 core	H2	TypedCFloat	3	147	9960	0	0	0
 core	H2	TypedCInteger	4	76	8362	0	0	0
-core	H2	TypedCast	1	204	6178	0	0	0
+core	H2	TypedCast	1	204	6177	0	0	0
 core	H2	TypedConcatenate	1	1634	8647	2	520	0
 core	H2	TypedDelete	12	543	19025	1	0	0
 core	H2	TypedExtendWindow	1	136	5299	0	0	0

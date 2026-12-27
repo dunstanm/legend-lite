@@ -136,7 +136,7 @@ public final class KeyedPivot {
         }
         SqlType keySlot = keyTyped.type();
         List<Type.Column> templates = templates(pivot, schema);
-        List<OutputCol> statics = pivot.outputs().stream().filter(SqlSource.Pivot::groupsBy).toList();
+        List<OutputCol> statics = pivot.groups();
         // the key as the body binds it: its text, the database's own text of the value (the keys probe's _pct_t), and
         // a row is the key's where the database's text of its value is that text -- text against text, so the key
         // matches exactly the rows it was read from whatever the column's physical type (2026-10-31, the planner-driver

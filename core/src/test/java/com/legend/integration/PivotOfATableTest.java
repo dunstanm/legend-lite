@@ -50,9 +50,11 @@ class PivotOfATableTest {
     private static final String NAMED = FOUND + "->cast(@meta::pure::metamodel::relation::Relation<(N:Integer, M:Integer,"
             + " 'x__|__s':Integer, 'y__|__s':Integer)>)";
     private static final String BY_N = "->sort(~N->ascending())";
+    private static final String BY_M = "->sort(~M->ascending())";
 
     private static final String ALL = "[{N:1,M:100,x__|__s:10,y__|__s:20},{N:2,M:200,x__|__s:30,y__|__s:null}]";
     private static final String FIRST = "[{N:1,M:100,x__|__s:10,y__|__s:20}]";
+    private static final String TWICE = "[{M:100,y__|__s:20,1__|__t:10,2__|__t:null},{M:200,y__|__s:null,1__|__t:null,2__|__t:30}]";
 
     static final Map<String, String> ASKED = Map.of(
             "|#>{store::DB.WIDE}#" + WRITTEN + BY_N, ALL,
@@ -60,8 +62,12 @@ class PivotOfATableTest {
             "|#>{store::DB.WIDE}#" + FOUND + BY_N, ALL,
             "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + WRITTEN, FIRST,
             "|#>{store::DB.WIDE}#->filter(r|$r.N == 1)" + NAMED, FIRST,
+            "|#>{store::DB.WIDE}#" + NAMED + "->filter(r|$r.N == 1)", FIRST,
             // nothing is left to group by
             "|#>{store::DB.PAIRED}#" + WRITTEN, "[{x__|__s:40,y__|__s:20}]",
+            // a pivot over it groups by what it made, too
+            "|#>{store::DB.WIDE}#" + WRITTEN + "->pivot(~N, [1, 2], ~t: r|$r.'x__|__s' : v|$v->sum())" + BY_M, TWICE,
+            "|#>{store::DB.WIDE}#" + WRITTEN + "->pivot(~N, ~t: r|$r.'x__|__s' : v|$v->sum())" + BY_M, TWICE,
             // of what is computed with a value that is handed over
             "{x: Integer[1]|#>{store::DB.WIDE}#->extend(~W: r|$r.V->toOne() * $x)->select(~[N, M, K, W])->rename(~W, ~V)" + NAMED
                     + BY_N + "}", "[{N:1,M:100,x__|__s:20,y__|__s:40},{N:2,M:200,x__|__s:60,y__|__s:null}]");

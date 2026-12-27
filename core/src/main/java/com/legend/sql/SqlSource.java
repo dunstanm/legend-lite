@@ -55,9 +55,10 @@ public sealed interface SqlSource {
             return in.isEmpty() ? named : in;
         }
 
-        /** Whether {@code column}, one of its outputs, is a column of its source, which it groups by. */
-        public static boolean groupsBy(OutputCol column) {
-            return !column.name().contains(SEPARATOR);
+        /** Those of its outputs that it groups by, columns of its source. They come first: after them, one for each of its
+         *  values and aggregates. By their place, since a source that is a pivot too has columns named as these are. */
+        public List<OutputCol> groups() {
+            return outputs.subList(0, outputs.size() - in.size() * usings.size());
         }
 
         /** {@code column}, which it groups by, as its source has it: by the source's own name for it. */
