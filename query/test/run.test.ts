@@ -108,5 +108,6 @@ describe('the plain grid sorts a column by what its cells are', () => {
     const type = 'meta::pure::metamodel::type::Any';
     assert.deepEqual(sorted(type, ['b', 10, null, 'a', 9]), [9, 10, 'a', 'b', null]);
     assert.deepEqual(sorted(type, [9, 'a', 10, null, 'b'], -1), ['b', 'a', 10, 9, null]);
+    assert.deepEqual(sorted(type, [3, NaN, 'a', 1, false, 9007199254740993n, 2]), [false, 1, 2, 3, 9007199254740993n, NaN, 'a']);
   });
 });
