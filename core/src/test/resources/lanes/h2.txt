@@ -412,11 +412,422 @@ WorkedAnswersTest#answers[#1977]	measured 2026-12-26 (a new test): mapped-links:
 WorkedAnswersTest#answers[#2242]	measured 2026-12-27 (a new test): mapped-features: T/first_fetch answers !! DialectCapability: rows of each row's own, sorted, cut or told apart, reached
 WorkedAnswersTest#answers[#2275]	measured 2026-12-27 (a new test): mapped-features: T/checked_fetch answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
 WorkedAnswersTest#answers[#2276]	measured 2026-12-27 (a new test): mapped-features: T/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
-WorkedAnswersTest#answers[#2307]	measured 2026-12-27 (a new test): mapped-features: J/enum_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to enum
-WorkedAnswersTest#answers[#2308]	measured 2026-12-27 (a new test): mapped-features: J/enum_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to enum::
 WorkedAnswersTest#answers[#2323]	measured 2026-12-27 (a new test): mapped-features: J/values_columns answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to
 WorkedAnswersTest#answers[#2324]	measured 2026-12-27 (a new test): mapped-features: J/values_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
 WorkedAnswersTest#answers[#2327]	measured 2026-12-27 (a new test): mapped-features: J/sum_columns answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to sum::
 WorkedAnswersTest#answers[#2328]	measured 2026-12-27 (a new test): mapped-features: J/sum_fetch answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to sum::P.
 WorkedAnswersTest#answers[#2369]	measured 2026-12-27 (a new test): mapped-features: J/checked_fetch answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#2134]	measured 2026-12-27 (a new test): mapped-unlined: J/list_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2135]	measured 2026-12-27 (a new test): mapped-unlined: J/list_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2319]	measured 2026-12-27 (a new test): mapped-features: J/list_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2320]	measured 2026-12-27 (a new test): mapped-features: J/list_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2325]	measured 2026-12-27 (a new test): mapped-features: J/count_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2326]	measured 2026-12-27 (a new test): mapped-features: J/count_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2329]	measured 2026-12-27 (a new test): mapped-features: J/joined_columns answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2330]	measured 2026-12-27 (a new test): mapped-features: J/joined_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2331]	measured 2026-12-27 (a new test): mapped-features: J/exists_columns answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2332]	measured 2026-12-27 (a new test): mapped-features: J/exists_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2333]	measured 2026-12-27 (a new test): mapped-features: J/some_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2334]	measured 2026-12-27 (a new test): mapped-features: J/some_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2336]	measured 2026-12-27 (a new test): mapped-features: J/first_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2345]	measured 2026-12-27 (a new test): mapped-features: J/qexists_columns answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2346]	measured 2026-12-27 (a new test): mapped-features: J/qempty_columns answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2350]	measured 2026-12-27 (a new test): mapped-features: J/qgrouplist_columns answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2354]	measured 2026-12-27 (a new test): mapped-features: J/gall_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2355]	measured 2026-12-27 (a new test): mapped-features: J/gfilter_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2356]	measured 2026-12-27 (a new test): mapped-features: J/gcut_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2358]	measured 2026-12-27 (a new test): mapped-features: J/chain_columns1 answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2359]	measured 2026-12-27 (a new test): mapped-features: J/chain_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2362]	measured 2026-12-27 (a new test): mapped-features: J/assoc_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2363]	measured 2026-12-27 (a new test): mapped-features: J/assoc_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2365]	measured 2026-12-27 (a new test): mapped-features: J/union_columns1 answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2366]	measured 2026-12-27 (a new test): mapped-features: J/union_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2370]	measured 2026-12-27 (a new test): mapped-features: J/checkedchild_fetch answers !! DialectCapability: nested checked defects reached a dialect without lis
+WorkedAnswersTest#answers[#2379]	measured 2026-12-27 (a new test): mapped-features: J/unlinedchild_columns answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#2380]	measured 2026-12-27 (a new test): mapped-features: J/unlinedchild_fetch answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2383]	measured 2026-12-27 (a new test): mapped-features: J/handedlist_columns answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2384]	measured 2026-12-27 (a new test): mapped-features: J/handedlist_fetch answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2500]	measured 2026-12-27 (a new test): json-objects: N/p_best_nums answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::X.a
+WorkedAnswersTest#answers[#2501]	measured 2026-12-27 (a new test): json-objects: N/p_best_nums_sum answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to m::X
+WorkedAnswersTest#answers[#2513]	measured 2026-12-27 (a new test): json-objects: N/r_best_code answers [B]
+WorkedAnswersTest#answers[#2514]	measured 2026-12-27 (a new test): json-objects: N/p_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2515]	measured 2026-12-27 (a new test): json-objects: N/p_firms_sum answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2516]	measured 2026-12-27 (a new test): json-objects: N/p_firms_join answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2517]	measured 2026-12-27 (a new test): json-objects: N/p_firms_nums_sum answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2518]	measured 2026-12-27 (a new test): json-objects: N/p_firms_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2519]	measured 2026-12-27 (a new test): json-objects: N/p_firms_none answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2520]	measured 2026-12-27 (a new test): json-objects: N/k_firms_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2521]	measured 2026-12-27 (a new test): json-objects: N/r_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2522]	measured 2026-12-27 (a new test): json-objects: N/p_firms_up answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#2523]	measured 2026-12-27 (a new test): json-objects: N/p_firms_opt answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2524]	measured 2026-12-27 (a new test): json-objects: N/p_firms_sumtw answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2525]	measured 2026-12-27 (a new test): json-objects: N/p_firms_fup answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2526]	measured 2026-12-27 (a new test): json-objects: N/p_firms_mapup answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#2528]	measured 2026-12-27 (a new test): json-objects: N/p_firms_ex answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#2529]	measured 2026-12-27 (a new test): json-objects: N/f_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#2530]	measured 2026-12-27 (a new test): json-objects: N/o_code answers [B]
+WorkedAnswersTest#answers[#2532]	measured 2026-12-27 (a new test): json-objects: N/o_firms answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#2535]	measured 2026-12-27 (a new test): json-objects: N/x_mapup answers [B!]
+WorkedAnswersTest#answers[#2536]	measured 2026-12-27 (a new test): json-objects: N/o_mapcode answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#2537]	measured 2026-12-27 (a new test): json-objects: N/o_eq8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2538]	measured 2026-12-27 (a new test): json-objects: N/o_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2539]	measured 2026-12-27 (a new test): json-objects: N/x_ex answers !! DialectCapability: collection exists reached a dialect without a list-predicate encodin
+WorkedAnswersTest#answers[#2540]	measured 2026-12-27 (a new test): json-objects: N/x_all answers !! DialectCapability: collection forAll reached a dialect without a list-predicate encodin
+WorkedAnswersTest#answers[#2541]	measured 2026-12-27 (a new test): json-objects: N/x_n answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to m::X.all()->f
+WorkedAnswersTest#answers[#2544]	measured 2026-12-27 (a new test): json-objects: N/x_rel_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2545]	measured 2026-12-27 (a new test): json-objects: N/x_cntmany answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to m::X.al
+WorkedAnswersTest#answers[#2546]	measured 2026-12-27 (a new test): json-objects: N/o_cnt_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2547]	measured 2026-12-27 (a new test): json-objects: N/x_key_firms_code answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2548]	measured 2026-12-27 (a new test): json-objects: N/o_cnt_best_nums answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2558]	measured 2026-12-27 (a new test): json-objects: Q/r_best_up answers [B#]
+WorkedAnswersTest#answers[#2568]	measured 2026-12-27 (a new test): json-objects: D/o_main_name_all answers [G]
+WorkedAnswersTest#answers[#2569]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_each answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2570]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_n answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2571]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_none answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2572]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_first answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to d
+WorkedAnswersTest#answers[#2573]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_join answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2574]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_has answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2575]	measured 2026-12-27 (a new test): json-objects: D/o_firms_name_all answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2576]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_each answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2577]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_n answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2578]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_none answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2579]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_first answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to d
+WorkedAnswersTest#answers[#2580]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_join answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2581]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_has answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2582]	measured 2026-12-27 (a new test): json-objects: D/o_firms_code_all answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2583]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_each answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2584]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_n answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2585]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_none answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2586]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_first answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#2587]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_join answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2588]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_has answers !! DialectCapability: a list's places over a list that is no literal reache
+WorkedAnswersTest#answers[#2589]	measured 2026-12-27 (a new test): json-objects: D/o_main_staff_who_all answers !! DialectCapability: a list's places over a list that is no literal reache
+WorkedAnswersTest#answers[#2590]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_each answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2591]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_n answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2592]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_none answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2593]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_first answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#2594]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_join answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2595]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_has answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2596]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_all answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2597]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_each answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2598]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_n answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2599]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_none answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2600]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_first answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#2601]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_sum answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2602]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_max answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2603]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_all answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2610]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_each answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2611]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_n answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#2612]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_none answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2613]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_first answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to d
+WorkedAnswersTest#answers[#2614]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_join answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#2615]	measured 2026-12-27 (a new test): json-objects: D/t_firms_name_has answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#2616]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_each answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2617]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_n answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2618]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_none answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2619]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_first answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#2620]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_join answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2621]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_who_has answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2622]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_each answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2623]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_n answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#2624]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_none answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#2625]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_first answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#2626]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_sum answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2627]	measured 2026-12-27 (a new test): json-objects: D/t_firms_staff_age_max answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#2628]	measured 2026-12-27 (a new test): json-objects: D/t_fetch_has answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#2630]	measured 2026-12-27 (a new test): json-lists: J/p_nums_inc answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.al
+WorkedAnswersTest#answers[#2631]	measured 2026-12-27 (a new test): json-lists: J/f_bnums_inc answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::O
+WorkedAnswersTest#answers[#2632]	measured 2026-12-27 (a new test): json-lists: J/f_fnums_inc answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::O
+WorkedAnswersTest#answers[#2633]	measured 2026-12-27 (a new test): json-lists: J/p_fsize_inc answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.a
+WorkedAnswersTest#answers[#2634]	measured 2026-12-27 (a new test): json-lists: J/f_blen_inc answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::Ou
+WorkedAnswersTest#answers[#2635]	measured 2026-12-27 (a new test): json-lists: J/p_tags_bang answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.a
+WorkedAnswersTest#answers[#2636]	measured 2026-12-27 (a new test): json-lists: J/p_ftags_bang answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.
+WorkedAnswersTest#answers[#2637]	measured 2026-12-27 (a new test): json-lists: J/f_fnick_bang answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::
+WorkedAnswersTest#answers[#2638]	measured 2026-12-27 (a new test): json-lists: J/p_fnick_bang answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.
+WorkedAnswersTest#answers[#2639]	measured 2026-12-27 (a new test): json-lists: J/p_fcode_bang answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.
+WorkedAnswersTest#answers[#2640]	measured 2026-12-27 (a new test): json-lists: J/f_barm_bang answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to m::O
+WorkedAnswersTest#answers[#2643]	measured 2026-12-27 (a new test): json-lists: J/f_bnest answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2644]	measured 2026-12-27 (a new test): json-lists: J/f_fsize_sum answers !! DialectCapability: LIST_SUM reached a dialect without a list encoding to m::Out.all
+WorkedAnswersTest#answers[#2645]	measured 2026-12-27 (a new test): json-lists: J/p_fnums_has answers !! DialectCapability: collection membership reached a dialect without a list encoding
+WorkedAnswersTest#answers[#2646]	measured 2026-12-27 (a new test): json-lists: J/f_farm_join answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a li
+WorkedAnswersTest#answers[#2647]	measured 2026-12-27 (a new test): json-lists: J/p_flen_max answers !! DialectCapability: LIST_MAX reached a dialect without a list encoding to m::Out.all(
+WorkedAnswersTest#answers[#2648]	measured 2026-12-27 (a new test): json-lists: J/f_fnums_in answers !! DialectCapability: collection membership reached a dialect without a list encoding [
+WorkedAnswersTest#answers[#2649]	measured 2026-12-27 (a new test): json-lists: J/p_btags_join answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a l
+WorkedAnswersTest#answers[#2650]	measured 2026-12-27 (a new test): json-lists: J/f_fnums_cat answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to m::Out.
+WorkedAnswersTest#answers[#2651]	measured 2026-12-27 (a new test): json-lists: J/p_barm_dist answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to m::Out.a
+WorkedAnswersTest#answers[#2652]	measured 2026-12-27 (a new test): json-lists: J/p_oempty answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wr
+WorkedAnswersTest#answers[#2653]	measured 2026-12-27 (a new test): json-lists: J/f_mapot answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2654]	measured 2026-12-27 (a new test): json-lists: J/p_filto answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2655]	measured 2026-12-27 (a new test): json-lists: J/f_osize answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2663]	measured 2026-12-27 (a new test): json-lists: T/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
+WorkedAnswersTest#answers[#2671]	measured 2026-12-27 (a new test): json-lists: T/p_d8 answers [1, r~]
+WorkedAnswersTest#answers[#2682]	measured 2026-12-27 (a new test): json-lists: R/p_c7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
+WorkedAnswersTest#answers[#2684]	measured 2026-12-27 (a new test): json-lists: R/f_d2 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t::T.all()-
+WorkedAnswersTest#answers[#2685]	measured 2026-12-27 (a new test): json-lists: R/p_d2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2686]	measured 2026-12-27 (a new test): json-lists: R/p_d5 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2687]	measured 2026-12-27 (a new test): json-lists: R/f_d8 answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t::T.all()->so
+WorkedAnswersTest#answers[#2690]	measured 2026-12-27 (a new test): json-lists: R/p_d1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2691]	measured 2026-12-27 (a new test): json-lists: R/p_d4 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2705]	measured 2026-12-27 (a new test): json-ways: ownH/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2706]	measured 2026-12-27 (a new test): json-ways: ownH/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2709]	measured 2026-12-27 (a new test): json-ways: ownH/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2710]	measured 2026-12-27 (a new test): json-ways: ownH/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2717]	measured 2026-12-27 (a new test): json-ways: ownH/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2732]	measured 2026-12-27 (a new test): json-ways: ownD/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2733]	measured 2026-12-27 (a new test): json-ways: ownD/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2736]	measured 2026-12-27 (a new test): json-ways: ownD/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2737]	measured 2026-12-27 (a new test): json-ways: ownD/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2744]	measured 2026-12-27 (a new test): json-ways: ownD/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2759]	measured 2026-12-27 (a new test): json-ways: ownU/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2760]	measured 2026-12-27 (a new test): json-ways: ownU/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2763]	measured 2026-12-27 (a new test): json-ways: ownU/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2764]	measured 2026-12-27 (a new test): json-ways: ownU/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2771]	measured 2026-12-27 (a new test): json-ways: ownU/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2786]	measured 2026-12-27 (a new test): json-ways: ownL/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2787]	measured 2026-12-27 (a new test): json-ways: ownL/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2790]	measured 2026-12-27 (a new test): json-ways: ownL/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2791]	measured 2026-12-27 (a new test): json-ways: ownL/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2798]	measured 2026-12-27 (a new test): json-ways: ownL/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2824]	measured 2026-12-27 (a new test): json-ways: twoR/b1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2825]	measured 2026-12-27 (a new test): json-ways: twoR/b2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->pr
+WorkedAnswersTest#answers[#2826]	measured 2026-12-27 (a new test): json-ways: twoR/b7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
+WorkedAnswersTest#answers[#2827]	measured 2026-12-27 (a new test): json-ways: twoR/b8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col to
+WorkedAnswersTest#answers[#2828]	measured 2026-12-27 (a new test): json-ways: twoR/c1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->gr
+WorkedAnswersTest#answers[#2830]	measured 2026-12-27 (a new test): json-ways: twoR/c4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2844]	measured 2026-12-27 (a new test): json-ways: twoR/sb1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#2845]	measured 2026-12-27 (a new test): json-ways: twoR/sb2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->p
+WorkedAnswersTest#answers[#2846]	measured 2026-12-27 (a new test): json-ways: twoR/sb7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e t
+WorkedAnswersTest#answers[#2847]	measured 2026-12-27 (a new test): json-ways: twoR/sb8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col t
+WorkedAnswersTest#answers[#2848]	measured 2026-12-27 (a new test): json-ways: twoR/sc1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->g
+WorkedAnswersTest#answers[#2850]	measured 2026-12-27 (a new test): json-ways: twoR/sc4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#2864]	measured 2026-12-27 (a new test): json-ways: twoF/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2865]	measured 2026-12-27 (a new test): json-ways: twoF/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2866]	measured 2026-12-27 (a new test): json-ways: twoF/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2867]	measured 2026-12-27 (a new test): json-ways: twoF/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2868]	measured 2026-12-27 (a new test): json-ways: twoF/c1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->gr
+WorkedAnswersTest#answers[#2870]	measured 2026-12-27 (a new test): json-ways: twoF/c4 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri to
+WorkedAnswersTest#answers[#2884]	measured 2026-12-27 (a new test): json-ways: twoF/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2885]	measured 2026-12-27 (a new test): json-ways: twoF/sb2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2886]	measured 2026-12-27 (a new test): json-ways: twoF/sb7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2887]	measured 2026-12-27 (a new test): json-ways: twoF/sb8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2888]	measured 2026-12-27 (a new test): json-ways: twoF/sc1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->g
+WorkedAnswersTest#answers[#2890]	measured 2026-12-27 (a new test): json-ways: twoF/sc4 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2904]	measured 2026-12-27 (a new test): json-ways: twoG/b1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2905]	measured 2026-12-27 (a new test): json-ways: twoG/b2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->pr
+WorkedAnswersTest#answers[#2906]	measured 2026-12-27 (a new test): json-ways: twoG/b7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e to
+WorkedAnswersTest#answers[#2907]	measured 2026-12-27 (a new test): json-ways: twoG/b8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col to
+WorkedAnswersTest#answers[#2908]	measured 2026-12-27 (a new test): json-ways: twoG/c1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->gr
+WorkedAnswersTest#answers[#2910]	measured 2026-12-27 (a new test): json-ways: twoG/c4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pro
+WorkedAnswersTest#answers[#2924]	measured 2026-12-27 (a new test): json-ways: twoG/sb1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#2925]	measured 2026-12-27 (a new test): json-ways: twoG/sb2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->p
+WorkedAnswersTest#answers[#2926]	measured 2026-12-27 (a new test): json-ways: twoG/sb7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e t
+WorkedAnswersTest#answers[#2927]	measured 2026-12-27 (a new test): json-ways: twoG/sb8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col t
+WorkedAnswersTest#answers[#2928]	measured 2026-12-27 (a new test): json-ways: twoG/sc1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->g
+WorkedAnswersTest#answers[#2930]	measured 2026-12-27 (a new test): json-ways: twoG/sc4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#2944]	measured 2026-12-27 (a new test): json-ways: twoUF/b1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2945]	measured 2026-12-27 (a new test): json-ways: twoUF/b2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2946]	measured 2026-12-27 (a new test): json-ways: twoUF/b7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2947]	measured 2026-12-27 (a new test): json-ways: twoUF/b8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2948]	measured 2026-12-27 (a new test): json-ways: twoUF/c1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->g
+WorkedAnswersTest#answers[#2950]	measured 2026-12-27 (a new test): json-ways: twoUF/c4 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri t
+WorkedAnswersTest#answers[#2962]	measured 2026-12-27 (a new test): json-ways: twoUF/sb1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2963]	measured 2026-12-27 (a new test): json-ways: twoUF/sb2 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2964]	measured 2026-12-27 (a new test): json-ways: twoUF/sb7 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2965]	measured 2026-12-27 (a new test): json-ways: twoUF/sb8 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2966]	measured 2026-12-27 (a new test): json-ways: twoUF/sc1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->
+WorkedAnswersTest#answers[#2968]	measured 2026-12-27 (a new test): json-ways: twoUF/sc4 answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#2982]	measured 2026-12-27 (a new test): json-ways: twoUG/b1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#2983]	measured 2026-12-27 (a new test): json-ways: twoUG/b2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->p
+WorkedAnswersTest#answers[#2984]	measured 2026-12-27 (a new test): json-ways: twoUG/b7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e t
+WorkedAnswersTest#answers[#2985]	measured 2026-12-27 (a new test): json-ways: twoUG/b8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col t
+WorkedAnswersTest#answers[#2986]	measured 2026-12-27 (a new test): json-ways: twoUG/c1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->g
+WorkedAnswersTest#answers[#2988]	measured 2026-12-27 (a new test): json-ways: twoUG/c4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->pr
+WorkedAnswersTest#answers[#3000]	measured 2026-12-27 (a new test): json-ways: twoUG/sb1 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->p
+WorkedAnswersTest#answers[#3001]	measured 2026-12-27 (a new test): json-ways: twoUG/sb2 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->
+WorkedAnswersTest#answers[#3002]	measured 2026-12-27 (a new test): json-ways: twoUG/sb7 answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a list e
+WorkedAnswersTest#answers[#3003]	measured 2026-12-27 (a new test): json-ways: twoUG/sb8 answers !! DialectCapability: collection membership reached a dialect without a list encoding [col
+WorkedAnswersTest#answers[#3004]	measured 2026-12-27 (a new test): json-ways: twoUG/sc1 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::T.all()->
+WorkedAnswersTest#answers[#3006]	measured 2026-12-27 (a new test): json-ways: twoUG/sc4 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::T.all()->p
+WorkedAnswersTest#answers[#3010]	measured 2026-12-27 (a new test): json-ways: moreWJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3011]	measured 2026-12-27 (a new test): json-ways: moreWJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3012]	measured 2026-12-27 (a new test): json-ways: moreWJ/oslost answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3015]	measured 2026-12-27 (a new test): json-ways: lessWJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3016]	measured 2026-12-27 (a new test): json-ways: lessWJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3019]	measured 2026-12-27 (a new test): json-ways: rootWJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3020]	measured 2026-12-27 (a new test): json-ways: rootWJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3024]	measured 2026-12-27 (a new test): json-ways: unionWJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#3025]	measured 2026-12-27 (a new test): json-ways: unionWJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3026]	measured 2026-12-27 (a new test): json-ways: unionWJ/oslost answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3030]	measured 2026-12-27 (a new test): json-ways: moreUJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3031]	measured 2026-12-27 (a new test): json-ways: moreUJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3032]	measured 2026-12-27 (a new test): json-ways: moreUJ/oslost answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3036]	measured 2026-12-27 (a new test): json-ways: lessUJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3037]	measured 2026-12-27 (a new test): json-ways: lessUJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3042]	measured 2026-12-27 (a new test): json-ways: rootUJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3043]	measured 2026-12-27 (a new test): json-ways: rootUJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3048]	measured 2026-12-27 (a new test): json-ways: unionUJ/osfetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#3049]	measured 2026-12-27 (a new test): json-ways: unionUJ/ositem answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3050]	measured 2026-12-27 (a new test): json-ways: unionUJ/oslost answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3051]	measured 2026-12-27 (a new test): json-functions: listsA/pdist answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3052]	measured 2026-12-27 (a new test): json-functions: listsA/fdist answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::S
+WorkedAnswersTest#answers[#3053]	measured 2026-12-27 (a new test): json-functions: listsA/pdup answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::See
+WorkedAnswersTest#answers[#3054]	measured 2026-12-27 (a new test): json-functions: listsA/fdup answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::Se
+WorkedAnswersTest#answers[#3055]	measured 2026-12-27 (a new test): json-functions: listsA/psort answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3056]	measured 2026-12-27 (a new test): json-functions: listsA/fsort answers !! DialectCapability: LIST_SORT reached a dialect without a list encoding to t::See
+WorkedAnswersTest#answers[#3057]	measured 2026-12-27 (a new test): json-functions: listsA/prev answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::See
+WorkedAnswersTest#answers[#3058]	measured 2026-12-27 (a new test): json-functions: listsA/frev answers !! DialectCapability: LIST_REVERSE reached a dialect without a list encoding to t::S
+WorkedAnswersTest#answers[#3059]	measured 2026-12-27 (a new test): json-functions: listsA/ptail answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3060]	measured 2026-12-27 (a new test): json-functions: listsA/ftail answers !! DialectCapability: LIST_TAIL reached a dialect without a list encoding to t::See
+WorkedAnswersTest#answers[#3061]	measured 2026-12-27 (a new test): json-functions: listsA/pinit answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3062]	measured 2026-12-27 (a new test): json-functions: listsA/finit answers !! DialectCapability: LIST_INIT reached a dialect without a list encoding to t::See
+WorkedAnswersTest#answers[#3063]	measured 2026-12-27 (a new test): json-functions: listsA/pconc answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3064]	measured 2026-12-27 (a new test): json-functions: listsA/fconc answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t::S
+WorkedAnswersTest#answers[#3065]	measured 2026-12-27 (a new test): json-functions: listsA/pconcl answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3066]	measured 2026-12-27 (a new test): json-functions: listsA/fconcl answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3067]	measured 2026-12-27 (a new test): json-functions: listsA/pconc2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3068]	measured 2026-12-27 (a new test): json-functions: listsA/fconc2 answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3069]	measured 2026-12-27 (a new test): json-functions: listsA/fofilt answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3070]	measured 2026-12-27 (a new test): json-functions: listsA/fsfilt answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3071]	measured 2026-12-27 (a new test): json-functions: listsA/fmapoo answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3072]	measured 2026-12-27 (a new test): json-functions: listsA/pdista answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3073]	measured 2026-12-27 (a new test): json-functions: listsA/fdista answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3074]	measured 2026-12-27 (a new test): json-functions: listsA/psorta answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3075]	measured 2026-12-27 (a new test): json-functions: listsA/fsorta answers !! DialectCapability: LIST_SORT reached a dialect without a list encoding to t::Se
+WorkedAnswersTest#answers[#3076]	measured 2026-12-27 (a new test): json-functions: listsA/pnickd answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3077]	measured 2026-12-27 (a new test): json-functions: listsA/fnickd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3078]	measured 2026-12-27 (a new test): json-functions: listsA/pnickr answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3079]	measured 2026-12-27 (a new test): json-functions: listsA/fnickr answers !! DialectCapability: LIST_REVERSE reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3080]	measured 2026-12-27 (a new test): json-functions: listsA/pnicks2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3081]	measured 2026-12-27 (a new test): json-functions: listsA/fnicks2 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3082]	measured 2026-12-27 (a new test): json-functions: listsA/fiff answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3083]	measured 2026-12-27 (a new test): json-functions: lists2A/pdist answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3084]	measured 2026-12-27 (a new test): json-functions: lists2A/fdist answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3085]	measured 2026-12-27 (a new test): json-functions: lists2A/pdup answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3086]	measured 2026-12-27 (a new test): json-functions: lists2A/fdup answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::S
+WorkedAnswersTest#answers[#3087]	measured 2026-12-27 (a new test): json-functions: lists2A/psort answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3088]	measured 2026-12-27 (a new test): json-functions: lists2A/fsort answers !! DialectCapability: LIST_SORT reached a dialect without a list encoding to t::Se
+WorkedAnswersTest#answers[#3089]	measured 2026-12-27 (a new test): json-functions: lists2A/prev answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::Se
+WorkedAnswersTest#answers[#3090]	measured 2026-12-27 (a new test): json-functions: lists2A/frev answers !! DialectCapability: LIST_REVERSE reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3091]	measured 2026-12-27 (a new test): json-functions: lists2A/ptail answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3092]	measured 2026-12-27 (a new test): json-functions: lists2A/ftail answers !! DialectCapability: LIST_TAIL reached a dialect without a list encoding to t::Se
+WorkedAnswersTest#answers[#3093]	measured 2026-12-27 (a new test): json-functions: lists2A/pinit answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3094]	measured 2026-12-27 (a new test): json-functions: lists2A/finit answers !! DialectCapability: LIST_INIT reached a dialect without a list encoding to t::Se
+WorkedAnswersTest#answers[#3095]	measured 2026-12-27 (a new test): json-functions: lists2A/pconc answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::S
+WorkedAnswersTest#answers[#3096]	measured 2026-12-27 (a new test): json-functions: lists2A/fconc answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3097]	measured 2026-12-27 (a new test): json-functions: lists2A/pconcl answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3098]	measured 2026-12-27 (a new test): json-functions: lists2A/fconcl answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3099]	measured 2026-12-27 (a new test): json-functions: lists2A/pconc2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3100]	measured 2026-12-27 (a new test): json-functions: lists2A/fconc2 answers !! DialectCapability: LIST_CONCAT reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3101]	measured 2026-12-27 (a new test): json-functions: lists2A/fofilt answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3102]	measured 2026-12-27 (a new test): json-functions: lists2A/fsfilt answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3103]	measured 2026-12-27 (a new test): json-functions: lists2A/fmapoo answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3104]	measured 2026-12-27 (a new test): json-functions: lists2A/pdista answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3105]	measured 2026-12-27 (a new test): json-functions: lists2A/fdista answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3106]	measured 2026-12-27 (a new test): json-functions: lists2A/psorta answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3107]	measured 2026-12-27 (a new test): json-functions: lists2A/fsorta answers !! DialectCapability: LIST_SORT reached a dialect without a list encoding to t::S
+WorkedAnswersTest#answers[#3108]	measured 2026-12-27 (a new test): json-functions: lists2A/pnickd answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3109]	measured 2026-12-27 (a new test): json-functions: lists2A/fnickd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3110]	measured 2026-12-27 (a new test): json-functions: lists2A/pnickr answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::
+WorkedAnswersTest#answers[#3111]	measured 2026-12-27 (a new test): json-functions: lists2A/fnickr answers !! DialectCapability: LIST_REVERSE reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3112]	measured 2026-12-27 (a new test): json-functions: lists2A/pnicks2 answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3113]	measured 2026-12-27 (a new test): json-functions: lists2A/fnicks2 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding t
+WorkedAnswersTest#answers[#3114]	measured 2026-12-27 (a new test): json-functions: lists2A/fiff answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3143]	measured 2026-12-27 (a new test): json-functions: namesJ/pfc answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::G.al
+WorkedAnswersTest#answers[#3144]	measured 2026-12-27 (a new test): json-functions: namesJ/ffc answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3151]	measured 2026-12-27 (a new test): json-functions: namesJ/fcs answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3152]	measured 2026-12-27 (a new test): json-functions: namesJ/pcsm answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::G.a
+WorkedAnswersTest#answers[#3153]	measured 2026-12-27 (a new test): json-functions: namesJ/fcsm answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3154]	measured 2026-12-27 (a new test): json-functions: namesJ/pcsj answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a
+WorkedAnswersTest#answers[#3155]	measured 2026-12-27 (a new test): json-functions: namesJ/fcsj answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect without a
+WorkedAnswersTest#answers[#3156]	measured 2026-12-27 (a new test): json-functions: namesJ/pccs answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::G.a
+WorkedAnswersTest#answers[#3157]	measured 2026-12-27 (a new test): json-functions: namesJ/fccs answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3158]	measured 2026-12-27 (a new test): json-functions: namesJ/ffn answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#3170]	measured 2026-12-27 (a new test): json-functions: toOne-one/pb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3171]	measured 2026-12-27 (a new test): json-functions: toOne-one/fb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3172]	measured 2026-12-27 (a new test): json-functions: toOne-one/pbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3173]	measured 2026-12-27 (a new test): json-functions: toOne-one/fbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3174]	measured 2026-12-27 (a new test): json-functions: toOne-one/pb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3175]	measured 2026-12-27 (a new test): json-functions: toOne-one/fb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3176]	measured 2026-12-27 (a new test): json-functions: toOne-one/pbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3177]	measured 2026-12-27 (a new test): json-functions: toOne-one/fbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3188]	measured 2026-12-27 (a new test): json-functions: toOne-one/pf answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3189]	measured 2026-12-27 (a new test): json-functions: toOne-one/ff answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3192]	measured 2026-12-27 (a new test): json-functions: toOne-one/ph answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3193]	measured 2026-12-27 (a new test): json-functions: toOne-one/fh answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3196]	measured 2026-12-27 (a new test): json-functions: toOne-one/pm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3197]	measured 2026-12-27 (a new test): json-functions: toOne-one/fm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3202]	measured 2026-12-27 (a new test): json-functions: toOne-none/pb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3203]	measured 2026-12-27 (a new test): json-functions: toOne-none/fb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3204]	measured 2026-12-27 (a new test): json-functions: toOne-none/pbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3205]	measured 2026-12-27 (a new test): json-functions: toOne-none/fbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3206]	measured 2026-12-27 (a new test): json-functions: toOne-none/pb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3207]	measured 2026-12-27 (a new test): json-functions: toOne-none/fb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3208]	measured 2026-12-27 (a new test): json-functions: toOne-none/pbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.
+WorkedAnswersTest#answers[#3209]	measured 2026-12-27 (a new test): json-functions: toOne-none/fbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.
+WorkedAnswersTest#answers[#3220]	measured 2026-12-27 (a new test): json-functions: toOne-none/pf answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3221]	measured 2026-12-27 (a new test): json-functions: toOne-none/ff answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3224]	measured 2026-12-27 (a new test): json-functions: toOne-none/ph answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3225]	measured 2026-12-27 (a new test): json-functions: toOne-none/fh answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3228]	measured 2026-12-27 (a new test): json-functions: toOne-none/pm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3229]	measured 2026-12-27 (a new test): json-functions: toOne-none/fm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3234]	measured 2026-12-27 (a new test): json-functions: toOne-two/pb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3235]	measured 2026-12-27 (a new test): json-functions: toOne-two/fb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3236]	measured 2026-12-27 (a new test): json-functions: toOne-two/pbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3237]	measured 2026-12-27 (a new test): json-functions: toOne-two/fbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3238]	measured 2026-12-27 (a new test): json-functions: toOne-two/pb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3239]	measured 2026-12-27 (a new test): json-functions: toOne-two/fb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3240]	measured 2026-12-27 (a new test): json-functions: toOne-two/pbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3241]	measured 2026-12-27 (a new test): json-functions: toOne-two/fbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3252]	measured 2026-12-27 (a new test): json-functions: toOne-two/pf answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3253]	measured 2026-12-27 (a new test): json-functions: toOne-two/ff answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3256]	measured 2026-12-27 (a new test): json-functions: toOne-two/ph answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3257]	measured 2026-12-27 (a new test): json-functions: toOne-two/fh answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3260]	measured 2026-12-27 (a new test): json-functions: toOne-two/pm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3261]	measured 2026-12-27 (a new test): json-functions: toOne-two/fm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3266]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3267]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fb answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3268]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3269]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fbx answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3270]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3271]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fb0 answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3272]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3273]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fbf answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.a
+WorkedAnswersTest#answers[#3284]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pf answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3285]	measured 2026-12-27 (a new test): json-functions: toOne-hol/ff answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3288]	measured 2026-12-27 (a new test): json-functions: toOne-hol/ph answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3289]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fh answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::G
+WorkedAnswersTest#answers[#3292]	measured 2026-12-27 (a new test): json-functions: toOne-hol/pm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3293]	measured 2026-12-27 (a new test): json-functions: toOne-hol/fm answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::G.al
+WorkedAnswersTest#answers[#3304]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3305]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/fc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3306]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3307]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/fd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3308]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pe answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3309]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/fe answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3310]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pf answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3311]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/ff answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3312]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pg answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t
+WorkedAnswersTest#answers[#3313]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/fg answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3316]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/pk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3317]	measured 2026-12-27 (a new test): json-functions: toOneStep-one/fk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3330]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3331]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/fc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3332]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3333]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/fd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3334]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pe answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3335]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/fe answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3336]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pf answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3337]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/ff answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3338]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pg answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t
+WorkedAnswersTest#answers[#3339]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/fg answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3342]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/pk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3343]	measured 2026-12-27 (a new test): json-functions: toOneStep-two/fk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3356]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/pc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3357]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fc answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3358]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/pd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3359]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fd answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3360]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/pg answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t
+WorkedAnswersTest#answers[#3361]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fg answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3364]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/pk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3365]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fk answers !! DialectCapability: a list's places over a list that is no literal reached H2
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

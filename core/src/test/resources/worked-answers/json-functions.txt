@@ -1,0 +1,1895 @@
+Functions of what a JSON record's lists hold, as a line writes them: over the document's own classes (lists), and over classes mapped
+in Pure themselves (lists2); the names of an enumeration's values, over tables (namesT) and JSON (namesJ); and toOne() of values
+(toOne-*) and of objects (toOneStep-*) where there is one, none, two, or one that holds nothing (hol).
+@@model listsA
+###Pure
+Class s::Staff { who: String[0..1]; age: Integer[0..1]; tags: String[*]; }
+Class s::Firm { name: String[0..1]; boss: s::Staff[0..1]; staff: s::Staff[*]; tags: String[*]; }
+Class s::Order { id: Integer[1]; firms: s::Firm[*]; boss: s::Firm[0..1]; nicks: String[*]; }
+Class t::Seen { id: Integer[1]; dist: String[*]; dup: String[*]; sort: String[*]; rev: String[*]; take: String[*]; drop: String[*]; tail: String[*]; init: String[*]; slice: String[*]; filt: String[*]; conc: String[*]; concl: String[*]; conc2: String[*]; ofilt: String[*]; sfilt: String[*]; mapo: String[*]; mapoo: String[*]; mapof: String[*]; dista: String[*]; sorta: String[*]; nickd: String[*]; nickr: String[*]; nicks2: String[*]; iff: String[*]; }
+###Mapping
+Mapping t::M ( *t::Seen: Pure { ~src s::Order id: $src.id,
+dist: $src.firms.name->distinct(),
+dup: $src.firms.name->removeDuplicates(),
+sort: $src.firms.name->sort(),
+rev: $src.firms.name->reverse(),
+take: $src.firms.name->take(1),
+drop: $src.firms.name->drop(1),
+tail: $src.firms.name->tail(),
+init: $src.firms.name->init(),
+slice: $src.firms.name->slice(0,1),
+filt: $src.firms.name->filter(n|$n != 'F'),
+conc: $src.firms.name->concatenate('z'),
+concl: $src.firms.name->concatenate($src.nicks),
+conc2: $src.firms.name->concatenate($src.firms.staff.who),
+ofilt: $src.firms->filter(f|$f.name != 'F').staff.who,
+sfilt: $src.firms.staff->filter(s|$s.age > 35).who,
+mapo: $src.firms->map(f|$f.name->toOne()),
+mapoo: $src.firms->map(f|$f.staff.who),
+mapof: $src.firms->map(f|$f.staff->map(s|$s.who->toOne() + $f.name->toOne())),
+dista: $src.firms.staff.who->distinct(),
+sorta: $src.firms.staff.who->sort(),
+nickd: $src.nicks->distinct(),
+nickr: $src.nicks->reverse(),
+nicks2: $src.nicks->map(n|$n+'!'),
+iff: $src.firms->map(f|if($f.name == 'F', |$f.staff.who, |[])) } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::Order; url: 'data:application/json,[{"id":1,"nicks":["a","b"],"boss":{"name":"B","staff":[{"who":"X"},{"age":1}]},"firms":[{"name":"F","tags":["p","q"],"boss":{"who":"Bo"},"staff":[{"who":"Cy","age":30,"tags":["u"]},{"who":"Di","age":44}]},{"staff":[],"tags":["r"]},{"name":"H","boss":{"age":9}}]},{"id":2,"firms":[]},{"id":3,"firms":[{"staff":[{"age":5}]},{"name":"F","staff":[{"who":"Cy"}]}]},{"id":4},{"id":5,"firms":[{"staff":[{}]}]}]'; } }# ] ]; }
+@@q listsA pdist t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dist], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA fdist t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dist}}#)->serialize(#{t::Seen{id,dist}}#)
+@@a
+[{"id":1,"dist":["F","H"]}]
+[{"id":2,"dist":[]}]
+[{"id":3,"dist":["F"]}]
+[{"id":4,"dist":[]}]
+[{"id":5,"dist":[]}]
+@@q listsA pdup t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dup], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA fdup t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dup}}#)->serialize(#{t::Seen{id,dup}}#)
+@@a
+[{"id":1,"dup":["F","H"]}]
+[{"id":2,"dup":[]}]
+[{"id":3,"dup":["F"]}]
+[{"id":4,"dup":[]}]
+[{"id":5,"dup":[]}]
+@@q listsA psort t::RT
+t::Seen.all()->project([x|$x.id, x|$x.sort], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA fsort t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sort}}#)->serialize(#{t::Seen{id,sort}}#)
+@@a
+[{"id":1,"sort":["F","H"]}]
+[{"id":2,"sort":[]}]
+[{"id":3,"sort":["F"]}]
+[{"id":4,"sort":[]}]
+[{"id":5,"sort":[]}]
+@@q listsA prev t::RT
+t::Seen.all()->project([x|$x.id, x|$x.rev], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA frev t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,rev}}#)->serialize(#{t::Seen{id,rev}}#)
+@@a
+[{"id":1,"rev":["H","F"]}]
+[{"id":2,"rev":[]}]
+[{"id":3,"rev":["F"]}]
+[{"id":4,"rev":[]}]
+[{"id":5,"rev":[]}]
+@@q listsA ptail t::RT
+t::Seen.all()->project([x|$x.id, x|$x.tail], ['id','v'])
+@@a
+[1, H]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q listsA ftail t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,tail}}#)->serialize(#{t::Seen{id,tail}}#)
+@@a
+[{"id":1,"tail":["H"]}]
+[{"id":2,"tail":[]}]
+[{"id":3,"tail":[]}]
+[{"id":4,"tail":[]}]
+[{"id":5,"tail":[]}]
+@@q listsA pinit t::RT
+t::Seen.all()->project([x|$x.id, x|$x.init], ['id','v'])
+@@a
+[1, F]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q listsA finit t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,init}}#)->serialize(#{t::Seen{id,init}}#)
+@@a
+[{"id":1,"init":["F"]}]
+[{"id":2,"init":[]}]
+[{"id":3,"init":[]}]
+[{"id":4,"init":[]}]
+[{"id":5,"init":[]}]
+@@q listsA pconc t::RT
+t::Seen.all()->project([x|$x.id, x|$x.conc], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[1, z]
+[2, z]
+[3, F]
+[3, z]
+[4, z]
+[5, z]
+@@q listsA fconc t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,conc}}#)->serialize(#{t::Seen{id,conc}}#)
+@@a
+[{"id":1,"conc":["F","H","z"]}]
+[{"id":2,"conc":["z"]}]
+[{"id":3,"conc":["F","z"]}]
+[{"id":4,"conc":["z"]}]
+[{"id":5,"conc":["z"]}]
+@@q listsA pconcl t::RT
+t::Seen.all()->project([x|$x.id, x|$x.concl], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[1, a]
+[1, b]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA fconcl t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,concl}}#)->serialize(#{t::Seen{id,concl}}#)
+@@a
+[{"id":1,"concl":["F","H","a","b"]}]
+[{"id":2,"concl":[]}]
+[{"id":3,"concl":["F"]}]
+[{"id":4,"concl":[]}]
+[{"id":5,"concl":[]}]
+@@q listsA pconc2 t::RT
+t::Seen.all()->project([x|$x.id, x|$x.conc2], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[1, F]
+[1, H]
+[2, null]
+[3, Cy]
+[3, F]
+[4, null]
+[5, null]
+@@q listsA fconc2 t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,conc2}}#)->serialize(#{t::Seen{id,conc2}}#)
+@@a
+[{"id":1,"conc2":["F","H","Cy","Di"]}]
+[{"id":2,"conc2":[]}]
+[{"id":3,"conc2":["F","Cy"]}]
+[{"id":4,"conc2":[]}]
+[{"id":5,"conc2":[]}]
+@@q listsA fofilt t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,ofilt}}#)->serialize(#{t::Seen{id,ofilt}}#)
+@@a
+[{"id":1,"ofilt":[]}]
+[{"id":2,"ofilt":[]}]
+[{"id":3,"ofilt":[]}]
+[{"id":4,"ofilt":[]}]
+[{"id":5,"ofilt":[]}]
+@@q listsA fsfilt t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sfilt}}#)->serialize(#{t::Seen{id,sfilt}}#)
+@@a
+[{"id":1,"sfilt":["Di"]}]
+[{"id":2,"sfilt":[]}]
+[{"id":3,"sfilt":[]}]
+[{"id":4,"sfilt":[]}]
+[{"id":5,"sfilt":[]}]
+@@q listsA fmapoo t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,mapoo}}#)->serialize(#{t::Seen{id,mapoo}}#)
+@@a
+[{"id":1,"mapoo":["Cy","Di"]}]
+[{"id":2,"mapoo":[]}]
+[{"id":3,"mapoo":["Cy"]}]
+[{"id":4,"mapoo":[]}]
+[{"id":5,"mapoo":[]}]
+@@q listsA pdista t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dista], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[2, null]
+[3, Cy]
+[4, null]
+[5, null]
+@@q listsA fdista t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dista}}#)->serialize(#{t::Seen{id,dista}}#)
+@@a
+[{"id":1,"dista":["Cy","Di"]}]
+[{"id":2,"dista":[]}]
+[{"id":3,"dista":["Cy"]}]
+[{"id":4,"dista":[]}]
+[{"id":5,"dista":[]}]
+@@q listsA psorta t::RT
+t::Seen.all()->project([x|$x.id, x|$x.sorta], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[2, null]
+[3, Cy]
+[4, null]
+[5, null]
+@@q listsA fsorta t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sorta}}#)->serialize(#{t::Seen{id,sorta}}#)
+@@a
+[{"id":1,"sorta":["Cy","Di"]}]
+[{"id":2,"sorta":[]}]
+[{"id":3,"sorta":["Cy"]}]
+[{"id":4,"sorta":[]}]
+[{"id":5,"sorta":[]}]
+@@q listsA pnickd t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nickd], ['id','v'])
+@@a
+[1, a]
+[1, b]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q listsA fnickd t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nickd}}#)->serialize(#{t::Seen{id,nickd}}#)
+@@a
+[{"id":1,"nickd":["a","b"]}]
+[{"id":2,"nickd":[]}]
+[{"id":3,"nickd":[]}]
+[{"id":4,"nickd":[]}]
+[{"id":5,"nickd":[]}]
+@@q listsA pnickr t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nickr], ['id','v'])
+@@a
+[1, a]
+[1, b]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q listsA fnickr t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nickr}}#)->serialize(#{t::Seen{id,nickr}}#)
+@@a
+[{"id":1,"nickr":["b","a"]}]
+[{"id":2,"nickr":[]}]
+[{"id":3,"nickr":[]}]
+[{"id":4,"nickr":[]}]
+[{"id":5,"nickr":[]}]
+@@q listsA pnicks2 t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nicks2], ['id','v'])
+@@a
+[1, a!]
+[1, b!]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q listsA fnicks2 t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nicks2}}#)->serialize(#{t::Seen{id,nicks2}}#)
+@@a
+[{"id":1,"nicks2":["a!","b!"]}]
+[{"id":2,"nicks2":[]}]
+[{"id":3,"nicks2":[]}]
+[{"id":4,"nicks2":[]}]
+[{"id":5,"nicks2":[]}]
+@@q listsA fiff t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,iff}}#)->serialize(#{t::Seen{id,iff}}#)
+@@a
+[{"id":1,"iff":["Cy","Di"]}]
+[{"id":2,"iff":[]}]
+[{"id":3,"iff":["Cy"]}]
+[{"id":4,"iff":[]}]
+[{"id":5,"iff":[]}]
+@@model lists2A
+###Pure
+Class s::Staff { who: String[0..1]; age: Integer[0..1]; tags: String[*]; }
+Class s::Firm { name: String[0..1]; boss: s::Staff[0..1]; staff: s::Staff[*]; tags: String[*]; }
+Class s::Order { id: Integer[1]; firms: s::Firm[*]; boss: s::Firm[0..1]; nicks: String[*]; }
+Class t::Seen { id: Integer[1]; dist: String[*]; dup: String[*]; sort: String[*]; rev: String[*]; take: String[*]; drop: String[*]; tail: String[*]; init: String[*]; slice: String[*]; filt: String[*]; conc: String[*]; concl: String[*]; conc2: String[*]; ofilt: String[*]; sfilt: String[*]; mapo: String[*]; mapoo: String[*]; mapof: String[*]; dista: String[*]; sorta: String[*]; nickd: String[*]; nickr: String[*]; nicks2: String[*]; iff: String[*]; }
+Class m::Staff { who: String[0..1]; age: Integer[0..1]; tags: String[*]; }
+Class m::Firm { name: String[0..1]; boss: m::Staff[0..1]; staff: m::Staff[*]; tags: String[*]; }
+Class m::Order { id: Integer[1]; firms: m::Firm[*]; boss: m::Firm[0..1]; nicks: String[*]; }
+###Mapping
+Mapping t::I (
+*m::Order: Pure { ~src s::Order id: $src.id, firms: $src.firms, boss: $src.boss, nicks: $src.nicks }
+*m::Firm: Pure { ~src s::Firm name: $src.name, boss: $src.boss, staff: $src.staff, tags: $src.tags }
+*m::Staff: Pure { ~src s::Staff who: $src.who, age: $src.age, tags: $src.tags } )
+Mapping t::M ( *t::Seen: Pure { ~src m::Order id: $src.id,
+dist: $src.firms.name->distinct(),
+dup: $src.firms.name->removeDuplicates(),
+sort: $src.firms.name->sort(),
+rev: $src.firms.name->reverse(),
+take: $src.firms.name->take(1),
+drop: $src.firms.name->drop(1),
+tail: $src.firms.name->tail(),
+init: $src.firms.name->init(),
+slice: $src.firms.name->slice(0,1),
+filt: $src.firms.name->filter(n|$n != 'F'),
+conc: $src.firms.name->concatenate('z'),
+concl: $src.firms.name->concatenate($src.nicks),
+conc2: $src.firms.name->concatenate($src.firms.staff.who),
+ofilt: $src.firms->filter(f|$f.name != 'F').staff.who,
+sfilt: $src.firms.staff->filter(s|$s.age > 35).who,
+mapo: $src.firms->map(f|$f.name->toOne()),
+mapoo: $src.firms->map(f|$f.staff.who),
+mapof: $src.firms->map(f|$f.staff->map(s|$s.who->toOne() + $f.name->toOne())),
+dista: $src.firms.staff.who->distinct(),
+sorta: $src.firms.staff.who->sort(),
+nickd: $src.nicks->distinct(),
+nickr: $src.nicks->reverse(),
+nicks2: $src.nicks->map(n|$n+'!'),
+iff: $src.firms->map(f|if($f.name == 'F', |$f.staff.who, |[])) } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ mc: #{ ModelChainConnection { mappings: [ t::I ]; } }#, json: #{ JsonModelConnection { class: s::Order; url: 'data:application/json,[{"id":1,"nicks":["a","b"],"boss":{"name":"B","staff":[{"who":"X"},{"age":1}]},"firms":[{"name":"F","tags":["p","q"],"boss":{"who":"Bo"},"staff":[{"who":"Cy","age":30,"tags":["u"]},{"who":"Di","age":44}]},{"staff":[],"tags":["r"]},{"name":"H","boss":{"age":9}}]},{"id":2,"firms":[]},{"id":3,"firms":[{"staff":[{"age":5}]},{"name":"F","staff":[{"who":"Cy"}]}]},{"id":4},{"id":5,"firms":[{"staff":[{}]}]}]'; } }# ] ]; }
+@@q lists2A pdist t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dist], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A fdist t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dist}}#)->serialize(#{t::Seen{id,dist}}#)
+@@a
+[{"id":1,"dist":["F","H"]}]
+[{"id":2,"dist":[]}]
+[{"id":3,"dist":["F"]}]
+[{"id":4,"dist":[]}]
+[{"id":5,"dist":[]}]
+@@q lists2A pdup t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dup], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A fdup t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dup}}#)->serialize(#{t::Seen{id,dup}}#)
+@@a
+[{"id":1,"dup":["F","H"]}]
+[{"id":2,"dup":[]}]
+[{"id":3,"dup":["F"]}]
+[{"id":4,"dup":[]}]
+[{"id":5,"dup":[]}]
+@@q lists2A psort t::RT
+t::Seen.all()->project([x|$x.id, x|$x.sort], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A fsort t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sort}}#)->serialize(#{t::Seen{id,sort}}#)
+@@a
+[{"id":1,"sort":["F","H"]}]
+[{"id":2,"sort":[]}]
+[{"id":3,"sort":["F"]}]
+[{"id":4,"sort":[]}]
+[{"id":5,"sort":[]}]
+@@q lists2A prev t::RT
+t::Seen.all()->project([x|$x.id, x|$x.rev], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A frev t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,rev}}#)->serialize(#{t::Seen{id,rev}}#)
+@@a
+[{"id":1,"rev":["H","F"]}]
+[{"id":2,"rev":[]}]
+[{"id":3,"rev":["F"]}]
+[{"id":4,"rev":[]}]
+[{"id":5,"rev":[]}]
+@@q lists2A ptail t::RT
+t::Seen.all()->project([x|$x.id, x|$x.tail], ['id','v'])
+@@a
+[1, H]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q lists2A ftail t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,tail}}#)->serialize(#{t::Seen{id,tail}}#)
+@@a
+[{"id":1,"tail":["H"]}]
+[{"id":2,"tail":[]}]
+[{"id":3,"tail":[]}]
+[{"id":4,"tail":[]}]
+[{"id":5,"tail":[]}]
+@@q lists2A pinit t::RT
+t::Seen.all()->project([x|$x.id, x|$x.init], ['id','v'])
+@@a
+[1, F]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q lists2A finit t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,init}}#)->serialize(#{t::Seen{id,init}}#)
+@@a
+[{"id":1,"init":["F"]}]
+[{"id":2,"init":[]}]
+[{"id":3,"init":[]}]
+[{"id":4,"init":[]}]
+[{"id":5,"init":[]}]
+@@q lists2A pconc t::RT
+t::Seen.all()->project([x|$x.id, x|$x.conc], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[1, z]
+[2, z]
+[3, F]
+[3, z]
+[4, z]
+[5, z]
+@@q lists2A fconc t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,conc}}#)->serialize(#{t::Seen{id,conc}}#)
+@@a
+[{"id":1,"conc":["F","H","z"]}]
+[{"id":2,"conc":["z"]}]
+[{"id":3,"conc":["F","z"]}]
+[{"id":4,"conc":["z"]}]
+[{"id":5,"conc":["z"]}]
+@@q lists2A pconcl t::RT
+t::Seen.all()->project([x|$x.id, x|$x.concl], ['id','v'])
+@@a
+[1, F]
+[1, H]
+[1, a]
+[1, b]
+[2, null]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A fconcl t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,concl}}#)->serialize(#{t::Seen{id,concl}}#)
+@@a
+[{"id":1,"concl":["F","H","a","b"]}]
+[{"id":2,"concl":[]}]
+[{"id":3,"concl":["F"]}]
+[{"id":4,"concl":[]}]
+[{"id":5,"concl":[]}]
+@@q lists2A pconc2 t::RT
+t::Seen.all()->project([x|$x.id, x|$x.conc2], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[1, F]
+[1, H]
+[2, null]
+[3, Cy]
+[3, F]
+[4, null]
+[5, null]
+@@q lists2A fconc2 t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,conc2}}#)->serialize(#{t::Seen{id,conc2}}#)
+@@a
+[{"id":1,"conc2":["F","H","Cy","Di"]}]
+[{"id":2,"conc2":[]}]
+[{"id":3,"conc2":["F","Cy"]}]
+[{"id":4,"conc2":[]}]
+[{"id":5,"conc2":[]}]
+@@q lists2A fofilt t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,ofilt}}#)->serialize(#{t::Seen{id,ofilt}}#)
+@@a
+[{"id":1,"ofilt":[]}]
+[{"id":2,"ofilt":[]}]
+[{"id":3,"ofilt":[]}]
+[{"id":4,"ofilt":[]}]
+[{"id":5,"ofilt":[]}]
+@@q lists2A fsfilt t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sfilt}}#)->serialize(#{t::Seen{id,sfilt}}#)
+@@a
+[{"id":1,"sfilt":["Di"]}]
+[{"id":2,"sfilt":[]}]
+[{"id":3,"sfilt":[]}]
+[{"id":4,"sfilt":[]}]
+[{"id":5,"sfilt":[]}]
+@@q lists2A fmapoo t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,mapoo}}#)->serialize(#{t::Seen{id,mapoo}}#)
+@@a
+[{"id":1,"mapoo":["Cy","Di"]}]
+[{"id":2,"mapoo":[]}]
+[{"id":3,"mapoo":["Cy"]}]
+[{"id":4,"mapoo":[]}]
+[{"id":5,"mapoo":[]}]
+@@q lists2A pdista t::RT
+t::Seen.all()->project([x|$x.id, x|$x.dista], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[2, null]
+[3, Cy]
+[4, null]
+[5, null]
+@@q lists2A fdista t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,dista}}#)->serialize(#{t::Seen{id,dista}}#)
+@@a
+[{"id":1,"dista":["Cy","Di"]}]
+[{"id":2,"dista":[]}]
+[{"id":3,"dista":["Cy"]}]
+[{"id":4,"dista":[]}]
+[{"id":5,"dista":[]}]
+@@q lists2A psorta t::RT
+t::Seen.all()->project([x|$x.id, x|$x.sorta], ['id','v'])
+@@a
+[1, Cy]
+[1, Di]
+[2, null]
+[3, Cy]
+[4, null]
+[5, null]
+@@q lists2A fsorta t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,sorta}}#)->serialize(#{t::Seen{id,sorta}}#)
+@@a
+[{"id":1,"sorta":["Cy","Di"]}]
+[{"id":2,"sorta":[]}]
+[{"id":3,"sorta":["Cy"]}]
+[{"id":4,"sorta":[]}]
+[{"id":5,"sorta":[]}]
+@@q lists2A pnickd t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nickd], ['id','v'])
+@@a
+[1, a]
+[1, b]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q lists2A fnickd t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nickd}}#)->serialize(#{t::Seen{id,nickd}}#)
+@@a
+[{"id":1,"nickd":["a","b"]}]
+[{"id":2,"nickd":[]}]
+[{"id":3,"nickd":[]}]
+[{"id":4,"nickd":[]}]
+[{"id":5,"nickd":[]}]
+@@q lists2A pnickr t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nickr], ['id','v'])
+@@a
+[1, a]
+[1, b]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q lists2A fnickr t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nickr}}#)->serialize(#{t::Seen{id,nickr}}#)
+@@a
+[{"id":1,"nickr":["b","a"]}]
+[{"id":2,"nickr":[]}]
+[{"id":3,"nickr":[]}]
+[{"id":4,"nickr":[]}]
+[{"id":5,"nickr":[]}]
+@@q lists2A pnicks2 t::RT
+t::Seen.all()->project([x|$x.id, x|$x.nicks2], ['id','v'])
+@@a
+[1, a!]
+[1, b!]
+[2, null]
+[3, null]
+[4, null]
+[5, null]
+@@q lists2A fnicks2 t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,nicks2}}#)->serialize(#{t::Seen{id,nicks2}}#)
+@@a
+[{"id":1,"nicks2":["a!","b!"]}]
+[{"id":2,"nicks2":[]}]
+[{"id":3,"nicks2":[]}]
+[{"id":4,"nicks2":[]}]
+[{"id":5,"nicks2":[]}]
+@@q lists2A fiff t::RT
+t::Seen.all()->graphFetch(#{t::Seen{id,iff}}#)->serialize(#{t::Seen{id,iff}}#)
+@@a
+[{"id":1,"iff":["Cy","Di"]}]
+[{"id":2,"iff":[]}]
+[{"id":3,"iff":["Cy"]}]
+[{"id":4,"iff":[]}]
+[{"id":5,"iff":[]}]
+@@seed namesT
+G|1|r|b|3
+G|2|null|r|null
+G|3|b|r|4
+F|1|F|r|1
+F|2|G|null|1
+F|3|H|b|1
+F|4|N|null|2
+@@model namesT
+###Pure
+Enum s::Col { RED, BLUE }
+Class s::Firm { name: String[0..1]; c: s::Col[0..1];  }
+Class s::Group { id: Integer[1]; c: s::Col[0..1]; d: s::Col[1]; firms: s::Firm[*]; main: s::Firm[0..1];  }
+Class t::Firm { fn: String[0..1]; }
+Class t::G { id: Integer[1]; n: String[0..1]; m: String[0..1]; x: String[0..1]; s: String[0..1]; fc: String[*]; mc: String[0..1]; b: Boolean[1];  firms: t::Firm[*]; k: Integer[1]; }
+###Relational
+Database t::DB ( Table G (ID INT PRIMARY KEY, C VARCHAR(5), D VARCHAR(5), MAINF INT) Table F (FID INT PRIMARY KEY, NAME VARCHAR(5), C VARCHAR(5), GID INT) Join gf(G.ID = F.GID) Join gm(G.MAINF = F.FID) )
+###Mapping
+Mapping t::R (
+ *s::Group: Relational { ~mainTable [t::DB]G id: G.ID, c: EnumerationMapping cm: G.C, d: EnumerationMapping cm: G.D, firms: @gf, main: @gm }
+ *s::Firm: Relational { ~mainTable [t::DB]F name: F.NAME, c: EnumerationMapping cm: F.C }
+ s::Col: EnumerationMapping cm { RED: ['r'], BLUE: ['b'] }
+)
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M, t::R ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ mc: #{ ModelChainConnection { mappings: [ t::R ]; } }# ] ]; }
+Runtime t::RR { mappings: [ t::R ]; connections: [ t::DB: [ c: t::C ] ]; }
+###Mapping
+Mapping t::M (
+ *t::G: Pure { ~src s::Group id: $src.id, n: $src.c.name, m: $src.c->toOne().name, x: $src.d.name + '!', s: $src.c->map(e|$e->toString()), fc: $src.firms.c.name, mc: $src.main.c.name, b: $src.c.name == 'RED', firms: $src.firms, k: $src.d.name->length() }
+ *t::Firm: Pure { ~src s::Firm fn: $src.c.name }
+)
+@@q namesT pn t::RT
+t::G.all()->project([x|$x.id, x|$x.n], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesT fn t::RT
+t::G.all()->graphFetch(#{t::G{id,n}}#)->serialize(#{t::G{id,n}}#)
+@@a
+[{"id":1,"n":"RED"}]
+[{"id":2,"n":null}]
+[{"id":3,"n":"BLUE"}]
+@@q namesT pm t::RT
+t::G.all()->project([x|$x.id, x|$x.m], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesT fm t::RT
+t::G.all()->graphFetch(#{t::G{id,m}}#)->serialize(#{t::G{id,m}}#)
+@@a
+[{"id":1,"m":"RED"}]
+[{"id":2,"m":null}]
+[{"id":3,"m":"BLUE"}]
+@@q namesT px t::RT
+t::G.all()->project([x|$x.id, x|$x.x], ['id','v'])
+@@a
+[1, BLUE!]
+[2, RED!]
+[3, RED!]
+@@q namesT fx t::RT
+t::G.all()->graphFetch(#{t::G{id,x}}#)->serialize(#{t::G{id,x}}#)
+@@a
+[{"id":1,"x":"BLUE!"}]
+[{"id":2,"x":"RED!"}]
+[{"id":3,"x":"RED!"}]
+@@q namesT ps t::RT
+t::G.all()->project([x|$x.id, x|$x.s], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesT fs t::RT
+t::G.all()->graphFetch(#{t::G{id,s}}#)->serialize(#{t::G{id,s}}#)
+@@a
+[{"id":1,"s":"RED"}]
+[{"id":2,"s":null}]
+[{"id":3,"s":"BLUE"}]
+@@q namesT pmc t::RT
+t::G.all()->project([x|$x.id, x|$x.mc], ['id','v'])
+@@a
+[1, BLUE]
+[2, null]
+[3, null]
+@@q namesT fmc t::RT
+t::G.all()->graphFetch(#{t::G{id,mc}}#)->serialize(#{t::G{id,mc}}#)
+@@a
+[{"id":1,"mc":"BLUE"}]
+[{"id":2,"mc":null}]
+[{"id":3,"mc":null}]
+@@q namesT pb t::RT
+t::G.all()->project([x|$x.id, x|$x.b], ['id','v'])
+@@a
+[1, true]
+[2, false]
+[3, false]
+@@q namesT fb t::RT
+t::G.all()->graphFetch(#{t::G{id,b}}#)->serialize(#{t::G{id,b}}#)
+@@a
+[{"id":1,"b":true}]
+[{"id":2,"b":false}]
+[{"id":3,"b":false}]
+@@q namesT pk t::RT
+t::G.all()->project([x|$x.id, x|$x.k], ['id','v'])
+@@a
+[1, 4]
+[2, 3]
+[3, 3]
+@@q namesT fk t::RT
+t::G.all()->graphFetch(#{t::G{id,k}}#)->serialize(#{t::G{id,k}}#)
+@@a
+[{"id":1,"k":4}]
+[{"id":2,"k":3}]
+[{"id":3,"k":3}]
+@@q namesT ffn t::RT
+t::G.all()->graphFetch(#{t::G{id,firms{fn}}}#)->serialize(#{t::G{id,firms{fn}}}#)
+@@a
+[{"id":1,"firms":[{"fn":"RED"},{"fn":null},{"fn":"BLUE"}]}]
+[{"id":2,"firms":[{"fn":null}]}]
+[{"id":3,"firms":[]}]
+@@q namesT wh t::RT
+t::G.all()->filter(x|$x.n == 'RED')->project([x|$x.id], ['id'])
+@@a
+[1]
+@@q namesT srt t::RT
+t::G.all()->sortBy(x|$x.x)->project([x|$x.id, x|$x.n], ['id','n'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesT grp t::RT
+t::G.all()->groupBy([x|$x.x], [agg(x|$x.id, y|$y->sum())], ['x','n'])
+@@a
+[BLUE!, 1]
+[RED!, 5]
+@@q namesT dn t::RR
+s::Group.all()->project([x|$x.id, x|$x.c.name], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesT dmc t::RR
+s::Group.all()->project([x|$x.id, x|$x.main.c.name], ['id','v'])
+@@a
+[1, BLUE]
+[2, null]
+[3, null]
+@@q namesT dx t::RR
+s::Group.all()->project([x|$x.id, x|$x.d.name + '!'], ['id','v'])
+@@a
+[1, BLUE!]
+[2, RED!]
+[3, RED!]
+@@q namesT dw t::RR
+s::Group.all()->filter(x|$x.c.name == 'RED')->project([x|$x.id], ['id'])
+@@a
+[1]
+@@model namesJ
+###Pure
+Enum s::Col { RED, BLUE }
+Class s::Firm { name: String[0..1]; c: s::Col[0..1]; cs: s::Col[*]; }
+Class s::Group { id: Integer[1]; c: s::Col[0..1]; d: s::Col[1]; firms: s::Firm[*]; main: s::Firm[0..1]; cs: s::Col[*]; }
+Class t::Firm { fn: String[0..1]; }
+Class t::G { id: Integer[1]; n: String[0..1]; m: String[0..1]; x: String[0..1]; s: String[0..1]; fc: String[*]; mc: String[0..1]; b: Boolean[1]; cs: String[*]; csm: String[*]; csj: String[0..1]; ccs: String[*]; firms: t::Firm[*]; k: Integer[1]; }
+###Mapping
+Mapping t::M (
+ *t::G: Pure { ~src s::Group id: $src.id, n: $src.c.name, m: $src.c->toOne().name, x: $src.d.name + '!', s: $src.c->map(e|$e->toString()), fc: $src.firms.c.name, mc: $src.main.c.name, b: $src.c.name == 'RED', firms: $src.firms, k: $src.d.name->length(), cs: $src.cs.name, csm: $src.cs->map(e|$e.name), csj: $src.cs.name->joinStrings(','), ccs: $src.firms.cs.name }
+ *t::Firm: Pure { ~src s::Firm fn: $src.c.name }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::Group; url: 'data:application/json,[{"id":1,"c":"RED","d":"BLUE","cs":["RED","BLUE"],"main":{"name":"M","c":"BLUE"},"firms":[{"name":"F","c":"RED","cs":["BLUE"]},{"name":"G"},{"name":"H","c":"BLUE","cs":["RED","RED"]}]},{"id":2,"d":"RED","cs":[],"firms":[]},{"id":3,"c":"BLUE","d":"RED","main":{"name":"N"}}]'; } }# ] ]; }
+@@q namesJ pn t::RT
+t::G.all()->project([x|$x.id, x|$x.n], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesJ fn t::RT
+t::G.all()->graphFetch(#{t::G{id,n}}#)->serialize(#{t::G{id,n}}#)
+@@a
+[{"id":1,"n":"RED"}]
+[{"id":2,"n":null}]
+[{"id":3,"n":"BLUE"}]
+@@q namesJ px t::RT
+t::G.all()->project([x|$x.id, x|$x.x], ['id','v'])
+@@a
+[1, BLUE!]
+[2, RED!]
+[3, RED!]
+@@q namesJ fx t::RT
+t::G.all()->graphFetch(#{t::G{id,x}}#)->serialize(#{t::G{id,x}}#)
+@@a
+[{"id":1,"x":"BLUE!"}]
+[{"id":2,"x":"RED!"}]
+[{"id":3,"x":"RED!"}]
+@@q namesJ ps t::RT
+t::G.all()->project([x|$x.id, x|$x.s], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesJ fs t::RT
+t::G.all()->graphFetch(#{t::G{id,s}}#)->serialize(#{t::G{id,s}}#)
+@@a
+[{"id":1,"s":"RED"}]
+[{"id":2,"s":null}]
+[{"id":3,"s":"BLUE"}]
+@@q namesJ pfc t::RT
+t::G.all()->project([x|$x.id, x|$x.fc], ['id','v'])
+@@a
+[1, BLUE]
+[1, RED]
+[2, null]
+[3, null]
+@@q namesJ ffc t::RT
+t::G.all()->graphFetch(#{t::G{id,fc}}#)->serialize(#{t::G{id,fc}}#)
+@@a
+[{"id":1,"fc":["RED","BLUE"]}]
+[{"id":2,"fc":[]}]
+[{"id":3,"fc":[]}]
+@@q namesJ pmc t::RT
+t::G.all()->project([x|$x.id, x|$x.mc], ['id','v'])
+@@a
+[1, BLUE]
+[2, null]
+[3, null]
+@@q namesJ fmc t::RT
+t::G.all()->graphFetch(#{t::G{id,mc}}#)->serialize(#{t::G{id,mc}}#)
+@@a
+[{"id":1,"mc":"BLUE"}]
+[{"id":2,"mc":null}]
+[{"id":3,"mc":null}]
+@@q namesJ pb t::RT
+t::G.all()->project([x|$x.id, x|$x.b], ['id','v'])
+@@a
+[1, true]
+[2, false]
+[3, false]
+@@q namesJ fb t::RT
+t::G.all()->graphFetch(#{t::G{id,b}}#)->serialize(#{t::G{id,b}}#)
+@@a
+[{"id":1,"b":true}]
+[{"id":2,"b":false}]
+[{"id":3,"b":false}]
+@@q namesJ pk t::RT
+t::G.all()->project([x|$x.id, x|$x.k], ['id','v'])
+@@a
+[1, 4]
+[2, 3]
+[3, 3]
+@@q namesJ fk t::RT
+t::G.all()->graphFetch(#{t::G{id,k}}#)->serialize(#{t::G{id,k}}#)
+@@a
+[{"id":1,"k":4}]
+[{"id":2,"k":3}]
+[{"id":3,"k":3}]
+@@q namesJ fcs t::RT
+t::G.all()->graphFetch(#{t::G{id,cs}}#)->serialize(#{t::G{id,cs}}#)
+@@a
+[{"id":1,"cs":["RED","BLUE"]}]
+[{"id":2,"cs":[]}]
+[{"id":3,"cs":[]}]
+@@q namesJ pcsm t::RT
+t::G.all()->project([x|$x.id, x|$x.csm], ['id','v'])
+@@a
+[1, BLUE]
+[1, RED]
+[2, null]
+[3, null]
+@@q namesJ fcsm t::RT
+t::G.all()->graphFetch(#{t::G{id,csm}}#)->serialize(#{t::G{id,csm}}#)
+@@a
+[{"id":1,"csm":["RED","BLUE"]}]
+[{"id":2,"csm":[]}]
+[{"id":3,"csm":[]}]
+@@q namesJ pcsj t::RT
+t::G.all()->project([x|$x.id, x|$x.csj], ['id','v'])
+@@a
+[1, RED,BLUE]
+[2, ]
+[3, ]
+@@q namesJ fcsj t::RT
+t::G.all()->graphFetch(#{t::G{id,csj}}#)->serialize(#{t::G{id,csj}}#)
+@@a
+[{"id":1,"csj":"RED,BLUE"}]
+[{"id":2,"csj":""}]
+[{"id":3,"csj":""}]
+@@q namesJ pccs t::RT
+t::G.all()->project([x|$x.id, x|$x.ccs], ['id','v'])
+@@a
+[1, BLUE]
+[1, RED]
+[1, RED]
+[2, null]
+[3, null]
+@@q namesJ fccs t::RT
+t::G.all()->graphFetch(#{t::G{id,ccs}}#)->serialize(#{t::G{id,ccs}}#)
+@@a
+[{"id":1,"ccs":["BLUE","RED","RED"]}]
+[{"id":2,"ccs":[]}]
+[{"id":3,"ccs":[]}]
+@@q namesJ ffn t::RT
+t::G.all()->graphFetch(#{t::G{id,firms{fn}}}#)->serialize(#{t::G{id,firms{fn}}}#)
+@@a
+[{"id":1,"firms":[{"fn":"RED"},{"fn":null},{"fn":"BLUE"}]}]
+[{"id":2,"firms":[]}]
+[{"id":3,"firms":[]}]
+@@q namesJ wh t::RT
+t::G.all()->filter(x|$x.n == 'RED')->project([x|$x.id], ['id'])
+@@a
+[1]
+@@q namesJ srt t::RT
+t::G.all()->sortBy(x|$x.x)->project([x|$x.id, x|$x.n], ['id','n'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesJ grp t::RT
+t::G.all()->groupBy([x|$x.x], [agg(x|$x.id, y|$y->sum())], ['x','n'])
+@@a
+[BLUE!, 1]
+[RED!, 5]
+@@q namesJ dn t::RT
+s::Group.all()->project([x|$x.id, x|$x.c.name], ['id','v'])
+@@a
+[1, RED]
+[2, null]
+[3, BLUE]
+@@q namesJ dmc t::RT
+s::Group.all()->project([x|$x.id, x|$x.main.c.name], ['id','v'])
+@@a
+[1, BLUE]
+[2, null]
+[3, null]
+@@q namesJ dx t::RT
+s::Group.all()->project([x|$x.id, x|$x.d.name + '!'], ['id','v'])
+@@a
+[1, BLUE!]
+[2, RED!]
+[3, RED!]
+@@q namesJ dw t::RT
+s::Group.all()->filter(x|$x.c.name == 'RED')->project([x|$x.id], ['id'])
+@@a
+[1]
+@@model toOne-one
+###Pure
+Class s::Firm { name: String[0..1]; }
+Class s::G { id: Integer[1]; n: String[0..1]; l: String[*]; k: Integer[0..1]; ks: Integer[*]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::G { id: Integer[1]; a: String[1]; ax: String[1]; b: String[1]; bx: String[1]; b0: String[0..1]; bf: String[0..1]; c: String[1]; c0: String[0..1]; d: String[1]; e: String[1]; e0: String[0..1]; f: String[1]; g: Integer[1]; h: Integer[1]; i: Integer[1]; m: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.n->toOne(), ax: $src.n->toOne() + '!', b: $src.l->toOne(), bx: $src.l->toOne() + '!', b0: $src.l->toOne(), bf: $src.l->first(), c: $src.main->toOne().name->toOne(), c0: $src.main->toOne().name, d: $src.main.name->toOne(), e: $src.firms->toOne().name->toOne(), e0: $src.firms->toOne().name, f: $src.firms.name->toOne(), g: $src.k->toOne(), h: $src.ks->toOne() + 1, i: $src.k->toOne() + 1, m: $src.l->toOneMany()->first()->toOne() } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"n":"A","l":["L"],"k":3,"ks":[4],"main":{"name":"M"},"firms":[{"name":"F"}]}]'; } }# ] ]; }
+@@q toOne-one pa t::RT
+t::G.all()->project([x|$x.a], ['v'])
+@@a
+[A]
+@@q toOne-one fa t::RT
+t::G.all()->graphFetch(#{t::G{a}}#)->serialize(#{t::G{a}}#)
+@@a
+[{"a":"A"}]
+@@q toOne-one pax t::RT
+t::G.all()->project([x|$x.ax], ['v'])
+@@a
+[A!]
+@@q toOne-one fax t::RT
+t::G.all()->graphFetch(#{t::G{ax}}#)->serialize(#{t::G{ax}}#)
+@@a
+[{"ax":"A!"}]
+@@q toOne-one pb t::RT
+t::G.all()->project([x|$x.b], ['v'])
+@@a
+[L]
+@@q toOne-one fb t::RT
+t::G.all()->graphFetch(#{t::G{b}}#)->serialize(#{t::G{b}}#)
+@@a
+[{"b":"L"}]
+@@q toOne-one pbx t::RT
+t::G.all()->project([x|$x.bx], ['v'])
+@@a
+[L!]
+@@q toOne-one fbx t::RT
+t::G.all()->graphFetch(#{t::G{bx}}#)->serialize(#{t::G{bx}}#)
+@@a
+[{"bx":"L!"}]
+@@q toOne-one pb0 t::RT
+t::G.all()->project([x|$x.b0], ['v'])
+@@a
+[L]
+@@q toOne-one fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0}}#)->serialize(#{t::G{b0}}#)
+@@a
+[{"b0":"L"}]
+@@q toOne-one pbf t::RT
+t::G.all()->project([x|$x.bf], ['v'])
+@@a
+[L]
+@@q toOne-one fbf t::RT
+t::G.all()->graphFetch(#{t::G{bf}}#)->serialize(#{t::G{bf}}#)
+@@a
+[{"bf":"L"}]
+@@q toOne-one pc t::RT
+t::G.all()->project([x|$x.c], ['v'])
+@@a
+[M]
+@@q toOne-one fc t::RT
+t::G.all()->graphFetch(#{t::G{c}}#)->serialize(#{t::G{c}}#)
+@@a
+[{"c":"M"}]
+@@q toOne-one pc0 t::RT
+t::G.all()->project([x|$x.c0], ['v'])
+@@a
+[M]
+@@q toOne-one fc0 t::RT
+t::G.all()->graphFetch(#{t::G{c0}}#)->serialize(#{t::G{c0}}#)
+@@a
+[{"c0":"M"}]
+@@q toOne-one pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+[M]
+@@q toOne-one fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+[{"d":"M"}]
+@@q toOne-one pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+[F]
+@@q toOne-one fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+[{"e":"F"}]
+@@q toOne-one pe0 t::RT
+t::G.all()->project([x|$x.e0], ['v'])
+@@a
+[F]
+@@q toOne-one fe0 t::RT
+t::G.all()->graphFetch(#{t::G{e0}}#)->serialize(#{t::G{e0}}#)
+@@a
+[{"e0":"F"}]
+@@q toOne-one pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+[F]
+@@q toOne-one ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+[{"f":"F"}]
+@@q toOne-one pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+[3]
+@@q toOne-one fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+[{"g":3}]
+@@q toOne-one ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+[5]
+@@q toOne-one fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+[{"h":5}]
+@@q toOne-one pi t::RT
+t::G.all()->project([x|$x.i], ['v'])
+@@a
+[4]
+@@q toOne-one fi t::RT
+t::G.all()->graphFetch(#{t::G{i}}#)->serialize(#{t::G{i}}#)
+@@a
+[{"i":4}]
+@@q toOne-one pm t::RT
+t::G.all()->project([x|$x.m], ['v'])
+@@a
+[L]
+@@q toOne-one fm t::RT
+t::G.all()->graphFetch(#{t::G{m}}#)->serialize(#{t::G{m}}#)
+@@a
+[{"m":"L"}]
+@@model toOne-none
+###Pure
+Class s::Firm { name: String[0..1]; }
+Class s::G { id: Integer[1]; n: String[0..1]; l: String[*]; k: Integer[0..1]; ks: Integer[*]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::G { id: Integer[1]; a: String[1]; ax: String[1]; b: String[1]; bx: String[1]; b0: String[0..1]; bf: String[0..1]; c: String[1]; c0: String[0..1]; d: String[1]; e: String[1]; e0: String[0..1]; f: String[1]; g: Integer[1]; h: Integer[1]; i: Integer[1]; m: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.n->toOne(), ax: $src.n->toOne() + '!', b: $src.l->toOne(), bx: $src.l->toOne() + '!', b0: $src.l->toOne(), bf: $src.l->first(), c: $src.main->toOne().name->toOne(), c0: $src.main->toOne().name, d: $src.main.name->toOne(), e: $src.firms->toOne().name->toOne(), e0: $src.firms->toOne().name, f: $src.firms.name->toOne(), g: $src.k->toOne(), h: $src.ks->toOne() + 1, i: $src.k->toOne() + 1, m: $src.l->toOneMany()->first()->toOne() } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"l":[],"ks":[],"firms":[]}]'; } }# ] ]; }
+@@q toOne-none pa t::RT
+t::G.all()->project([x|$x.a], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fa t::RT
+t::G.all()->graphFetch(#{t::G{a}}#)->serialize(#{t::G{a}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none pax t::RT
+t::G.all()->project([x|$x.ax], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fax t::RT
+t::G.all()->graphFetch(#{t::G{ax}}#)->serialize(#{t::G{ax}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none pb t::RT
+t::G.all()->project([x|$x.b], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fb t::RT
+t::G.all()->graphFetch(#{t::G{b}}#)->serialize(#{t::G{b}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pbx t::RT
+t::G.all()->project([x|$x.bx], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fbx t::RT
+t::G.all()->graphFetch(#{t::G{bx}}#)->serialize(#{t::G{bx}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pb0 t::RT
+t::G.all()->project([x|$x.b0], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0}}#)->serialize(#{t::G{b0}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pbf t::RT
+t::G.all()->project([x|$x.bf], ['v'])
+@@a
+[null]
+@@q toOne-none fbf t::RT
+t::G.all()->graphFetch(#{t::G{bf}}#)->serialize(#{t::G{bf}}#)
+@@a
+[{"bf":null}]
+@@q toOne-none pc t::RT
+t::G.all()->project([x|$x.c], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fc t::RT
+t::G.all()->graphFetch(#{t::G{c}}#)->serialize(#{t::G{c}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none pc0 t::RT
+t::G.all()->project([x|$x.c0], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fc0 t::RT
+t::G.all()->graphFetch(#{t::G{c0}}#)->serialize(#{t::G{c0}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+[null]
+@@q toOne-none fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+[{"d":null}]
+@@q toOne-none pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pe0 t::RT
+t::G.all()->project([x|$x.e0], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fe0 t::RT
+t::G.all()->graphFetch(#{t::G{e0}}#)->serialize(#{t::G{e0}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-none pi t::RT
+t::G.all()->project([x|$x.i], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none fi t::RT
+t::G.all()->graphFetch(#{t::G{i}}#)->serialize(#{t::G{i}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-none pm t::RT
+t::G.all()->project([x|$x.m], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1..*]
+@@q toOne-none fm t::RT
+t::G.all()->graphFetch(#{t::G{m}}#)->serialize(#{t::G{m}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1..*]
+@@model toOne-two
+###Pure
+Class s::Firm { name: String[0..1]; }
+Class s::G { id: Integer[1]; n: String[0..1]; l: String[*]; k: Integer[0..1]; ks: Integer[*]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::G { id: Integer[1]; a: String[1]; ax: String[1]; b: String[1]; bx: String[1]; b0: String[0..1]; bf: String[0..1]; c: String[1]; c0: String[0..1]; d: String[1]; e: String[1]; e0: String[0..1]; f: String[1]; g: Integer[1]; h: Integer[1]; i: Integer[1]; m: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.n->toOne(), ax: $src.n->toOne() + '!', b: $src.l->toOne(), bx: $src.l->toOne() + '!', b0: $src.l->toOne(), bf: $src.l->first(), c: $src.main->toOne().name->toOne(), c0: $src.main->toOne().name, d: $src.main.name->toOne(), e: $src.firms->toOne().name->toOne(), e0: $src.firms->toOne().name, f: $src.firms.name->toOne(), g: $src.k->toOne(), h: $src.ks->toOne() + 1, i: $src.k->toOne() + 1, m: $src.l->toOneMany()->first()->toOne() } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"n":"A","l":["L","K"],"k":3,"ks":[4,5],"main":{"name":"M"},"firms":[{"name":"F"},{"name":"G"}]}]'; } }# ] ]; }
+@@q toOne-two pa t::RT
+t::G.all()->project([x|$x.a], ['v'])
+@@a
+[A]
+@@q toOne-two fa t::RT
+t::G.all()->graphFetch(#{t::G{a}}#)->serialize(#{t::G{a}}#)
+@@a
+[{"a":"A"}]
+@@q toOne-two pax t::RT
+t::G.all()->project([x|$x.ax], ['v'])
+@@a
+[A!]
+@@q toOne-two fax t::RT
+t::G.all()->graphFetch(#{t::G{ax}}#)->serialize(#{t::G{ax}}#)
+@@a
+[{"ax":"A!"}]
+@@q toOne-two pb t::RT
+t::G.all()->project([x|$x.b], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fb t::RT
+t::G.all()->graphFetch(#{t::G{b}}#)->serialize(#{t::G{b}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pbx t::RT
+t::G.all()->project([x|$x.bx], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fbx t::RT
+t::G.all()->graphFetch(#{t::G{bx}}#)->serialize(#{t::G{bx}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pb0 t::RT
+t::G.all()->project([x|$x.b0], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0}}#)->serialize(#{t::G{b0}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pbf t::RT
+t::G.all()->project([x|$x.bf], ['v'])
+@@a
+[L]
+@@q toOne-two fbf t::RT
+t::G.all()->graphFetch(#{t::G{bf}}#)->serialize(#{t::G{bf}}#)
+@@a
+[{"bf":"L"}]
+@@q toOne-two pc t::RT
+t::G.all()->project([x|$x.c], ['v'])
+@@a
+[M]
+@@q toOne-two fc t::RT
+t::G.all()->graphFetch(#{t::G{c}}#)->serialize(#{t::G{c}}#)
+@@a
+[{"c":"M"}]
+@@q toOne-two pc0 t::RT
+t::G.all()->project([x|$x.c0], ['v'])
+@@a
+[M]
+@@q toOne-two fc0 t::RT
+t::G.all()->graphFetch(#{t::G{c0}}#)->serialize(#{t::G{c0}}#)
+@@a
+[{"c0":"M"}]
+@@q toOne-two pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+[M]
+@@q toOne-two fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+[{"d":"M"}]
+@@q toOne-two pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pe0 t::RT
+t::G.all()->project([x|$x.e0], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fe0 t::RT
+t::G.all()->graphFetch(#{t::G{e0}}#)->serialize(#{t::G{e0}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+[3]
+@@q toOne-two fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+[{"g":3}]
+@@q toOne-two ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-two pi t::RT
+t::G.all()->project([x|$x.i], ['v'])
+@@a
+[4]
+@@q toOne-two fi t::RT
+t::G.all()->graphFetch(#{t::G{i}}#)->serialize(#{t::G{i}}#)
+@@a
+[{"i":4}]
+@@q toOne-two pm t::RT
+t::G.all()->project([x|$x.m], ['v'])
+@@a
+[L]
+@@q toOne-two fm t::RT
+t::G.all()->graphFetch(#{t::G{m}}#)->serialize(#{t::G{m}}#)
+@@a
+[{"m":"L"}]
+@@model toOne-hol
+###Pure
+Class s::Firm { name: String[0..1]; }
+Class s::G { id: Integer[1]; n: String[0..1]; l: String[*]; k: Integer[0..1]; ks: Integer[*]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::G { id: Integer[1]; a: String[1]; ax: String[1]; b: String[1]; bx: String[1]; b0: String[0..1]; bf: String[0..1]; c: String[1]; c0: String[0..1]; d: String[1]; e: String[1]; e0: String[0..1]; f: String[1]; g: Integer[1]; h: Integer[1]; i: Integer[1]; m: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.n->toOne(), ax: $src.n->toOne() + '!', b: $src.l->toOne(), bx: $src.l->toOne() + '!', b0: $src.l->toOne(), bf: $src.l->first(), c: $src.main->toOne().name->toOne(), c0: $src.main->toOne().name, d: $src.main.name->toOne(), e: $src.firms->toOne().name->toOne(), e0: $src.firms->toOne().name, f: $src.firms.name->toOne(), g: $src.k->toOne(), h: $src.ks->toOne() + 1, i: $src.k->toOne() + 1, m: $src.l->toOneMany()->first()->toOne() } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"n":"A","l":["L"],"k":3,"ks":[4],"main":{},"firms":[{}]}]'; } }# ] ]; }
+@@q toOne-hol pa t::RT
+t::G.all()->project([x|$x.a], ['v'])
+@@a
+[A]
+@@q toOne-hol fa t::RT
+t::G.all()->graphFetch(#{t::G{a}}#)->serialize(#{t::G{a}}#)
+@@a
+[{"a":"A"}]
+@@q toOne-hol pax t::RT
+t::G.all()->project([x|$x.ax], ['v'])
+@@a
+[A!]
+@@q toOne-hol fax t::RT
+t::G.all()->graphFetch(#{t::G{ax}}#)->serialize(#{t::G{ax}}#)
+@@a
+[{"ax":"A!"}]
+@@q toOne-hol pb t::RT
+t::G.all()->project([x|$x.b], ['v'])
+@@a
+[L]
+@@q toOne-hol fb t::RT
+t::G.all()->graphFetch(#{t::G{b}}#)->serialize(#{t::G{b}}#)
+@@a
+[{"b":"L"}]
+@@q toOne-hol pbx t::RT
+t::G.all()->project([x|$x.bx], ['v'])
+@@a
+[L!]
+@@q toOne-hol fbx t::RT
+t::G.all()->graphFetch(#{t::G{bx}}#)->serialize(#{t::G{bx}}#)
+@@a
+[{"bx":"L!"}]
+@@q toOne-hol pb0 t::RT
+t::G.all()->project([x|$x.b0], ['v'])
+@@a
+[L]
+@@q toOne-hol fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0}}#)->serialize(#{t::G{b0}}#)
+@@a
+[{"b0":"L"}]
+@@q toOne-hol pbf t::RT
+t::G.all()->project([x|$x.bf], ['v'])
+@@a
+[L]
+@@q toOne-hol fbf t::RT
+t::G.all()->graphFetch(#{t::G{bf}}#)->serialize(#{t::G{bf}}#)
+@@a
+[{"bf":"L"}]
+@@q toOne-hol pc t::RT
+t::G.all()->project([x|$x.c], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-hol fc t::RT
+t::G.all()->graphFetch(#{t::G{c}}#)->serialize(#{t::G{c}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-hol pc0 t::RT
+t::G.all()->project([x|$x.c0], ['v'])
+@@a
+[null]
+@@q toOne-hol fc0 t::RT
+t::G.all()->graphFetch(#{t::G{c0}}#)->serialize(#{t::G{c0}}#)
+@@a
+[{"c0":null}]
+@@q toOne-hol pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+[null]
+@@q toOne-hol fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+[{"d":null}]
+@@q toOne-hol pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-hol fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOne-hol pe0 t::RT
+t::G.all()->project([x|$x.e0], ['v'])
+@@a
+[null]
+@@q toOne-hol fe0 t::RT
+t::G.all()->graphFetch(#{t::G{e0}}#)->serialize(#{t::G{e0}}#)
+@@a
+[{"e0":null}]
+@@q toOne-hol pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-hol ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOne-hol pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+[3]
+@@q toOne-hol fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+[{"g":3}]
+@@q toOne-hol ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+[5]
+@@q toOne-hol fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+[{"h":5}]
+@@q toOne-hol pi t::RT
+t::G.all()->project([x|$x.i], ['v'])
+@@a
+[4]
+@@q toOne-hol fi t::RT
+t::G.all()->graphFetch(#{t::G{i}}#)->serialize(#{t::G{i}}#)
+@@a
+[{"i":4}]
+@@q toOne-hol pm t::RT
+t::G.all()->project([x|$x.m], ['v'])
+@@a
+[L]
+@@q toOne-hol fm t::RT
+t::G.all()->graphFetch(#{t::G{m}}#)->serialize(#{t::G{m}}#)
+@@a
+[{"m":"L"}]
+@@model toOneStep-one
+###Pure
+Class s::P { who: String[0..1]; }
+Class s::Firm { name: String[0..1]; staff: s::P[*]; }
+Class s::G { id: Integer[1]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::F { n: String[0..1]; }
+Class t::P { w: String[0..1]; }
+Class t::G { id: Integer[1]; a: t::F[1]; a0: t::F[0..1]; b: t::F[1]; b0: t::F[0..1]; bs: t::F[*]; c: t::P[*]; d: String[1]; e: String[1]; f: String[0..1]; g: String[*]; h: String[1]; i: String[1]; j: String[1]; k: Integer[1]; l: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.main->toOne(), a0: $src.main->toOne(), b: $src.firms->toOne(), b0: $src.firms->toOne(), bs: $src.firms->toOne(), c: $src.firms->toOne().staff, d: $src.firms->map(f|$f.name)->toOne(), e: $src.firms->filter(f|$f.name == 'F').name->toOne(), f: $src.firms->filter(f|$f.name == 'F')->toOne().name, g: $src.firms->toOne().staff.who, h: $src.firms->toOne().staff->toOne().who->toOne(), i: $src.firms->first()->toOne().name->toOne(), j: $src.firms->at(0).name->toOne(), k: $src.firms->toOne().staff->size(), l: $src.firms->toOne().name->toOne()->toUpper() } *t::F: Pure { ~src s::Firm n: $src.name } *t::P: Pure { ~src s::P w: $src.who } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"main":{"name":"M"},"firms":[{"name":"F","staff":[{"who":"Cy"}]}]}]'; } }# ] ]; }
+@@q toOneStep-one pa t::RT
+t::G.all()->project([x|$x.a.n], ['v'])
+@@a
+[M]
+@@q toOneStep-one fa t::RT
+t::G.all()->graphFetch(#{t::G{a{n}}}#)->serialize(#{t::G{a{n}}}#)
+@@a
+[{"a":{"n":"M"}}]
+@@q toOneStep-one pa0 t::RT
+t::G.all()->project([x|$x.a0.n], ['v'])
+@@a
+[M]
+@@q toOneStep-one fa0 t::RT
+t::G.all()->graphFetch(#{t::G{a0{n}}}#)->serialize(#{t::G{a0{n}}}#)
+@@a
+[{"a0":{"n":"M"}}]
+@@q toOneStep-one pb t::RT
+t::G.all()->project([x|$x.b.n], ['v'])
+@@a
+[F]
+@@q toOneStep-one fb t::RT
+t::G.all()->graphFetch(#{t::G{b{n}}}#)->serialize(#{t::G{b{n}}}#)
+@@a
+[{"b":{"n":"F"}}]
+@@q toOneStep-one pb0 t::RT
+t::G.all()->project([x|$x.b0.n], ['v'])
+@@a
+[F]
+@@q toOneStep-one fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0{n}}}#)->serialize(#{t::G{b0{n}}}#)
+@@a
+[{"b0":{"n":"F"}}]
+@@q toOneStep-one pbs t::RT
+t::G.all()->project([x|$x.bs.n], ['v'])
+@@a
+[F]
+@@q toOneStep-one fbs t::RT
+t::G.all()->graphFetch(#{t::G{bs{n}}}#)->serialize(#{t::G{bs{n}}}#)
+@@a
+[{"bs":[{"n":"F"}]}]
+@@q toOneStep-one pc t::RT
+t::G.all()->project([x|$x.c.w], ['v'])
+@@a
+[Cy]
+@@q toOneStep-one fc t::RT
+t::G.all()->graphFetch(#{t::G{c{w}}}#)->serialize(#{t::G{c{w}}}#)
+@@a
+[{"c":[{"w":"Cy"}]}]
+@@q toOneStep-one pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+[F]
+@@q toOneStep-one fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+[{"d":"F"}]
+@@q toOneStep-one pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+[F]
+@@q toOneStep-one fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+[{"e":"F"}]
+@@q toOneStep-one pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+[F]
+@@q toOneStep-one ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+[{"f":"F"}]
+@@q toOneStep-one pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+[Cy]
+@@q toOneStep-one fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+[{"g":["Cy"]}]
+@@q toOneStep-one ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+[Cy]
+@@q toOneStep-one fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+[{"h":"Cy"}]
+@@q toOneStep-one pk t::RT
+t::G.all()->project([x|$x.k], ['v'])
+@@a
+[1]
+@@q toOneStep-one fk t::RT
+t::G.all()->graphFetch(#{t::G{k}}#)->serialize(#{t::G{k}}#)
+@@a
+[{"k":1}]
+@@q toOneStep-one pl t::RT
+t::G.all()->project([x|$x.l], ['v'])
+@@a
+[F]
+@@q toOneStep-one fl t::RT
+t::G.all()->graphFetch(#{t::G{l}}#)->serialize(#{t::G{l}}#)
+@@a
+[{"l":"F"}]
+@@model toOneStep-two
+###Pure
+Class s::P { who: String[0..1]; }
+Class s::Firm { name: String[0..1]; staff: s::P[*]; }
+Class s::G { id: Integer[1]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::F { n: String[0..1]; }
+Class t::P { w: String[0..1]; }
+Class t::G { id: Integer[1]; a: t::F[1]; a0: t::F[0..1]; b: t::F[1]; b0: t::F[0..1]; bs: t::F[*]; c: t::P[*]; d: String[1]; e: String[1]; f: String[0..1]; g: String[*]; h: String[1]; i: String[1]; j: String[1]; k: Integer[1]; l: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.main->toOne(), a0: $src.main->toOne(), b: $src.firms->toOne(), b0: $src.firms->toOne(), bs: $src.firms->toOne(), c: $src.firms->toOne().staff, d: $src.firms->map(f|$f.name)->toOne(), e: $src.firms->filter(f|$f.name == 'F').name->toOne(), f: $src.firms->filter(f|$f.name == 'F')->toOne().name, g: $src.firms->toOne().staff.who, h: $src.firms->toOne().staff->toOne().who->toOne(), i: $src.firms->first()->toOne().name->toOne(), j: $src.firms->at(0).name->toOne(), k: $src.firms->toOne().staff->size(), l: $src.firms->toOne().name->toOne()->toUpper() } *t::F: Pure { ~src s::Firm n: $src.name } *t::P: Pure { ~src s::P w: $src.who } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"main":{"name":"M"},"firms":[{"name":"F","staff":[{"who":"Cy"},{"who":"Di"}]},{"name":"G","staff":[]}]}]'; } }# ] ]; }
+@@q toOneStep-two pa t::RT
+t::G.all()->project([x|$x.a.n], ['v'])
+@@a
+[M]
+@@q toOneStep-two fa t::RT
+t::G.all()->graphFetch(#{t::G{a{n}}}#)->serialize(#{t::G{a{n}}}#)
+@@a
+[{"a":{"n":"M"}}]
+@@q toOneStep-two pa0 t::RT
+t::G.all()->project([x|$x.a0.n], ['v'])
+@@a
+[M]
+@@q toOneStep-two fa0 t::RT
+t::G.all()->graphFetch(#{t::G{a0{n}}}#)->serialize(#{t::G{a0{n}}}#)
+@@a
+[{"a0":{"n":"M"}}]
+@@q toOneStep-two pb t::RT
+t::G.all()->project([x|$x.b.n], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fb t::RT
+t::G.all()->graphFetch(#{t::G{b{n}}}#)->serialize(#{t::G{b{n}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pb0 t::RT
+t::G.all()->project([x|$x.b0.n], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0{n}}}#)->serialize(#{t::G{b0{n}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pbs t::RT
+t::G.all()->project([x|$x.bs.n], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fbs t::RT
+t::G.all()->graphFetch(#{t::G{bs{n}}}#)->serialize(#{t::G{bs{n}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pc t::RT
+t::G.all()->project([x|$x.c.w], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fc t::RT
+t::G.all()->graphFetch(#{t::G{c{w}}}#)->serialize(#{t::G{c{w}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pe t::RT
+t::G.all()->project([x|$x.e], ['v'])
+@@a
+[F]
+@@q toOneStep-two fe t::RT
+t::G.all()->graphFetch(#{t::G{e}}#)->serialize(#{t::G{e}}#)
+@@a
+[{"e":"F"}]
+@@q toOneStep-two pf t::RT
+t::G.all()->project([x|$x.f], ['v'])
+@@a
+[F]
+@@q toOneStep-two ff t::RT
+t::G.all()->graphFetch(#{t::G{f}}#)->serialize(#{t::G{f}}#)
+@@a
+[{"f":"F"}]
+@@q toOneStep-two pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pk t::RT
+t::G.all()->project([x|$x.k], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fk t::RT
+t::G.all()->graphFetch(#{t::G{k}}#)->serialize(#{t::G{k}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two pl t::RT
+t::G.all()->project([x|$x.l], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-two fl t::RT
+t::G.all()->graphFetch(#{t::G{l}}#)->serialize(#{t::G{l}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@model toOneStep-hol
+###Pure
+Class s::P { who: String[0..1]; }
+Class s::Firm { name: String[0..1]; staff: s::P[*]; }
+Class s::G { id: Integer[1]; main: s::Firm[0..1]; firms: s::Firm[*]; }
+Class t::F { n: String[0..1]; }
+Class t::P { w: String[0..1]; }
+Class t::G { id: Integer[1]; a: t::F[1]; a0: t::F[0..1]; b: t::F[1]; b0: t::F[0..1]; bs: t::F[*]; c: t::P[*]; d: String[1]; e: String[1]; f: String[0..1]; g: String[*]; h: String[1]; i: String[1]; j: String[1]; k: Integer[1]; l: String[1]; }
+###Mapping
+Mapping t::M ( *t::G: Pure { ~src s::G id: $src.id, a: $src.main->toOne(), a0: $src.main->toOne(), b: $src.firms->toOne(), b0: $src.firms->toOne(), bs: $src.firms->toOne(), c: $src.firms->toOne().staff, d: $src.firms->map(f|$f.name)->toOne(), e: $src.firms->filter(f|$f.name == 'F').name->toOne(), f: $src.firms->filter(f|$f.name == 'F')->toOne().name, g: $src.firms->toOne().staff.who, h: $src.firms->toOne().staff->toOne().who->toOne(), i: $src.firms->first()->toOne().name->toOne(), j: $src.firms->at(0).name->toOne(), k: $src.firms->toOne().staff->size(), l: $src.firms->toOne().name->toOne()->toUpper() } *t::F: Pure { ~src s::Firm n: $src.name } *t::P: Pure { ~src s::P w: $src.who } )
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ json: #{ JsonModelConnection { class: s::G; url: 'data:application/json,[{"id":1,"main":{},"firms":[{}]}]'; } }# ] ]; }
+@@q toOneStep-hol pa t::RT
+t::G.all()->project([x|$x.a.n], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fa t::RT
+t::G.all()->graphFetch(#{t::G{a{n}}}#)->serialize(#{t::G{a{n}}}#)
+@@a
+[{"a":{"n":null}}]
+@@q toOneStep-hol pa0 t::RT
+t::G.all()->project([x|$x.a0.n], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fa0 t::RT
+t::G.all()->graphFetch(#{t::G{a0{n}}}#)->serialize(#{t::G{a0{n}}}#)
+@@a
+[{"a0":{"n":null}}]
+@@q toOneStep-hol pb t::RT
+t::G.all()->project([x|$x.b.n], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fb t::RT
+t::G.all()->graphFetch(#{t::G{b{n}}}#)->serialize(#{t::G{b{n}}}#)
+@@a
+[{"b":{"n":null}}]
+@@q toOneStep-hol pb0 t::RT
+t::G.all()->project([x|$x.b0.n], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fb0 t::RT
+t::G.all()->graphFetch(#{t::G{b0{n}}}#)->serialize(#{t::G{b0{n}}}#)
+@@a
+[{"b0":{"n":null}}]
+@@q toOneStep-hol pbs t::RT
+t::G.all()->project([x|$x.bs.n], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fbs t::RT
+t::G.all()->graphFetch(#{t::G{bs{n}}}#)->serialize(#{t::G{bs{n}}}#)
+@@a
+[{"bs":[{"n":null}]}]
+@@q toOneStep-hol pc t::RT
+t::G.all()->project([x|$x.c.w], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fc t::RT
+t::G.all()->graphFetch(#{t::G{c{w}}}#)->serialize(#{t::G{c{w}}}#)
+@@a
+[{"c":[]}]
+@@q toOneStep-hol pd t::RT
+t::G.all()->project([x|$x.d], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-hol fd t::RT
+t::G.all()->graphFetch(#{t::G{d}}#)->serialize(#{t::G{d}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q toOneStep-hol pg t::RT
+t::G.all()->project([x|$x.g], ['v'])
+@@a
+[null]
+@@q toOneStep-hol fg t::RT
+t::G.all()->graphFetch(#{t::G{g}}#)->serialize(#{t::G{g}}#)
+@@a
+[{"g":[]}]
+@@q toOneStep-hol ph t::RT
+t::G.all()->project([x|$x.h], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOneStep-hol fh t::RT
+t::G.all()->graphFetch(#{t::G{h}}#)->serialize(#{t::G{h}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOneStep-hol pk t::RT
+t::G.all()->project([x|$x.k], ['v'])
+@@a
+[0]
+@@q toOneStep-hol fk t::RT
+t::G.all()->graphFetch(#{t::G{k}}#)->serialize(#{t::G{k}}#)
+@@a
+[{"k":0}]
+@@q toOneStep-hol pl t::RT
+t::G.all()->project([x|$x.l], ['v'])
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@q toOneStep-hol fl t::RT
+t::G.all()->graphFetch(#{t::G{l}}#)->serialize(#{t::G{l}}#)
+@@a
+!! DataError: Cannot cast a collection of size 0 to multiplicity [1]

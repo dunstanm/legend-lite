@@ -35,9 +35,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
  * {@code worked-answers/} holds models ({@code @@model <name>}), the rows of their tables ({@code @@seed <name>}: a
  * table, then a row's cells, {@code |} between them), and queries ({@code @@q <model> <name> <runtime>}, then the value
  * of each date the query is given, {@code <parameter>=<date>}) each with its answer ({@code @@a}): its rows, a line each,
- * sorted as text, or as they come ({@code @@a in order}). A sum and a join of no values are no value, as legend-engine's
- * SQL answers them. The files {@code mapped-*} ask classes mapped in Pure, over classes over tables. The queries after
- * {@code @@from <file>} are asked of the models of that file.
+ * sorted as text, or as they come ({@code @@a in order}). Over tables a sum and a join of no values are no value, as
+ * legend-engine's SQL answers them; over a JSON document they are {@code 0} and the empty text, as in Pure. The files
+ * {@code mapped-*} ask classes mapped in Pure, over classes over tables, and {@code json-*} those over a JSON document.
+ * The queries after {@code @@from <file>} are asked of the models of that file.
  *
  * <p>A lane's floor names a query by its place in {@link #FILES}' order ({@code answers[#N]}), so a new query goes at
  * the end of the last file, or in a new file after it.
@@ -50,7 +51,8 @@ class WorkedAnswersTest {
             "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
             "kept-row", "mapped-names", "behind-a-step", "mapped-fetched", "mapped-unions", "mapped-links",
-            "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways");
+            "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways", "json-objects",
+            "json-lists", "json-ways", "json-functions");
 
     /** {@code from}: the file that has the model. */
     private record Asked(String file, String from, String model, String name, String runtime,

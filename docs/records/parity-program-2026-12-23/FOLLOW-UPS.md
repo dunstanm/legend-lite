@@ -10,7 +10,7 @@ An item leaves this page in the pull request that settles it. **The order, and w
 
 | | What | Its page |
 |---|---|---|
-| Step 2 | a source that is JSON, nested or not, and JSON in a table's column under a class mapped in Pure; a dated class made of one that keeps no dates | `MODEL-TO-MODEL-PLAN.md` |
+| Step 2 | JSON in a table's column under a class mapped in Pure; a dated class made of one that keeps no dates (**Over a JSON document**, in section 2) | `MODEL-TO-MODEL-PLAN.md` |
 | Steps 3 to 6 | checked fetches; merges, several lines, explosions; subtypes; small gaps | the same |
 | Step 7 | **sections 1 and 2 of this page**, then `Firm.all().people->…` through a mapping | this page |
 | Then | JSON in a table's column under a table's mapping; computed properties of an object that is not there | section 3; needs a design page |
@@ -107,17 +107,9 @@ and answers: `T` right, the rest of the list above wrong, as on `main`. Whole ob
 since #665 where no line works a value out; before it `T` was right there and `!T` wrong.
 
 Several lists put together, a merged class's sets or two that the query puts together, are answered as one of them is, so
-wrong in a table where that is wrong; a fetch of them is refused whatever the lines (`ListsTogether.ofEachObject` asks each
+wrong in a table where that is wrong; a fetch of them is refused whatever the lines (`ListsTogether.requireOfEachObject` asks each
 list for a fetch of no property: that goes with the fix). Where two steps are filtered,
 `$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
-
-**What a source's objects have, where the source is itself mapped in Pure.** Lost by #665, and wrong with no error; step 2's
-JSON part takes it, which changes the same check (`ClassSources.given`). With `*t::O[o1]: Pure { i: … }`,
-`t::O[o2]: Pure { i: …, item: … }` and their owner's line `o[o2]: $src.o`, a class made of `t::O` is asked what `o1`, the
-default set, has, and not what `o2` has. Its `item` comes back empty in a fetch and is refused in a table; before #665 both
-gave it. A source in tables is asked of the rows its line leads to (`SourceRows`): through the set the line names, an object
-that its owner's row holds, a `map` over a path, and lists put together. Where the lists differ, one with the property and
-one without, a table is refused.
 
 **A cut that counts rows.** Over plain tables: `P.all()->sortBy(x|-$x.id)->take(3)->filter(x|($x.pets.pn == 'rex') ==
 false)->take(5)`: only the last cut is put beneath the join of the list (`FlattenOps.cutBeneathAList`), and the first counts a
@@ -151,7 +143,7 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 - `joinStrings`, `and()` and `or()` of an empty list are Pure's `""`, true and false in a fetch over a class mapped in Pure, and null
   in a column, over the class of the tables too.
 - Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
-  `~filter` may leave it out; two lists of objects put together and then fetched; a list sorted and then cut or mapped, the
+  `~filter` may leave it out (answered over a JSON document); two lists of objects put together and then fetched; a list sorted and then cut or mapped, the
   second in words that name no feature.
 - Refused, over the class of the tables too: a fetch of what a step leads to whose tree goes on through a join
   (`S.all().ws->graphFetch(#{W{lab,zs{zz}}}#)`), so a line of two steps (`ws: $src.next.ws`) whose objects are fetched with such a list.
@@ -176,6 +168,38 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 - `S.all()->map(x|$x.prices($x.day))`; a further step at the object's own date, under a root with no dates
   (`$s.vs(%2021-06-01).now` of f above; legend-engine answers it); a dated list behind the row's own filtered object:
   refused.
+
+**Over a JSON document.** Found with step 2's JSON part, each asked on 2026-12-27; `main` refuses them or answers the same, unless
+it says otherwise. `x` is an order with lists of objects (`firms`, each with a `name`, `tags` and `staff`) and of values (`nums`, `tags`).
+
+- **A dated class made of one that keeps no dates.** Pure gives the object at any date, and so does legend-engine from JSON; from
+  tables legend-engine gives nothing, held by its test `nonMilestonedSourceToMilestonedTargetProperty::testWithHardcodedDate`,
+  which lite passes. Which of the two lite answers from tables is the user's to say, and JSON goes with it. Over JSON a plain
+  fetch answers today; a column, a question of the object and a fetch at a second date are refused, the last in words that mislead
+  ("0 mappings binding class"). With it go the last lines of the old composition that step 2 left (two `NotHere` of `SourceQueries`).
+- Wrong as over tables, with no error, and one fix for both: `tail()` and `init()` of a path the query writes give nothing
+  (`$x.firms.name->tail()`), `concatenate('z')` a `z` for each row, `distinct()` a list of one for each;
+  `$x.firms.tags->map(t|$t + '!')->joinStrings(',')` counts what isn't there (`p!,!`); a filter by a list,
+  `$x.firms.name == 'F'`, gives an order once for each match; `toOne()` after a filter, and of a list of the document's own
+  class, gives no value for none and a row each for several, where Pure raises. The first four are right where a mapping's line
+  writes them.
+- Null where Pure says 0: a query's `sum()` of one value that is not there, and a `groupBy`'s over an object with none.
+  `distinct()` of such a value is a list of one null.
+- Wrong as over tables, and on `main`: whole objects, with no tree, of a merged class that has a list of values, sorted or cut: an
+  object once for each value.
+- An internal or a raw error: `count()` of a list; a class's `groupBy` over a record's own list of values; a `null` inside a list
+  of whole numbers; `$x.firms.name->reverse()`.
+- Refused in unclear words: a property that leads to a class mapped by a union whose sets may both keep an object ("0 mappings binding
+  class"). Over tables `size()`, `max()`, `isEmpty()` and `exists(…)` of one give a row for each of the two: wrong, and step 4's.
+- Refused: the first object of a list (`$src.firms->first()`, `->at(0)`); `take`, `drop`, `slice` and a filter of a record's own list
+  of values; a `map` over such a list and then `sum`, `joinStrings` or `and`; an association's end that a line reads through a
+  list; a list read after a sort and a cut of a merged class (`main` answers that one, wrong in most of the cases asked); an
+  object that is the record itself, kept where its set's `~filter` holds, as a child of another such object in one fetch.
+- Refused, over tables too: a question of what the row's own object leads to, where that object's set may leave it out
+  (`$x.dear.next->isEmpty()`; of the object itself it is answered); the names of an enumeration's values through a list, fetched over
+  tables.
+- Over tables only, refused in a fetch and wrong in a column: a line's `reverse()`, `tail()`, `init()` and `concatenate('z')` of a
+  list behind a step (`$src.firms.name->reverse()`). Over a JSON document they are right.
 
 **Classes merged from two sets, and links.** Found with step 2's third piece, 2026-12-26, and `main`'s too:
 
@@ -210,8 +234,6 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 - An association whose own side is read through a join: an internal error. A mapping's `~filter` through the same join as a
   property: a type error. An embedded object's own step (`P.all().firm.addr.sites.id`): refused. Two columns through one
   mapped step, one of them a count: an internal error.
-- JSON: `count()` of a list; a class's `groupBy` over a record's own list; a `map` over a written list whose function gives a
-  list; an object or a list inside a record, fetched. `average()` of an empty list in a transform.
 - A Pure class mapping that `extends`; a line to a class whose only set has an id; a one-table hierarchy that maps and
   compares its key in both sets: refused.
 - Cypher: an `OPTIONAL MATCH` gives a null row for a dangling link beside a real match; a `MATCH` counts a junction row that
@@ -225,8 +247,6 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
   cast, at a query's root, of an object that is not there; `median` on SQLite; on H2, grouping by whether a list is empty and
   then filtering on that; a mapping's line over a derived property, or a `map` of an optional object; a question about
   `$v.milestoning`; a value the database cannot compute for a row that a filter leaves out.
-- Over a record of a JSON source: a column that filters the record's own list, and a filtered list of a class mapped in Pure
-  over JSON, are internal errors; `$src.best.size->distinct()` of an object that is not there gives a list of one null.
 - `sort()->limit(n)->sum()` and `drop(n)` of no values give 0 where a plain sum gives null. An association asked about
   through another reads the table between them twice.
 - SQL that is right but more than it needs to be: `7 IS NOT NULL` for a constant; `coalesce(x IN (…), FALSE)`; DuckDB lists

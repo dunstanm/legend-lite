@@ -6,16 +6,16 @@ it, the rule for a property with no line (2a) among it: "Didn't we write a plan?
 it out so we can go go go". Nothing had changed.
 
 It builds the signed design, `docs/designs/2026-12-24-model-to-model-whole.md`: a query over a class mapped in Pure is
-rewritten into the same query over its source, and the ordinary planner answers it. **Over tables that is done. Over
-JSON the old code still answers, and it cannot read an object inside a record.** What is found on the way goes to
-`FOLLOW-UPS.md`. A step is ticked here by the pull request that lands it.
+rewritten into the same query over its source, and the ordinary planner answers it. **Over tables and over a JSON document
+that is done; what still falls to the old code is under "The old code goes with the steps".** What is found on the way goes
+to `FOLLOW-UPS.md`. A step is ticked here by the pull request that lands it.
 
 ## Is there enough to build it?
 
 | Step | What | Enough to build? |
 |---|---|---|
 | 1 | Merged classes, links between mapped classes | **Landed**, #696 |
-| 2 | Objects inside JSON; a property with no line | **Yes.** 2a: **landed**, #716; the rest is built as a trial, saved beside this page |
+| 2 | Objects inside JSON; a property with no line | 2a: **landed**, #716. 2b, a JSON document: **landed**, #PR. 2c: **yes**, a prototype exists |
 | 3 | Checked fetch with its source record | **Yes.** A prototype exists; 38 of legend-engine's tests lack only that record |
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
 | 5 | Subtypes | **In part.** The prototype answers 12 of 28 tests; the rest needs design, and one decision |
@@ -24,7 +24,7 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 
 ## Where it stands
 
-The first three rows are measured; the others are "at least". Steps 4 to 6: from prototypes or from a count of causes, and
+The first four rows are measured; the others are "at least". Steps 4 to 6: from prototypes or from a count of causes, and
 set here before the step starts.
 
 | After | Features from tables (of 94) | Features from JSON (of 94) | Nested JSON stress tests (of 242) | Legend-engine's own tests (of 231) |
@@ -32,7 +32,7 @@ set here before the step starts.
 | Before step 1 | 79 | 42 | 42 | 31 |
 | Step 1 | 82 | 43 | 42 | 31 |
 | Step 2a | 86 | 45 | 42 | 31 |
-| Step 2 | 86 | 86 | 232 | 42 |
+| Step 2b | 86 | 86 | 232 | 44 |
 | Step 3 | 86 | 86 | 232 | 80 |
 | Step 4 | 89 | 91 | 232 | about 91 |
 | Step 5 | 89 | 91 | 232 | about 103 |
@@ -60,9 +60,9 @@ own executor written in Pure, `core/store/m2m/inMemory.pure` (`bazel run //tools
 | Asked | Pure | Legend-engine | So |
 |---|---|---|---|
 | A property with no line, the source having one of the same name | the source's value | the same | lite fills it: step 2 |
-| A sum, or a joined text, of nothing | `0`, `''` | the same over JSON; null in its SQL (F82) | over JSON `0` and `''`: step 2. Over tables null, as signed, until the user says otherwise |
-| A column of an object none of whose lists has a value | one empty row | cannot make a table from JSON | the five stress tests thought wrong are right: step 2 |
-| A dated class made from one that keeps no dates | the object, at any date | the same over JSON; nothing over tables | the object, at any date: step 2 |
+| A sum, or a joined text, of nothing | `0`, `''` | the same over JSON; null in its SQL (F82) | over JSON `0` and `''`. Over tables null, as signed, until the user says otherwise |
+| A column of an object none of whose lists has a value | one empty row | cannot make a table from JSON | one empty row: the five stress tests thought wrong are right |
+| A dated class made from one that keeps no dates | the object, at any date | the same over JSON; nothing over tables | asked of the user ("What the user decides", 6) |
 | `extends` between two Pure sets | refused by name | accepted, and nothing taken from the set extended | lite's refusal stays; it left this plan |
 | Two lines for one plain value | the last line's | refused | lite's refusal stays |
 | Several lines of objects | put together, line by line | the same, but a line to a set the class's root leaves out is dropped with no error | Pure's: step 4 |
@@ -105,28 +105,23 @@ refused where it is required. Before it a required one was refused and an option
 - Three answers of #696's own `mapped-unions.txt` changed: `TWO/whole_objects`, `TWO/left_out_decimal`,
   `TWO/left_out_date`.
 
-**2b. A JSON document.** The class's records are its rows; an object or a list inside a record is a step to rows of its
-own, in the document's order; a list of plain values stays a value of its row.
-- The trial: `model-to-model/trial-1-json-root.patch`, then `trial-2-objects-in-json.patch`, over `3da18ef86d`. 19
-  files. It builds under Bazel with NullAway and strict dependencies; its other guards, H2 and SQLite were not run. The
-  two go in one pull request: the first alone loses four answers.
-- Right in it: 82 of the 94 features from JSON, 222 of the 242 stress tests, 37 of legend-engine's 231.
-- **What it still gets wrong, and `main` right:** a list of plain values, or its joined text, out of the document's
-  order; a sum of nothing is null in place of `0`, a joined text null in place of `''`; an extra empty row for a list
-  behind a list (`NJ_Values_Deep_Tds`, `_Totals`); `.name` of an enumeration's value; a list of one given to a property
-  of one.
-- To do as well: what the objects of a source that is itself mapped in Pure have (2a); a date-time inside a list; an undated
-  source under a dated class; four of legend-engine's tests whose
-  cause is still to be read (`canNavigateSourceAssociationToClassNotSeparatelyMapped`, `canUseFunctionsInAMapping`,
-  `testConflictVariableInMapping`, `testDefaultIfEmptyFunctionUsageInMapping`).
+**2b. A JSON document** (landed: #PR), written in the runtime or in a file. The class's records are its rows; an object or a list
+of objects inside a record is a step to rows of its own, in the document's order; a list of plain values stays a value of its row.
+- One place makes the rows, `JsonSourceFrame`. What a source's record holds is asked of the rows a line leads to
+  (`SourceRows`), where the source is itself mapped in Pure too: the loss 2a left is repaired.
+- **A path, two ways.** What a mapping's line reads by a plain path (`$src.firms.name`) is a list of values: one for each that is
+  there. A path that a query writes has a row for each object, an empty one where the object has no value, as over tables.
+- **Two lists as two columns.** Lists that share no step give each value of the one beside each of the other, as in Pure; lists that share
+  a step go side by side, one row an object, as over tables. `main` refused both over JSON.
+- What is not done, or wrong as over tables: "Over a JSON document" in `FOLLOW-UPS.md`.
 
 **2c. A JSON document in a table's column**, for a class mapped in Pure over it. The prototype `400b01c24d` reads it
-with the same code (about 90 lines, two conflicts with the trial).
+with the same code (about 90 lines, two conflicts with 2b's trial).
 
-**Done when:** 86 of the 94 features from JSON, the same 86 as from tables; the same questions from a JSON column, the
-number set when 2c starts; 232 of the 242 stress tests (the trial's 222, nine more that `main` has, and one beside
-them); 42 of legend-engine's 231; nothing `main` answers right is lost. The other ten stress tests: eight sort a list
-first (step 7), two give a runtime two JSON connections, which the test runner refuses (step 6).
+**Done when:** 86 of the 94 features from JSON, the same 86 as from tables (**reached**); the same questions from a JSON column, the
+number set when 2c starts; 232 of the 242 stress tests (**reached**); 42 of legend-engine's 231 (**44**); nothing `main` answers
+right is lost. The other ten stress tests: eight sort a list first (step 7), two give a runtime two JSON connections, which the
+test runner refuses (step 6).
 
 ### Step 3. Checked fetch with its source record
 
@@ -178,14 +173,13 @@ not there; Pure's richer model to model; typed objects in place of JSON text (`F
 
 ## The old code goes with the steps
 
-`SourceQueries.NotHere` marks what still falls to the old composition (lines as at `3da18ef86d`). A step is not done
-while its lines stand.
+`SourceQueries.NotHere` marks what still falls to the old composition: nine places. A step is not done while its places stand.
 
 | Step | Leaves `NotHere` | Then deleted |
 |---|---|---|
-| 2 | `SourceQueries` 872, 945, 1119 | the JSON arm of `ClassSources.composeModelToModel` and what only it uses |
-| 3 | `SourceQueries` 868, `SourceTrees` 70 | |
-| 4 | `SourceQueries` 707, 809, 862, 969, 1151 | `NotHere`, `composeModelToModel` and all that serves it: about 400 lines |
+| 2 | a dated class made of one that keeps no dates (`at`, `linked`): it stands until the user has said what lite answers (below, 6) | the JSON arm of `ClassSources.composeModelToModel` and what only it used: **gone**, #PR |
+| 3 | an extent no line leads to in Pure (`extent`), a checked fetch over tables (`SourceTrees`) | |
+| 4 | several lines for one property (`read`, `unmapped`), a union not read as one (`given`, `extent`, `targetSet`), an association's set elsewhere (`linked`) | `NotHere`, `composeModelToModel` and all that serves it: about 400 lines |
 | 5 | | `CastNav`, `CastReRoot`: about 235 lines |
 
 ## What the user decides
@@ -197,8 +191,11 @@ while its lines stand.
 4. Step 7: the one old answer that changes with `!=`.
 5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
 
-Settled by asking Pure, and no longer a question: a dated class made from one without dates; the five stress tests;
-`extends`.
+6. A dated class made from one that keeps no dates, over tables: Pure's answer, the object at any date, or legend-engine's,
+   nothing? Asked on 2026-12-27; recommended: Pure's, over tables and JSON alike, and the one test of legend-engine's that holds
+   the other answer is left failing.
+
+Settled by asking Pure, and no longer a question: the five stress tests; `extends`.
 
 ## Out of the plan
 

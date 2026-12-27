@@ -1288,7 +1288,7 @@ public final class MappingNormalizer {
     private static SetNode m2mPropertyValue(ClassMapping.Pure.PropertyBinding pb,
             @com.legend.base.Nullable String innerFqn, ResolvedMapping md) {
         // a primitive value, or an object no set takes: the value as written, passed through (the typer checks its
-        // type against the property's: register m2m-passthrough-refused-at-build)
+        // type against the property's)
         if (innerFqn == null) return new SetNode.Pure(pb.expression());
         String setId = M2mRouteGuards.handedTo(pb, innerFqn);
         if (!md.writes(setId)) return new SetNode.Pure(pb.expression());

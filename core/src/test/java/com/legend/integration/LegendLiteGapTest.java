@@ -163,11 +163,8 @@ class LegendLiteGapTest {
     @Test
     @DisplayName("an M2M complex property passthrough compiles, and a fetch of the object it passes answers it")
     void m2mComplexPropertyPassthrough() {
-        // 8115-m2m-gaps.pure's (2026-10-30, the improvement plan's Phase 5): the engine passes the source object through
-        // (legend-engine 4.145.0 compiles it: the record's probe m2m-passthrough.pure, 2026-12-16). Since the normalizer
-        // on demand (2026-12-18) lite compiles it too: the value's type is checked where the set's function is typed,
-        // on the compile route, so a value of another type than the property's class is refused, as legend-engine
-        // refuses it (register m2m-passthrough-refused-at-build)
+        // 8115-m2m-gaps.pure's: legend-engine 4.145.0 compiles it (the probe m2m-passthrough.pure) and passes the source
+        // object through; the value's type is checked where the set's function is typed
         String src = """
                 Class demo::Firm { name: String[1]; }
                 Class demo::Src { k: String[1]; firm: demo::Firm[0..1]; }
