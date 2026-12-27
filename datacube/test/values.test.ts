@@ -5,7 +5,7 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
-  dayText, decimalText, exactInteger, exactSum, timeText, timestampFromText, timestampText,
+  byNumber, dayText, decimalsAsText, decimalText, exactInteger, exactSum, timeText, timestampFromText, timestampText,
 } from '../../engine-client/src/values.ts';
 import { parseExact } from '../../engine-client/src/exact-json.ts';
 
@@ -49,6 +49,22 @@ describe('numbers, exactly', () => {
     assert.equal(exactSum(['12345678901234567.89', '1.01']), '12345678901234568.90');
     assert.equal(exactSum([9007199254740993n, 1]), '9007199254740994');
     assert.equal(exactSum([0.1, 0.2]), '0.3');
+  });
+
+  it('puts numbers in order by all their digits, a decimal its text', () => {
+    const inOrder = (...cells: unknown[]): unknown[] => cells.sort(byNumber);
+    assert.deepEqual(inOrder('10.5', '9.5', '-1.25', '100'), ['-1.25', '9.5', '10.5', '100']);
+    assert.deepEqual(inOrder('12345678901234567.90', '12345678901234567.89', 9007199254740993n, 9007199254740992),
+      [9007199254740992, 9007199254740993n, '12345678901234567.89', '12345678901234567.90']);
+    assert.deepEqual(inOrder(2.5e-7, 1, -3.5e-7, 0.5), [-3.5e-7, 2.5e-7, 0.5, 1]);
+    assert.equal(byNumber('1.50', '1.5'), 0);
+  });
+
+  it("has a Decimal column's cells as their text, a whole one too, and no other column's", () => {
+    // an enumeration's column is typed by its path
+    const columns = [{ type: 'Decimal' }, { type: 'Integer' }, { type: 'Number' }, { type: 'trading::Side' }];
+    assert.deepEqual(decimalsAsText(columns, [[7, 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', 'SELL'], [9007199254740993n, 1, 0.5, null], [null, null, null, null]]),
+      [['7', 7, 7, 'BUY'], ['7.50', 9007199254740993n, '7.50', 'SELL'], ['9007199254740993', 1, 0.5, null], [null, null, null, null]]);
   });
 
   it('JSON keeps every digit: a big integer is a bigint, a long decimal its text', () => {

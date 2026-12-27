@@ -88,9 +88,8 @@ final class MappingLedger {
      * navigable here. */
     private final Set<String> mappedInClosure;
 
-    MappingLedger(Set<String> mappedInClosure, Set<MappingReferences.AssociationLine> associationLines) {
+    MappingLedger(Set<String> mappedInClosure) {
         this.mappedInClosure = mappedInClosure;
-        this.associationLines = associationLines;
     }
 
     /** Whether {@code classFqn} has a set in this mapping's closure. */
@@ -103,14 +102,6 @@ final class MappingLedger {
         return mappedInClosure;
     }
 
-    private final Set<MappingReferences.AssociationLine> associationLines;
-
-    /** The closure's association lines through joins, which the expansion's view injects into their source
-     *  sets. */
-    Set<MappingReferences.AssociationLine> associationLines() {
-        return associationLines;
-    }
-
     /** The mapped classes of {@code md}'s pre-passed closure. */
     static Set<String> mappedInClosure(ResolvedMapping md, Map<String, ResolvedMapping> resolved) {
         Set<String> out = new java.util.HashSet<>();
@@ -119,7 +110,7 @@ final class MappingLedger {
                 out.add(cm.className());
             }
         }
-        return java.util.Collections.unmodifiableSet(new java.util.LinkedHashSet<>(out));
+        return java.util.Collections.unmodifiableSet(out);
     }
 
     /** The compiled mapping's facts: what this synthesis recorded, plus

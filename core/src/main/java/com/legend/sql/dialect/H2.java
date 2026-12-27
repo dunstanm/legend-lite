@@ -31,6 +31,12 @@ import java.util.Set;
  */
 public class H2 extends AnsiSqlRenderer {
 
+    /** {@inheritDoc} A comparison is read first here. */
+    @Override
+    protected int ofIs() {
+        return 4;
+    }
+
     @Override
     protected String product() {
         return "H2";

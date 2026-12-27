@@ -85,6 +85,27 @@
    }]
   },
   {
+   "name": "a written table's Decimals, and what it computes with them",
+   "query": "|#TDS\n  id:Integer, d:Decimal, e:Decimal\n  1, 1.50, 1.5\n  2, 2.25, 2.2525\n  3, null, null\n  4, 0.75, 7\n#->extend(~[more: r|$r.e->toOne() + 0.5D, twice: r|$r.e->toOne() * 2D])->select(~[id, d, more, twice])",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["d", "Decimal"], ["more", "Decimal"], ["twice", "Decimal"]],
+   "rows": [
+    ["1", "1.50", "2.0000", "3.0000"],
+    ["2", "2.25", "2.7525", "4.5050"],
+    ["3", null, null, null],
+    ["4", "0.75", "7.5000", "14.0000"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "d", "type": "fixed", "scale": 2}, {"name": "more", "type": "fixed", "scale": 4}, {"name": "twice", "type": "fixed", "scale": 4}],
+    "data": [
+     ["1", "1.50", "2.0000", "3.0000"],
+     ["2", "2.25", "2.7525", "4.5050"],
+     ["3", null, null, null],
+     ["4", "0.75", "7.5000", "14.0000"]
+    ]
+   }]
+  },
+  {
    "name": "averages of the rows so far",
    "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
    "shape": "RELATION",
@@ -389,6 +410,23 @@
     ]
    }],
    "driver": [["1", "12.5", "13.625"]]
+  },
+  {
+   "name": "a Decimal with no digits after its point, beside a whole number",
+   "query": "{d: Decimal[1]|#TDS\n  n:Integer\n  9007199254740992\n  1\n#->groupBy(~[], ~[total: r|$r.n : y|$y->sum()])->extend(~[d: r|$d, seven: r|7D])->select(~[d, seven, total])}",
+   "params": {"d": ["Decimal", "100"]},
+   "shape": "RELATION",
+   "columns": [["d", "Decimal"], ["seven", "Decimal"], ["total", "Integer"]],
+   "rows": [
+    ["100", "7", "9007199254740993"]
+   ],
+   "arrow": [["100.000000000000000000", "7", "9007199254740993"]],
+   "snowflake": [{
+    "rowType": [{"name": "d", "type": "fixed", "scale": 0}, {"name": "seven", "type": "fixed", "scale": 0}, {"name": "total", "type": "fixed", "scale": 0}],
+    "data": [
+     ["100", "7", "9007199254740993"]
+    ]
+   }]
   },
   {
    "name": "a Decimal below one that it is handed, written as text",

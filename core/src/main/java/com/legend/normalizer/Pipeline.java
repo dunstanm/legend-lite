@@ -3,9 +3,8 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
-import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
 import com.legend.model.DatabaseDefinition;
+import com.legend.model.SetNode;
 import com.legend.model.JoinChainElement;
 import com.legend.model.PropertyMapping;
 import java.util.HashSet;
@@ -50,17 +49,6 @@ final class Pipeline {
     // instead of silently resolving to an arbitrary sub-row. Pin the
     // intended sub-row with a join-terminal column (| T.COL) instead.
     final Set<String> ambiguousTables = new HashSet<>();
-    /** Routed class-typed navigations: property -> per-PM route entries
-     * (target union-member ordinal + join), classified from each PM's
-     * OWN {@code Join.targetSetId} (audit 11: the name-keyed map lost
-     * same-named duplicates). ONE navigate per property emits the OR
-     * over ALL entries, each target-side member-suffixed
-     * ({@code FirmID_1}) so exactly the routed members' threads match. */
-    final Map<String, List<UnionSynthesis.UnionRoute>> unionRoutes = new LinkedHashMap<>();
-    /** Routed properties DROPPED from this synthesis (unresolvable or
-     * unsupported route shape — reason on the poison ledger). Their PMs
-     * emit nothing and bind no field; demand fails loudly. */
-    final Set<String> droppedRoutedProps = new HashSet<>();
     /** Of a {@code ~groupBy} set, the grouped row's column each property reads
      * ({@link GroupBySynthesis#columnsOf}). */
     final Map<String, String> groupedColumns = new LinkedHashMap<>();

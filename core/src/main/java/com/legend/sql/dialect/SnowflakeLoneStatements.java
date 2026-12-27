@@ -4,7 +4,6 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.OutputCol;
-import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
@@ -30,17 +29,9 @@ import java.util.Set;
  */
 final class SnowflakeLoneStatements {
 
-    /** The forms a view's text may hold; and beside them those of a grid's own aggregates and windows, and of a class's
-     *  filters and joins. */
-    static final KeptForms FORMS = AnsiSqlRenderer.READ_BY_A_STRANGER.and(
-            Set.of(SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.STDDEV_SAMP, SqlAgg.Fn.STDDEV_POP,
-                    SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
-                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.ROW_NUMBER, SqlAgg.Fn.RANK,
-                    SqlAgg.Fn.DENSE_RANK, SqlAgg.Fn.PERCENT_RANK, SqlAgg.Fn.CUME_DIST, SqlAgg.Fn.NTILE, SqlAgg.Fn.LAG,
-                    SqlAgg.Fn.LEAD, SqlAgg.Fn.FIRST_VALUE, SqlAgg.Fn.LAST_VALUE),
-            Set.of(SqlExpr.NullLit.class, SqlExpr.Group.class, SqlExpr.Exists.class, SqlExpr.WindowCall.class),
-            Set.of("HUGEINT to HUGEINT", "Decimal to Decimal", "Decimal to DOUBLE"),
-            Set.of("a Join LEFT", "a filter of groups", "a filter of a window", "a union of all rows", "an offset"));
+    /** The forms a view's text may hold; and beside them two casts of a grid's sums. */
+    static final KeptForms FORMS = AnsiSqlRenderer.READ_BY_A_STRANGER.and(Set.of(), Set.of(),
+            Set.of("HUGEINT to HUGEINT", "Decimal to Decimal"), Set.of());
 
     /** Where a text beside a date is read as one, by the format its session has. */
     private static final Set<SqlFn> COMPARES = Set.of(SqlFn.EQUAL, SqlFn.NOT_EQUAL, SqlFn.NULL_SAFE_EQUAL,

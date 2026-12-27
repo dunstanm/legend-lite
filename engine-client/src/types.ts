@@ -48,6 +48,11 @@ export function isDecimal(type: string | undefined): boolean {
   return isNumeric(type) && plainType(type as string) === 'Decimal';
 }
 
+/** Whether a query's column is of Decimals, whatever the query: one of an enumeration or a class, which a grid refuses, is not. */
+export function ofDecimals(type: string): boolean {
+  return TYPE_FACTS[type]?.plain === 'Decimal';
+}
+
 export function isTemporal(type: string | undefined): boolean {
   return familyOf(type) === 'temporal';
 }

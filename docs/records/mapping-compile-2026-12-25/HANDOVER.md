@@ -1,0 +1,175 @@
+# Handover: the mapping compile (2026-12-26)
+
+For a session that takes this work over with none of its conversation. The plan is `PLAN.md` beside this page and it
+governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 1 has
+landed and nothing here is news any more.
+
+## Read, in this order
+
+1. `AGENTS.md`, whole.
+2. `PLAN.md`: its rules, part 1's table, item 1.15's steps.
+3. `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, and what it will
+   not do. Then `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2): part 2's.
+4. The descriptions of pull requests 601, 628, 633 and 662.
+5. The code, in `core/src/main/java/com/legend/normalizer`: `MappingPrePass` (the load step), `MappingValidation`
+   (its rules and the record), `MappingReferences`, `ResolvedMapping` (the record), `SetFrame`, `ResolvedSet`,
+   `SetWalk` (the one walk, deciding or building).
+
+## What is wanted
+
+Faster model edits in the browser's tab, at both doors, legend-engine's (`compilation/compile`) first; and a mapping
+compile an expert would write: one pass, typed nodes, no written Pure, one piece of code a rule. The user asks for
+every item of the plan, for the architecture as well as the speed. Settled, so not to be proposed again:
+
+- No cache, memo, index or lookup table in place of the one walk. No second type-checker.
+- "Edit less" (a delta compile) is not the answer to a compile that is slow.
+- No side projects. An item is not swapped for an easier one.
+- Before a step is built or merged, say whether a better design is known.
+- Nothing is pushed to `main`; a pull request merges only when the merge flow's conditions hold.
+
+## Where it stands
+
+Counts: `PLAN.md`, its first section.
+
+Pull requests 601 (`76640d2e`), 628 (`adbb5548`) and 633 (`66ab6904`) are on `main`. The rest is a stack of draft pull
+requests, each on the one above it.
+
+| Pull request | Branch | Holds |
+|---|---|---|
+| 662 | `claude/resolved-at-load-rest-1798247679` | the rest of item 1.15 |
+| to be opened | | items 1.16 and 1.17 |
+
+What each is worth: `PLAN.md`, "Each pull request by itself".
+
+**What landing waits on.** The user's go for 662 (2026-12-26): merge it when its tests pass, its head has a passing
+review, and its timing is better than `main`'s or level with it. The one after it needs their word. Their word on the
+one-seam scoreboard (2026-12-26, "Yes on scoreboard count") covered the count 601 raised and its three totals, nothing
+else on a strict ledger.
+
+**The order of landing:** 662, then the one after it, the same way: merge `main`, point the pull request at `main`,
+time it by itself (rule 4 of the plan), have its whole diff reviewed (`tools/ci/AUDIT_BRIEF.md`, the report posted on
+the pull request), land it on a green CI. Push only when its CI is idle. Watch `main` after each.
+
+Where `native-claims.tsv` or `ratchets.tsv` conflicts in a merge, regenerate it: `bazel run //core:update_generated`,
+`bazel run //parser-equivalence:update_ratchets`.
+
+**What 601's five reviews taught.** A row that an expression a person wrote reads by another name has a name of its
+own (`SetNode.Row.own`), which nothing the expression binds can take. A new place that gives such a row a name uses
+it: a name fresh against what has been seen so far misses what is written into the expression later.
+
+## The next work: items 1.16 and 1.17
+
+`PLAN.md` has the items. How each is to be built, as worked out from the code; delete a paragraph when its code is in.
+
+**Kept true throughout.** A set of an included mapping is resolved in the including mapping's record, never read from
+its own mapping's (store substitutions change it, and a failing included mapping is walled without walling the one that
+includes it). An inferred main table is never written into the set: code asks whether a main table is *written*
+(`UnionSynthesis.tableKey`, `ownSharedKeys`, `recordKeyThreads`, `StoreSubstitutionRewrite`, `MappingPrePass`,
+`MappingReferences`, `SetWalk.mainTableOf`). `ImplicitInheritance.apply` compares tables before store substitution.
+A failure met at load that only the writing raised is kept as data (`Found`) and raised where it is read.
+
+**Item 1.16: a set over a view.** The build rewrites the set through its view's frame (`ViewRelation.throughFrame`) and
+resolves the rewritten set again (`SetWalk`'s building constructor), the one place it still resolves a set. Instead the
+resolution keeps the main table's view, and the build derives the set over the view from the resolved one: only a
+column's, an expression's and a key's text change, never a join, so every line keeps what was found of it, and the
+view is in hand, so nothing is looked up. The kind of a view's column (`DeclaredCoercions.coerceColumnToDeclared` asks
+the model by name) is found where the view is lifted, at load (`LiftedViews`). Resolving the rewritten set at load would
+cost about a tenth of the resolution at legend-engine's door: 101 of the projects model's 1,583 main tables are views,
+8 of the trading model's 885. Its wrong answer on `main` is under "Faults of `main`'s" below.
+
+**Item 1.17: the guard at zero.** What the writing classes still look up, by the compiled calls (`javap -c`), without the
+load's own methods among them: `JoinChainEmission` (whether a hop's table is a view, eight places; a hop's columns),
+`MappingNormalizer` (views in a join's condition; a Pure set's target class), `UnionSynthesis` (a table's primary key, a
+key thread's column kind), `M2mTypings` (a Pure line's property, multiplicity and class), `ViewRelation`,
+`RelationReads`, `AssociationSynthesis`. Most of them ask of a join's hop what the join's resolution can keep: the
+table it lands on, and that table's view.
+
+**Then** the timing on both hosts, and part 2, whose ceiling is 22% to 25% of a lite-door check by the JVM profile; how
+much of it goes is not known until item 2.2 is measured. Part 2 does nothing at legend-engine's door, which writes no
+mapping's functions.
+
+## How a change is checked
+
+`scripts/compare.sh [<commit>]` holds the working tree to a commit (`HEAD` unless one is given): both large models'
+generated functions typed, every failure at every edition, and four probes of good and refused sets, one line each,
+IDENTICAL or DIFFERS. It builds what it needs from the repository, the two models too: the projects' text
+(`docs/records/pmcd-json-speed-2026-12-15/scripts/make-model.sh`) and `//scripts/corpus:trading_model`. About 100
+seconds on four cores once Bazel has built the libraries. `compare.sh --time [<commit>]` times both, on the JVM. Any
+difference is a defect or the user's decision. Neither large model has a set whose main table is inferred, an unread
+line, a property routed under two owners or a splice that returns to itself: a change to such a rule needs its cases
+added to the probes, refused ones included.
+
+**`scripts/compare.sh --random <seed> <models> [<commit>]`** holds the working tree to a commit on random small models:
+classes, associations, views, every kind of set, includes and operations over them, some with a mistake. Each model's
+failures at every edition, what its mappings say, its functions typed and a few queries' SQL are compared. 1,500 models
+take about two minutes. It found by itself both faults the second review of 633 found and the probes had missed (an included
+inheritance set's members, a property an association's end hides), so run it before a push, on a seed not used before.
+
+**What the stack is known to answer differently from `main`** (`compare.sh f546d6ed` on 662, 2026-12-26; anything
+else is new):
+
+- Trading model, typed: 22 generated functions. In 20 a Relation set's row is named `src` where it was `rf_row`; two
+  are refused in fewer words. The same two are its two differing failures. Pull request 601 says so.
+- Two broken shapes crash `main`'s check and are answered from pull request 628 on. A Relation set whose Inline line
+  returns to itself overflowed the stack; it is a gap of lite's now, raised where the set's function is written. An
+  enumeration mapping that does not exist, on a line read through a Binding, was an internal error; it is a model
+  error now.
+- A third crashed `main`'s build that goes past an element's failure, and is answered from 662 on: a mapping that
+  includes one that maps an association the model lacks. The failure is the included mapping's alone.
+- The projects model and the probe of relational sets: nothing.
+- From 628 on, a table's direct filter that reads a view's column reads it through the joins the view takes, and only
+  where the column is one row's own value. A view with a filter of its own, a column that aggregates at any depth, and
+  a column of a grouped view that is none of its keys are refused by name at the query; `main` answers them from single
+  rows. legend-engine's SQL for such a filter names a view nothing joins, so it has no answer to follow.
+
+Then, before a push (`--jobs=3 --local_test_jobs=2` on four cores):
+
+```
+bazel test //core:core_tests_normalizer //core:core_tests_compiler //core:core_tests_architecture \
+  //core:core_tests_model //core:core_tests_resolver //core:core_tests_root //core:core_tests_parser \
+  //core:core_tests_integration //core:guardrails //core:guardrails_edge //compatibility/test-runner:guardrails
+```
+
+`//parser-equivalence:update_ratchets_test` as well where a test file was added or changed, and
+`//core:update_generated_{0..5}_test` where a native or a generated file was.
+
+Chromium: build `//wasm:planner_dir` (lite's door) and `//wasm:engine_planner_dir` (legend-engine's) at each commit,
+keep the folders, and run `scripts/pair.sh` on the two: it says each difference with its error, about 1 in 100 at four
+launches. A compile of a large model fills the browser's young heap about five times, so a launch in which the collector
+always falls at the same points of a compile reads some hundredths too fast or too slow; the script moves them about.
+The JVM: `scripts/OneCheck.java`, one build a process, six rounds and more. Two builds in one JVM disturb each other:
+the one loaded first read 10 to 30 in 100 slower in half the runs, whichever it was.
+Legend-engine's door is timed on the model as JSON (`scripts/EngineJson.java` writes it), lite's on its text. Nothing
+else may run during a timing; `bazel shutdown` first.
+
+**Guards this work has met,** each of which moves only with a dated note naming the task:
+`ArchitectureTest.theExpansionRaisesNoModelError` (its list of methods that make a model error),
+`ErrorShapeGuardrailTest.catchThatReturnsValueOnlyShrinks` (33 on `main` and 601, 34 on 628, 35 on 633, 36 on 662),
+`FallbackLedgerTest.theEmptyAnswerFunnelIsPinned`, `CodeShapeGuardrailTest.mutableInstanceStateIsExplicit`,
+`SystemArchitectureTest.theNormalizerBuildsNoPure` (zero, and stays zero).
+
+## Tried, and not to be tried again
+
+- **The spikes, pull requests 547 and 554.** Fast because they left things out, on the plainest sets. Read for ideas,
+  never merged.
+- **A resolved object for every line.** 2 ms slower in every pair. A line that carries no join and holds no line gets
+  none, and a set that shares its parent's lines shares its parent's resolved ones.
+- **Reading an included set from its own mapping's record.** Wrong, above.
+- **A fallback lookup where a resolution is missing.** The design forbids it. A missing resolution is a bug, raised as
+  one.
+
+## Faults of `main`'s, found and left
+
+- A set over a view reads a column that works over an aggregate as a row's: under a `~groupBy`, `plus(max(T.X), 1)` is
+  `ANY_VALUE(T.X + 1)` and `joinStrings(T.X, ',')` one row's text; without one, `max(T.X)` gives a row for each row of
+  the table. Item 1.16 rebuilds that read and should answer them, or refuse them by name
+  (`GroupBySynthesis.aggregates` says which columns).
+- Refused or wrong at the query, each with a rare shape: a model's ordinary function called in a relational line;
+  `paginated(T.A, 1, 2)`; a condition's lambda parameter named as a table's alias in the SQL (`t0`); a user function
+  in a condition over a set with an expression line, or taking a lambda; a filter over a view's column read through a
+  join to that view, where the column joins further.
+
+## Not this work's
+
+Pull requests 612, 614 and 615 (the front half of a compile, another session's) need the user's approving review. 497
+is held: the user declined to sign it. 540, 547 and 554 are closed at the end (item 4.6).

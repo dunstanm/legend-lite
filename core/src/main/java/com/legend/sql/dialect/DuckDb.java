@@ -63,6 +63,12 @@ public class DuckDb extends AnsiSqlRenderer {
         return out;
     }
 
+    /** {@inheritDoc} A comparison is read first here. */
+    @Override
+    protected int ofIs() {
+        return 4;
+    }
+
     /** The comparisons that are never TRUE for a NULL operand. */
     private static final Set<SqlFn> COMPARISONS = Set.of(SqlFn.EQUAL, SqlFn.NOT_EQUAL, SqlFn.LESS, SqlFn.LESS_EQUAL,
             SqlFn.GREATER, SqlFn.GREATER_EQUAL);
@@ -206,6 +212,11 @@ public class DuckDb extends AnsiSqlRenderer {
                 com.legend.sql.SqlDdl.Parameter::name).toList()) + " AS TABLE SELECT * FROM (" + keptText(f.body(),
                         f.parameters(), f.raises()).sql() + ") AS " + delimited("of") + " " + keptNames(f.returns().stream().map(
                                 com.legend.sql.SqlDdl.Returned::name).toList());
+    }
+
+    @Override
+    protected com.legend.sql.SqlQuery withArguments(com.legend.sql.SqlQuery body) {
+        return new ArgumentsBesideGroups().rewrite(body);
     }
 
     @Override
@@ -1300,7 +1311,9 @@ public class DuckDb extends AnsiSqlRenderer {
             case LIST_BOOL_OR -> writer.append("list_aggregate(").expr(args.get(0), 0).append(", 'bool_or')");
             case LIST_REVERSE -> writer.function("list_reverse", args);
             case TYPEOF -> writer.function("typeof", args);
-            case LIST_SORT -> writer.function("list_sort", args);
+            // a text the database keeps says the order that a reader's session may otherwise choose
+            case LIST_SORT -> keptText() ? writer.append("list_sort(").list(args).append(", 'ASC', 'NULLS LAST')")
+                    : writer.function("list_sort", args);
             case LIST_SORT_DESC -> writer.function("list_reverse_sort", args);
             case LIST_TAIL -> writer.expr(args.get(0), 8).append("[2:]");
             case LIST_INIT -> writer.expr(args.get(0), 8).append("[:-2]");
@@ -1345,7 +1358,9 @@ public class DuckDb extends AnsiSqlRenderer {
         // own answer, register duckdb-2-round-of-a-double
         return a.size() == 1
                 ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", 0)")
-                : writer.function("ROUND_EVEN", a);
+                // its places are an INTEGER, which a parameter's BIGINT is not taken for
+                : a.get(1) instanceof SqlExpr.PlanParam ? writer.append("ROUND_EVEN(").expr(a.get(0), 0).append(", CAST(")
+                        .expr(a.get(1), 0).append(" AS INTEGER))") : writer.function("ROUND_EVEN", a);
     }
 
     @Override

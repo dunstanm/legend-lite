@@ -46,7 +46,35 @@ final class MappingValidation {
      *  error a strict build rejects. */
     record Findings(Map<String, ModelException> sets, Map<Integer, ModelException> associations,
             @com.legend.base.Nullable ModelException first,
-            com.legend.model.@com.legend.base.Nullable LegacyMappingDefinition expansionMapping) {
+            com.legend.model.@com.legend.base.Nullable LegacyMappingDefinition expansionMapping,
+            Map<ClassMapping, Resolved> resolved,
+            com.legend.normalizer.@com.legend.base.Nullable ResolvedAssociation[] resolvedAssociations,
+            Map<ClassMapping, SetFrame> frames, @com.legend.base.Nullable AssociationLines associationLines) {
+    }
+
+    /** What each relational set's class declares of its lines, by the set, and the sets whose lines break the build's
+     *  rules of them, each with its error, which {@link #run} reports in the sets' order. */
+    record Names(Map<ClassMapping, Declared> declared, Map<ClassMapping, ModelException> refused) {
+    }
+
+    /** {@link #validatePmNames} of every relational set of {@code r}. */
+    static Names names(ResolvedMapping r, ModelBuilder model) {
+        Map<ClassMapping, Declared> declared = new java.util.IdentityHashMap<>();
+        Map<ClassMapping, ModelException> refused = new java.util.IdentityHashMap<>(1);
+        for (ClassMapping cm : r.classMappings()) {
+            if (cm instanceof ClassMapping.Relational rcm) {
+                try {
+                    Declared lines = validatePmNames(rcm, model, r.raw(),
+                            rcm.extendsSetId() == null ? null : declared.get(r.set(rcm.extendsSetId())));
+                    if (lines != null) {
+                        declared.put(rcm, lines);
+                    }
+                } catch (ModelException e) {
+                    refused.put(rcm, e);
+                }
+            }
+        }
+        return new Names(declared, refused);
     }
 
     /** The invalid sets of {@code md} BY SET ID, in declaration order, with
@@ -57,8 +85,9 @@ final class MappingValidation {
      * verdict there (audit 2026-09-15 P0-1, proven by probe); declaration
      * order makes "a strict build rejects the first" a stable statement
      * (P0-2). Mapping-level errors (duplicate ids) still throw: they are the
-     * mapping's, not a set's. */
-    static Findings run(ResolvedMapping r, ModelBuilder model) {
+     * mapping's, not a set's. {@code refused}: the sets that broke the rules of
+     * their lines' names ({@link #names}). */
+    static Findings run(ResolvedMapping r, Map<ClassMapping, ModelException> refused, ModelBuilder model) {
         LegacyMappingDefinition md = r.raw();
         // MAPPING-level errors the engine's compiler raises (R5): a class
         // mapping id taken by two distinct sets across the include closure,
@@ -132,7 +161,12 @@ final class MappingValidation {
         for (ClassMapping cm : md.classMappings()) {
             try {
                 switch (cm) {
-                    case ClassMapping.Relational rcm -> validatePmNames(rcm, model, md);
+                    case ClassMapping.Relational rcm -> {
+                        ModelException e = refused.get(rcm);
+                        if (e != null) {
+                            keepFirst(invalid, ResolvedMapping.idOf(rcm), e, inOrder);
+                        }
+                    }
                     case ClassMapping.Pure pcm -> validateM2mRoutes(pcm, model, r);
                     case ClassMapping.Union u -> validateUnionMembers(u, r);
                     default -> { }
@@ -141,7 +175,8 @@ final class MappingValidation {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
         }
-        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null);
+        return new Findings(invalid, Map.of(), inOrder.isEmpty() ? null : inOrder.get(0), null, Map.of(),
+                new ResolvedAssociation[0], Map.of(), null);
     }
 
     /**
@@ -157,21 +192,50 @@ final class MappingValidation {
             Findings validated) {
         Map<String, ModelException> invalid = new LinkedHashMap<>(validated.sets());
         List<ModelException> inOrder = new ArrayList<>();
-        ResolvedMapping view = MappingReferences.expansionView(r, model);
+        // each relational set's frame, by the set: of a set already invalid too, which the structure rules read
+        List<ClassMapping> held = r.classMappings();
+        Map<ClassMapping, SetFrame> frames = new java.util.IdentityHashMap<>();
+        for (ClassMapping cm : held) {
+            if (cm instanceof ClassMapping.Relational rcm) {
+                frames.put(rcm, SetFrame.of(rcm, r, model));
+            }
+        }
+        // each set as it was resolved, by the set
+        Map<ClassMapping, Resolved> resolved = new java.util.IdentityHashMap<>();
+        ResolvedMapping view = MappingReferences.expansionView(r.writing(frames, resolved, model), model);
+        // the view holds each of the mapping's sets at its place, an association's lines added to some: joins, which
+        // name no main table, so a set so rebuilt has the frame it had. A set of an included mapping it holds a copy
+        // of has one of its own
+        List<ClassMapping> viewed = view.classMappings();
+        for (int at = 0; at < viewed.size(); at++) {
+            if (!(viewed.get(at) instanceof ClassMapping.Relational rcm) || frames.containsKey(rcm)) {
+                continue;
+            }
+            if (at >= held.size()) {
+                frames.put(rcm, SetFrame.of(rcm, view, model));
+                continue;
+            }
+            if (!ResolvedMapping.idOf(held.get(at)).equals(ResolvedMapping.idOf(rcm))) {
+                throw new IllegalStateException("the expansion's view moved the set "
+                        + ResolvedMapping.idOf(held.get(at)) + " of " + r.qualifiedName());
+            }
+            frames.put(rcm, java.util.Objects.requireNonNull(frames.get(held.get(at)),
+                    "the frame of a relational set of the mapping"));
+        }
         Set<String> mapped = MappingLedger.mappedInClosure(r, prePassed);
         Map<String, Integer> setsPerClass = new HashMap<>();
         for (ClassMapping cm : view.classMappings()) {
             setsPerClass.merge(cm.className(), 1, Integer::sum);
         }
-        // the closure's association lines, which the view injects into their source sets: read once, for every set
-        Set<MappingReferences.AssociationLine> associationLines = MappingReferences.associationLines(view);
+        // the first column each set reads that its store lacks, found as the set was resolved, in the sets' order
+        Map<String, ModelException> columns = new LinkedHashMap<>();
         for (ClassMapping cm : view.classMappings()) {
-            if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
+            if (!invalid.isEmpty() && invalid.containsKey(ResolvedMapping.idOf(cm))) {
                 continue;
             }
             try {
-                MappingReferences.checkSet(cm, view, model, mapped, aggregateViews(cm, setsPerClass),
-                        associationLines);
+                resolved.put(cm, MappingReferences.checkSet(cm, view, model, mapped,
+                        aggregateViews(cm, setsPerClass), resolved, columns));
             } catch (ModelException e) {
                 keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
             }
@@ -179,28 +243,23 @@ final class MappingValidation {
         // the association mappings, by position (MappingNormalizer.normalizeMapping's association loop)
         Map<Integer, ModelException> invalidAssociations = new LinkedHashMap<>();
         List<AssociationMapping> associations = view.associationMappings();
+        com.legend.normalizer.@com.legend.base.Nullable ResolvedAssociation[] resolvedAssociations =
+                new ResolvedAssociation[associations.size()];
         for (int i = 0; i < associations.size(); i++) {
             try {
-                MappingReferences.checkAssociation(associations.get(i), view, model);
+                resolvedAssociations[i] = MappingReferences.checkAssociation(i, view, model);
             } catch (ModelException e) {
                 invalidAssociations.put(i, e);
                 inOrder.add(e);
             }
         }
-        // the columns the property mappings read, last: an error the expansion raised before stays first
-        for (ClassMapping cm : view.classMappings()) {
-            if (invalid.containsKey(ResolvedMapping.idOf(cm))) {
-                continue;
-            }
-            try {
-                MappingReferences.checkColumns(cm, model, view.qualifiedName(), aggregateViews(cm, setsPerClass));
-            } catch (ModelException e) {
-                keepFirst(invalid, ResolvedMapping.idOf(cm), e, inOrder);
-            }
-        }
+        // the columns the property mappings read, last: an error the expansion raised before stays first, and a
+        // set refused for another rule is refused for that
+        columns.forEach((id, e) -> keepFirst(invalid, id, e, inOrder));
         // the view these checks read is the one the expansion synthesizes: it rides the record (one view, computed
         // once)
-        return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0), view.raw());
+        return new Findings(invalid, invalidAssociations, inOrder.isEmpty() ? null : inOrder.get(0), view.raw(),
+                resolved, resolvedAssociations, frames, view.associationLines());
     }
 
     /** A set's first reason, kept; the order a strict build rejects in. */
@@ -282,8 +341,11 @@ final class MappingValidation {
                     // the views whose sets the expansion synthesizes after their main set's (MappingReferences.checkSet)
                     if (aggregateViews(rcm, setsPerClass)) {
                         for (ClassMapping.AggregateView view : rcm.aggregation().views()) {
-                            MappingReferences.shapes(view.set().propertyMappings(), view.set().className(),
-                                    new MappingReferences.Within(view.set(), ""), null, md.qualifiedName(), model);
+                            Declared ofView = r.declared(view.set(), model);
+                            if (ofView != null) {
+                                MappingReferences.shapes(ofView, view.set().className(),
+                                        new MappingReferences.Within(view.set(), ""), null, md.qualifiedName(), model);
+                            }
                         }
                     }
                 }
@@ -301,8 +363,8 @@ final class MappingValidation {
     private static void structureOf(ClassMapping.Relational rcm,
             @com.legend.base.Nullable Map<String, ClassMapping.Relational> written,
             Map<String, PropertyMapping> lines, ModelBuilder model, ResolvedMapping r) {
-        ClassDefinition cd = mappedClass(rcm, model);
-        if (cd == null) {
+        Declared declared = r.declared(rcm, model);
+        if (declared == null) {
             return;
         }
         String mapping = r.raw().qualifiedName();
@@ -315,13 +377,16 @@ final class MappingValidation {
             ClassMapping.Relational own = java.util.Objects.requireNonNull(written, "the sets as written")
                     .get(ResolvedMapping.idOf(rcm));
             if (own != null) {
-                MappingReferences.onceEach(own.propertyMappings(), cd, rcm.className(), within, mapping, model);
+                MappingReferences.onceEach(own.propertyMappings(), declared, rcm.className(), within, mapping, model);
             }
         }
-        for (PropertyMapping pm : rcm.propertyMappings()) {
-            if (!(pm instanceof PropertyMapping.LocalProperty) && model.knowledge().propertyType(cd, pm.propertyName())
-                    instanceof com.legend.protocol.TypeExpression.NameRef named) {
-                MappingReferences.shape(pm, named, rcm.className(), within, null, mapping, model, seen);
+        List<PropertyMapping> pms = rcm.propertyMappings();
+        for (int i = 0; i < pms.size(); i++) {
+            PropertyMapping pm = pms.get(i);
+            if (!(pm instanceof PropertyMapping.LocalProperty)
+                    && declared.type(i) instanceof com.legend.protocol.TypeExpression.NameRef named) {
+                MappingReferences.shape(pm, named, declared.block(i), rcm.className(), within, null, mapping, model,
+                        seen);
             }
         }
         MappingReferences.filterJoinFromItsTable(rcm, r, model);
@@ -347,28 +412,40 @@ final class MappingValidation {
      *
      * <p>Legend-pure's other shape rules are {@link #structure}'s.
      */
-    private static void validatePmNames(ClassMapping.Relational rcm, ModelBuilder model,
-            LegacyMappingDefinition md) {
+    private static @com.legend.base.Nullable Declared validatePmNames(ClassMapping.Relational rcm,
+            ModelBuilder model, LegacyMappingDefinition md, @com.legend.base.Nullable Declared parent) {
         ClassDefinition cd = mappedClass(rcm, model);
-        if (cd == null) return;
+        if (cd == null) return null;
         List<ClassMapping.AggregateView> views = rcm.aggregation() == null ? List.of() : rcm.aggregation().views();
-        lineNames(rcm, cd, false, model, md);
+        Declared declared = lineNames(rcm, cd, false, model, md, parent);
         for (ClassMapping.AggregateView view : views) {
-            lineNames(view.set(), cd, true, model, md);
+            lineNames(view.set(), cd, true, model, md, null);
         }
         firstJoins(rcm, md);
         for (ClassMapping.AggregateView view : views) {
             firstJoins(view.set(), md);
         }
+        return declared;
     }
 
     /** Every line of {@code rcm} names a property of {@code cd}, and an embedded mapping's lines one of its class.
-     *  {@code view}: {@code rcm} is a view's set. */
-    private static void lineNames(ClassMapping.Relational rcm, ClassDefinition cd, boolean view, ModelBuilder model,
-            LegacyMappingDefinition md) {
-        for (PropertyMapping pm : rcm.propertyMappings()) {
-            if (pm instanceof PropertyMapping.LocalProperty) continue;
-            com.legend.protocol.TypeExpression type = model.knowledge().propertyType(cd, pm.propertyName());
+     *  {@code view}: {@code rcm} is a view's set. What {@code cd} declares of each line, as it was found here.
+     *  {@code parent}: what the class of the set {@code rcm} extends declares of its lines, where this mapping has
+     *  held them to these rules; a line of its that names the same property of {@code cd} has passed them. */
+    private static Declared lineNames(ClassMapping.Relational rcm, ClassDefinition cd, boolean view,
+            ModelBuilder model, LegacyMappingDefinition md, @com.legend.base.Nullable Declared parent) {
+        List<PropertyMapping> pms = rcm.propertyMappings();
+        Declared extending = parent == null ? null : Declared.extending(cd, pms, parent, model);
+        Declared declared = extending != null ? extending : new Declared(cd, pms);
+        int at = 0;
+        for (PropertyMapping pm : pms) {
+            int i = at++;
+            com.legend.protocol.TypeExpression type =
+                    extending != null ? declared.type(i) : declared.resolve(i, pm, model);
+            if (pm instanceof PropertyMapping.LocalProperty
+                    || type != null && extending != null && parent != null && declared.inherits(parent, i)) {
+                continue;
+            }
             if (type == null) {
                 if (MappingReferences.edgePoint(pm.propertyName(), cd, model)) {
                     // a milestoned class's property named by its edge point (deskAllVersions): legend-engine
@@ -387,9 +464,10 @@ final class MappingValidation {
             }
             if (type instanceof com.legend.protocol.TypeExpression.NameRef named) {
                 MappingReferences.binding(pm, named, md.qualifiedName(), model);
-                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model);
+                MappingReferences.embedded(pm, named, rcm.className(), md.qualifiedName(), model, declared.block(i));
             }
         }
+        return declared;
     }
 
     /** No line of {@code rcm} writes a join type on its first join. */

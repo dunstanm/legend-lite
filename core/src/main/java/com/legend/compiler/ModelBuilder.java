@@ -116,7 +116,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** Element ids in REGISTRATION order across every {@link #add} batch
      * &mdash; the iteration order the accessors publish ("ingest order"),
      * independent of when a name was first interned as a reference. */
-    private final java.util.LinkedHashSet<Integer> elementOrder = new java.util.LinkedHashSet<>();
+    private final ElementOrder elementOrder = new ElementOrder();
     /** Ids taken in the shared packageable-element namespace across batches
      * &mdash; a second registration is a duplicate (D6b). */
     private final java.util.Set<Integer> registeredElements = new java.util.HashSet<>();
@@ -191,6 +191,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     private final ArrayList<com.legend.model.DeploymentDefinition> deployments = new ArrayList<>();
     /** {@code ###DataProduct} data products (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7). */
     private final ArrayList<com.legend.model.DataProductDefinition> dataProducts = new ArrayList<>();
+    /** {@code ###DataQualityValidation} rules (docs/designs/2026-12-24-data-quality-rules.md). */
+    private final ArrayList<com.legend.model.DataQualityDefinition> dataQualityRules = new ArrayList<>();
     /** An ingest whose database could not be made, and why: thrown by the integrity pass (poison-not-drop). */
     private final java.util.LinkedHashMap<String, String> ingestErrors = new java.util.LinkedHashMap<>();
     private final ArrayList<RuntimeDefinition>     runtimes      = new ArrayList<>();
@@ -339,7 +341,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /** Every element's path, in registration order, the boot layer's among them where it joined this index. */
     public Stream<String> elementPaths() {
-        return elementOrder.stream().map(symbols::nameOf);
+        return elementOrder.ids().mapToObj(symbols::nameOf);
     }
 
     /**
@@ -452,6 +454,8 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
                         putAtId(deployments, intern(dp.qualifiedName()), dp);
                 case com.legend.model.DataProductDefinition dp ->
                         putAtId(dataProducts, intern(dp.qualifiedName()), dp);
+                case com.legend.model.DataQualityDefinition dq ->
+                        putAtId(dataQualityRules, intern(dq.qualifiedName()), dq);
                 case ConnectionDefinition cd -> putAtId(connections, intern(cd.qualifiedName()), cd);
                 case com.legend.model.ModelConnectionDefinition mc ->
                         modelConnections.put(mc.qualifiedName(), mc);
@@ -525,6 +529,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
             case com.legend.model.IngestDefinition ing -> idGet(ingests, id) == ing;
             case com.legend.model.DeploymentDefinition dp -> idGet(deployments, id) == dp;
             case com.legend.model.DataProductDefinition dp -> idGet(dataProducts, id) == dp;
+            case com.legend.model.DataQualityDefinition dq -> idGet(dataQualityRules, id) == dq;
             case ConnectionDefinition cd -> idGet(connections, id) == cd;
             case RuntimeDefinition rd -> idGet(runtimes, id) == rd;
             case Function fn -> {
@@ -1754,20 +1759,25 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     // ====================================================================
 
     private <T> Stream<T> inOrder(ArrayList<T> slots) {
-        return elementOrder.stream().map(id -> idGet(slots, id)).filter(Objects::nonNull);
+        return elementOrder.ids().mapToObj(id -> idGet(slots, id)).filter(Objects::nonNull);
     }
 
     /** Whether {@code fqn} names a REGISTERED element of this model — the
      * symbol table's id and the registration order, no scan (the name
      * resolver's existence question, asked per candidate name). */
     public boolean hasElement(String fqn) {
-        int id = symbols.resolveId(fqn);
-        return id >= 0 && elementOrder.contains(id);
+        return elementOrder.contains(symbols.resolveId(fqn));
     }
 
     /** All {@link ClassDefinition}s in ingest order. Sparse slots filtered out. */
     public Stream<ClassDefinition> classes() {
         return inOrder(classes);
+    }
+
+    /** Those of {@code names} that are classes of this model, in the order {@link #classes()} gives them. */
+    public Stream<String> classesInOrder(java.util.Collection<String> names) {
+        return elementOrder.inOrder(names.stream().mapToInt(symbols::resolveId)
+                .filter(id -> idGet(classes, id) != null)).mapToObj(symbols::nameOf);
     }
 
     /** All {@link AssociationDefinition}s in ingest order. */
@@ -1796,6 +1806,11 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** All {@code ###DataProduct} data products in ingest order. */
     public Stream<com.legend.model.DataProductDefinition> dataProducts() {
         return inOrder(dataProducts);
+    }
+
+    /** All {@code ###DataQualityValidation} rules in ingest order. */
+    public Stream<com.legend.model.DataQualityDefinition> dataQualityRules() {
+        return inOrder(dataQualityRules);
     }
 
     /** All {@code ###Data} elements in ingest order. */

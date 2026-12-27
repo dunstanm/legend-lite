@@ -46,6 +46,12 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java",
     # views follow the edition (2026-12-20): a store view checked as each edition checks one
     "src/test/java/com/legend/normalizer/ViewsByEditionTest.java",
+    # a data quality rule by edition (docs/designs/2026-12-24-data-quality-rules.md, 2026-12-26): legend-engine's own
+    # compiler tests in its edition, and what lite's edition says besides
+    "src/test/java/com/legend/compiler/spec/DataQualityRulesByEditionTest.java",
+    # 2026-12-26 (the same change, its review): the code a person writes in an element, a data quality rule's for one, held in
+    # each edition to all that a function's body is
+    "src/test/java/com/legend/compiler/spec/CodeInAnElementByEditionTest.java",
     # L4 (2026-12-02, census C08): the texts only legend-pure writes, admitted by the code's edition
     "src/test/java/com/legend/edge/PureOnlyTextsEditionTest.java",
     # build 3 of the one-edition program's commit Y (2026-12-04, RULED by the user 2026-12-04, "F fine" (piece 1's batch 1, A6: commit Y stays)): legend-engine's plan handle,

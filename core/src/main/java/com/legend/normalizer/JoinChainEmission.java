@@ -10,7 +10,6 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.TypeExpression;
-import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
@@ -35,130 +34,82 @@ final class JoinChainEmission {
     private JoinChainEmission() {}
 
     /**
-     * PER-ARM routed chains (push-into-arm): the member routes diverge, so
-     * NO shared prefix exists to emit physically — each route's mid hops
-     * live INSIDE the owning member's thread (union synthesis inbound
-     * chains) and the ONE navigate reads each route's FIRST hop. The
-     * representative hop for the slot is the primary route's first hop
-     * (the one touching the main table).
+     * Emit one physical join chain, a view's or a {@code ~filter}'s: each hop a clean-sheet {@code join} step that
+     * binds a sub-row. Shared chain prefixes dedup via {@link Pipeline#pathToSlot}.
      */
-    private static List<JoinChainElement> perArmHops(Pipeline p,
-            @com.legend.base.Nullable String propName, @com.legend.base.Nullable String targetClassFqn,
-            List<JoinChainElement> hops) {
-        if (targetClassFqn == null || hops.size() < 2) {
-            return hops;
-        }
-        List<UnionSynthesis.UnionRoute> rr = p.unionRoutes.get(propName);
-        return rr != null && !UnionSynthesis.uniformChainedRoutes(
-                UnionSynthesis.memberJoins(rr))
-                ? List.of(hops.get(0)) : hops;
+    static void emitJoinChain(Pipeline p, List<JoinChainElement> hops, @com.legend.base.Nullable String chainDb,
+            @com.legend.base.Nullable String propName, String mainDb, String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping md) {
+        walkChain(p, ResolvedSet.chain(hops, chainDb, propName, mainDb, model, md), propName, null, mainDb,
+                mainTable, model, md, FromTable.NO);
+    }
+
+    /** Whether each hop of a chain is held to legend-pure's rule that its join reads the table the chain has reached.
+     *  {@code BUT_AN_ASSOCIATIONS}: it is, unless an association's mapping writes the line, which has a check of its
+     *  own ({@link MappingReferences#associationChainsFromTheirTables}). */
+    enum FromTable { YES, NO, BUT_AN_ASSOCIATIONS }
+
+    /**
+     * Where a chain that ends at a class goes, for the navigation written there. {@code type}: what the class of the
+     * line declares its property to hold. {@code pin}: the set the line names, null where it names none.
+     * {@code several}: the property's routes, null where it needs none.
+     */
+    record Navigated(@com.legend.base.Nullable TypeExpression type, ResolvedSet.@com.legend.base.Nullable Pin pin,
+            Routes.@com.legend.base.Nullable Several several) {
     }
 
     /**
-     * Emit one join chain. Intermediate hops are clean-sheet
-     * {@code join} steps. The final hop is a {@code legacyNavigate}
-     * iff {@code classTypedTerminus} is true AND the property's
-     * declared target class is mapped; otherwise the final hop is
-     * also a clean {@code join} binding a physical sub-row.
-     *
-     * <p>Shared chain prefixes across PMs dedup via
-     * {@link Pipeline#aliasToTargetTable}.
+     * One join chain, walked once: a hop the chain could not resolve is refused where the walk reaches it. Where
+     * {@code fromTable} says, each hop is held to legend-pure's rule that its join reads the table the chain has
+     * reached, while the chain runs through tables only: a property mapping's own chain (its validator,
+     * {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its processor,
+     * {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy} key's. With a
+     * pipeline, each hop is landed and written into it, the last a navigation where the chain ends at a class
+     * ({@code navigated}, null where it ends at a table); with none the walk only decides, and a gap of lite's ends
+     * the rule for this chain, never the walk.
      */
-    static void emitJoinChain(Pipeline p, List<JoinChainElement> hops,
-                                     @com.legend.base.Nullable String chainDb,
-                                     @com.legend.base.Nullable String propName,
-                                     @com.legend.base.Nullable String ownerClassFqn, String mainDb,
-                                     String mainTable, SetNode.Row rowBind,
-                                     ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
-                                     boolean classTypedTerminus) {
-        emitJoinChain(p, hops, chainDb, propName, ownerClassFqn, mainDb, mainTable,
-                rowBind, model, md, classTypedTerminus, null);
-    }
-
-    /** {@code routedSetId}: the PM's {@code prop[setId]} route. When the
-     * property has exactly ONE route entry, the declared target class has
-     * NO Relational set of its own (an Operation-mapped hierarchy root
-     * such as the metamodel store's RelationalOperationElement) and the
-     * routed set's class is a strict subclass, the navigation lands on
-     * THAT class — the engine's one routed set IS the rows. Several
-     * entries ({@code vehicles[p, car]} + {@code vehicles[p, bike]}) keep
-     * the per-arm union dispatch. */
-    static void emitJoinChain(Pipeline p, List<JoinChainElement> hops,
-                                     @com.legend.base.Nullable String chainDb,
-                                     @com.legend.base.Nullable String propName,
-                                     @com.legend.base.Nullable String ownerClassFqn, String mainDb,
-                                     String mainTable, SetNode.Row rowBind,
-                                     ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md,
-                                     boolean classTypedTerminus,
-                                     @com.legend.base.Nullable String routedSetId) {
-        walkChain(p, hops, chainDb, propName, ownerClassFqn, mainDb, mainTable, model, md, classTypedTerminus,
-                routedSetId, false);
-    }
-
-    /**
-     * One join chain, walked once. Each hop's join is found in the hop's database (its own, else the chain's, else
-     * the set's main table's). Where {@code fromTable}, each hop is held to legend-pure's rule that its join reads
-     * the table the chain has reached, while the chain runs through tables only: a property mapping's own chain
-     * (its validator, {@code JoinTreeNodeValidation}), one inside a function and a class mapping's filter's (its
-     * processor, {@code RelationalOperationElementProcessor.findAliasForJoinTreeNode}); not a {@code ~groupBy}
-     * key's. With a pipeline, each hop is landed and written into it; with none the walk only decides, and a gap of
-     * lite's ends the rule for this chain, never the walk.
-     */
-    static void walkChain(@com.legend.base.Nullable Pipeline pipeline, List<JoinChainElement> hops,
-            @com.legend.base.Nullable String chainDb, @com.legend.base.Nullable String propName,
-            @com.legend.base.Nullable String ownerClassFqn, @com.legend.base.Nullable String mainDb,
-            @com.legend.base.Nullable String mainTable, ModelBuilder model,
-            @com.legend.base.Nullable ResolvedMapping md, boolean classTypedTerminus,
-            @com.legend.base.Nullable String routedSetId, boolean fromTable) {
-        // a CLASS-TYPED chain is a mapping's; the view lift (E.5) emits
-        // physical hops only and carries no mapping
-        ResolvedMapping owner = classTypedTerminus
-                ? Objects.requireNonNull(md, "class-typed join chain without its mapping") : md;
+    static void walkChain(@com.legend.base.Nullable Pipeline pipeline, ResolvedSet.Chain chain,
+            @com.legend.base.Nullable String propName, @com.legend.base.Nullable Navigated navigated,
+            @com.legend.base.Nullable String mainDb, @com.legend.base.Nullable String mainTable, ModelBuilder model,
+            @com.legend.base.Nullable ResolvedMapping md, FromTable fromTable) {
         String targetClassFqn = null;
-        // the hops the pipeline carries: all of them, or a per-arm route's first
-        List<JoinChainElement> written = hops;
-        if (pipeline != null && classTypedTerminus && propName != null) {
-            Pipeline p = pipeline;
+        ResolvedSet.Pin pin = navigated == null ? null : navigated.pin();
+        Routes.Several several = navigated == null ? null : navigated.several();
+        List<JoinChainElement> hops = chain.written();
+        // the hops the pipeline carries: all of them; the first alone where the property's routes part before their
+        // last, each joining the rest of its chain inside itself
+        int carried = hops.size();
+        if (navigated != null) {
             // a class-typed property ALWAYS ends in a navigate (legacy routes
             // as composition, §11 A15): its target resolves under the QUERIED
             // mapping at demand — a class no closure maps is loud there, never
             // a dropped PM or a physical sub-row
-            targetClassFqn = classTypedTarget(ownerClassFqn, propName, model);
-            List<UnionSynthesis.UnionRoute> routeEntries = propName == null
-                    ? null : p.unionRoutes.get(propName);
-            if (targetClassFqn != null && routedSetId != null
-                    && (routeEntries == null || routeEntries.size() == 1)
-                    && !MappingNormalizer.hasMainTable(Objects.requireNonNull(owner), targetClassFqn, model)
-                    && owner.set(routedSetId)
-                            instanceof ClassMapping routed
-                    && !routed.className().equals(targetClassFqn)
-                    && model.knowledge().isSubtype(routed.className(), targetClassFqn)) {
-                targetClassFqn = routed.className();
-                // the navigation is no longer a union route: its target
-                // rows are the member's own extent, keys unsuffixed
-                p.unionRoutes.remove(propName);
+            targetClassFqn = classTypedTarget(navigated.type(), model);
+            if (targetClassFqn != null && pin != null && pin.landing() != null
+                    && (several == null || several.routes().size() == 1)) {
+                // the navigation's rows are the named set's own, through no route
+                targetClassFqn = pin.landing();
+                several = null;
+            } else if (targetClassFqn != null && several != null && several.parted()) {
+                carried = Math.min(1, carried);
             }
         }
-        if (pipeline != null) {
-            written = perArmHops(pipeline, propName, targetClassFqn, hops);
-        }
-        int lastIdx = written.size() - 1;
+        int lastIdx = carried - 1;
         List<String> prefixPath = pipeline == null ? List.of() : new ArrayList<>();
         String prevAlias = null;
         String prevTable = mainTable;
-        boolean held = fromTable && mainTable != null;
+        boolean held = fromTable != FromTable.NO && mainTable != null;
         for (int i = 0; i < hops.size(); i++) {
-            JoinChainElement hop = hops.get(i);
-            String hopDb = databaseOf(hop, chainDb, mainDb);
-            if (hopDb == null) {
+            if (i == chain.joins().size()) {
+                if (chain.refusal() != null) {
+                    throw chain.refusal();
+                }
                 return;     // no database to look in: the set has no main table, a gap the pipeline meets first
             }
-            // the view lift's chain (E.5, no mapping) names its store: the view's record refuses a join the view
-            // itself navigates (ViewRecord), so what is refused here is one inside a database filter's condition
-            DatabaseDefinition.JoinDefinition jd = model.findJoin(hopDb, hop.joinName())
-                    .orElseThrow(() -> MappingReferences.refused("Join '" + hop.joinName() + "' not found in db '"
-                            + hopDb + "'; PM='" + propName + "', " + ViewRelation.owner(md, hopDb)));
-            Pipeline building = i < written.size() ? pipeline : null;
+            JoinChainElement hop = hops.get(i);
+            String hopDb = chain.db(i);
+            DatabaseDefinition.JoinDefinition jd = chain.joins().get(i);
+            Pipeline building = i < carried ? pipeline : null;
             if (held) {
                 String reached = Objects.requireNonNull(prevTable, "a held chain has reached a table");
                 Reads reads = model.findView(hopDb, reached).isPresent() ? null
@@ -166,8 +117,12 @@ final class JoinChainEmission {
                 if (reads == null) {
                     held = false;       // the pipeline resolves the view, or the join the condition navigates
                 } else if (!reads.here()) {
-                    throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
-                            propName, Objects.requireNonNull(md, "a held chain is a mapping's").qualifiedName()));
+                    ResolvedMapping of = Objects.requireNonNull(md, "a held chain is a mapping's");
+                    if (fromTable == FromTable.YES || !of.associationLines().write(propName, hops)) {
+                        throw MappingReferences.refused(MappingReferences.joinNotFromTable(hop.joinName(), reached,
+                                propName, of.qualifiedName()));
+                    }
+                    held = false;
                 } else if (building == null && !reads.target()) {
                     if (reads.other() == null || reads.several()) {
                         held = false;   // a gap of lite's: the join reads its one table alone, or several others
@@ -240,7 +195,7 @@ final class JoinChainEmission {
                     ? condTables.iterator().next() : null;
             if (viewTarget != null && emitNavigate) {
                 RelationalOperation sub = plainClassViewCond(joinCond,
-                        viewTarget, targetClassFqn, hopDb, model, Objects.requireNonNull(owner));
+                        viewTarget, targetClassFqn, hopDb, model, Objects.requireNonNull(md));
                 if (sub != null) { joinCond = sub; viewTarget = null; }
             }
             HopTarget ht = hopTarget(joinCond, viewTarget, prevTable, hopDb,
@@ -272,29 +227,21 @@ final class JoinChainEmission {
                 SetNode targetRows = viewTarget != null
                         ? p.views.body(model.findView(hopDb, viewTarget).orElseThrow())
                         : SetNodes.tableRead(hopDb, targetTable);
-                // ROUTED union navigation: ONE navigate carries the OR over
-                // ALL the property's route entries, each entry's condition
-                // built from ITS OWN join with target-side reads suffixed by
-                // ITS member ordinal (engine `<col>_<i>`) — exactly the
-                // routed members' threads carry keys, the others read NULL.
-                List<UnionSynthesis.UnionRoute> routes = propName == null ? null
-                        : p.unionRoutes.get(propName);
-                SetNode.Lambda navCond = condLambda;
-                if (routes != null) {
+                if (several != null) {
                     // LEGACY ROUTES AS COMPOSITION: one navigate step carrying
                     // every route the author wrote — each names the target
                     // SET'S OWN FUNCTION, its rows (a per-arm chain's mids
                     // joined inside the route) and its join as written. The
                     // union publishes nothing; the navigator composed it.
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            List.of(p.expr, slot, new SetNode.Many(routeList(p, routes,
+                            List.of(p.expr, slot, new SetNode.Many(routeList(p, several,
                                     propName, prevTable, prevAlias, setTable, s, t, model,
-                                    Objects.requireNonNull(owner)))));
+                                    Objects.requireNonNull(md)))));
                 } else {
                     p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            routedSetId == null || com.legend.model.SetId.isDefault(routedSetId, targetClassFqn)
-                                    ? List.of(p.expr, slot, targetRows, navCond)
-                                    : List.of(p.expr, slot, targetRows, navCond, new SetNode.Text(routedSetId)));
+                            pin == null || com.legend.model.SetId.isDefault(pin.setId(), targetClassFqn)
+                                    ? List.of(p.expr, slot, targetRows, condLambda)
+                                    : List.of(p.expr, slot, targetRows, condLambda, new SetNode.Text(pin.setId())));
                 }
                 p.classSlots.add(slotAlias);
             } else {
@@ -547,54 +494,48 @@ final class JoinChainEmission {
      * plain function reference, resolved under the queried mapping.
      */
     private static List<SetNode> routeList(Pipeline p,
-            List<UnionSynthesis.UnionRoute> routes, @com.legend.base.Nullable String propName,
+            Routes.Several several, @com.legend.base.Nullable String propName,
             @com.legend.base.Nullable String prevTable, @com.legend.base.Nullable String prevAlias,
             String mainTable, SetNode.Row s, SetNode.Row t, ModelBuilder model,
             ResolvedMapping md) {
-        boolean perArm = !UnionSynthesis.uniformChainedRoutes(
-                UnionSynthesis.memberJoins(routes));
-        List<SetNode> out = new ArrayList<>(routes.size());
-        for (UnionSynthesis.UnionRoute route : routes) {
-            PropertyMapping.Join j = route.join();
-            List<JoinChainElement> chain = j.joins();
-            UnionSynthesis.PinTarget pin = UnionSynthesis.resolvePin(md, j.targetSetId(), model);
-            ClassMapping member = pin == null ? null : pin.set();
+        List<SetNode> out = new ArrayList<>(several.routes().size());
+        for (Routes.Route route : several.routes()) {
+            ResolvedSet.Chain chain = route.chain();
+            NamedSet to = route.to();
+            ClassMapping member = to == null ? null : to.set();
             // a ROUTE INTO A ~func MEMBER (A13): the route's rows are the
             // function's rows, its key a column of them (the join names the
             // relation the function reads); a chain pushed into such an arm
             // has no table to root at — loud
             ClassMapping.RelationFunction rfMember = member instanceof ClassMapping.RelationFunction rf
                     ? rf : null;
-            if (rfMember == null && !(member instanceof ClassMapping.Relational)) {
-                throw new NotImplementedException("route '" + propName + "[" + j.targetSetId()
+            if (to == null || rfMember == null && !(member instanceof ClassMapping.Relational)) {
+                throw new NotImplementedException("route '" + propName + "[" + route.setId()
                         + "]' targets a set that is not Relational; mapping=" + md.qualifiedName());
             }
-            ClassMapping.Relational rm = member instanceof ClassMapping.Relational r0 ? r0 : null;
-            LegacyMappingDefinition.TableReference memberMain = rm == null ? null
-                    : rm.mainTable() != null ? rm.mainTable() : MappingNormalizer.inferMainTableQuiet(rm);
-            if (rm != null && memberMain == null) {
-                throw new NotImplementedException("route '" + propName + "[" + j.targetSetId()
+            LegacyMappingDefinition.TableReference memberMain = to.main();
+            if (rfMember == null && memberMain == null) {
+                throw new NotImplementedException("route '" + propName + "[" + route.setId()
                         + "]' targets a set with no main table; mapping=" + md.qualifiedName());
             }
-            boolean inArm = perArm && chain.size() > 1;
+            int last = chain.written().size() - 1;
+            boolean inArm = several.parted() && last > 0;
             if (inArm && rfMember != null) {
-                throw new NotImplementedException("route '" + propName + "[" + j.targetSetId()
+                throw new NotImplementedException("route '" + propName + "[" + route.setId()
                         + "]' pushes a chain into a ~func member; mapping=" + md.qualifiedName());
             }
-            JoinChainElement hop = inArm ? chain.get(0) : chain.get(chain.size() - 1);
-            String db = hop.databaseName() != null ? hop.databaseName() : j.database();
-            DatabaseDefinition.JoinDefinition jd = model.findJoin(db, hop.joinName()).orElseThrow(() ->
-                    MappingReferences.refused(MappingReferences.joinNotFound(hop.joinName(), db, propName,
-                            md.qualifiedName())));
+            int at = inArm ? 0 : last;
+            RelationalOperation on = chain.join(at).operation();
+            String db = chain.db(at);
             if (inArm || prevAlias == null) {
-                collectColumnsOf(mainTable, jd.operation(), p.joinKeys);   // each route starts from the set's table
+                collectColumnsOf(mainTable, on, p.joinKeys);   // each route starts from the set's table
             }
             SetNode rows;
             SetNode cond;
             if (inArm) {
                 LegacyMappingDefinition.TableReference mm = java.util.Objects.requireNonNull(memberMain);
                 List<UnionSynthesis.LiftMidStep> steps = UnionSynthesis.inboundArmSteps(
-                        j, java.util.Objects.requireNonNull(propName), mm.table(), md, model);
+                        chain, java.util.Objects.requireNonNull(propName), mm.table(), md);
                 rows = relationRef(mm.database(), mm.table(), model, md);
                 for (UnionSynthesis.LiftMidStep st : steps) {
                     rows = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(rows,
@@ -607,17 +548,17 @@ final class JoinChainEmission {
                 scope.put(mainTable, s);
                 scope.put(landing.table(), new SetNode.Read(t, landing.alias()));
                 cond = RelOpTranslator.translate(
-                        ViewRelation.declaredSpelling(jd.operation(), db, model),
+                        ViewRelation.declaredSpelling(on, db, model),
                         scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 Set<String> tables = new LinkedHashSet<>();
-                RelOpTranslator.collectTablesIn(jd.operation(), tables);
+                RelOpTranslator.collectTablesIn(on, tables);
                 tables.remove(rPrev);
                 String tgt = tables.size() == 1 && model.findView(db, tables.iterator().next()).isPresent()
                         ? tables.iterator().next()
-                        : MappingNormalizer.determineTargetTable(jd.operation(), rPrev,
-                                hop.joinName(), propName, chain.size(), md.qualifiedName());
+                        : MappingNormalizer.determineTargetTable(on, rPrev,
+                                chain.written().get(at).joinName(), propName, last + 1, md.qualifiedName());
                 rows = rfMember != null
                         ? MappingNormalizer.relationFunctionPipeline(rfMember, model)
                         : model.findView(db, tgt).isPresent()
@@ -629,14 +570,12 @@ final class JoinChainEmission {
                     scope.put(tgt, t);
                 }
                 cond = RelOpTranslator.translate(
-                        ViewRelation.declaredSpelling(jd.operation(), db, model),
+                        ViewRelation.declaredSpelling(on, db, model),
                         scope, t, null, RelOpTranslator.PipelineView.outside(true, p.names));
             }
             // a ROOT route beside others names the root set's own function
             // (its class-level function); the queried mapping resolves it
-            SetNode target = SetNodes.exact(
-                    UnionSynthesis.memberFunction(java.util.Objects.requireNonNull(pin)),
-                    List.of());
+            SetNode target = SetNodes.exact(to.function(), List.of());
             out.add(SetNodes.exact(Pure.Lite.ROUTE, List.of(target, rows,
                     new SetNode.Lambda(List.of(s, t), List.of(cond)))));
         }
@@ -648,9 +587,9 @@ final class JoinChainEmission {
      * distinguish a same-owner routed SIBLING (dedups into one routed
      * navigate) from a genuine cross-level clash (ledger cluster 66). */
     static void recordNavSlotOwner(Pipeline p, PropertyMapping sub,
-            String ownerCls, ModelBuilder model) {
+            String ownerCls, @com.legend.base.Nullable TypeExpression declaredType, ModelBuilder model) {
         if (sub instanceof PropertyMapping.Join j
-                && classTypedTarget(ownerCls, j.propertyName(), model) != null) {
+                && classTypedTarget(declaredType, model) != null) {
             p.navSlotOwner.putIfAbsent(j.propertyName(), ownerCls);
         }
     }
@@ -728,13 +667,6 @@ final class JoinChainEmission {
         return candidate;
     }
 
-    /** The database a hop's join is found in: the one it names, else the one its chain is written from, else the main
-     *  table's. Null where there is none to look in. */
-    private static @com.legend.base.Nullable String databaseOf(JoinChainElement hop,
-            @com.legend.base.Nullable String chainDb, @com.legend.base.Nullable String mainDb) {
-        return hop.databaseName() != null ? hop.databaseName() : chainDb != null ? chainDb : mainDb;
-    }
-
     /**
      * Recover the pipeline slot name a physical chain, written from the
      * database {@code db}, was emitted under: hop by hop, through the joins
@@ -746,17 +678,21 @@ final class JoinChainEmission {
      * silently bind through ANOTHER chain's slot (audit 18 finding 2).
      */
     static String slotFor(Pipeline p, @com.legend.base.Nullable String db, List<JoinChainElement> hops) {
+        return slotFor(p, ResolvedSet.chain(hops, db, null, p.mainDb, p.model, null));
+    }
+
+    /** {@link #slotFor(Pipeline, String, List)} of a chain that is resolved. */
+    static String slotFor(Pipeline p, ResolvedSet.Chain chain) {
         String slot = null;
-        for (JoinChainElement hop : hops) {
-            Optional<DatabaseDefinition.JoinDefinition> join = p.model.findJoin(
-                    Objects.requireNonNull(databaseOf(hop, db, p.mainDb)), hop.joinName());
-            slot = join.isPresent() ? p.slotOfStep.get(new Pipeline.Step(slot, join.get())) : null;
+        for (DatabaseDefinition.JoinDefinition join : chain.joins()) {
+            slot = p.slotOfStep.get(new Pipeline.Step(slot, join));
             if (slot == null) {
                 break;
             }
         }
-        if (slot == null) {
-            throw new NotImplementedException("join chain " + hops.stream().map(JoinChainElement::joinName).toList()
+        if (slot == null || chain.joins().size() < chain.written().size()) {
+            throw new NotImplementedException("join chain " + chain.written().stream()
+                    .map(JoinChainElement::joinName).toList()
                     + " was never emitted on this pipeline — the expression"
                     + " navigates a join that was not hoisted as a slot");
         }
@@ -764,11 +700,7 @@ final class JoinChainEmission {
     }
 
     static @com.legend.base.Nullable String classTypedTargetIfMapped(
-            @com.legend.base.Nullable String ownerClassFqn,
-            String propName, ModelBuilder model, MappingLedger ledger) {
-        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
-        if (owner == null) return null;
-        TypeExpression propType = model.knowledge().propertyType(owner, propName);
+            @com.legend.base.Nullable TypeExpression propType, ModelBuilder model, MappingLedger ledger) {
         // a parameterized declaration (SetImplementation.class: Class<Any>,
         // PropertyMapping.property: Property<Nil,Any|*> — the real m3 ends)
         // targets its RAW class: the mapped set is the raw class's
@@ -782,14 +714,11 @@ final class JoinChainEmission {
         return ledger.isMapped(tgt) || hasMappedSubclass(tgt, model, ledger) ? tgt : null;
     }
 
-    /** The declared class of a class-typed property, mapped or not (a
+    /** The class a property declared as {@code propType} holds, mapped or not (a
      * parameterized declaration targets its raw class); null when the
      * property is not class-typed. */
     static @com.legend.base.Nullable String classTypedTarget(
-            @com.legend.base.Nullable String ownerClassFqn, String propName, ModelBuilder model) {
-        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerClassFqn));
-        if (owner == null) return null;
-        TypeExpression propType = model.knowledge().propertyType(owner, propName);
+            @com.legend.base.Nullable TypeExpression propType, ModelBuilder model) {
         String tgt = propType instanceof TypeExpression.NameRef nr ? nr.name()
                 : propType instanceof TypeExpression.Generic g ? g.name() : null;
         return tgt != null && model.knowledge().hierarchyClass(tgt).isPresent() ? tgt : null;
@@ -804,53 +733,6 @@ final class JoinChainEmission {
     }
 
     record JoinNavSpec(List<JoinChainElement> chain, @com.legend.base.Nullable String chainDb) {}
-
-    static void collectJoinNavigationsInPms(List<PropertyMapping> pms,
-                                                   List<JoinNavSpec> out) {
-        collectJoinNavigationsInPms(pms, out, null);
-    }
-
-    /** {@code md} non-null resolves Inline splice references — the
-     * referenced set's expression-level {@code @Join} navigations hoist
-     * into the OWNER pipeline exactly like a direct embedded block. */
-    static void collectJoinNavigationsInPms(List<PropertyMapping> pms,
-            List<JoinNavSpec> out, @com.legend.base.Nullable ResolvedMapping md) {
-        for (PropertyMapping pm : pms) {
-            switch (pm) {
-                case PropertyMapping.EnumeratedExpression ee -> collectJoinNavigations(ee.expression(), out);
-                case PropertyMapping.Expression expr -> collectJoinNavigations(expr.expression(), out);
-                case PropertyMapping.LocalProperty lp -> collectJoinNavigationsInPms(List.of(lp.body()), out, md);
-                case PropertyMapping.Embedded emb -> collectJoinNavigationsInPms(emb.propertyMappings(), out, md);
-                case PropertyMapping.OtherwiseEmbedded oe ->
-                        collectJoinNavigationsInPms(oe.embedded(), out, md);
-                case PropertyMapping.JoinTerminalColumn jtc ->
-                        collectJoinNavigations(jtc.terminalColumn(), out);
-                // an Inline splice CARRIES the referenced set's JoinNavs
-                // (bookCatalogMap: authors() Inline[author_impl] whose
-                // author_impl reads @Book_Authorship | ...) — resolvable
-                // only with the enclosing mapping in hand
-                case PropertyMapping.InlineEmbedded ie -> {
-                    if (md != null) {
-                        for (var cm : md.classMappings()) {
-                            if (cm instanceof ClassMapping.Relational r2
-                                    && java.util.Objects.equals(
-                                            ResolvedMapping.idOf(r2),
-                                            ie.setId())) {
-                                collectJoinNavigationsInPms(
-                                        r2.propertyMappings(), out, md);
-                                break;
-                            }
-                        }
-                    }
-                }
-                // Join / Column / EnumeratedColumn: Join handled by
-                // Pass 1; the others don't carry JoinNav.
-                case PropertyMapping.Join ignored -> { }
-                case PropertyMapping.Column ignored -> { }
-                case PropertyMapping.EnumeratedColumn ignored -> { }
-            }
-        }
-    }
 
     static void collectColumnsOf(String table, RelationalOperation op, Set<String> out) {
         if (op instanceof RelationalOperation.ColumnRef c && MappingNormalizer.canonicalTable(c.table()).equals(table)) {
@@ -953,7 +835,7 @@ final class JoinChainEmission {
         String vPhys = model.viewMainTable(hopDb, vd);
         // an unmapped target (no main table to name) ends the view's route: asked, not caught (the second audit of
         // PR #323, 2026-12-17: until then a model error caught as control flow)
-        LegacyMappingDefinition.TableReference tgtRef = MappingNormalizer.mainTableOrNull(md, targetClassFqn);
+        LegacyMappingDefinition.TableReference tgtRef = md.mainOf(targetClassFqn);
         if (tgtRef == null) {
             return null;
         }
@@ -1014,17 +896,16 @@ final class JoinChainEmission {
         return rowsKept(new Pipeline(relationRef(mainDb, mainTable, model, md), ledger, md.views(), md.names(),
                         mainDb, model),
                 jm,
-                nullSafe(fd.condition(), dbFqn, model), rcm.className(), mainDb, mainTable, model, md);
+                nullSafe(fd.condition(), dbFqn, model), mainDb, mainTable, model, md);
     }
 
     /** The rows an {@code (INNER)} filter keeps of the main table {@code p} starts from, each once for every row its
      *  joins find, with the table's own columns alone: a join a column writes is another join. */
     static SetNode rowsKept(Pipeline p, FilterMapping.JoinMediated filter, RelationalOperation condition,
-            @com.legend.base.Nullable String owner, String mainDb, String mainTable, ModelBuilder model,
+            String mainDb, String mainTable, ModelBuilder model,
             @com.legend.base.Nullable ResolvedMapping md) {
         SetNode.Row r = new SetNode.Row("irow");
-        emitJoinChain(p, filter.joins(), filter.sourceDb(), /* propName */ null, owner, mainDb, mainTable,
-                r, model, md, /* classTypedTerminus */ false);
+        emitJoinChain(p, filter.joins(), filter.sourceDb(), /* propName */ null, mainDb, mainTable, model, md);
         SetNode src = SetNodes.platform("filter", List.of(p.expr,
                 new SetNode.Lambda(List.of(r), List.of(
                         filterThroughJoins(p, filter, condition, r, mainDb, mainTable, model, md)))));

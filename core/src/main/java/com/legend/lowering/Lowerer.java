@@ -3158,7 +3158,27 @@ public final class Lowerer {
             }
             rows.add(cells);
         }
-        return SqlSelect.starOf(new SqlSource.Values(rows, names, alias, outputsOf(tds.info())));
+        return SqlSelect.starOf(new SqlSource.Values(rows, names, alias, holding(rows, outputsOf(tds.info()))));
+    }
+
+    /** {@code columns} as the cells written in {@code rows} have them: Pure's Decimal says no digits after the point, and a
+     *  database told of fewer than its cells have rounds what it computes from them. */
+    private static List<OutputCol> holding(List<List<SqlExpr>> rows, List<OutputCol> columns) {
+        List<OutputCol> out = new ArrayList<>(columns);
+        for (int i = 0; i < columns.size(); i++) {
+            OutputCol c = columns.get(i);
+            int scale = 0;
+            boolean written = c.type() instanceof SqlType.Decimal;
+            for (List<SqlExpr> row : rows) {
+                written &= row.get(i) instanceof SqlExpr.DecimalLit || row.get(i) instanceof SqlExpr.NullLit;
+                scale = row.get(i) instanceof SqlExpr.DecimalLit cell ? Math.max(scale, cell.value().scale()) : scale;
+            }
+            if (written) {
+                int most = Type.PrecisionDecimal.MAX_PRECISION;
+                out.set(i, new OutputCol(c.name(), new SqlType.Decimal(most, Math.min(most, scale)), c.nullable(), c.origin()));
+            }
+        }
+        return out;
     }
 
     // ==================================================================
@@ -3902,8 +3922,9 @@ public final class Lowerer {
     }
 
     /**
-     * Literal Integer args (ntile n, lag/lead offset) ride along; variable
-     * refs are the window params; a value that reads no row (a library word's
+     * Literal Integer args (ntile n, lag/lead offset) ride along; a variable
+     * that is one value is a query's parameter, lowered as any scalar, and any
+     * other is the window's own (its rows, its window, its row); a value that reads no row (a library word's
      * parameter, arithmetic over one: the frame offset's rule,
      * docs/TS_LIBRARY_DEFINES_THE_LANGUAGE_2026_10_31.md C1, S1d) lowered as
      * any scalar, the database's to compute; anything else is LOUD, never
@@ -3913,6 +3934,8 @@ public final class Lowerer {
         for (TypedSpec a : call.args()) {
             if (a instanceof TypedCInteger c) {
                 args.add(new SqlExpr.IntLit(c.value().longValue()));
+            } else if (a instanceof TypedVariable v && v.info().type() instanceof Type.Primitive) {
+                args.add(scalar(v, scopedResolver(base, null)));
             } else if (a instanceof TypedNativeCall && rowFree(a)) {
                 args.add(scalar(refusingFail(a), scopedResolver(base, null)));
             } else if (!(a instanceof TypedVariable)) {

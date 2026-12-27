@@ -422,6 +422,76 @@ public final class KnowledgeLayer {
         return null;
     }
 
+    /**
+     * Property {@code name} as seen from {@code cd}, into slot {@code at} of both arrays: {@link #propertyType}'s
+     * answer into {@code types} and {@link #propertyDef}'s into {@code stored}; each left null where there is none.
+     * One walk of the class's ancestors answers both: a mapping asks both of every line it holds.
+     */
+    public void declared(ClassDefinition cd, String name,
+            com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
+            ClassDefinition.@com.legend.base.Nullable PropertyDefinition[] stored, int at) {
+        declared(cd, name, types, stored, at, null);
+    }
+
+    /** Whether a stored property of the name is met, which ends the walk. An association's end does not: it gives
+     *  the type, and an ancestor may store a property of its name. */
+    private boolean declared(@com.legend.base.Nullable ClassDefinition cd, String name,
+            com.legend.protocol.@com.legend.base.Nullable TypeExpression[] types,
+            ClassDefinition.@com.legend.base.Nullable PropertyDefinition[] stored, int at,
+            java.util.@com.legend.base.Nullable Set<String> visited) {
+        if (cd == null || visited != null && !visited.add(cd.qualifiedName())) {
+            return false;
+        }
+        ClassDefinition.PropertyDefinition own = ownProperty(cd, name);
+        if (own != null) {
+            if (types[at] == null) {
+                types[at] = own.type();
+            }
+            stored[at] = own;
+            return true;
+        }
+        if (types[at] == null) {
+            types[at] = model.findAssociationProperty(cd.qualifiedName(), name).orElse(null);
+        }
+        if (cd.superClasses().isEmpty()) {
+            return false;
+        }
+        java.util.Set<String> climbed = climbing(cd, visited);
+        for (TypeExpression supType : cd.superClasses()) {
+            String sup = above(supType);   // superClassesBelowAny, read in place
+            if (sup != null && declared(superClass(cd, sup), name, types, stored, at, climbed)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** Whether {@code cd} itself declares a property {@code name}, a stored one or an association's end: what a
+     *  walk up from {@code cd} meets before any of an ancestor's. */
+    public boolean declaresItself(ClassDefinition cd, String name) {
+        return ownProperty(cd, name) != null || model.findAssociationProperty(cd.qualifiedName(), name).isPresent();
+    }
+
+    /** Whether {@code cd} extends {@code parent} and no other class: a property {@code cd} does not declare itself
+     *  is then the one {@code parent} has of the name. */
+    public boolean extendsOnly(ClassDefinition cd, ClassDefinition parent) {
+        ClassDefinition only = null;
+        for (TypeExpression supType : cd.superClasses()) {
+            String sup = above(supType);
+            if (sup == null) {
+                continue;
+            }
+            if (only != null) {
+                return false;
+            }
+            only = superClass(cd, sup);
+            if (only != parent) {
+                return false;
+            }
+        }
+        return only != null;
+    }
+
     /** The property {@code cd} itself declares under {@code name}, the first of that name, or null. A class of many
      *  properties is asked through an index of its names, made at its first lookup: a mapping asks once or more a
      *  line, and a scan of the class's properties for each made a wide class's mapping cost the square of its

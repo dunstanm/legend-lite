@@ -169,7 +169,7 @@ final class TdsChecker {
         return switch (typeName) {
             case "Integer" -> Type.Primitive.INTEGER;
             case "Float", "Number" -> Type.Primitive.FLOAT;
-            case "Decimal" -> new Type.PrecisionDecimal(Type.PrecisionDecimal.MAX_PRECISION, 0);
+            case "Decimal" -> Type.Primitive.DECIMAL;
             case "Boolean" -> Type.Primitive.BOOLEAN;
             case "String" -> Type.Primitive.STRING;
             case "StrictDate" -> Type.Primitive.STRICT_DATE;

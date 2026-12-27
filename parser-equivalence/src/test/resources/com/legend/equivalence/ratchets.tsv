@@ -165,7 +165,11 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java	10
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CaptureStressTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/CodeInAnElementByEditionTest.java	10
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/CompileFunctionTest.java	45
+
+own_corpus.matched:src/test/java/com/legend/compiler/spec/DataQualityRulesByEditionTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/ExactIntegerFoldTest.java	1
 
@@ -321,6 +325,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CypherDanglingEdgeTest.j
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/DatePartMappingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/DayOfWeekDatesIntegrationTest.java	5
@@ -374,6 +380,8 @@ own_corpus.matched:src/test/java/com/legend/integration/GroupAsAListTest.java	5
 own_corpus.matched:src/test/java/com/legend/integration/IncludeDataSpaceTest.java	17
 
 own_corpus.matched:src/test/java/com/legend/integration/IncludedExtendingSetTest.java	8
+
+own_corpus.matched:src/test/java/com/legend/integration/IncludedInheritanceRouteTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/integration/InheritanceIntegrationTest.java	7
 
@@ -557,7 +565,7 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
-own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	16
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	18
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 
@@ -601,7 +609,9 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
-own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	25
+own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
+
+own_corpus.matched:src/test/java/com/legend/normalizer/SetWalkTest.java	43
 
 own_corpus.matched:src/test/java/com/legend/normalizer/Step2FidelityTest.java	4
 
