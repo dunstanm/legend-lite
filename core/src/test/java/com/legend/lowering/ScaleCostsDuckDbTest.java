@@ -451,11 +451,11 @@ class ScaleCostsDuckDbTest {
                 Class s::N { k: String[0..1]; tags: String[*]; its: s::N[*]; n: s::N[0..1]; }
                 Class t::N { v: String[*]; }
                 ###Mapping
-                Mapping t::M ( *t::N: Pure { ~src s::N v: %s } )
+                Mapping t::M ( *t::N: Pure { ~src s::N v: $src.path } )
                 ###Runtime
                 Runtime t::RT { mappings: [ t::M ]; connections: [ ModelStore: [ json: #{ JsonModelConnection {
                     class: s::N; url: 'data:application/json,[{"k":"a"}]'; } }# ] ]; }
-                """.formatted(line)), "|t::N.all()->project(~[v: x|$x.v])").plan("t::RT").sql();
+                """.replace("$src.path", line)), "|t::N.all()->project(~[v: x|$x.v])").plan("t::RT").sql();
     }
 
     /** {@code n} levels of {@code SELECT *, c(k-2) + c(k-1) AS ck FROM (...) qk} over two copies of the age. */
