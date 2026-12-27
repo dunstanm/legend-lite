@@ -10,15 +10,15 @@ The places that need the user's word are marked **your word**.
 
 ## Where we are (2026-12-27)
 
-**Counts: 22 done, none in progress, 7 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+**Counts: 22 done, 1 in progress, 8 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
 
 **Part 1 is closed.** Its 17 items are done and on `main`: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633
 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`) and 710 (`aa582f1c`), each timed by itself: level or faster in every case
 (below). Against the build before this work, legend-engine's door is 7 to 18% faster and lite's 40 to 58%: the first
 table under "The numbers".
 
-**Next: part 2.** How it is to be built is with the user (2026-12-27: "Let's talk about the design for phase 2 before we
-implement"). Nothing of it is built until they answer.
+**Now: part 2,** as the design's amendment of 2026-12-27 orders it: item 2.1a first, then 2.1b, then the switch (2.2 to 2.7
+together).
 
 ## How this plan is kept
 
@@ -141,6 +141,8 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | # | Item | Old mechanism that goes | Share of a lite-door check today (JVM profile, trading / projects) | Status |
 |---|---|---|---|---|
 | 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
+| 2.1a | A line lite does not support refuses its own property, not its class (the design's amendment of 2026-12-27: the one answer that changes) | a set left unbound for one of its lines | none | **in progress** |
+| 2.1b | What writes a mapping goes through one set of building operations and looks inside nothing it built; every generated function stays the same | nodes made in place, in 15 files; the eight places that look inside one | none | not started |
 | 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
 | 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
 | 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | not started |
@@ -148,6 +150,10 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | 2.6 | A set that extends another is built from its parent's typed set by construction | `ExtendedSet` (comparing two functions as written); the normalizer's `extended` and `declaredAlike` | 4.1% / 2.4%, and 3.2% / 0% in the build | not started |
 | 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | not started |
 | 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **your word** (rule text) |
+
+Items 2.2 to 2.7 are one switch, in one pull request: a relational expression is a line's, a filter's, a view's or an
+association's alike, so what it is built as changes everywhere at once; and what a set shares with its parent is found by
+comparing the nodes that go.
 
 What is not known: how much of those shares goes. The design's spike measured typing at about a quarter of the cost
 where sets were built directly; that was scratch code on the plainest sets.

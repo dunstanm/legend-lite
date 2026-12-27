@@ -73,10 +73,50 @@ failure met at load that only the writing raised is kept as data (`Found`) and r
 What the four entries that type legend-engine's rules of a mapping ask (`M2mTypings`, `BoundDocument`: 33 calls)
 writes no function. It is read at legend-engine's door alone, once a mapping, and is not in the guard's count.
 
-**The next work is part 2**, once the user has settled its design. By samples of part 1's code on the JVM (60 checks at
+**The next work is part 2** (below). By samples of part 1's code on the JVM (60 checks at
 lite's door), what it replaces is 26% of a check of the projects model and 30% of the trading model's: a mapping's functions
 written, their rows, lines and constructions typed, a set compared with its parent. Only part of that goes, and how much is
 not known until item 2.2 is measured. Legend-engine's door, which writes few of a mapping's functions, gains 0 to 3%.
+
+## Part 2, as designed
+
+The signed design's step 2 with its amendment of 2026-12-27 (`docs/designs/2026-12-23-mapping-compile.md`), which says what
+and why. How, worked out on part 1's code:
+
+**A function is written when it is compiled, in one walk, and typed as it is written.** Today a mapping's functions are all
+written, as set nodes, when the first of them is needed; each is typed later from its nodes; and a set that extends another
+is compared with its parent, node by node, to find what the two share.
+
+1. *The operations.* One class in `compiler.spec`: the type-checker's rules on operands typed already, what `SetTyper`'s
+   cases call now. A row's variable is made from the rows it is one of, so it has their type; a value is written over it; the
+   two together are a function, closed against the type the call's parameter declares (`Overloads.closeLambda`), which must
+   give the variable the same type. A call whose function is known names it; one that turns on its operands' types (`plus`)
+   goes through the type-checker's rule.
+2. *A generated function's body is what writes it*, given the operations. It holds what the load found and nothing else.
+3. *The writing never looks inside what it is given back.* A guard holds it. The places that look today:
+   `GroupBySynthesis` (its grouped columns, a grouped row's navigation renamed), `MappingNormalizer`'s `line`, `decode` and
+   `declaredValue`, `RelOpTranslator.toOneAll`, `JoinChainEmission.filterThroughJoins`. Each has its fact at load: a column's
+   name and whether it holds one value, a literal written on the relational operation, the row a table is read by.
+4. *What lite cannot write.* A line's gap is its property's (`NewChecker.bind`), a gap of the rows the function's own. Every
+   set is bound, so no mapping's table waits on the writing.
+5. *A set that extends another* takes its parent's typed parts where its walk makes the same step: its hops while they are
+   its parent's in the same order, by the join each takes; a line whose resolution is its parent's own, where their rows are
+   of one type. Nothing is compared as written.
+
+**The order that keeps each step provable.** Item 2.1b puts the operations in with the nodes of today as what they answer.
+That settles the order things are written in (the rows before the variable that is one of them, a pipeline complete before
+a line reads it) while every generated function can still be compared as it is. The switch then changes what the operations
+answer and when a function is written, and little of the code that calls them.
+
+**To watch.** Fresh names are numbered in the order things are typed. A construction and a call of a function of the model
+have an identity of their own (`Evaluation`, `TypedUserCall.origin`), a set's own even where its parent's typed part is
+taken. A property two lines write keeps the last, and a data type's is refused (`MappingNormalizer.putField`). An expression
+a person wrote names a row by its own names: what each stands for is handed to the type-checker, which asks it for a
+property (`SetNode.View` today).
+
+**Not chosen.** *The writing generic in what it builds, nodes or types*: two ways to build at once, one of them only to be
+deleted. *A second walk that types nothing*, to find what lite cannot write before a function is compiled: item 2.1a makes
+it needless. *Typing where the mapping is expanded*: a query would type every set of a mapping it reads one of.
 
 ## How a change is checked
 
