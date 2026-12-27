@@ -181,7 +181,7 @@ public final class AccessPointPlanner {
         TypedQuery read = Compiler.queryResolved(ctx, DataProductAccessor.withItsOwnParameters(product, point.id(),
                 point.func().parameters()));
         PlanMaker.Read planned = PlanMaker.readOfAFunction(read, deployment);
-        SqlQuery body = ofTheirEnumerations(ctx, planned.statement(), read.parameters());
+        SqlQuery body = asTheirParametersTake(ctx, planned.statement(), read.parameters());
         if (body == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult rows)) {
             throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
                     "the access point " + path + " is not read by one statement on "
@@ -211,12 +211,17 @@ public final class AccessPointPlanner {
                 : new SqlDdl.CreateFunction(schema, name, parameters, columns, comment, body, raises);
     }
 
-    /** {@code body} where each read of a parameter that is an enumeration's value refuses a text that is none of them: lite's
-     *  own read refuses it as it is given, and a function's reader gives whatever text they like. */
-    private static @Nullable SqlQuery ofTheirEnumerations(ModelContext ctx, @Nullable SqlQuery body,
+    /** {@code body} where each read of a parameter refuses what lite's own read refuses as it is given, and a function's
+     *  reader can give all the same: for an enumeration's value a text that is none of them, for a list of at least one value
+     *  an empty one. */
+    private static @Nullable SqlQuery asTheirParametersTake(ModelContext ctx, @Nullable SqlQuery body,
             List<QueryParameters.Declared> parameters) {
         Map<String, SqlExpr> checked = new LinkedHashMap<>();
+        Set<String> least = new LinkedHashSet<>();
         for (QueryParameters.Declared p : parameters) {
+            if (p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null && b.lower() > 0) {
+                least.add(p.name());
+            }
             if (!(p.type() instanceof Type.EnumType)) {
                 continue;
             }
@@ -228,10 +233,22 @@ public final class AccessPointPlanner {
                             new SqlExpr.StringLit(p.name()), new SqlExpr.StringLit(p.pureType()),
                             new SqlExpr.StringLit(String.join(", ", values))))), SqlExpr.Reason.RAISE));
         }
-        return body == null || checked.isEmpty() ? body : new SqlRewriter() {
+        return body == null || checked.isEmpty() && least.isEmpty() ? body : new SqlRewriter() {
             @Override
             protected SqlExpr expr(SqlExpr e) {
-                return e instanceof SqlExpr.PlanParam p && checked.containsKey(p.name()) ? checked.get(p.name()) : e;
+                if (e instanceof SqlExpr.PlanParam p) {
+                    return checked.getOrDefault(p.name(), e);
+                }
+                SqlExpr.PlanParam list = e.children().stream().map(this::given).filter(java.util.Objects::nonNull).findFirst()
+                        .orElse(null);
+                return list == null ? e : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.GREATER,
+                        SqlExpr.Call.of(SqlFn.LIST_LENGTH, list), new SqlExpr.IntLit(0)), e)), SqlExpr.Call.of(SqlFn.ERROR,
+                        new SqlExpr.RaiseText(RaiseKind.PARAMETER_WITHOUT_A_VALUE, List.of(new SqlExpr.StringLit(list.name())))),
+                        SqlExpr.Reason.RAISE);
+            }
+
+            private SqlExpr.@Nullable PlanParam given(SqlExpr e) {
+                return e instanceof SqlExpr.PlanParam p && least.contains(p.name()) ? p : null;
             }
         }.rewrite(body);
     }
@@ -241,7 +258,8 @@ public final class AccessPointPlanner {
     private static SqlType argument(String path, QueryParameters.Declared p) {
         boolean one = p.multiplicity() instanceof Multiplicity.Bounded b && Integer.valueOf(1).equals(b.upper());
         boolean many = p.multiplicity() instanceof Multiplicity.Bounded b && b.upper() == null;
-        SqlType type = one && p.type() instanceof Type.EnumType ? SqlType.Scalar.VARCHAR : !(p.type() instanceof Type.Primitive primitive) || !one && !many ? null : one ? TAKEN.get(primitive)
+        SqlType type = one && p.type() instanceof Type.EnumType ? SqlType.Scalar.VARCHAR
+                : !(p.type() instanceof Type.Primitive primitive) || !one && !many ? null : one ? TAKEN.get(primitive)
                 : LISTED.contains(primitive) ? new SqlType.Array(java.util.Objects.requireNonNull(TAKEN.get(primitive))) : null;
         if (type == null) {
             throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,

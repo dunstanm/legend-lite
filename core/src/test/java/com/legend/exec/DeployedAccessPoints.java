@@ -615,6 +615,29 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A list that takes at least one value refuses an empty one and none, wherever it is read, as lite's own query does. */
+    @Test
+    void aFunctionsListOfAtLeastOneRefusesAnEmptyOne() throws Exception {
+        Project p = new Project(database(), "within: LH(desks: String[1..*]|" + FILL + "->filter(x|$x.SYMBOL->in($desks))"
+                + "->select(~[ID])), without: LH(desks: String[1..*]|" + FILL + "->filter(x|!($x.SYMBOL->in($desks)))->select(~[ID])),"
+                + " longer: LH(desks: String[1..*]|" + FILL + "->filter(x|$desks->size() > 1)->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> answers = Map.of("within", List.of("1", "2", "5"), "without", List.of("3", "4", "6", "7", "8", "9"),
+                "longer", List.of());
+        for (Map.Entry<String, List<String>> point : answers.entrySet()) {
+            String function = p.deployed(point.getKey());
+            assertEquals(point.getValue(), inOrder(p.query("|#P{" + p.point(point.getKey()) + "(['IBM'])}#")), point.getKey());
+            assertEquals(point.getValue(), p.read(UTC, "ID", called(function, list("'IBM'"))), point.getKey());
+            assertThrows(RuntimeException.class, () -> p.query("|#P{" + p.point(point.getKey()) + "([])}#"), point.getKey());
+            for (String empty : List.of(emptyList(), noList())) {
+                String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(function, empty)),
+                        point.getKey() + " of " + empty).getMessage());
+                assertTrue(said.contains("nothing is given for desks, which takes at least one value"), said);
+            }
+        }
+    }
+
     /** A view and a function read a class as it was known on a day: the rows of the last batch that had ended by then, each
      *  ingest's its own, and none before the first. */
     @Test
