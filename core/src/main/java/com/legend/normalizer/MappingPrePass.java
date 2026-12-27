@@ -67,7 +67,7 @@ final class MappingPrePass {
                                 throw found.first();
                             }
                             validated.put(md.qualifiedName(), found);
-                            return r;
+                            return r.withDeclared(found.declared());
                         }));
             } catch (ModelException e) {
                 wall(md.qualifiedName(), e, wallSink);
@@ -95,7 +95,8 @@ final class MappingPrePass {
                     found.associations().forEach((i, e) ->
                             associationReasons.put(i, String.valueOf(e.getMessage())));
                     return r.withInvalid(reasons, associationReasons,
-                            java.util.Objects.requireNonNull(found.expansionMapping()));
+                            java.util.Objects.requireNonNull(found.expansionMapping()), found.resolved(),
+                            found.resolvedAssociations());
                 }));
             } catch (ModelException e) {
                 wall(name, e, wallSink);
@@ -135,7 +136,7 @@ final class MappingPrePass {
         // construction and asks its closure questions of that record
         ResolvedMapping r = new ResolvedMapping(surface, surface, declaredKeys, Map.of(),
                 MappingClosures.of(model).closure(surface.qualifiedName()), views,
-                names.of(surface.qualifiedName()));
+                names.of(surface.qualifiedName()), AssociationSynthesis.associations(surface, model));
         r = r.withMapping(resolveExtends(r, model));
         r = r.withMapping(ImplicitInheritance.apply(r, model));
         // Pre-pass: IMPORT-SCOPE store-ref qualification (see
@@ -166,7 +167,7 @@ final class MappingPrePass {
         // set-ids resolve within this mapping AND its includes (transitive,
         // own definitions win) — extends [set] across an include is the
         // union::extend corpus family's normal shape
-        Map<String, ClassMapping> bySetId = new HashMap<>(r.visibleSets());
+        Map<String, ClassMapping> bySetId = r.visibleSets();
         List<ClassMapping> rewritten = new ArrayList<>(md.classMappings().size());
         for (ClassMapping cm : md.classMappings()) {
             if (cm.extendsSetId() == null) {
