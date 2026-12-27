@@ -69,7 +69,11 @@ class FallbackLedgerTest {
             // column read in a view: the table's column of that name beside the view, which there is almost never
             // (ResolvedSet.java, 0 -> 1). The package's total stays 30
             Map.entry("ResolvedSet.java", 1),
-            Map.entry("ResolvedPure.java", 1),
+            // 2026-12-27, a property with no line is its source's (docs/records/parity-program-2026-12-23/
+            // MODEL-TO-MODEL-PLAN.md, step 2a): what a Pure set takes of its source class is found where its lines are
+            // resolved. That class, which the model may lack or which may be none (refused by its name where a query
+            // reaches the set, so there is nothing to take), is met there (1 -> 2). The package's total goes from 26 to 27
+            Map.entry("ResolvedPure.java", 2),
             // 2026-12-24, a filter through joins reads the table its joins end at: a view's filter refused by the
             // table its joins end at takes no empty answer now (4 -> 3)
             // 2026-12-25, the single walk of a relational set (PR #628): the build's two steps that emitted a
