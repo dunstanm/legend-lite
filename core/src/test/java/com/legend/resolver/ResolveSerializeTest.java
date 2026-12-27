@@ -11,12 +11,14 @@ import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
+import java.time.Duration;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTimeoutPreemptively;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
@@ -81,7 +83,11 @@ class ResolveSerializeTest {
     }
 
     private String graph(String query) {
-        Lean.Result r = Lean.run(MODEL, query, "m::RT", conn);
+        return graph(MODEL, query);
+    }
+
+    private String graph(String model, String query) {
+        Lean.Result r = Lean.run(model, query, "m::RT", conn);
         assertEquals(com.legend.executionplan.ExecutionPlan.TdsResult.Shape.OBJECTS, r.shape(),
                 "a serialize/bare-class root must produce the GRAPH shape");
         return r.json();
@@ -180,6 +186,31 @@ class ResolveSerializeTest {
                 }
             }
         }
+    }
+
+    @Test
+    @DisplayName("a class merged from two sets of a class that is merged itself, eight deep: each layer's lists are asked once")
+    void mergedClassesOnTopOfEachOther() {
+        StringBuilder classes = new StringBuilder();
+        StringBuilder sets = new StringBuilder();
+        String from = "m::Firm";
+        for (int i = 1; i <= 8; i++) {
+            String layer = "m::Layer" + i;
+            classes.append("Class ").append(layer).append(" { legal: String[1]; }\n");
+            sets.append("*").append(layer).append(": Operation { meta::pure::router::operations::"
+                    + "union_OperationSetImplementation_1__SetImplementation_MANY_(acme" + i + ", others" + i + ") }\n");
+            for (List<String> set : List.of(List.of("acme", "=="), List.of("others", "!="))) {
+                sets.append(layer).append("[").append(set.get(0)).append(i).append("]: Pure { ~src ").append(from)
+                        .append(" ~filter $src.legal ").append(set.get(1)).append(" 'ACME' legal: $src.legal }\n");
+            }
+            from = layer;
+        }
+        String model = MODEL.replace("Class m::Office", classes + "Class m::Office")
+                .replace("*m::Office:", sets + "*m::Office:");
+        String query = "m::Layer8.all()->sortBy(f|$f.legal)->take(2)->serialize(#{m::Layer8{legal}}#)";
+        // a check that asks every layer more than once asks the lowest tens of thousands of times here
+        assertEquals("[{\"legal\":\"ACME\"},{\"legal\":\"Empty Corp\"}]",
+                assertTimeoutPreemptively(Duration.ofSeconds(60), () -> graph(model, query)));
     }
 
     private void assertRefused(String query) {

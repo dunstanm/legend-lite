@@ -1176,7 +1176,7 @@ public final class ClassSources {
         }
         return new StoreResolver.Context(sourceMapping(set.from().fqn(), set.mappingFqn(), itself, context),
                 context.runtimeFqn(), context.chainMappings(), context.jsonSources(), context.constructedScope(),
-                context.executedExtent(), context.extentFrame());
+                context.executedExtent(), context.extentFrame(), context.alone());
     }
 
     /** The stored property of its source that {@code line}, of a set read in {@code context}, reads though the source's

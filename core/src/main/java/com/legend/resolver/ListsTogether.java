@@ -152,22 +152,37 @@ final class ListsTogether {
      *  union's one table. */
     private boolean ofEachObject(TypedSpec read, Together t, StoreResolver.Context context) {
         boolean ofItsRow = true;
-        for (TypedSpec list : t.lists()) {
-            TypedSpec one = list;
-            for (TypedSpec op : t.onAll()) {
-                ofItsRow &= !FlattenOps.cuts(op) || oneRowEach(answer(on(read, one), t, context));
-                one = on(op, one);
-            }
-            if (!(read instanceof TypedProject)) {
-                answer(new TypedSerialize(new TypedGraphFetch(one, List.of(), one.info()), List.of(), Optional.empty(),
-                        ExprType.one(Type.Primitive.STRING)), t, context);
-            }
-            ofItsRow &= t.onAll().isEmpty() || oneRowEach(answer(on(read, one), t, context));
+        for (int done = 0; done < t.onAll().size(); done++) {
+            ofItsRow &= !FlattenOps.cuts(t.onAll().get(done)) || oneRowEach(alone(read,
+                    new Together(t.lists(), t.union(), t.onAll().subList(0, done)), context));
         }
+        if (!(read instanceof TypedProject)) {
+            TypedSpec objects = t.lists().get(0);
+            alone(new TypedSerialize(new TypedGraphFetch(objects, List.of(), objects.info()), List.of(), Optional.empty(),
+                    ExprType.one(Type.Primitive.STRING)), t, context);
+        }
+        ofItsRow &= t.onAll().isEmpty() || oneRowEach(alone(read, t, context));
         if (!ofItsRow && (t.union() == null || !isOfOneTable(read, t.union()))) {
             throw refused(OF_A_CUT);
         }
         return ofItsRow;
+    }
+
+    /** The answer to {@code n} of one of {@code t}'s lists alone, sorted and cut as all of them are: of one whose rows are
+     *  not one an object, where there is one. The lists that it is itself put together of are each asked alone too, once. */
+    private TypedSpec alone(TypedSpec n, Together t, StoreResolver.Context context) {
+        TypedSpec told = null;
+        for (TypedSpec list : t.lists()) {
+            TypedSpec one = list;
+            for (TypedSpec op : t.onAll()) {
+                one = on(op, one);
+            }
+            TypedSpec answer = answer(on(n, one), t, context.withAlone(true));
+            if (told == null || oneRowEach(told)) {
+                told = answer;
+            }
+        }
+        return Objects.requireNonNull(told);
     }
 
     /** Whether each of the objects that a cut leaves is one of {@code rows}; refused where a list is joined to them. */
@@ -341,6 +356,9 @@ final class ListsTogether {
     // ---- what is asked of them -------------------------------------------
 
     private @Nullable TypedSpec project(TypedProject p, Together t, StoreResolver.Context context) {
+        if (context.alone()) {
+            return alone(p, t, context);
+        }
         if (t.onAll().isEmpty()) {
             TypedSpec rows = each(t, p.info(), l -> answer(on(p, l), t, context));
             return t.union() == null ? rows : named(rows);   // a union's is the table of one class
@@ -449,6 +467,9 @@ final class ListsTogether {
     // ---- objects as they are written ---------------------------------------
 
     private @Nullable TypedSpec graph(TypedSerialize s, Together t, StoreResolver.Context context) {
+        if (context.alone()) {
+            return alone(s, t, context);
+        }
         if (!ofEachObject(s, t, context)) {
             return null;
         }

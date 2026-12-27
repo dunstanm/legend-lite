@@ -361,31 +361,33 @@ public final class StoreResolver {
      * that binds the class wins; zero or several binders is loud (plan
      * audit catch 1's precedence rule). A null {@code chainMappings} or
      * {@code jsonSources}: the query says none, and the runtime's own are read.
+     * {@code alone}: {@link ListsTogether} only asks whether several lists may
+     * be put together, so each of them is planned by itself.
      */
     record Context(@com.legend.base.Nullable String explicitMapping,
             @com.legend.base.Nullable String runtimeFqn, @com.legend.base.Nullable List<String> chainMappings,
             @com.legend.base.Nullable Map<String, String> jsonSources,
             @com.legend.base.Nullable String constructedScope,
-            boolean executedExtent, @com.legend.base.Nullable String extentFrame) {
+            boolean executedExtent, @com.legend.base.Nullable String extentFrame, boolean alone) {
         Context(@com.legend.base.Nullable String explicitMapping,
                 @com.legend.base.Nullable String runtimeFqn, @com.legend.base.Nullable List<String> chainMappings,
                 @com.legend.base.Nullable Map<String, String> jsonSources,
                 @com.legend.base.Nullable String constructedScope) {
-            this(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, false, null);
+            this(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, false, null, false);
         }
         /** The planned class frame whose CTE is the extent's root table
          * (TypedFrom.extentFrame — lean ladder rung 12). */
         Context withExtentFrame(@com.legend.base.Nullable String frame) {
             return java.util.Objects.equals(frame, extentFrame) ? this
                     : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources,
-                            constructedScope, executedExtent, frame);
+                            constructedScope, executedExtent, frame, alone);
         }
         Context(@com.legend.base.Nullable String explicitMapping,
                 @com.legend.base.Nullable String runtimeFqn) { this(explicitMapping, runtimeFqn, null, null, null); }
         Context withConstructedScope(@com.legend.base.Nullable String scope) {
             return java.util.Objects.equals(scope, constructedScope) ? this
                     : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, scope, executedExtent,
-                            extentFrame);
+                            extentFrame, alone);
         }
         /** What a class source is read in: everything but the facts of the one extent a query asks for. */
         Context ofSources() {
@@ -395,7 +397,13 @@ public final class StoreResolver {
          * (TypedFrom.executedExtent — batch 78). */
         Context withExecutedExtent(boolean extent) {
             return extent == executedExtent ? this
-                    : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, extent, extentFrame);
+                    : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, extent,
+                            extentFrame, alone);
+        }
+        Context withAlone(boolean each) {
+            return each == alone ? this
+                    : new Context(explicitMapping, runtimeFqn, chainMappings, jsonSources, constructedScope, executedExtent,
+                            extentFrame, each);
         }
         static final Context NONE = new Context(null, null);
         static Context ofMapping(String fqn) { return new Context(fqn, null); }
