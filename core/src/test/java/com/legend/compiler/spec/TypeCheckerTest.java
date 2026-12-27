@@ -4,7 +4,6 @@ import com.legend.error.TypeInferenceException;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
-import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedConcatenate;
@@ -129,12 +128,8 @@ class TypeCheckerTest {
     private static final String T_PERSON = "#>{test::PersonDatabase.T_PERSON}#";
 
     private static TypedSpec typeQuery(String query) {
-        return typeQuery(query, Env.empty());
-    }
-
-    private static TypedSpec typeQuery(String query, Env env) {
         ModelContext ctx = Compiler.compileModel(DB_MODEL);
-        return new SpecCompiler(ctx).typeBody(com.legend.compiler.NameResolver.resolveQuery(com.legend.testing.Own.spec(query)), env, Expected.infer());
+        return new SpecCompiler(ctx).typeBody(com.legend.compiler.NameResolver.resolveQuery(com.legend.testing.Own.spec(query)), Env.empty(), Expected.infer());
     }
 
     private static Type.RelationType schemaOf(TypedSpec node) {
@@ -397,17 +392,6 @@ class TypeCheckerTest {
         assertEquals(new Multiplicity.Bounded(0, 0), column(typeQuery(none + "->concatenate(" + none + ")"), "a"),
                 "two empty branches stay empty");
         assertEquals(Multiplicity.Bounded.ONE, column(typeQuery(some + "->concatenate(" + some + ")"), "a"));
-    }
-
-    @Test
-    void concatenateHoldsTheDigitsOfBothDecimals() {
-        String one = "#TDS\n d:Decimal\n 1.5\n#";
-        String three = "#TDS\n d:Decimal\n 2.125\n#";
-        String handed = one + "->extend(~e: x | $handed)->select(~e)";
-        assertEquals(new Type.PrecisionDecimal(38, 3), columnType(schemaOf(typeQuery(one + "->concatenate(" + three + ")")), "d"));
-        assertEquals(new Type.PrecisionDecimal(38, 3), columnType(schemaOf(typeQuery(three + "->concatenate(" + one + ")")), "d"));
-        assertEquals(Type.Primitive.DECIMAL, columnType(schemaOf(typeQuery(one + "->concatenate(" + handed + ")",
-                Env.empty().with("handed", ExprType.one(Type.Primitive.DECIMAL)))), "d"));
     }
 
     private static Multiplicity column(TypedSpec relation, String name) {
@@ -787,9 +771,9 @@ class TypeCheckerTest {
         // never the signature's Relation<Any> placeholder.
         TypedSpec n = typeQuery("""
                 #TDS
-                  id:Integer, name, score:Float
-                  1, joe, 1.5
-                  2, bob, 2.5
+                  id:Integer, name, score:Float, price:Decimal
+                  1, joe, 1.5, 1.25
+                  2, bob, 2.5, 7
                 #""");
         TypedTds tds = assertInstanceOf(TypedTds.class, n);
         assertEquals(2, tds.rows().size());
@@ -797,31 +781,7 @@ class TypeCheckerTest {
         assertEquals(Type.Primitive.INTEGER, columnType(rt, "id"));
         assertEquals(Type.Primitive.STRING, columnType(rt, "name"), "inferred from 'joe'");
         assertEquals(Type.Primitive.FLOAT, columnType(rt, "score"));
-    }
-
-    @Test
-    void tdsDecimalColumnHasItsCellsDigits() {
-        Type.RelationType rt = schemaOf(typeQuery("""
-                #TDS
-                  d:Decimal, whole:Decimal, none:Decimal
-                  1.5, 7, null
-                  2.25D, 1E3, null
-                  null, 100, null
-                #"""));
-        assertEquals(new Type.PrecisionDecimal(38, 2), columnType(rt, "d"));
-        assertEquals(new Type.PrecisionDecimal(38, 0), columnType(rt, "whole"));
-        assertEquals(new Type.PrecisionDecimal(38, 0), columnType(rt, "none"));
-    }
-
-    @Test
-    void tdsRefusesADecimalCellThatIsNoNumber() {
-        TypeInferenceException e = assertThrows(TypeInferenceException.class, () -> typeQuery("""
-                #TDS
-                  d:Decimal
-                  1.5
-                  abc
-                #"""));
-        assertEquals("the TDS cell 'abc' of the Decimal column 'd' is no number", e.getMessage());
+        assertEquals(Type.Primitive.DECIMAL, columnType(rt, "price"), "with no digits, as Pure has it");
     }
 
     @Test

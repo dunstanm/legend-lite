@@ -44,16 +44,16 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
     }
 
     /**
-     * The info of a concatenate of {@code left} and {@code right} at {@code m}: when both are relations, the left's
-     * carrier and names, each common column's type as {@link #united} says and its stamp the union of both sides' (a
-     * column beyond the common prefix keeps the left's, as the arity rule in {@code ConcatenateChecker} says);
-     * otherwise the left's type. Every builder of a relation concatenate takes it, the typer's and the resolver's
-     * rebuilds alike: until 2026-10-14 each took one side's schema whole, stamps included, so a NULL-constant first
-     * branch ({@code []->cast(@String)}, [0..0]) stamped the united column always-empty and an enclosing test of it
-     * folded away (the tenth line's find, from both islands). A legacy TDS's concatenate is a legacy TDS (the left's
-     * carrier, {@code TabularDataSet<schema>}, as legend-engine's {@code concatenate(TabularDataSet,
-     * TabularDataSet):TabularDataSet}): until 2026-12-21 the union dropped the TDS, and a chained TDS concatenate was
-     * read as two Relations (PR #407's third audit, its must-fix C).
+     * The info of a concatenate of {@code left} and {@code right} at {@code m}: when both are relations, the
+     * left's carrier, names and types with each common column's stamp the union of both sides' (a column beyond
+     * the common prefix keeps the left's, as the arity rule in {@code ConcatenateChecker} says); otherwise the
+     * left's type. Every builder of a relation concatenate takes it, the typer's and the resolver's rebuilds
+     * alike: until 2026-10-14 each took one side's schema whole, stamps included, so a NULL-constant first
+     * branch ({@code []->cast(@String)}, [0..0]) stamped the united column always-empty and an enclosing test
+     * of it folded away (the tenth line's find, from both islands). A legacy TDS's concatenate is a legacy TDS
+     * (the left's carrier, {@code TabularDataSet<schema>}, as legend-engine's {@code concatenate(TabularDataSet,
+     * TabularDataSet):TabularDataSet}): until 2026-12-21 the union dropped the TDS, and a chained TDS concatenate
+     * was read as two Relations (PR #407's third audit, its must-fix C).
      */
     public static ExprType unionInfo(TypedSpec left, TypedSpec right, Multiplicity m) {
         Type leftType = left.info().type();
@@ -67,7 +67,7 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
         for (int i = 0; i < ls.columns().size(); i++) {
             Type.Column lc = ls.columns().get(i);
             cols.add(i < common
-                    ? new Type.Column(lc.name(), united(lc.type(), rs.columns().get(i).type()),
+                    ? new Type.Column(lc.name(), lc.type(),
                             Multiplicity.union(lc.multiplicity(), rs.columns().get(i).multiplicity()))
                     : lc);
         }
@@ -77,14 +77,5 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
         }
         return new ExprType(new Type.GenericType(g.rawFqn(),
                 List.of(new Type.RelationType(cols, ls.dynamicColumns())), g.multArguments()), m);
-    }
-
-    /** What a united column holds: the left's type, and of two decimals the digits of both, or no number of digits where
-     *  the right's says none. */
-    private static Type united(Type left, Type right) {
-        if (!(left instanceof Type.PrecisionDecimal l)) {
-            return left;
-        }
-        return right instanceof Type.PrecisionDecimal r ? l.holding(r) : right == Type.Primitive.DECIMAL ? right : left;
     }
 }

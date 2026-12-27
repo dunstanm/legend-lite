@@ -232,16 +232,6 @@ public sealed interface Type permits
             return Primitive.DECIMAL;
         }
 
-        /** The type that holds the values of both: the most digits before the point that either has, and the most after it.
-         *  Where those are more than {@link #MAX_PRECISION}, the ones after the point stay: a value too large is refused
-         *  then, where one cut short would be another number. */
-        public PrecisionDecimal holding(PrecisionDecimal other) {
-            int after = Math.max(scale, other.scale);
-            int before = Math.max(precision - scale, other.precision - other.scale);
-            return new PrecisionDecimal(Math.max(Math.max(precision, other.precision),
-                    Math.min(MAX_PRECISION, before + after)), after);
-        }
-
         // ----------------------------------------------------------------
         // Decimal arithmetic precision/scale derivation &mdash; the universal
         // MS-SQL &rarr; Hive &rarr; Spark &rarr; Calcite lineage (a LegendLite

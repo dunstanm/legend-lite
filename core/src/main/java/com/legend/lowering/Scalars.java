@@ -2985,7 +2985,8 @@ final class Scalars {
                     Double.parseDouble(stripDecimalSuffix(cell))), SqlType.Scalar.DOUBLE, SqlExpr.Reason.DECLARED);
         }
         if (type == Type.Primitive.DECIMAL || type instanceof Type.PrecisionDecimal) {
-            return new SqlExpr.DecimalLit(com.legend.compiler.spec.typed.TypedTds.decimal(cell));
+            return new SqlExpr.DecimalLit(
+                    new java.math.BigDecimal(stripDecimalSuffix(cell)));
         }
         if (type == Type.Primitive.BOOLEAN) {
             return new SqlExpr.BoolLit(Boolean.parseBoolean(cell));

@@ -3158,7 +3158,27 @@ public final class Lowerer {
             }
             rows.add(cells);
         }
-        return SqlSelect.starOf(new SqlSource.Values(rows, names, alias, outputsOf(tds.info())));
+        return SqlSelect.starOf(new SqlSource.Values(rows, names, alias, holding(rows, outputsOf(tds.info()))));
+    }
+
+    /** {@code columns} as the cells written in {@code rows} have them: Pure's Decimal says no digits after the point, and a
+     *  database told of fewer than its cells have rounds what it computes from them. */
+    private static List<OutputCol> holding(List<List<SqlExpr>> rows, List<OutputCol> columns) {
+        List<OutputCol> out = new ArrayList<>(columns);
+        for (int i = 0; i < columns.size(); i++) {
+            OutputCol c = columns.get(i);
+            int scale = 0;
+            boolean written = c.type() instanceof SqlType.Decimal;
+            for (List<SqlExpr> row : rows) {
+                written &= row.get(i) instanceof SqlExpr.DecimalLit || row.get(i) instanceof SqlExpr.NullLit;
+                scale = row.get(i) instanceof SqlExpr.DecimalLit cell ? Math.max(scale, cell.value().scale()) : scale;
+            }
+            if (written) {
+                int most = Type.PrecisionDecimal.MAX_PRECISION;
+                out.set(i, new OutputCol(c.name(), new SqlType.Decimal(most, Math.min(most, scale)), c.nullable(), c.origin()));
+            }
+        }
+        return out;
     }
 
     // ==================================================================

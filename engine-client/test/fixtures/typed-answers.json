@@ -102,21 +102,6 @@
    }]
   },
   {
-   "name": "two written tables' Decimals, one's of more digits, together and summed",
-   "query": "|#TDS\n  d:Decimal\n  1.5\n#->concatenate(#TDS\n  d:Decimal\n  2.125\n#)->groupBy(~[], ~[total: r|$r.d : y|$y->sum()])",
-   "shape": "RELATION",
-   "columns": [["total", "Decimal"]],
-   "rows": [
-    ["3.625"]
-   ],
-   "snowflake": [{
-    "rowType": [{"name": "total", "type": "fixed", "scale": 3}],
-    "data": [
-     ["3.625"]
-    ]
-   }]
-  },
-  {
    "name": "averages of the rows so far",
    "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
    "shape": "RELATION",

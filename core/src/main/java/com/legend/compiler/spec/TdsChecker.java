@@ -13,7 +13,6 @@ import com.legend.compiler.spec.typed.TypedTds;
 import com.legend.protocol.spec.AppliedFunction;
 import com.legend.protocol.spec.CString;
 
-import java.math.BigDecimal;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -92,8 +91,7 @@ final class TdsChecker {
 
         List<Type.Column> columns = new ArrayList<>(names.size());
         for (int c = 0; c < names.size(); c++) {
-            Type type = types.get(c) == null ? inferredType(rows, c)
-                    : types.get(c) == Type.Primitive.DECIMAL ? decimalType(rows, c, names.get(c)) : types.get(c);
+            Type type = types.get(c) != null ? types.get(c) : inferredType(rows, c);
             // HONEST multiplicity: a column whose DATA carries null cells
             // is [0..1] — typing it [1] hid the null-safe equality arms
             // (engine nullSafeEqualsOperation: [0..1]==[0..1] joins/
@@ -194,32 +192,6 @@ final class TdsChecker {
         };
     }
 
-    /** Whether {@code cell} holds no value, whatever its column's type. */
-    private static boolean empty(String cell) {
-        return cell.isEmpty() || cell.equals("null") || cell.equals("TDSNull");
-    }
-
-    /** The type of a Decimal column: as a decimal literal's, of the digits after the point that its cells have, the most
-     *  that any does. A database is told to keep no more. */
-    private static Type decimalType(List<List<String>> rows, int col, String name) {
-        BigDecimal finest = BigDecimal.ZERO;
-        for (List<String> row : rows) {
-            String cell = row.get(col);
-            if (empty(cell)) {
-                continue;
-            }
-            BigDecimal value;
-            try {
-                value = TypedTds.decimal(cell);
-            } catch (NumberFormatException e) {
-                throw new TypeInferenceException("the TDS cell '" + cell + "' of the Decimal column '" + name + "' is no"
-                        + " number", e);
-            }
-            finest = value.scale() > finest.scale() ? value : finest;
-        }
-        return Typer.decimalType(finest);
-    }
-
     /** Whether {@code cell} is a double to Deephaven CSV's parser (real pure's TDS inference): a point or an exponent,
      *  or Java's float-literal type suffix ({@code 21d}, {@code 41.14d}: its double parser reads Java's
      *  {@code Double.valueOf} syntax). The reference types such a column Float -- the PCT's
@@ -239,7 +211,7 @@ final class TdsChecker {
             // 'null' cells are NEUTRAL — they fit every type, so a later
             // JSON-shaped cell may still make the column Variant (the
             // "null" / "[1,2,3]" mixed-payload PCT shape).
-            if (empty(v)) {
+            if (v.isEmpty() || v.equals("null") || v.equals("TDSNull")) {
                 continue;
             }
             if (v.matches("[+-]?\\d+")) {
