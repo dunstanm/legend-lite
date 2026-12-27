@@ -444,11 +444,11 @@ class AccessPointPlannerTest {
     void whatIsRefusedByName() {
         String rows = "#I{t::Trades.TRADE}#->latest()";
         String parameter = "a function's parameter is one value or none of a String, an Integer, a Float, a Decimal, a Number,"
-                + " a Boolean, a StrictDate, a DateTime or a Date, or a list of String, Integer or StrictDate";
+                + " a Boolean, a StrictDate, a DateTime, a Date or an enumeration, or a list of String, Integer or StrictDate";
         refused(NotImplementedException.class, "the access point t::Desk.p takes xs: Boolean[*], and " + parameter,
                 "p: LH(xs: Boolean[*]|" + rows + "->filter(t|($t.ID > 1)->in($xs)))");
-        refused(NotImplementedException.class, "takes side: t::Side[1], and " + parameter,
-                "p: LH(side: t::Side[1]|" + rows + "->filter(t|$t.VENUE == $side->toString()))");
+        refused(NotImplementedException.class, "takes sides: t::Side[*], and " + parameter,
+                "p: LH(sides: t::Side[*]|" + rows + "->filter(t|$sides->isEmpty()))");
         refused(TypeInferenceException.class, "in the access point 't::Desk.p': its function returns Integer, not a relation",
                 "p: LH(|1 + 1)");
         refused(IllegalArgumentException.class, "the access point t::Desk.p has two columns that are one name to a database, ID"
