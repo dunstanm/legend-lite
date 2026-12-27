@@ -90,14 +90,13 @@ final class SetWalk {
     }
 
     /** A walk that decides and builds the set's function as it goes. {@code resolved}: the set as the mapping's
-     *  record resolved it; null for a set the record did not resolve, which is resolved here.
+     *  record resolved it, its main table written, and read through its frame where that is a view.
      *  {@code sourceOverride}: a source the pipeline starts from that is no table, a view's frame. */
-    SetWalk(ClassMapping.Relational written, @com.legend.base.Nullable ResolvedSet resolved, ResolvedMapping md,
-            ModelBuilder model, MappingLedger ledger, com.legend.model.@com.legend.base.Nullable SetNode sourceOverride) {
-        this.main = java.util.Objects.requireNonNull(written.mainTable(), "relational set without ~mainTable");
-        this.tree = (resolved != null ? resolved.over(written) : ResolvedSet.of(written, main,
-                SetFrame.through(written, main.database(), md, model), md, model, null)).read();
+    SetWalk(ResolvedSet resolved, ResolvedMapping md, ModelBuilder model, MappingLedger ledger,
+            com.legend.model.@com.legend.base.Nullable SetNode sourceOverride) {
+        this.tree = resolved.read();
         this.rcm = tree.set();
+        this.main = java.util.Objects.requireNonNull(rcm.mainTable(), "relational set without ~mainTable");
         this.md = md;
         this.model = model;
         this.mapped = ledger.mapped();
@@ -579,8 +578,8 @@ final class SetWalk {
             }
             case PropertyMapping.Column col -> w == null ? null : new MappingNormalizer.CtorField(col.propertyName(),
                     DeclaredCoercions.coerceColumnToDeclared(RelOpTranslator.columnRead(col.table(), col.column(),
-                            w.scope(), w.defaultTable(), w.pipeline().view()), col, type(declared, at), stored,
-                            model), false);
+                            w.scope(), w.defaultTable(), w.pipeline().view()), type(declared, at), stored,
+                            md.views(), model), false);
             case PropertyMapping.EnumeratedColumn ec -> {
                 EnumerationMapping em = enumeration(line);
                 if (w == null) {

@@ -4,6 +4,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
+import com.legend.compiler.RelationalKinds;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
@@ -68,6 +69,9 @@ final class LiftedViews {
             new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, SetNode> bodies =
             new IdentityHashMap<>();
+    /** The platform kind each view's column holds ({@link #kind}). */
+    private final Map<DatabaseDefinition.ViewDefinition.ViewColumnMapping, String> kinds =
+            new IdentityHashMap<>();
     private final Map<DatabaseDefinition.ViewDefinition, RuntimeException> walls =
             new IdentityHashMap<>();
     private final Set<DatabaseDefinition.ViewDefinition> expanding =
@@ -121,8 +125,15 @@ final class LiftedViews {
                     com.legend.compiler.element.ViewRecord.check(model, owner, view);
             // THE signature, from store facts (ViewSignatures): the body is emitted to conform to it, and the
             // compiler checks that it does
-            com.legend.compiler.element.type.Type.RelationType signature =
+            com.legend.compiler.element.ViewSignatures.Signature signed =
                     com.legend.compiler.element.ViewSignatures.of(model, owner.ownerDb(), view);
+            com.legend.compiler.element.type.Type.RelationType signature = signed.type();
+            for (int i = 0; i < signed.stored().size(); i++) {
+                com.legend.model.RelationalDataType stored = signed.stored().get(i);
+                if (stored != null) {
+                    kinds.put(view.columnMappings().get(i), RelationalKinds.pureKindOf(stored));
+                }
+            }
             ModelException atRun = record.raisedAtRun();
             if (atRun != null) {
                 // the model's error that legend-engine raises only when a query runs (the view's filter reads a table
@@ -173,6 +184,12 @@ final class LiftedViews {
         } finally {
             expanding.remove(view);
         }
+    }
+
+    /** The platform kind the column holds, as its view was lifted: a table's column's, through views of views, else
+     *  its expression's by the engine's inferred relational type; null where that has none. */
+    @com.legend.base.Nullable String kind(DatabaseDefinition.ViewDefinition.ViewColumnMapping column) {
+        return kinds.get(column);
     }
 
     private static FunctionDefinition function(ModelBuilder.ViewLift owner, DatabaseDefinition.ViewDefinition view,

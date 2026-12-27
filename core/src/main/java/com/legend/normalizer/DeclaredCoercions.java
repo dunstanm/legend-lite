@@ -153,9 +153,9 @@ final class DeclaredCoercions {
      * emit NO cast; unknown columns and non-primitive declarations pass
      * through (the type checker stays the loud arbiter).
      */
-    static SetNode coerceColumnToDeclared(SetNode read,
-            PropertyMapping.Column col, @com.legend.base.Nullable TypeExpression declaredType,
-            DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, ModelBuilder model) {
+    static SetNode coerceColumnToDeclared(SetNode read, @com.legend.base.Nullable TypeExpression declaredType,
+            DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, LiftedViews views,
+            ModelBuilder model) {
         String declared = declaredPlatformKind(declaredType, model);
         if (declared == null) {
             return read;
@@ -168,8 +168,7 @@ final class DeclaredCoercions {
         String colKind = switch (stored) {
             case null -> null;
             case DatabaseDefinition.ColumnDefinition cd -> kind(cd);
-            case DatabaseDefinition.ViewDefinition.ViewColumnMapping view ->
-                    model.knowledge().columnKind(col.database(), col.table(), col.column());
+            case DatabaseDefinition.ViewDefinition.ViewColumnMapping view -> views.kind(view);
         };
         if (colKind == null || colKind.equals(declared)) {
             return read;

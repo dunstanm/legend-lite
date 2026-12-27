@@ -115,6 +115,11 @@ final class ResolvedSet implements Resolved {
         DatabaseDefinition.@Nullable RelationColumn stored(int at) {
             return stored == null ? null : stored[at];
         }
+
+        /** The column each line this one holds reads: of a line that holds some. */
+        DatabaseDefinition.@Nullable RelationColumn[] columns() {
+            return java.util.Objects.requireNonNull(stored, "a line that holds lines");
+        }
     }
 
     /**
@@ -173,6 +178,7 @@ final class ResolvedSet implements Resolved {
 
     private final ClassMapping.Relational set;
     private final LegacyMappingDefinition.@Nullable TableReference main;
+    private final DatabaseDefinition.@Nullable ViewDefinition view;
     private final List<Line> lines;
     private final @Nullable Declared declared;
     private final List<Chain> inLines;
@@ -190,13 +196,14 @@ final class ResolvedSet implements Resolved {
     private final List<DatabaseDefinition.JoinDefinition> associated;
 
     private ResolvedSet(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
-            List<Line> lines, @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys,
-            @Nullable Direct direct, @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
-            boolean innerMainMissing, Routed routed, Routes routes, boolean anyUnread,
+            DatabaseDefinition.@Nullable ViewDefinition view, List<Line> lines, @Nullable Declared declared,
+            List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct, @Nullable Condition condition,
+            @Nullable Chain throughFilter, @Nullable Direct joined, boolean innerMainMissing, Routed routed, Routes routes, boolean anyUnread,
             @Nullable ModelException lacks, DatabaseDefinition.@Nullable RelationColumn[] stored,
             List<DatabaseDefinition.JoinDefinition> associated) {
         this.set = set;
         this.main = main;
+        this.view = view;
         this.lines = lines;
         this.declared = declared;
         this.inLines = inLines;
@@ -241,6 +248,11 @@ final class ResolvedSet implements Resolved {
     /** The set's main table: the one it writes, else the one its lines' columns name, else null. */
     LegacyMappingDefinition.@Nullable TableReference main() {
         return main;
+    }
+
+    /** The view the set's main table is, whose frame the set is read through; null where it is a table. */
+    DatabaseDefinition.@Nullable ViewDefinition view() {
+        return view;
     }
 
     /** What is resolved of the set's lines, one for each of {@link #set}'s, in order. */
@@ -322,8 +334,74 @@ final class ResolvedSet implements Resolved {
             throw new IllegalStateException("set '" + ResolvedMapping.idOf(same) + "' of " + same.className()
                     + " is not the set that was resolved");
         }
-        return new ResolvedSet(same, same.mainTable(), lines, declared, inLines, inKeys, direct, condition,
+        return new ResolvedSet(same, same.mainTable(), view, lines, declared, inLines, inKeys, direct, condition,
                 throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, stored, associated);
+    }
+
+    /**
+     * This set, whose main table is {@code frame}'s view, read through that frame: its columns' and its expressions'
+     * lines, its grouping's and its primary key's operations name the view's declared columns. No join changes, so
+     * what was found of each line holds, but the column a column's line reads. A join departs from the view by name,
+     * its condition translated against the frame's row.
+     */
+    ResolvedSet through(ViewRelation.Frame frame) {
+        Framed read = through(set.propertyMappings(), lines, stored, frame);
+        ClassMapping.Relational over = new ClassMapping.Relational(set.className(), set.setId(), set.extendsSetId(),
+                set.root(), set.mainTable(), set.filter(), set.distinct(), frame.read(set.groupBy()),
+                frame.read(set.primaryKey()), read.pms(), set.propertyTargetSets(), set.aggregation());
+        return new ResolvedSet(over, main, view, read.lines(), declared, inLines, inKeys, direct, condition,
+                throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, read.stored(), associated);
+    }
+
+    /** The lines of a block read through a view's frame: what is resolved of each, and the column each reads. */
+    private record Framed(List<PropertyMapping> pms, List<Line> lines,
+            DatabaseDefinition.@Nullable RelationColumn[] stored) {
+    }
+
+    private static Framed through(List<PropertyMapping> pms, List<Line> lines,
+            DatabaseDefinition.@Nullable RelationColumn[] stored, ViewRelation.Frame frame) {
+        List<PropertyMapping> out = new ArrayList<>(pms.size());
+        List<Line> read = new ArrayList<>(pms.size());
+        DatabaseDefinition.@Nullable RelationColumn[] columns = stored.clone();
+        for (int i = 0; i < pms.size(); i++) {
+            PropertyMapping pm = pms.get(i);
+            Line line = lines.get(i);
+            switch (pm) {
+                case PropertyMapping.Column col -> {
+                    var carried = frame.carrying(col.table(), col.column());
+                    if (carried != null) {
+                        columns[i] = carried;
+                        pm = new PropertyMapping.Column(col.propertyName(), col.database(),
+                                frame.spelled(col.table()), carried.name(), col.binding());
+                    }
+                }
+                case PropertyMapping.EnumeratedColumn col -> {
+                    var carried = frame.carrying(col.table(), col.column());
+                    if (carried != null) {
+                        columns[i] = carried;
+                        pm = new PropertyMapping.EnumeratedColumn(col.propertyName(), col.enumMappingId(),
+                                col.database(), frame.spelled(col.table()), carried.name());
+                    }
+                }
+                case PropertyMapping.Expression ex -> pm = new PropertyMapping.Expression(ex.propertyName(),
+                        frame.read(ex.expression()), ex.binding());
+                case PropertyMapping.LocalProperty lp -> {
+                    Framed body = through(List.of(lp.body()), line.subs(), line.columns(), frame);
+                    pm = new PropertyMapping.LocalProperty(lp.propertyName(), lp.type(), lp.multiplicity(),
+                            body.pms().get(0));
+                    line = line.reading(body.lines(), body.stored());
+                }
+                case PropertyMapping.Embedded em -> {
+                    Framed block = through(em.propertyMappings(), line.subs(), line.columns(), frame);
+                    pm = new PropertyMapping.Embedded(em.propertyName(), block.pms(), frame.read(em.primaryKey()));
+                    line = line.reading(block.lines(), block.stored());
+                }
+                default -> { }
+            }
+            out.add(pm);
+            read.add(line);
+        }
+        return new Framed(out, read, columns);
     }
 
     /** This set reading the lines it reads and no other: itself where it reads each line it writes. Every stage
@@ -336,7 +414,7 @@ final class ResolvedSet implements Resolved {
         ClassMapping.Relational reads = new ClassMapping.Relational(set.className(), set.setId(),
                 set.extendsSetId(), set.root(), set.mainTable(), set.filter(), set.distinct(), set.groupBy(),
                 set.primaryKey(), read.pms(), set.propertyTargetSets(), set.aggregation());
-        return new ResolvedSet(reads, main, read.lines(), read.declared(), inLines, inKeys, direct, condition,
+        return new ResolvedSet(reads, main, view, read.lines(), read.declared(), inLines, inKeys, direct, condition,
                 throughFilter, joined, innerMainMissing, routed, routes, false, lacks,
                 java.util.Objects.requireNonNull(read.stored()), associated);
     }
@@ -414,19 +492,22 @@ final class ResolvedSet implements Resolved {
                 && java.util.Objects.equals(mainDb, parent.main == null ? null : parent.main.database())
                 && (own == null ? parent.declared == null : parent.declared != null && own.alike(parent.declared))
                 && parent.routed.of(set.className()) && parent.lacks == null) {
-            return resolver.resolve(set, main, parent.lines, own, parent.inLines, parent.routed, parent.routes,
-                    parent.anyUnread, null, null, parent.stored, through);
+            boolean same = java.util.Objects.equals(main, parent.main);
+            Relation relation = same ? null : resolver.relation(main);
+            return resolver.resolve(set, main, same ? parent.view : relation == null ? null : relation.view(),
+                    parent.lines, own, parent.inLines, parent.routed, parent.routes, parent.anyUnread, relation, null,
+                    parent.stored, through);
         }
         List<Chain> inLines = new ArrayList<>(0);
         Gathered read = new Gathered(md.qualifiedName());
-        Relation relation = main == null || main.database() == null ? null
-                : resolver.relation(main.database(), main.table());
+        Relation relation = resolver.relation(main);
         DatabaseDefinition.@Nullable RelationColumn[] stored =
                 new DatabaseDefinition.RelationColumn[set.propertyMappings().size()];
         List<Line> lines = resolver.lines(set.propertyMappings(), read,
                 new In(own, set.className(), false, inLines, relation, stored));
         Gathered written = read.apart;
-        return resolver.resolve(set, main, lines, own, inLines.isEmpty() ? List.of() : inLines,
+        return resolver.resolve(set, main, relation == null ? null : relation.view(), lines, own,
+                inLines.isEmpty() ? List.of() : inLines,
                 (written == null ? read : written).routed(set.className()), read.routes(md, model),
                 written != null, relation, read.missing, stored, through);
     }
@@ -665,9 +746,11 @@ final class ResolvedSet implements Resolved {
             this.model = model;
         }
 
+        /** {@code relation}: the main table as its columns are found, where that is known. */
         ResolvedSet resolve(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
-                List<Line> lines, @Nullable Declared declared, List<Chain> inLines, Routed routed, Routes routes,
-                boolean anyUnread, @Nullable Relation relation, @Nullable ModelException missing,
+                DatabaseDefinition.@Nullable ViewDefinition view, List<Line> lines, @Nullable Declared declared,
+                List<Chain> inLines, Routed routed, Routes routes, boolean anyUnread,
+                @Nullable Relation relation, @Nullable ModelException missing,
                 DatabaseDefinition.@Nullable RelationColumn[] stored, @Nullable Chain through) {
             List<Chain> inKeys = set.groupBy().isEmpty() ? List.of() : new ArrayList<>();
             for (RelationalOperation key : set.groupBy()) {
@@ -675,8 +758,7 @@ final class ResolvedSet implements Resolved {
             }
             ModelException columns = missing;
             if (columns == null && !(set.groupBy().isEmpty() && set.primaryKey().isEmpty())) {
-                Relation of = relation != null || main == null || main.database() == null ? relation
-                        : relation(main.database(), main.table());
+                Relation of = relation != null ? relation : relation(main);
                 for (int i = 0; columns == null && i < set.groupBy().size(); i++) {
                     columns = lacks(set.groupBy().get(i), mainDb, of);
                 }
@@ -711,11 +793,10 @@ final class ResolvedSet implements Resolved {
                     Optional<DatabaseDefinition.FilterDefinition> filter = model.findFilter(db, jm.filter().name());
                     joined = new Direct(db, filter.isPresent() ? filter.get() : null);
                 }
-                innerMainMissing = jm.inner() && main != null
-                        && model.findView(main.database(), main.table()).isEmpty()
+                innerMainMissing = jm.inner() && main != null && view == null
                         && model.knowledge().table(main.database(), main.table()).isEmpty();
             }
-            return new ResolvedSet(set, main, lines, declared, inLines, inKeys, direct, condition, throughFilter,
+            return new ResolvedSet(set, main, view, lines, declared, inLines, inKeys, direct, condition, throughFilter,
                     joined, innerMainMissing, routed, routes, anyUnread, columns, stored,
                     set.distinct() ? md.associationLines().joinsFrom(ResolvedMapping.idOf(set), md, model)
                             : List.of());
@@ -737,6 +818,11 @@ final class ResolvedSet implements Resolved {
             List<Chain> joins = new ArrayList<>();
             navigations(read != null ? read : filter.condition(), joins);
             return new Condition(read, gap, joins.isEmpty() ? List.of() : joins);
+        }
+
+        /** {@code main} as a column of it is found; null where it names no database, or is null. */
+        @Nullable Relation relation(LegacyMappingDefinition.@Nullable TableReference main) {
+            return main == null || main.database() == null ? null : relation(main.database(), main.table());
         }
 
         /** {@code table} of {@code db} as a column of it is found. */
