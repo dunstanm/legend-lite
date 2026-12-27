@@ -170,14 +170,21 @@ class HistoryPlannerTest {
                       ->extend(~[EITHER: r|if($r.SEEN->isEmpty(), |$r.UNTIL, |%9999-12-31T00:00:00),
                         LATER: r|[$r.SEEN->toOne(), $r.UNTIL->toOne()]->max(), KEPT: r|[$r.UNTIL->toOne(), %2026-01-01T00:00:00]->filter(t|$t != $r.SEEN)->max()]) )
                     pk=[ ID ] writeMode=BatchMilestoned;
-                ]""";
+                  LISTED( |#I{t::Trades.TRADES}#->extend(~[TOP: r|OF->sort(~UNTIL->descending())->map(x|$x.SEEN->toOne())->first(),
+                      LOW: r|OF->map(x|$x.SEEN->toOne())->sort()->first(), NOT: r|OF->map(x|$x.SEEN->toOne())->filter(t|$t != $r.UNTIL)->max(),
+                      ANY: r|OF->map(x|$x.SEEN->toOne())->concatenate([$r.UNTIL->toOne()])->max(),
+                      ENDS: r|OF->sort(~SEEN->descending())->map(x|$x.UNTIL->toOne())->first(), SAID: r|$r.SEEN->toOne()->toString()])
+                      ->select(~[ID, TOP, LOW, NOT, ANY, ENDS, SAID]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                ]""".replace("OF->", "#I{t::Trades.TRADES}#->filter(t|$t.ID == $r.ID)->");
         String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
                 "t::Views", Set.of())).replace("\"", "");
         for (String table : List.of("EACH(ID VARCHAR NOT NULL, AT TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, ",
                 "NEWEST(ID VARCHAR NOT NULL, LAST TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, ",
                 "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)",
                 "CHOSEN(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, NEXT TIMESTAMP_NTZ(6) NULL,"
-                        + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ")) {
+                        + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ",
+                "LISTED(ID VARCHAR NOT NULL, TOP TIMESTAMP_NTZ(9) NULL, LOW TIMESTAMP_NTZ(9) NULL, NOT TIMESTAMP_NTZ(9) NULL,"
+                        + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ")) {
             assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
         }
     }

@@ -30,7 +30,7 @@ import java.util.stream.IntStream;
  *  is: {@link SqlType} has one. */
 final class FinestTimes extends SqlRewriter {
 
-    /** Such columns, by the table, the alias or the query they are of. */
+    /** The columns that may hold such a time, in a list or a text too, by the table, the alias or the query they are of. */
     private final Map<String, Set<String>> tables;
     private final Map<String, Set<String>> aliases = new HashMap<>();
     private final Map<SqlQuery, Set<String>> queries = new IdentityHashMap<>();
@@ -45,7 +45,9 @@ final class FinestTimes extends SqlRewriter {
     /** Those of {@code rows}, by the names it answers them under; {@code tables}: those of each table it reads. */
     static Set<String> of(SqlQuery rows, Map<String, Set<String>> tables) {
         FinestTimes walk = new FinestTimes(tables);
-        return walk.those(walk.rewrite(rows));
+        Set<String> its = walk.those(walk.rewrite(rows));
+        return rows.outputs().stream().filter(o -> o.type() == SqlType.Scalar.TIMESTAMP && its.contains(o.name())).map(
+                OutputCol::name).collect(Collectors.toSet());
     }
 
     /** Those of {@code table}. */
@@ -82,7 +84,8 @@ final class FinestTimes extends SqlRewriter {
             case SqlSource.GridReport g -> Set.of();
             case SqlSource.Catalog c -> Set.of();
             case SqlSource.ListElements le -> gives(le.list()) ? Set.of(le.element().name()) : Set.of();
-            case SqlSource.Values v -> Set.of();
+            case SqlSource.Values v -> IntStream.range(0, v.columns().size()).filter(i -> v.rows().stream().anyMatch(row -> gives(
+                    row.get(i)))).mapToObj(v.columns()::get).collect(Collectors.toSet());
         };
         if (!its.isEmpty()) {
             aliases.computeIfAbsent(s.alias(), a -> new HashSet<>()).addAll(its);
@@ -118,8 +121,11 @@ final class FinestTimes extends SqlRewriter {
                 its.addAll(starred(all.table(), s.from()));
             } else if (p.expr() instanceof SqlExpr.StarExcept most) {
                 its.addAll(starred(most.table(), s.from()));
-            } else if (p.out() != null && p.out().type() == SqlType.Scalar.TIMESTAMP && gives(p.expr())) {
-                its.add(p.out().name());
+            } else {
+                String name = p.out() == null ? p.outputName() : p.out().name();
+                if (name != null && gives(p.expr())) {
+                    its.add(name);
+                }
             }
         }
         queries.put(s, its);
