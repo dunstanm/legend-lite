@@ -2057,4 +2057,9 @@ abstract class HistoryLoads {
     boolean keepsACarriageReturnInAValue() {
         return true;
     }
+
+    /** What a person sends to give a table's column more decimal places, so that it is a {@code type}. */
+    List<String> widens(String table, String column, String type) {
+        return List.of("ALTER TABLE " + table + " ALTER COLUMN " + column + " TYPE " + type);
+    }
 }

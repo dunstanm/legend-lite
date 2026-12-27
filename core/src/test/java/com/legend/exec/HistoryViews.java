@@ -358,13 +358,12 @@ abstract class HistoryViews {
         String said = HistoryLoads.refused("a column of fewer places", () -> two.refresh("t::Views"));
         assertTrue(said.contains("the table V has no column PX of type ") && said.contains(", which the model declares"), said);
         assertEquals(before, two.everything());
-        // Snowflake changes no column's places: there the table is made anew
-        if (on.type() != com.legend.model.ConnectionDefinition.DatabaseType.Snowflake) {
-            two.change("ALTER TABLE v ALTER COLUMN px TYPE DECIMAL(12,4)");
-            two.refresh("t::Views");
-            assertEquals(List.of("a,1.5000", "b,2.2525"), two.rows("SELECT id, px FROM v WHERE lake_out_id = 999999999"
-                    + " ORDER BY id"));
+        for (String statement : on.widens("v", "px", "DECIMAL(12,4)")) {
+            two.change(statement);
         }
+        two.refresh("t::Views");
+        assertEquals(List.of("a,1.5000", "b,2.2525"), two.rows("SELECT id, px FROM v WHERE lake_out_id = 999999999"
+                + " ORDER BY id"));
     }
 
     /** A view whose function gives no rows is refused unless the command says it may; one that gives a key twice is

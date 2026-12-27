@@ -257,6 +257,13 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         return true;
     }
 
+    /** {@inheritDoc} Snowflake changes no column's places: its values go into another, which takes its name. */
+    @Override
+    List<String> widens(String table, String column, String type) {
+        return List.of("ALTER TABLE " + table + " ADD COLUMN wider " + type, "UPDATE " + table + " SET wider = " + column,
+                "ALTER TABLE " + table + " DROP COLUMN " + column, "ALTER TABLE " + table + " RENAME COLUMN wider TO " + column);
+    }
+
     @Override
     boolean keepsADocumentsText() {
         return false;
