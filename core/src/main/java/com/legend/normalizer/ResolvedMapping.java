@@ -218,27 +218,40 @@ final class ResolvedMapping {
         return frames.get(set);
     }
 
-    /** The table the rows of {@code set}, a relational set this mapping sees, are read from; null where it has
-     *  none. */
-    LegacyMappingDefinition.@com.legend.base.Nullable TableReference mainOf(ClassMapping.Relational set) {
+    /** The table the rows of {@code set}, a relational set this mapping sees, are read from: its frame's, or for a
+     *  set of a mapping this one includes, found here; null where it has none. */
+    @com.legend.base.Nullable StoreRelation mainOf(ClassMapping.Relational set, ModelBuilder model) {
         SetFrame frame = frames.get(set);
-        return frame != null ? frame.main() : SetFrame.tableOf(set);
+        if (frame != null) {
+            return frame.main();
+        }
+        LegacyMappingDefinition.TableReference named = SetFrame.tableOf(set);
+        return named == null ? null : StoreRelation.of(named, model);
     }
 
-    /** The table {@code classFqn} is read from as this mapping sees it: its root set's, which {@code .all()} and
-     *  every association's predicate read, else its first set's that has one; null where no relational set of the
-     *  class has one. */
-    LegacyMappingDefinition.@com.legend.base.Nullable TableReference mainOf(
-            @com.legend.base.Nullable String classFqn) {
-        LegacyMappingDefinition.TableReference first = null;
+    /** The name of {@link #mainOf}'s table. */
+    LegacyMappingDefinition.@com.legend.base.Nullable TableReference mainNameOf(ClassMapping.Relational set) {
+        SetFrame frame = frames.get(set);
+        if (frame == null) {
+            return SetFrame.tableOf(set);
+        }
+        StoreRelation main = frame.main();
+        return main == null ? null : main.named();
+    }
+
+    /** The set whose table {@code classFqn} is read from as this mapping sees it: its root set, which {@code .all()}
+     *  and every association's predicate read, else its first set that has a table; null where no relational set of
+     *  the class has one. */
+    ClassMapping.@com.legend.base.Nullable Relational readFrom(@com.legend.base.Nullable String classFqn) {
+        ClassMapping.Relational first = null;
         for (ClassMapping.Relational set : relationalSets(classFqn)) {
-            LegacyMappingDefinition.TableReference main = mainOf(set);
-            if (main != null && set.root()) {
-                return main;
+            if (first != null && !set.root() || mainNameOf(set) == null) {
+                continue;
             }
-            if (first == null) {
-                first = main;
+            if (set.root()) {
+                return set;
             }
+            first = set;
         }
         return first;
     }

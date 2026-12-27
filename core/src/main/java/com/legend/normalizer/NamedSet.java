@@ -11,15 +11,23 @@ import java.util.List;
 
 /**
  * A set a mapping names by its id, where a route goes or a union's member is: the set as that mapping sees it, the
- * mapping that defines it, and the table its rows are read from ({@code main}), null for a set that has none.
+ * mapping that defines it, the table its rows are read from ({@code main}), null for a set that has none, and the
+ * relation a Relation set reads ({@code rows}), null for another.
  */
-record NamedSet(LegacyMappingDefinition defining, ClassMapping set,
-        LegacyMappingDefinition.@Nullable TableReference main) {
+record NamedSet(LegacyMappingDefinition defining, ClassMapping set, @Nullable StoreRelation main,
+        @Nullable Found<ResolvedRelation.Rows> rows) {
 
     /** {@code set}, one {@code md} sees: its own, or one its includes show it. */
-    static NamedSet seen(ClassMapping set, ResolvedMapping md) {
-        return new NamedSet(md.defining(set), set,
-                set instanceof ClassMapping.Relational relational ? md.mainOf(relational) : null);
+    static NamedSet seen(ClassMapping set, ResolvedMapping md, ModelBuilder model) {
+        return of(md.defining(set), set, md, model);
+    }
+
+    private static NamedSet of(LegacyMappingDefinition defining, ClassMapping set, ResolvedMapping md,
+            ModelBuilder model) {
+        return new NamedSet(defining, set,
+                set instanceof ClassMapping.Relational relational ? md.mainOf(relational, model) : null,
+                set instanceof ClassMapping.RelationFunction function
+                        ? Found.of(() -> ResolvedRelation.rows(function, model)) : null);
     }
 
     /**
@@ -31,15 +39,13 @@ record NamedSet(LegacyMappingDefinition defining, ClassMapping set,
     static @Nullable NamedSet of(String setId, ResolvedMapping md, ModelBuilder model) {
         ClassMapping set = md.set(setId);
         if (set != null) {
-            return seen(set, md);
+            return seen(set, md, model);
         }
         List<ModelBuilder.LegacySet> elsewhere = model.legacySetsWithId(setId);
         if (elsewhere.size() != 1) {
             return null;
         }
-        ClassMapping only = elsewhere.get(0).set();
-        return new NamedSet(elsewhere.get(0).defining(), only,
-                only instanceof ClassMapping.Relational relational ? SetFrame.tableOf(relational) : null);
+        return of(elsewhere.get(0).defining(), elsewhere.get(0).set(), md, model);
     }
 
     String id() {

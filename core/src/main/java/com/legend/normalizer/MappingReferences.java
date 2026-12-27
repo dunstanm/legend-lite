@@ -20,7 +20,6 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import com.legend.protocol.TypeExpression;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
@@ -28,14 +27,7 @@ import java.util.Set;
 /**
  * THE RECORD'S REFERENCE AND STRUCTURE CHECKS (the normalizer on demand, step 1:
  * {@code docs/designs/2026-12-16-normalizer-on-demand.md}; the census,
- * {@code docs/records/normalizer-on-demand-2026-12-16/ERRORS.md}): every name the mapping's expansion looks up and
- * every shape it requires, checked in the pre-pass ({@link MappingValidation}) before anything is expanded, on every
- * route. Each check makes the expansion's own lookup on the expansion's own inputs (a hop's database, the set's
- * resolved main table, the enumeration mappings the closure sees, a join's source table) over the sets the expansion
- * synthesizes ({@link #expansionView}: the mapping's own sets with the association ends injected and the included
- * sets hoisted with them; an AggregationAware node's views; an inheritance operation's one member), and refuses in
- * the words the expansion's site used. The site then meets nothing the record let through: it is an
- * {@link IllegalStateException} ({@link #missedByRecord}), a bug, never a model error.
+ * {@code docs/records/normalizer-on-demand-2026-12-16/ERRORS.md}).
  *
  * <p>Two kinds of check. A NAME is checked where the census found the expansion looking it up (a join, every join of
  * an association mapping's lines, a filter, an enumeration mapping, a class, a set id, a table, a column, the columns
@@ -43,10 +35,7 @@ import java.util.Set;
  * class function found it (a written {@code ~mainTable}'s database and relation: 2026-12-17; the compile route types
  * no relational set since the design's amendment of 2026-12-18): legend-engine's compiler binds every one. An M2M
  * set's {@code ~src} is a type in the user's code, resolved by the typer as {@code $src}'s type, platform types
- * included (the first audit of PR #332, M1): the compile route types that code. The names are checked, not bound: the
- * expansion looks each up
- * again, with the same lookup, and meets nothing the record let through (the design's "bound once, read by both" is
- * not step 1's: brought to the user by the audit of PR #323, 2026-12-17). A SHAPE is checked where the expansion
+ * included (the first audit of PR #332, M1): the compile route types that code. A SHAPE is checked where the expansion
  * would meet it, stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. A
  * join that names one table and no {@code {target}}, none, or more than two is the database's error, refused when the
  * database is checked
@@ -712,8 +701,7 @@ final class MappingReferences {
                 }
                 // a set of an included mapping is no set of this record's: its table is found for this line
                 SetFrame own = md.frame(rcm);
-                LegacyMappingDefinition.TableReference main = (own != null ? own : SetFrame.of(rcm, md, model))
-                        .named();
+                StoreRelation main = (own != null ? own : SetFrame.of(rcm, md, model)).mainOrRefusal();
                 try {
                     SetWalk.fromItsTable(line.chain(), line.property(), main, md, model);
                 } catch (ModelException e) {
@@ -733,7 +721,8 @@ final class MappingReferences {
             return;
         }
         SetFrame frame = java.util.Objects.requireNonNull(md.frame(rcm), "the frame of a relational set of the mapping");
-        SetWalk.fromItsTable(java.util.Objects.requireNonNull(frame.throughFilter()), null, frame.named(), md, model);
+        SetWalk.fromItsTable(java.util.Objects.requireNonNull(frame.throughFilter()), null, frame.mainOrRefusal(), md,
+                model);
     }
 
     /** MappingNormalizer.synthRelational: the set resolved, each of its rules held as far as its routes let the
@@ -747,16 +736,16 @@ final class MappingReferences {
             @com.legend.base.Nullable ResolvedSet parent, @com.legend.base.Nullable String id,
             @com.legend.base.Nullable Map<String, ModelException> columns) {
         // the table a set writes as the set it extends wrote it was found for that set
-        LegacyMappingDefinition.TableReference main = parent != null && rcm.mainTable() != null
-                && rcm.mainTable().equals(parent.set().mainTable()) ? rcm.mainTable()
+        StoreRelation main = parent != null && rcm.mainTable() != null
+                && rcm.mainTable().equals(parent.set().mainTable()) ? parent.main()
                 : SetWalk.mainTableOf(rcm, frame, model);
         ResolvedSet resolved = ResolvedSet.of(rcm, main, frame.throughFilter(), md, model, mapped, parent);
         if (parent != null && resolved.readsAs(parent)) {
             if (!java.util.Objects.equals(rcm.filter(), parent.set().filter())) {
-                new SetWalk(resolved, md, model, mapped).decideFilter();
+                new SetWalk(resolved, md, mapped).decideFilter();
             }
         } else {
-            new SetWalk(resolved, md, model, mapped).decide();
+            new SetWalk(resolved, md, mapped).decide();
         }
         ModelException lacks = resolved.lacks();
         if (columns != null && id != null && lacks != null) {
@@ -906,24 +895,33 @@ final class MappingReferences {
         }
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
-        AssociationSynthesis.OwnAnchors anchors = AssociationSynthesis.lineAnchors(md, ad, first, model);
-        String tableless = anchors.a() != null && anchors.b() != null ? null
-                : AssociationSynthesis.anchorTableOf(md, classA, model) == null ? classA : classB;
-        if (anchors.a() == null && anchors.b() == null) {
+        AssociationSynthesis.OwnAnchors own = AssociationSynthesis.lineAnchors(md, ad, first, model);
+        String tableless = own.a() != null && own.b() != null ? null
+                : AssociationSynthesis.anchorOf(md, classA, model) == null ? classA : classB;
+        if (own.a() == null && own.b() == null) {
             // withheld: neither end has a table to anchor on
-            return new ResolvedAssociation.Predicate(first, anchors, null, tableless);
+            return new ResolvedAssociation.Predicate(first, null, null, tableless);
         }
         if (tableless == null && (md.unionOf(classA) != null || md.inheritanceOf(classA) != null
                 || md.unionOf(classB) != null || md.inheritanceOf(classB) != null)) {
             // withheld: an operation-mapped end
-            return new ResolvedAssociation.Predicate(first, anchors, null, null);
+            return new ResolvedAssociation.Predicate(first, Found.is(new AssociationSynthesis.EndAnchors(
+                    java.util.Objects.requireNonNull(own.a()), java.util.Objects.requireNonNull(own.b()))), null, null);
         }
         if (chain.refusal() != null) {
             // the missing end's table is taken from the join
             throw tableless != null ? refused(associationAnchorJoinNotFound(chain.written().get(0).joinName(),
                     chain.db(0), md.qualifiedName())) : missing(chain, name, md);
         }
-        return new ResolvedAssociation.Predicate(first, anchors, chain.joins().get(0), tableless);
+        ModelBuilder.IndexedJoin join = chain.joins().get(0);
+        String db = java.util.Objects.requireNonNull(chain.db(0), "a chain whose join is found");
+        Found<AssociationSynthesis.EndAnchors> anchors = Found.of(
+                () -> AssociationSynthesis.endAnchors(own, db, join, model));
+        AssociationSynthesis.EndAnchors ends = anchors.value();
+        return new ResolvedAssociation.Predicate(first, anchors, ends == null ? null : Found.of(
+                () -> AssociationSynthesis.landed(join, chain.written().get(0).joinName(), db, ends, name, ad, md,
+                        model)),
+                tableless);
     }
 
     /** A table or column the mapping reads that its store does not declare: the model's reference error, as an

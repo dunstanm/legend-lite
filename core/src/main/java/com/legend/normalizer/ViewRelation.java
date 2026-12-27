@@ -7,18 +7,15 @@ import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
-import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
 import com.legend.model.LegacyMappingDefinition;
-import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
-import java.util.Set;
 
 /**
  * Views as standalone RELATION expressions (V1b/V1c): a grouped or
@@ -29,21 +26,6 @@ import java.util.Set;
 final class ViewRelation {
 
     private ViewRelation() {
-    }
-
-    /** An already-resolved table reference as a relation expression: the physical
-     * tableReference, or — when the table is a VIEW — the view's
-     * RELATION expression (the identity-carrying frame; a bare
-     * tableReference would name an unknown physical table). */
-    static SetNode sourceRefFor(
-            LegacyMappingDefinition.TableReference ref, ModelBuilder model,
-            ResolvedMapping md) {
-        String table = MappingNormalizer.canonicalTable(ref.table());
-        DatabaseDefinition.ViewDefinition view =
-                model.findView(ref.database(), table).orElseGet(MissProbe::miss);
-        return view != null
-                ? md.views().body(view)
-                : SetNodes.tableRead(ref.database(), table);
     }
 
     /**
@@ -60,13 +42,13 @@ final class ViewRelation {
         return md == null ? "store=" + db : "mapping=" + md.qualifiedName();
     }
 
-    /** THE view's relation body — called by {@link LiftedViews#body} ONCE per
-     *  view (the lift): a view whose root or hop is another view reads that
-     *  view's body from the same owner. {@code record} is what the view's record resolved (its root table, its
+    /** THE view's relation body — called by {@link LiftedViews#lift} ONCE per
+     *  view: a view whose root or hop is another view reads that view's body
+     *  from the same owner, which lifts it first. {@code record} is what the view's record resolved (its root table, its
      *  filter): the view's own errors were the record's to find, so what cannot be written here is a gap. */
     static SetNode viewRelationExpr(
             DatabaseDefinition.ViewDefinition view, String viewName, String db,
-            ModelBuilder model, @com.legend.base.Nullable ResolvedMapping md, LiftedViews views,
+            ModelBuilder model, LiftedViews views,
             com.legend.compiler.element.type.Type.RelationType signature,
             com.legend.compiler.element.ViewRecord.Checked record) {
         String phys = record.mainTable();
@@ -86,65 +68,52 @@ final class ViewRelation {
         // scanRelationsTests.pure golden). The outer view's ColumnRefs
         // spell <innerView>.<declaredCol>, which is exactly the inner
         // relation's output row, so the scope key stays `phys`.
-        DatabaseDefinition.ViewDefinition innerView =
-                model.findView(db, phys).orElseGet(MissProbe::miss);
-        SetNode source = innerView != null
-                ? views.body(innerView)
-                : SetNodes.tableRead(db, phys);
+        StoreRelation root = StoreRelation.of(new LegacyMappingDefinition.TableReference(db, phys), model);
+        // JOIN-NAVIGATING expressions (orderPnl: @Join | T.COL), a column's, the ~filter's, a ~groupBy key's, hoist as
+        // slots on a real Pipeline before any is translated: the JoinNavigation arm of RelOpTranslator resolves a
+        // navigation through the slot its chain was carried in
+        List<Hoist> hoists = new ArrayList<>();
+        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+            hoist(vc.expression(), vc.name(), root, model, hoists);
+        }
         // the filter's definition is the record's: found, or the view was refused before this ran
         DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
         FilterMapping.JoinMediated through = view.filter() instanceof FilterMapping.JoinMediated jm ? jm : null;
-        RelationalOperation throughCondition = through == null || viewFilterDef == null ? null
-                : JoinChainEmission.nullSafe(viewFilterDef.condition(),
-                        through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, model);
-        if (through != null && innerView == null && model.knowledge().table(db, phys).isEmpty()) {
+        // a direct filter's condition is read as legend-engine reads it, a column of the root's plain name on the root
+        // (ViewRecord.readOnTheTable), so the lift reads what the record counts as the root
+        RelationalOperation viewFilter = null;
+        Hoist filterThrough = null;
+        Found<RelationalOperation> filterKeeps = null;
+        if (viewFilterDef != null && through == null) {
+            viewFilter = JoinChainEmission.nullSafe(
+                    com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
+            hoist(viewFilter, viewName + "_filter", root, model, hoists);
+        } else if (viewFilterDef != null) {
+            String of = through.inner() ? null : viewName + "_filter";
+            ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model);
+            filterThrough = new Hoist(of, chain);
+            filterKeeps = ResolvedSet.kept(viewFilterDef,
+                    through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
+                    null, model);
+        }
+        for (RelationalOperation keyOp : view.groupByColumns()) {
+            hoist(keyOp, viewName + "_groupBy", root, model, hoists);
+        }
+        liftWhatItReads(root, hoists, filterThrough, views);
+
+        SetNode source = root.rows(views);
+        if (through != null && root.missing() != null) {
             // legal in legend-engine, so no error of the model: the view's columns may read another database's table
             throw new NotImplementedException("a filter through joins of the table '" + phys + "', which " + db
                     + " neither declares nor includes, is not supported yet");
         }
-        if (through != null && throughCondition != null && through.inner()) {
-            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, db, model), through,
-                    throughCondition, db, phys, model, md);
+        if (filterThrough != null && through.inner()) {
+            source = JoinChainEmission.rowsKept(Pipeline.forView(source, views, root), through, filterThrough.chain(),
+                    filterKeeps, null);
         }
-        // JOIN-NAVIGATING view columns (orderPnl: @Join | T.COL) hoist as
-        // slots on a real Pipeline — the same pass-2 machinery PM bodies
-        // use; the JoinNavigation arm of RelOpTranslator then resolves
-        // them through the pipeline view (V1c).
-        Pipeline vp = Pipeline.forView(source, views, db, model);
-        for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc0
-                : view.columnMappings()) {
-            List<JoinChainEmission.JoinNavSpec> navs0 = new ArrayList<>();
-            JoinChainEmission.collectJoinNavigations(vc0.expression(), navs0);
-            for (JoinChainEmission.JoinNavSpec nav : navs0) {
-                JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        vc0.name(), db, phys, model, md);
-            }
-        }
-        // The ~filter condition and ~groupBy key ops can navigate joins
-        // too — hoist theirs the SAME way, BEFORE the pipeline expr is
-        // taken: an un-hoisted chain used to fall back to a flattened
-        // alias and the terminal read silently bound through another
-        // chain's slot (audit 18 finding 2; slotFor is loud now).
-        // a direct filter's condition is read as legend-engine reads it, a column of the root's plain name on the root
-        // (ViewRecord.readOnTheTable), so the lift reads what the record counts as the root
-        RelationalOperation viewFilter = null;
-        if (viewFilterDef != null && through == null) {
-            viewFilter = JoinChainEmission.nullSafe(
-                    com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
-            List<JoinChainEmission.JoinNavSpec> navs = new ArrayList<>();
-            JoinChainEmission.collectJoinNavigations(viewFilter, navs);
-            for (JoinChainEmission.JoinNavSpec nav : navs) {
-                JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        viewName + "_filter", db, phys, model, md);
-            }
-        }
-        for (RelationalOperation keyOp : view.groupByColumns()) {
-            List<JoinChainEmission.JoinNavSpec> navs = new ArrayList<>();
-            JoinChainEmission.collectJoinNavigations(keyOp, navs);
-            for (JoinChainEmission.JoinNavSpec nav : navs) {
-                JoinChainEmission.emitJoinChain(vp, nav.chain(), nav.chainDb(),
-                        viewName + "_groupBy", db, phys, model, md);
-            }
+        Pipeline vp = Pipeline.forView(source, views, root);
+        for (Hoist hoist : hoists) {
+            hoist.onto(vp);
         }
         Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(phys, r);
@@ -155,11 +124,10 @@ final class ViewRelation {
             // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
             // spells otherwise than its join does, are the translator's to answer
             kept = RelOpTranslator.translate(viewFilter, scope, null, r, vp.view());
-        } else if (through != null && throughCondition != null && !through.inner()) {
+        } else if (filterThrough != null && !through.inner()) {
             // after the columns' scope: a table only the filter joins is none of theirs
-            JoinChainEmission.emitJoinChain(vp, through.joins(), through.sourceDb(), viewName + "_filter", db,
-                    phys, model, md);
-            kept = JoinChainEmission.filterThroughJoins(vp, through, throughCondition, r, db, phys, model, md);
+            filterThrough.onto(vp);
+            kept = JoinChainEmission.filterThroughJoins(vp, through, filterThrough.chain(), filterKeeps, r);
         }
         SetNode src = vp.expr;
         if (kept != null) {
@@ -183,6 +151,37 @@ final class ViewRelation {
             src = SetNodes.platform("distinct", List.of(src));
         }
         return src;
+    }
+
+    /** A chain an expression of a view navigates. {@code of}: what the expression is, for a gap's words. */
+    private record Hoist(@com.legend.base.Nullable String of, ResolvedSet.Chain chain) {
+        void onto(Pipeline vp) {
+            JoinChainEmission.walkChain(vp, chain, of, null, vp.main.table(), null, JoinChainEmission.FromTable.NO);
+        }
+    }
+
+    private static void hoist(RelationalOperation op, String of, StoreRelation root, ModelBuilder model,
+            List<Hoist> into) {
+        List<RelationalOperation.JoinNavigation> navigations = new ArrayList<>();
+        JoinChainEmission.collectJoinNavigations(op, navigations);
+        for (RelationalOperation.JoinNavigation nav : navigations) {
+            into.add(new Hoist(of, ResolvedSet.chain(nav, of, root, null, model)));
+        }
+    }
+
+    /** The views a view reads, its root and those its chains land on, lifted: each is there to be read, or its wall
+     *  is. */
+    private static void liftWhatItReads(StoreRelation root, List<Hoist> hoists,
+            @com.legend.base.Nullable Hoist filter, LiftedViews views) {
+        if (root.view() != null) {
+            views.lift(root.view());
+        }
+        for (Hoist hoist : hoists) {
+            hoist.chain().views().forEach(views::lift);
+        }
+        if (filter != null) {
+            filter.chain().views().forEach(views::lift);
+        }
     }
 
     /** A column value the signature declares {@code [1]}, trusted to one

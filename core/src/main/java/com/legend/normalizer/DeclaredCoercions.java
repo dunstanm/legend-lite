@@ -8,7 +8,6 @@ import com.legend.compiler.RelationalKinds;
 
 import com.legend.builtin.Pure;
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.PropertyMapping;
 import com.legend.model.SetNode;
 
 import java.util.List;

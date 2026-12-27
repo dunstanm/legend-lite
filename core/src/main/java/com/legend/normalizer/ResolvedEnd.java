@@ -43,7 +43,7 @@ sealed interface ResolvedEnd {
      * set's own bindings into it (legend-engine compiles each end's property mapping into the condition).
      */
     record OfTable(String setId, Set<String> locals, ClassMapping.RelationFunction columns,
-            LegacyMappingDefinition.TableReference table, boolean lossy) implements OfRows {
+            StoreRelation table, boolean lossy) implements OfRows {
     }
 
     /** A Pure set: its rows exist only once the resolver composes it over its source. */
@@ -72,7 +72,7 @@ sealed interface ResolvedEnd {
             }
         }
         if (relational != null) {
-            return table(relational, md);
+            return table(relational, md, model);
         }
         if (pure != null) {
             Set<String> locals = new LinkedHashSet<>();
@@ -100,8 +100,9 @@ sealed interface ResolvedEnd {
         return new OfRelation(ResolvedMapping.idOf(rf), locals, rf, ResolvedRelation.rows(rf, model).orGap());
     }
 
-    private static ResolvedEnd table(ClassMapping.Relational rcm, ResolvedMapping md) {
-        LegacyMappingDefinition.TableReference table = md.mainOf(rcm.className());
+    private static ResolvedEnd table(ClassMapping.Relational rcm, ResolvedMapping md, ModelBuilder model) {
+        ClassMapping.Relational read = md.readFrom(rcm.className());
+        StoreRelation table = read == null ? null : md.mainOf(read, model);
         if (table == null) {
             // the record refuses a relational set where both upstreams surely find no main table
             // (MappingNormalizer.upstreamsFindNoTable), so this is a set whose table lite's inference does not find
@@ -132,10 +133,10 @@ sealed interface ResolvedEnd {
     }
 
     /** The rows of {@code end}, null for one that has none of its own. */
-    static @Nullable SetNode rows(ResolvedEnd end, ResolvedMapping md, ModelBuilder model) {
+    static @Nullable SetNode rows(ResolvedEnd end, LiftedViews views) {
         return switch (end) {
             case OfRelation relation -> relation.rows().read();
-            case OfTable of -> ViewRelation.sourceRefFor(of.table(), model, md);
+            case OfTable of -> of.table().rows(views);
             case OfPure ignored -> null;
         };
     }

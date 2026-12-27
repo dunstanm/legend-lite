@@ -14,9 +14,13 @@ import java.util.List;
 /**
  * A Pure set's lines as the load step resolved them, in their order. They end at the first line lite cannot expand
  * yet, which is where the set's function stops being written. {@code target}: the set's class, null where the model
- * has none of its name. A set of no {@code ~src} expands nothing, and has no lines here.
+ * has none of its name. {@code mappedAgain}: the properties more than one of its lines maps, by the names they are
+ * kept under (a milestoned property and its all-versions sweep are one): a union of the lines' values, which the
+ * constructor of its function has one place for, so a query that reads one is refused
+ * ({@code resolver.ClassSources}). A set of no {@code ~src} expands nothing, and has no lines here.
  */
-record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implements Resolved {
+record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<String> mappedAgain)
+        implements Resolved {
 
     /** One line, and what the set's class declares of it. */
     sealed interface Line {
@@ -47,10 +51,12 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
     static ResolvedPure of(ClassMapping.Pure pcm, ResolvedMapping md, ModelBuilder model) {
         MappingReferences.enumerationMappingsFound(pcm, md);
         if (pcm.sourceClass() == null) {
-            return new ResolvedPure(null, List.of());
+            return new ResolvedPure(null, List.of(), List.of());
         }
         ClassDefinition tgt = MissProbe.knownMiss(model.knowledge().hierarchyClass(pcm.className()));
         List<Line> lines = new ArrayList<>(pcm.propertyBindings().size());
+        java.util.Set<String> mapped = new java.util.HashSet<>();
+        List<String> again = new ArrayList<>(0);
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
             // a local is decided first, so a name it shares with a declared, inherited or association property
             // never retargets it (legend-engine keeps a mapping's local properties distinct)
@@ -59,6 +65,9 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
                 lines.add(new Local(pb, collides));
                 if (collides) {
                     break;
+                }
+                if (!mapped.add(pb.propertyName())) {
+                    again.add(pb.propertyName());
                 }
                 continue;
             }
@@ -81,11 +90,14 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines) implemen
                 throw MappingReferences.refused(java.util.Objects.requireNonNull(
                         M2mRouteGuards.undeclaredBinding(pb, tgt, md, declared)));
             }
+            if (!mapped.add(key)) {
+                again.add(key);
+            }
             // a class-typed property whose class no set maps is no name to decide: the value passes through as
             // written, and the typer checks its type against the property's where the set's function is typed
             // (register m2m-passthrough-refused-at-build)
             lines.add(new Value(pb, key, em, em != null ? null : MappingNormalizer.m2mTargetClass(pb, tgt, model)));
         }
-        return new ResolvedPure(tgt, lines);
+        return new ResolvedPure(tgt, lines, again);
     }
 }

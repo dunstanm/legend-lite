@@ -5,6 +5,7 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
+import com.legend.compiler.ModelBuilder.IndexedJoin;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
@@ -37,9 +38,12 @@ final class ResolvedSet implements Resolved {
      * could not be found. {@code db}: the database the join of a hop that names none is looked for in, null where
      * there is none to look in. {@code refusal} says why the next hop's join is not found (its database lacks it);
      * it is null where every one is, and where the chain has no database to look in (the set has no main table).
+     * {@code landings}: where each hop lands, of a chain that meets a view on its way from the set's table; null for
+     * one that meets none, whose hops land by their joins alone. {@code end}: what it ends at, where an expression
+     * reads another table's column at its end; null otherwise.
      */
-    record Chain(@Nullable String db, List<JoinChainElement> written, List<DatabaseDefinition.JoinDefinition> joins,
-            @Nullable ModelException refusal) {
+    record Chain(@Nullable String db, List<JoinChainElement> written, List<IndexedJoin> joins,
+            @Nullable ModelException refusal, @Nullable List<Landing> landings, @Nullable StoreRelation end) {
         /** The database hop {@code at}'s join is found in. */
         String db(int at) {
             String own = written.get(at).databaseName();
@@ -47,11 +51,101 @@ final class ResolvedSet implements Resolved {
         }
 
         /** The join hop {@code at} names, or the refusal of one that could not be found. */
-        DatabaseDefinition.JoinDefinition join(int at) {
+        IndexedJoin join(int at) {
             if (at < joins.size()) {
                 return joins.get(at);
             }
             throw java.util.Objects.requireNonNull(refusal, "a chain with a database to look in");
+        }
+
+        /** Where hop {@code at} lands, null where the chain meets no view. */
+        @Nullable Landing landing(int at) {
+            return landings == null ? null : landings.get(at);
+        }
+
+        /** The views its hops land on. */
+        List<DatabaseDefinition.ViewDefinition> views() {
+            List<DatabaseDefinition.ViewDefinition> views = new ArrayList<>(0);
+            for (Landing landing : landings == null ? List.<Landing>of() : landings) {
+                Landing.Place place = landing.place().value();
+                if (place != null && place.view() != null) {
+                    views.add(place.view());
+                }
+            }
+            return views;
+        }
+
+        /** This chain from {@code start}: where its hops land, where it meets a view. {@code property}: the one it is a
+         *  line of. */
+        Chain from(StoreRelation start, @Nullable String property, @Nullable ResolvedMapping md, ModelBuilder model) {
+            List<Landing> found = landings != null ? landings : Landing.of(this, start.table(), property, md, model);
+            return found == landings ? this : new Chain(db, written, joins, refusal, found, end);
+        }
+
+        /** This chain, a line of {@code property} from {@code start}, which goes to the class {@code target}. */
+        Chain to(@Nullable String target, StoreRelation start, String property, ResolvedMapping md,
+                ModelBuilder model) {
+            int last = written.size() - 1;
+            if (target == null || landings == null || landings.size() <= last) {
+                return this;
+            }
+            String reached = start.table();
+            if (last > 0) {
+                Landing.Place before = landings.get(last - 1).place().value();
+                if (before == null) {
+                    return this;
+                }
+                reached = before.table();
+            }
+            Landing own = landings.get(last);
+            Landing landed = own.to(target, this, reached, property, md, model);
+            if (landed == own) {
+                return this;
+            }
+            List<Landing> all = new ArrayList<>(landings);
+            all.set(last, landed);
+            return new Chain(db, written, joins, refusal, all, end);
+        }
+
+        /** This chain from {@code start}, what it ends at found where {@code read} there reads another table's column;
+         *  a set over a view reads its base table's columns as the view's. */
+        Chain ending(RelationalOperation read, StoreRelation start, ModelBuilder model) {
+            String at = endFrom(start.table());
+            if (at == null || start.view() == null && !readsAnother(read, at)) {
+                return this;
+            }
+            String in = java.util.Objects.requireNonNull(db(joins.size() - 1), "a chain whose joins are found");
+            return new Chain(db, written, joins, refusal, landings,
+                    StoreRelation.of(new LegacyMappingDefinition.TableReference(in, at), model));
+        }
+
+        private static boolean readsAnother(RelationalOperation read, String table) {
+            if (read instanceof RelationalOperation.ColumnRef cr) {
+                return !cr.table().equals(table);
+            }
+            for (RelationalOperation part : read.children()) {
+                if (readsAnother(part, table)) {
+                    return true;
+                }
+            }
+            return false;
+        }
+
+        /** The table the chain ends at, {@code start} the one it starts from; null where a hop's join is not found or
+         *  lite lands one nowhere. */
+        @Nullable String endFrom(String start) {
+            if (joins.size() < written.size()) {
+                return null;
+            }
+            if (landings != null) {
+                Landing.Place last = landings.get(landings.size() - 1).place().value();
+                return last == null ? null : last.table();
+            }
+            String reached = start;
+            for (int at = 0; reached != null && at < joins.size(); at++) {
+                reached = joins.get(at).landsOn(reached);
+            }
+            return reached;
         }
 
         /** Whether this chain and {@code other} reach their last hop by the same joins. */
@@ -179,8 +273,7 @@ final class ResolvedSet implements Resolved {
     }
 
     private final ClassMapping.Relational set;
-    private final LegacyMappingDefinition.@Nullable TableReference main;
-    private final DatabaseDefinition.@Nullable ViewDefinition view;
+    private final @Nullable StoreRelation main;
     private final List<Line> lines;
     private final @Nullable Declared declared;
     private final List<Chain> inLines;
@@ -189,24 +282,24 @@ final class ResolvedSet implements Resolved {
     private final @Nullable Condition condition;
     private final @Nullable Chain throughFilter;
     private final @Nullable Direct joined;
+    private final @Nullable Found<RelationalOperation> kept;
     private final boolean innerMainMissing;
     private final Routed routed;
     private final Routes routes;
     private final boolean anyUnread;
     private final @Nullable ModelException lacks;
     private final DatabaseDefinition.@Nullable RelationColumn[] stored;
-    private final List<DatabaseDefinition.JoinDefinition> associated;
+    private final List<IndexedJoin> associated;
 
-    private ResolvedSet(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
-            DatabaseDefinition.@Nullable ViewDefinition view, List<Line> lines, @Nullable Declared declared,
-            List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct, @Nullable Condition condition,
-            @Nullable Chain throughFilter, @Nullable Direct joined, boolean innerMainMissing, Routed routed,
-            Routes routes, boolean anyUnread, @Nullable ModelException lacks,
+    private ResolvedSet(ClassMapping.Relational set, @Nullable StoreRelation main, List<Line> lines,
+            @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct,
+            @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
+            @Nullable Found<RelationalOperation> kept, boolean innerMainMissing, Routed routed, Routes routes,
+            boolean anyUnread, @Nullable ModelException lacks,
             DatabaseDefinition.@Nullable RelationColumn[] stored,
-            List<DatabaseDefinition.JoinDefinition> associated) {
+            List<IndexedJoin> associated) {
         this.set = set;
         this.main = main;
-        this.view = view;
         this.lines = lines;
         this.declared = declared;
         this.inLines = inLines;
@@ -215,6 +308,7 @@ final class ResolvedSet implements Resolved {
         this.condition = condition;
         this.throughFilter = throughFilter;
         this.joined = joined;
+        this.kept = kept;
         this.innerMainMissing = innerMainMissing;
         this.routed = routed;
         this.routes = routes;
@@ -244,18 +338,18 @@ final class ResolvedSet implements Resolved {
 
     /** Of a {@code ~distinct} set, the join each association's line from it starts with: the set is distinct by the
      *  columns they start from, as by its own lines'. */
-    List<DatabaseDefinition.JoinDefinition> associated() {
+    List<IndexedJoin> associated() {
         return associated;
     }
 
     /** The set's main table: the one it writes, else the one its lines' columns name, else null. */
-    LegacyMappingDefinition.@Nullable TableReference main() {
+    @Nullable StoreRelation main() {
         return main;
     }
 
     /** The view the set's main table is, whose frame the set is read through; null where it is a table. */
     DatabaseDefinition.@Nullable ViewDefinition view() {
-        return view;
+        return main == null ? null : main.view();
     }
 
     /** What is resolved of the set's lines, one for each of {@link #set}'s, in order. */
@@ -276,7 +370,7 @@ final class ResolvedSet implements Resolved {
      */
     boolean readsAs(ResolvedSet parent) {
         return lines == parent.lines && inLines == parent.inLines
-                && java.util.Objects.equals(main, parent.main)
+                && StoreRelation.alike(main, parent.main)
                 && set.groupBy().equals(parent.set.groupBy())
                 && declared != null && parent.declared != null && declared.alike(parent.declared);
     }
@@ -312,6 +406,12 @@ final class ResolvedSet implements Resolved {
         return joined;
     }
 
+    /** The condition of a filter through joins, each column on the table it is of; null where there is no such
+     *  filter, or lite lands its joins nowhere. */
+    @Nullable Found<RelationalOperation> kept() {
+        return kept;
+    }
+
     /** Whether the set's filter is an {@code (INNER)} one and its main table is no table and no view of its
      *  database. */
     boolean innerMainMissing() {
@@ -337,8 +437,8 @@ final class ResolvedSet implements Resolved {
             throw new IllegalStateException("set '" + ResolvedMapping.idOf(same) + "' of " + same.className()
                     + " is not the set that was resolved");
         }
-        return new ResolvedSet(same, same.mainTable(), view, lines, declared, inLines, inKeys, direct, condition,
-                throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, stored, associated);
+        return new ResolvedSet(same, main, lines, declared, inLines, inKeys, direct, condition, throughFilter, joined,
+                kept, innerMainMissing, routed, routes, anyUnread, lacks, stored, associated);
     }
 
     /**
@@ -352,8 +452,8 @@ final class ResolvedSet implements Resolved {
         ClassMapping.Relational over = new ClassMapping.Relational(set.className(), set.setId(), set.extendsSetId(),
                 set.root(), set.mainTable(), set.filter(), set.distinct(), frame.read(set.groupBy()),
                 frame.read(set.primaryKey()), read.pms(), set.propertyTargetSets(), set.aggregation());
-        return new ResolvedSet(over, main, view, read.lines(), declared, inLines, inKeys, direct, condition,
-                throughFilter, joined, innerMainMissing, routed, routes, anyUnread, lacks, read.stored(), associated);
+        return new ResolvedSet(over, main, read.lines(), declared, inLines, inKeys, direct, condition, throughFilter,
+                joined, kept, innerMainMissing, routed, routes, anyUnread, lacks, read.stored(), associated);
     }
 
     /** The lines of a block read through a view's frame: what is resolved of each, and the column each reads. */
@@ -417,8 +517,8 @@ final class ResolvedSet implements Resolved {
         ClassMapping.Relational reads = new ClassMapping.Relational(set.className(), set.setId(),
                 set.extendsSetId(), set.root(), set.mainTable(), set.filter(), set.distinct(), set.groupBy(),
                 set.primaryKey(), read.pms(), set.propertyTargetSets(), set.aggregation());
-        return new ResolvedSet(reads, main, view, read.lines(), read.declared(), inLines, inKeys, direct, condition,
-                throughFilter, joined, innerMainMissing, routed, routes, false, lacks,
+        return new ResolvedSet(reads, main, read.lines(), read.declared(), inLines, inKeys, direct, condition,
+                throughFilter, joined, kept, innerMainMissing, routed, routes, false, lacks,
                 java.util.Objects.requireNonNull(read.stored()), associated);
     }
 
@@ -485,36 +585,30 @@ final class ResolvedSet implements Resolved {
      *  was resolved, where that is known: a set that writes no line of its own holds its parent's lines, and where
      *  it looks in its parent's database and its class declares their properties as its parent's does, they
      *  resolve as its parent's did, their columns found as its parent's were. {@code through}: the chain of the
-     *  filter it reads through joins, as its frame found it ({@link SetFrame#through}). {@code mapped}: the classes
+     *  filter it reads through joins, as its frame found it ({@link SetFrame#throughFilter}). {@code mapped}: the classes
      *  the mapping and those it includes map. */
-    static ResolvedSet of(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
+    static ResolvedSet of(ClassMapping.Relational set, @Nullable StoreRelation main,
             @Nullable Chain through, ResolvedMapping md, ModelBuilder model, Set<String> mapped,
             @Nullable ResolvedSet parent) {
-        String mainDb = main == null ? null : main.database();
-        Resolver resolver = new Resolver(mainDb, md, model, mapped);
+        Resolver resolver = new Resolver(main, md, model, mapped);
         Declared own = md.declared(set, model);
         if (parent != null && sameLines(set.propertyMappings(), parent.set.propertyMappings())
-                && java.util.Objects.equals(mainDb, parent.main == null ? null : parent.main.database())
+                && StoreRelation.alike(main, parent.main)
                 && (own == null ? parent.declared == null : parent.declared != null && own.alike(parent.declared))
                 && parent.routed.of(set.className()) && parent.lacks == null) {
-            boolean same = java.util.Objects.equals(main, parent.main);
-            Relation relation = same ? null : resolver.relation(main);
-            return resolver.resolve(set, main, same ? parent.view : relation == null ? null : relation.view(),
-                    parent.lines, own, parent.inLines, parent.routed, parent.routes, parent.anyUnread, relation, null,
-                    parent.stored, through);
+            return resolver.resolve(set, parent.lines, own, parent.inLines, parent.routed, parent.routes,
+                    parent.anyUnread, null, parent.stored, through);
         }
         List<Chain> inLines = new ArrayList<>(0);
         Gathered read = new Gathered(md.qualifiedName());
-        Relation relation = resolver.relation(main);
         DatabaseDefinition.@Nullable RelationColumn[] stored =
                 new DatabaseDefinition.RelationColumn[set.propertyMappings().size()];
         List<Line> lines = resolver.lines(set.propertyMappings(), read,
-                new In(own, set.className(), false, false, inLines, relation, stored));
+                new In(own, set.className(), false, false, inLines, stored));
         Gathered written = read.apart;
-        return resolver.resolve(set, main, relation == null ? null : relation.view(), lines, own,
-                inLines.isEmpty() ? List.of() : inLines,
+        return resolver.resolve(set, lines, own, inLines.isEmpty() ? List.of() : inLines,
                 (written == null ? read : written).routed(set.className()), read.routes(md, model),
-                written != null, relation, read.missing, stored, through);
+                written != null, read.missing, stored, through);
     }
 
     /** Whether {@code lines} are {@code others}, line for line the same objects. */
@@ -530,29 +624,54 @@ final class ResolvedSet implements Resolved {
         return true;
     }
 
-    /** One chain of {@code md}, resolved: each hop's join in the hop's database (its own, else the chain's, else
-     *  the set's main table's). {@code property}: the property the chain is a line of, for the refusal's words. */
+    /**
+     * One chain of {@code md}, resolved: each hop's join in the hop's database (its own, else the chain's, else that
+     * of {@code from}). {@code property}: the property the chain is a line of, for the refusal's words. {@code from}:
+     * what the chain starts from, null where that is not known here ({@link Chain#from}).
+     */
     static Chain chain(List<JoinChainElement> hops, @Nullable String chainDb, @Nullable String property,
-            @Nullable String mainDb, ModelBuilder model, @Nullable ResolvedMapping md) {
-        String db = chainDb != null ? chainDb : mainDb;
-        DatabaseDefinition.JoinDefinition[] joins = new DatabaseDefinition.JoinDefinition[hops.size()];
-        for (int at = 0; at < joins.length; at++) {
-            JoinChainElement hop = hops.get(at);
+            @Nullable StoreRelation from, @Nullable ResolvedMapping md, ModelBuilder model) {
+        String db = chainDb != null ? chainDb : from == null ? null : from.db();
+        IndexedJoin[] joins = new IndexedJoin[hops.size()];
+        int found = 0;
+        ModelException refusal = null;
+        while (found < joins.length) {
+            JoinChainElement hop = hops.get(found);
             String in = hop.databaseName() != null ? hop.databaseName() : db;
-            if (in == null) {   // a gap the pipeline meets first
-                return new Chain(null, hops, java.util.Arrays.asList(joins).subList(0, at), null);
+            if (in == null) {
+                break;      // a gap the pipeline meets first
             }
-            // the view lift's chain (no mapping) names its store: the view's record refuses a join the view
-            // itself navigates, so what is refused here is one inside a database filter's condition
-            Optional<DatabaseDefinition.JoinDefinition> join = model.findJoin(in, hop.joinName());
-            if (join.isEmpty()) {
-                return new Chain(db, hops, java.util.Arrays.asList(joins).subList(0, at),
-                        MappingReferences.refused("Join '" + hop.joinName() + "' not found in db '" + in + "'; PM='"
-                                + property + "', " + ViewRelation.owner(md, in)));
+            IndexedJoin join = model.indexedJoin(in, hop.joinName());
+            if (join == null) {
+                // the view lift's chain (no mapping) names its store: the view's record refuses a join the view
+                // itself navigates, so what is refused here is one inside a database filter's condition
+                refusal = MappingReferences.refused("Join '" + hop.joinName() + "' not found in db '" + in + "'; PM='"
+                        + property + "', " + ViewRelation.owner(md, in));
+                break;
             }
-            joins[at] = join.get();
+            joins[found++] = join;
         }
-        return new Chain(db, hops, joins.length == 1 ? List.of(joins[0]) : List.of(joins), null);
+        Chain chain = new Chain(db, hops, found < joins.length ? java.util.Arrays.asList(joins).subList(0, found)
+                : found == 1 ? List.of(joins[0]) : List.of(joins), refusal, null, null);
+        return from == null ? chain : chain.from(from, property, md, model);
+    }
+
+    /** The chain {@code nav}, a navigation in an expression over the rows of {@code from}, takes, and what it ends at
+     *  where the expression reads another table's column there. */
+    static Chain chain(RelationalOperation.JoinNavigation nav, @Nullable String property, @Nullable StoreRelation from,
+            @Nullable ResolvedMapping md, ModelBuilder model) {
+        Chain chain = chain(nav.chain(), nav.databaseName(), property, from, md, model);
+        return from == null || nav.terminal() == null ? chain : chain.ending(nav.terminal(), from, model);
+    }
+
+    /** The condition of {@code filter}, of the database {@code db}, over the rows the chain {@code through} finds from
+     *  {@code main}, each column on the table it is of; null where lite lands the chain nowhere. {@code set}: the
+     *  mapping whose class the filter is of, null where it is a view's. */
+    static @Nullable Found<RelationalOperation> kept(DatabaseDefinition.FilterDefinition filter, String db,
+            Chain through, StoreRelation main, @Nullable ResolvedMapping set, ModelBuilder model) {
+        String end = through.endFrom(main.table());
+        return end == null ? null : Found.of(() -> ViewRelation.onItsTables(
+                JoinChainEmission.nullSafe(filter.condition(), db, model), end, main.db(), main.table(), set, model));
     }
 
     /**
@@ -695,89 +814,56 @@ final class ResolvedSet implements Resolved {
      * line's place.
      */
     private record In(@Nullable Declared declared, @Nullable String owner, boolean spliced, boolean inside,
-            List<Chain> inLines, @Nullable Relation main, DatabaseDefinition.@Nullable RelationColumn[] stored) {
+            List<Chain> inLines, DatabaseDefinition.@Nullable RelationColumn[] stored) {
         /** The lines a line of this block holds, routed under {@code owner}, their columns kept in {@code stored}. */
         In holding(@Nullable Declared block, @Nullable String owner, boolean inside,
                 DatabaseDefinition.@Nullable RelationColumn[] stored) {
-            return new In(block, owner, spliced, inside, inLines, main, stored);
-        }
-    }
-
-    /** A table or a view as a column of it is found: the view so named, else the table, else what the model lacks
-     *  of it ({@code missing}). */
-    private record Relation(String db, String table, DatabaseDefinition.@Nullable ViewDefinition view,
-            DatabaseDefinition.@Nullable TableDefinition found, @Nullable ModelException missing) {
-        /** {@code column} of this relation, null where it has none of the name: a view's declared column is
-         *  found case aside, as the frame reads a view's row. */
-        DatabaseDefinition.@Nullable RelationColumn column(String column) {
-            if (view != null) {
-                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                    if (vc.name().equalsIgnoreCase(column)) {
-                        return vc;
-                    }
-                }
-                return null;
-            }
-            if (found == null) {
-                return null;
-            }
-            for (DatabaseDefinition.ColumnDefinition cd : found.columns()) {
-                if (cd.name().equals(column)) {
-                    return cd;
-                }
-            }
-            return null;
-        }
-
-        /** Why this relation has no {@code column}: what the model lacks of the relation, else the column. */
-        ModelException lacks(String column) {
-            return missing != null ? missing : MappingReferences.unknown("column", column);
+            return new In(block, owner, spliced, inside, inLines, stored);
         }
     }
 
     /** The resolution of one set. */
     private static final class Resolver {
+        /** The set's main table, null where it has none; its database. */
+        private final @Nullable StoreRelation main;
         private final @Nullable String mainDb;
         private final ResolvedMapping md;
         private final ModelBuilder model;
         /** The classes the mapping and those it includes map. */
         private final Set<String> mapped;
         /** The navigations of the expression in hand. */
-        private final List<JoinChainEmission.JoinNavSpec> specs = new ArrayList<>();
+        private final List<RelationalOperation.JoinNavigation> navigations = new ArrayList<>();
         /** The sets being spliced, outermost first: none but under an Inline line. */
         private final Set<String> splicing = new java.util.LinkedHashSet<>(0);
 
-        Resolver(@Nullable String mainDb, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
-            this.mainDb = mainDb;
+        Resolver(@Nullable StoreRelation main, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
+            this.main = main;
+            this.mainDb = main == null ? null : main.db();
             this.md = md;
             this.model = model;
             this.mapped = mapped;
         }
 
-        /** {@code relation}: the main table as its columns are found, where that is known. */
-        ResolvedSet resolve(ClassMapping.Relational set, LegacyMappingDefinition.@Nullable TableReference main,
-                DatabaseDefinition.@Nullable ViewDefinition view, List<Line> lines, @Nullable Declared declared,
+        ResolvedSet resolve(ClassMapping.Relational set, List<Line> lines, @Nullable Declared declared,
                 List<Chain> inLines, Routed routed, Routes routes, boolean anyUnread,
-                @Nullable Relation relation, @Nullable ModelException missing,
-                DatabaseDefinition.@Nullable RelationColumn[] stored, @Nullable Chain through) {
+                @Nullable ModelException missing, DatabaseDefinition.@Nullable RelationColumn[] stored,
+                @Nullable Chain through) {
             List<Chain> inKeys = set.groupBy().isEmpty() ? List.of() : new ArrayList<>();
             for (RelationalOperation key : set.groupBy()) {
                 navigations(key, inKeys);
             }
             ModelException columns = missing;
-            if (columns == null && !(set.groupBy().isEmpty() && set.primaryKey().isEmpty())) {
-                Relation of = relation != null ? relation : relation(main);
-                for (int i = 0; columns == null && i < set.groupBy().size(); i++) {
-                    columns = lacks(set.groupBy().get(i), mainDb, of);
-                }
-                for (int i = 0; columns == null && i < set.primaryKey().size(); i++) {
-                    columns = lacks(set.primaryKey().get(i), mainDb, of);
-                }
+            for (int i = 0; columns == null && i < set.groupBy().size(); i++) {
+                columns = lacks(set.groupBy().get(i), mainDb);
+            }
+            for (int i = 0; columns == null && i < set.primaryKey().size(); i++) {
+                columns = lacks(set.primaryKey().get(i), mainDb);
             }
             Direct direct = null;
             Condition condition = null;
             Chain throughFilter = null;
             Direct joined = null;
+            Found<RelationalOperation> kept = null;
             boolean innerMainMissing = false;
             if (set.filter() instanceof FilterMapping.Direct d) {
                 String db = switch (d.filter()) {
@@ -788,11 +874,11 @@ final class ResolvedSet implements Resolved {
                     Optional<DatabaseDefinition.FilterDefinition> filter = model.findFilter(db, d.filter().name());
                     direct = new Direct(db, filter.isPresent() ? filter.get() : null);
                     if (filter.isPresent()) {
-                        condition = condition(filter.get(), db, main);
+                        condition = condition(filter.get(), db);
                     }
                 }
             } else if (set.filter() instanceof FilterMapping.JoinMediated jm) {
-                throughFilter = through;
+                throughFilter = java.util.Objects.requireNonNull(through, "the chain its frame found");
                 String db = switch (jm.filter()) {
                     case FilterPointer.Cross c -> c.db();
                     case FilterPointer.Local l -> jm.sourceDb();
@@ -800,25 +886,24 @@ final class ResolvedSet implements Resolved {
                 if (db != null) {
                     Optional<DatabaseDefinition.FilterDefinition> filter = model.findFilter(db, jm.filter().name());
                     joined = new Direct(db, filter.isPresent() ? filter.get() : null);
+                    kept = filter.isEmpty() || main == null ? null
+                            : ResolvedSet.kept(filter.get(), db, throughFilter, main, md, model);
                 }
-                innerMainMissing = jm.inner() && main != null && view == null
-                        && model.knowledge().table(main.database(), main.table()).isEmpty();
+                innerMainMissing = jm.inner() && main != null && main.missing() != null;
             }
-            return new ResolvedSet(set, main, view, lines, declared, inLines, inKeys, direct, condition, throughFilter,
-                    joined, innerMainMissing, routed, routes, anyUnread, columns, stored,
+            return new ResolvedSet(set, main, lines, declared, inLines, inKeys, direct, condition, throughFilter,
+                    joined, kept, innerMainMissing, routed, routes, anyUnread, columns, stored,
                     set.distinct() ? md.associationLines().joinsFrom(ResolvedMapping.idOf(set), md, model)
                             : List.of());
         }
 
         /** The condition of the filter {@code filter} of {@code db}, direct in a set over {@code main}. */
-        private Condition condition(DatabaseDefinition.FilterDefinition filter, String db,
-                LegacyMappingDefinition.@Nullable TableReference main) {
+        private Condition condition(DatabaseDefinition.FilterDefinition filter, String db) {
             RelationalOperation read = null;
             NotImplementedException gap = null;
-            if (main != null && mainDb != null) {
+            if (main != null) {
                 try {
-                    read = MappingNormalizer.directCondition(filter, db, mainDb,
-                            MappingNormalizer.canonicalTable(main.table()), md, model);
+                    read = MappingNormalizer.directCondition(filter, db, main.db(), main.table(), md, model);
                 } catch (NotImplementedException e) {
                     gap = e;    // raised where the set is written
                 }
@@ -828,44 +913,23 @@ final class ResolvedSet implements Resolved {
             return new Condition(read, gap, joins.isEmpty() ? List.of() : joins);
         }
 
-        /** {@code main} as a column of it is found; null where it names no database, or is null. */
-        @Nullable Relation relation(LegacyMappingDefinition.@Nullable TableReference main) {
-            return main == null || main.database() == null ? null : relation(main.database(), main.table());
-        }
-
-        /** {@code table} of {@code db} as a column of it is found. */
-        Relation relation(String db, String table) {
-            Optional<DatabaseDefinition.ViewDefinition> view =
-                    model.findView(db, MappingNormalizer.canonicalTable(table));
-            if (view.isPresent()) {
-                return new Relation(db, table, view.get(), null, null);
-            }
-            if (model.findDatabase(db).isEmpty()) {
-                return new Relation(db, table, null, null, MappingReferences.unknown("database", db));
-            }
-            Optional<DatabaseDefinition.TableDefinition> found = model.knowledge().table(db, table);
-            return found.isPresent() ? new Relation(db, table, null, found.get(), null)
-                    : new Relation(db, table, null, null, MappingReferences.unknown("table", table));
-        }
-
-        /** {@code table} of {@code db} as a column of it is found: the set's main table is found once for its
-         *  lines ({@code main}), another table where a line names it. */
-        private Relation relation(String db, String table, @Nullable Relation main) {
-            return main != null && main.table().equals(table) && main.db().equals(db) ? main : relation(db, table);
+        /** {@code table} of {@code db}: the set's main table, found once for all its lines, or another a line names. */
+        private StoreRelation relation(String db, String table) {
+            return main != null && main.is(db, table) ? main
+                    : StoreRelation.of(new LegacyMappingDefinition.TableReference(db, table), model);
         }
 
         /** What {@code column} of {@code table} in {@code db} lacks. */
-        private @Nullable ModelException lacks(String db, String table, String column, @Nullable Relation main) {
-            Relation of = relation(db, table, main);
+        private @Nullable ModelException lacks(String db, String table, String column) {
+            StoreRelation of = relation(db, table);
             return of.column(column) != null ? null : of.lacks(column);
         }
 
         /** The first column {@code op} reads that its store lacks (a join navigation's terminal among them, read
          *  in the navigation's database or the operation's), else the rule of an array operation it breaks.
          *  {@code db}: where a column written without a database is read, null where there is none. */
-        private @Nullable ModelException lacks(RelationalOperation op, @Nullable String db,
-                @Nullable Relation main) {
-            ModelException column = lacksColumn(op, db, main);
+        private @Nullable ModelException lacks(RelationalOperation op, @Nullable String db) {
+            ModelException column = lacksColumn(op, db);
             if (column != null) {
                 return column;
             }
@@ -877,18 +941,17 @@ final class ResolvedSet implements Resolved {
             return null;
         }
 
-        private @Nullable ModelException lacksColumn(RelationalOperation op, @Nullable String db,
-                @Nullable Relation main) {
+        private @Nullable ModelException lacksColumn(RelationalOperation op, @Nullable String db) {
             if (op instanceof RelationalOperation.ColumnRef cr) {
                 String in = cr.databaseName() != null && !cr.databaseName().isEmpty() ? cr.databaseName() : db;
-                return in == null ? null : lacks(in, cr.table(), cr.column(), main);
+                return in == null ? null : lacks(in, cr.table(), cr.column());
             }
             if (op instanceof RelationalOperation.JoinNavigation nav) {
                 return nav.terminal() == null ? null : lacksColumn(nav.terminal(),
-                        nav.databaseName() != null && !nav.databaseName().isEmpty() ? nav.databaseName() : db, main);
+                        nav.databaseName() != null && !nav.databaseName().isEmpty() ? nav.databaseName() : db);
             }
             for (RelationalOperation child : op.children()) {
-                ModelException column = lacksColumn(child, db, main);
+                ModelException column = lacksColumn(child, db);
                 if (column != null) {
                     return column;
                 }
@@ -899,7 +962,7 @@ final class ResolvedSet implements Resolved {
         /** Line {@code at}'s column, found and kept; the first the store lacks is the set's refusal where the line
          *  is the set's own. */
         private void column(String db, String table, String column, int at, Gathered routes, In in) {
-            Relation of = relation(db, table, in.main());
+            StoreRelation of = relation(db, table);
             DatabaseDefinition.RelationColumn found = of.column(column);
             in.stored()[at] = found;
             if (found == null && routes.missing == null && !in.spliced()) {
@@ -918,35 +981,46 @@ final class ResolvedSet implements Resolved {
             if (looked == null) {
                 return;
             }
-            Relation of = relation(looked, cr.table(), in.main());
+            StoreRelation of = relation(looked, cr.table());
             DatabaseDefinition.RelationColumn found = of.column(cr.column());
             if (found == null && routes.missing == null && !in.spliced()) {
                 routes.missing = of.lacks(cr.column());
             }
             if (cr.databaseName() == null || written) {
                 // the value's assertion reads a table's column alone: beside a view of the name, the table's
-                in.stored()[at] = found instanceof DatabaseDefinition.ColumnDefinition || of.view() == null ? found
-                        : model.knowledge().column(looked, cr.table(), cr.column()).orElseGet(MissProbe::miss);
+                in.stored()[at] = of.tableColumn(cr.column());
             }
         }
 
         /** A line's operation ({@link #column}). */
         private void operation(RelationalOperation op, @Nullable String db, Gathered routes, In in) {
             if (routes.missing == null && !in.spliced()) {
-                routes.missing = lacks(op, db, in.main());
+                routes.missing = lacks(op, db);
             }
         }
 
         private Chain chain(List<JoinChainElement> hops, @Nullable String chainDb, @Nullable String property) {
-            return ResolvedSet.chain(hops, chainDb, property, mainDb, model, md);
+            return ResolvedSet.chain(hops, chainDb, property, main, md, model);
+        }
+
+        /** The chain of a line of {@code property}, which goes to the rows of the set {@code pin} lands on, else of the
+         *  class line {@code at}'s property holds. */
+        private Chain chain(PropertyMapping.Join j, String property, @Nullable Pin pin, In in, int at) {
+            Chain chain = chain(j.joins(), j.database(), property);
+            if (main == null || chain.landings() == null) {
+                return chain;
+            }
+            String held = in.declared() == null ? null : in.declared().held(at).cls();
+            return chain.to(held != null && pin != null && pin.landing() != null ? pin.landing() : held, main,
+                    property, md, model);
         }
 
         private void navigations(RelationalOperation op, List<Chain> into) {
-            JoinChainEmission.collectJoinNavigations(op, specs);
-            for (JoinChainEmission.JoinNavSpec spec : specs) {
-                into.add(chain(spec.chain(), spec.chainDb(), null));
+            JoinChainEmission.collectJoinNavigations(op, navigations);
+            for (RelationalOperation.JoinNavigation nav : navigations) {
+                into.add(ResolvedSet.chain(nav, null, main, md, model));
             }
-            specs.clear();
+            navigations.clear();
         }
 
         /** What is resolved of each of {@code pms}, the lines of the block {@code in}, in order; their routes
@@ -1006,6 +1080,9 @@ final class ResolvedSet implements Resolved {
                 case PropertyMapping.Join j -> join(j, among, at, routes, in);
                 case PropertyMapping.JoinTerminalColumn jtc -> {
                     Chain own = chain(jtc.joins(), jtc.database(), null);
+                    if (main != null) {
+                        own = own.ending(jtc.terminalColumn(), main, model);
+                    }
                     navigations(jtc.terminalColumn(), in.inLines());
                     if (jtc.terminalColumn() instanceof RelationalOperation.ColumnRef cr) {
                         terminal(cr, jtc.database(), at, routes, in);
@@ -1027,9 +1104,9 @@ final class ResolvedSet implements Resolved {
                     Chain fallback = null;
                     Pin pin = null;
                     if (oe.fallback() instanceof PropertyMapping.Join fj) {
-                        fallback = chain(fj.joins(), fj.database(), oe.propertyName());
                         // the fallback is a route of the block's property, to the set it or the block names
                         pin = pin(fj.targetSetId() != null ? fj.targetSetId() : oe.fallbackSetId(), declared, at);
+                        fallback = chain(fj, oe.propertyName(), pin, in, at);
                         if (in.owner() != null) {
                             routes.routed(oe.propertyName(), new Routes.Way(pin.setId(), fallback), in.owner(),
                                     UnionSynthesis.classOf(declared, at), true);
@@ -1043,8 +1120,9 @@ final class ResolvedSet implements Resolved {
 
         /** A join line: its chain; whether a query reads it; its route, or that it names no set. */
         private Line join(PropertyMapping.Join j, List<PropertyMapping> among, int at, Gathered routes, In in) {
-            Chain chain = chain(j.joins(), j.database(), j.propertyName());
-            if (j.targetSetId() == null) {
+            Pin pin = j.targetSetId() == null ? null : pin(j.targetSetId(), in.declared(), at);
+            Chain chain = chain(j, j.propertyName(), pin, in, at);
+            if (pin == null) {
                 if (in.owner() != null) {
                     routes.unnamed(new Gathered.Unnamed(j.propertyName(), chain, in.owner()));
                 }
@@ -1058,7 +1136,7 @@ final class ResolvedSet implements Resolved {
             if (in.owner() != null) {
                 routes.routed(j.propertyName(), new Routes.Way(j.targetSetId(), chain), in.owner(), target, !unread);
             }
-            return new Line(chain, pin(j.targetSetId(), in.declared(), at), List.of(), null, null, unread,
+            return new Line(chain, pin, List.of(), null, null, unread,
                     unbound(in, at), null, null);
         }
 
@@ -1092,7 +1170,7 @@ final class ResolvedSet implements Resolved {
             }
             String target = declared.held(at).cls();
             return new Pin(setId, target != null && model.knowledge().isSubtype(named.className(), target)
-                    && md.mainOf(target) == null ? named.className() : null);
+                    && md.readFrom(target) == null ? named.className() : null);
         }
 
         /** Whether {@code j}, a line of a property of the class {@code target}, goes to a subclass's set beside a
@@ -1175,7 +1253,7 @@ final class ResolvedSet implements Resolved {
                         new DatabaseDefinition.RelationColumn[of.propertyMappings().size()];
                 subs = lines(of.propertyMappings(), routes, new In(splice,
                         in.owner() != null && own != null ? routes.under(own.className()) : null, true, true,
-                        own != null ? in.inLines() : new ArrayList<>(), null, spliced));
+                        own != null ? in.inLines() : new ArrayList<>(), spliced));
                 stored = spliced;
                 splicing.remove(ie.setId());
             } else if (of != null && in.owner() != null) {
