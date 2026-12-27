@@ -211,6 +211,11 @@ public class Trino extends AnsiSqlRenderer {
      *  constant GROUP BY or ORDER BY key as a typed expression (Trino reads an integer one as a position); the root's
      *  DECIMAL(p,s) and HUGEINT columns cast to their declared types. */
     @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.ANY_CASE;
+    }
+
+    @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS), new PivotAsGroupBy(), new AsOfAsPick(),
                 new StarExceptToColumns(), new ExplosionMarkers.LateralUnnestAsMarker(),

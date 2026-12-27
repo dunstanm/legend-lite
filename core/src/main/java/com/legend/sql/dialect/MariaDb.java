@@ -342,6 +342,11 @@ public class MariaDb extends AnsiSqlRenderer {
      *  SQLite's): its binding would be a correlated table function nested per reuse, and MariaDB's planner grew past
      *  11 GB on ten of them (measured, the server killed). */
     @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.ANY_CASE;
+    }
+
+    @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS), new StarExceptToColumns(),
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),

@@ -495,7 +495,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** {@code s}, each column it answers labeled ({@link #labeled}); itself when every one already is. */
-    private static SqlSelect labeledSelect(SqlSelect s) {
+    static SqlSelect labeledSelect(SqlSelect s) {
         List<SqlSelect.Projection> ps = s.projections().isEmpty()
                 ? List.of(new SqlSelect.Projection(new SqlExpr.Star(null), null, null)) : s.projections();
         List<SqlSelect.Projection> out = new java.util.ArrayList<>(ps.size());
@@ -599,9 +599,20 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         // edition by the type-checker since L4, 2026-12-02)
         // (FloatShortestText.Expansion: gone 2026-11-26, the edition program's step 8 -- legend-pure's print of a Float
         // is Java's at a last step, at the edge; no SQL composes it)
+        java.util.function.Function<com.legend.sql.OutputCol, String> taken = takesNamesFor();
+        if (taken != null) {
+            // before the dialect's own, one of which gives two selects one alias
+            ps.add(new NamesApart(taken));
+        }
         ps.addAll(passes());
         ps.add(new StoredReads(this::readsStored));
         return java.util.List.copyOf(ps);
+    }
+
+    /** What this database takes the name of a select's column for: two columns whose names it takes for one are told apart
+     *  ({@link NamesApart}). Null where every two names are two to it. */
+    protected java.util.function.@com.legend.base.Nullable Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return null;
     }
 
     /** A HUGEINT-fact integer literal (past a signed BIGINT): bare, the database types it by its magnitude. */

@@ -271,6 +271,11 @@ public class SQLite extends AnsiSqlRenderer {
             SqlFn.MAP_FROM_ENTRIES));
 
     @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.ANY_CASE;
+    }
+
+    @Override
     protected List<com.legend.sql.SqlRewriter> passes() {
         return List.of(new CarrierStrategies(CAPS), new StarExceptToColumns(),
                 new SubstringClamp(), new WholePartitionOrderedSets(), new ExplosionMarkers.LateralUnnestAsMarker(),

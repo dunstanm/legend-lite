@@ -334,6 +334,11 @@ public class Snowflake extends AnsiSqlRenderer {
         return true;
     }
 
+    @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.bare(n -> n.toUpperCase(java.util.Locale.ROOT));
+    }
+
     /**
      * Native lists (the carrier strategies stand aside); the pivot as filtered aggregates (Snowflake's PIVOT takes one
      * aggregate and names its columns {@code 'a'}, quotes included); what a checked object holds, read from joins

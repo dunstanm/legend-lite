@@ -877,6 +877,11 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.ANY_CASE;
+    }
+
+    @Override
     protected java.util.List<com.legend.sql.SqlRewriter> passes() {
         // carrier strategies FIRST (base contract), then this dialect's
         // structural rewrites

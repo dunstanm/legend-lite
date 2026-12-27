@@ -491,6 +491,11 @@ public class Postgres extends AnsiSqlRenderer {
             SqlFn.LIST_FILTER, SqlFn.LIST_TRANSFORM, SqlFn.LIST_EXISTS, SqlFn.LIST_FOR_ALL, SqlFn.LIST_REDUCE,
             SqlFn.MAP_FROM_ENTRIES, SqlFn.MAP_EXTRACT, SqlFn.MAP_KEYS, SqlFn.MAP_VALUES, SqlFn.FORMAT));
 
+    @Override
+    protected java.util.function.Function<com.legend.sql.OutputCol, String> takesNamesFor() {
+        return NamesApart.bare(n -> n.toLowerCase(java.util.Locale.ROOT));
+    }
+
     /** The portable carrier strategies (static pivot, as-of emulation; FULL OUTER
      * stays native), the substring start clamp (Postgres counts empties before 1,
      * like DuckDB), string functions' 64-bit counts as its 32-bit integer, averages delivered as DOUBLE ({@code avg(int)} is numeric here),
