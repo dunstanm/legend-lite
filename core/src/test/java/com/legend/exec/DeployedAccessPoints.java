@@ -618,6 +618,61 @@ abstract class DeployedAccessPoints {
         }
     }
 
+    /** A parameter that takes one value refuses none, whatever its type and wherever it is read, as lite's own query does; one
+     *  that takes one or none is given none. */
+    @Test
+    void aParameterThatTakesOneValueRefusesNone() throws Exception {
+        String trades = "#I{%1$s::Trades.TRADE}#->latest()->filter(t|";
+        Map<String, String> filters = new java.util.LinkedHashMap<>(Map.of("String", "$t.VENUE != $v", "Integer", "$t.ID > $v",
+                "Float", "$t.QTY > $v", "Boolean", "$t.OK == $v", "StrictDate", "$t.DAY >= $v", "DateTime", "$t.SEEN >= $v",
+                "Decimal", "$t.PX > $v", "Number", "$t.PX > $v", "Date", "$t.SEEN >= $v"));
+        Map<String, String> given = Map.of("String", "'XLON'", "Integer", "1", "Float", floating("2.6"), "Boolean", "TRUE", "StrictDate",
+                day("2026-12-21"), "DateTime", "TIMESTAMP '2026-12-21 00:00:00'", "Decimal", decimal("1.6"), "Number", decimal("1.6"),
+                "Date", "TIMESTAMP '2026-12-21 00:00:00'");
+        Map<String, List<String>> rows = Map.of("String", List.of("2", "3"), "Integer", List.of("2", "3"), "Float", List.of("2", "3"),
+                "Boolean", List.of("1", "3"), "StrictDate", List.of("1", "2"), "DateTime", List.of("1", "2"), "Decimal",
+                List.of("2", "3"), "Number", List.of("2", "3"), "Date", List.of("1", "2"));
+        List<String> points = new java.util.ArrayList<>();
+        filters.forEach((type, filter) -> {
+            points.add("one_" + type + ": LH(v: " + type + "[1]|" + trades + filter + ")->select(~[ID]))");
+            points.add("maybe_" + type + ": LH(v: " + type + "[0..1]|" + trades + "$v->isEmpty() || (" + filter.replace("$v", "$v->toOne()")
+                    + "))->select(~[ID]))");
+        });
+        points.add("beside: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->groupBy(~[OK], ~[S: t|$t.ID->toOne() + $n : y|$y->sum()])"
+                + "->extend(~[N: x|$n * 2]))");
+        Project p = new Project(database(), String.join(", ", points));
+        p.load(TRADES);
+        p.deploy();
+        for (String type : filters.keySet()) {
+            String one = p.deployed("one_" + type);
+            String maybe = p.deployed("maybe_" + type);
+            String none = "CAST(NULL AS " + noneOf(type) + ")";
+            assertEquals(rows.get(type), p.read(UTC, "ID", called(one, given.get(type))), type);
+            assertEquals(rows.get(type), p.read(UTC, "ID", called(maybe, given.get(type))), type);
+            assertEquals(List.of("1", "2", "3"), p.read(UTC, "ID", called(maybe, none)), type);
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID", called(one, none)), type).getMessage());
+            assertTrue(said.contains("no value is given for v, which takes one"), type + ": " + said);
+        }
+        assertEquals(List.of("FALSE,12,20", "TRUE,24,20"), p.read(UTC, "OK, S, N", called(p.deployed("beside"), "10")).stream().map(r ->
+                r.toUpperCase(Locale.ROOT)).toList());
+        assertThrows(DataError.class, () -> p.read(UTC, "OK, S", called(p.deployed("beside"), "CAST(NULL AS " + noneOf("Integer") + ")")));
+        assertThrows(DataError.class, () -> p.read(UTC, "OK, N", called(p.deployed("beside"), "CAST(NULL AS " + noneOf("Integer") + ")")));
+        assertThrows(RuntimeException.class, () -> p.query("|#P{" + p.point("one_String") + "([])}#"));
+    }
+
+    /** The database's type of an argument for a parameter of the Pure type {@code type}. */
+    private static String noneOf(String type) {
+        return switch (type) {
+            case "String" -> "VARCHAR";
+            case "Integer" -> "BIGINT";
+            case "Float" -> "DOUBLE PRECISION";
+            case "Boolean" -> "BOOLEAN";
+            case "StrictDate" -> "DATE";
+            case "Decimal", "Number" -> "NUMERIC(38, 18)";
+            default -> "TIMESTAMP";
+        };
+    }
+
     /** A list that takes at least so many values refuses one of fewer, and none, wherever it is read, as lite's own query does. */
     @Test
     void aFunctionsListRefusesFewerValuesThanItTakes() throws Exception {
@@ -788,6 +843,13 @@ abstract class DeployedAccessPoints {
         }
         assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
                 p.deployed("joined"), "'/'"))));
+        // none given where a database takes a constant or a number of its own kind is refused as anywhere else
+        for (String point : points.keySet()) {
+            assertThrows(DataError.class, () -> read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "CAST(NULL AS "
+                    + noneOf("Integer") + ")")), point);
+        }
+        assertTrue(String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "SYMBOL, A", called(p.deployed("joined"),
+                "CAST(NULL AS VARCHAR)"))).getMessage()).contains("no value is given for by, which takes one"));
     }
 
     /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */

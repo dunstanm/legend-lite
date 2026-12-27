@@ -280,7 +280,7 @@ public class DuckDb extends AnsiSqlRenderer {
             case VAR_POP -> aggregate(writer, "VAR_POP", r);
             case MEDIAN -> aggregate(writer, "MEDIAN", r);
             case MODE -> aggregate(writer, "MODE", r);
-            case STRING_AGG -> aggregate(writer, "STRING_AGG", r);
+            case STRING_AGG -> joined(writer, r, true, (w, its) -> aggregate(w, "STRING_AGG", its));
             case LIST -> aggregate(writer, "LIST", r);
             case QUANTILE_CONT -> aggregate(writer, "QUANTILE_CONT", r);
             case QUANTILE_DISC -> aggregate(writer, "QUANTILE_DISC", r);
