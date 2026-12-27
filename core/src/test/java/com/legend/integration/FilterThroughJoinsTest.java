@@ -50,6 +50,7 @@ class FilterThroughJoinsTest {
                 Filter Alike(ACCOUNT.LABEL = ACCOUNT.OTHER)
                 Filter Numbered(ALLOC.ONE = ALLOC.TWO)
                 Filter Late(ORDERS.ALLOC > 15)
+                Filter Joined(@Alloc | ORDERS.ID = 10)
             )
 
             ###Mapping
@@ -259,6 +260,30 @@ class FilterThroughJoinsTest {
                     .replace("id: [store::DB] ORDERS.ID",
                             "id: [store::DB] ORDERS.SPARE, alloc: [store::DB] sum(ORDERS.ALLOC)");
             assertEquals("[[2, 10]]", rows(grouped, "id: o | $o.id, alloc: o | $o.alloc"), type);
+        }
+    }
+
+    /** A condition takes a join of its own, one a column takes too or begins with, and names another table's column at
+     *  its end: the table there has a column of the name, and the condition reads it. */
+    @Test
+    void aConditionReadsTheRowOfAJoinAColumnTakes() {
+        for (String type : List.of("(OUTER) ", "")) {
+            String filter = "~filter [store::DB] " + type + "@Spare | [store::DB] Joined";
+            for (String column : List.of("@Alloc | ALLOC.ACCOUNT", "@Alloc > @Account | ACCOUNT.ID")) {
+                assertEquals("[[1, 100]]", rows(MODEL.replace("~filter [store::DB] NoAccount", filter)
+                        .replace("id: [store::DB] ORDERS.ID", "id: [store::DB] ORDERS.ID, alloc: [store::DB] " + column),
+                        "id: o | $o.id, alloc: o | $o.alloc"), type + column);
+                assertEquals("[[1, 100]]", viewRows(filter + " id: ORDERS.ID PRIMARY KEY, alloc: " + column), type + column);
+            }
+        }
+    }
+
+    /** So of the joins the filter itself goes through. */
+    @Test
+    void aConditionReadsTheRowOfItsFiltersFirstJoin() {
+        for (String type : List.of("(INNER)", "(OUTER)", "")) {
+            assertEquals("[[1]]", orders(through(type, null, "Joined")), type);
+            assertEquals("[[1]]", orders(through(type, type, "Joined")), type);
         }
     }
 

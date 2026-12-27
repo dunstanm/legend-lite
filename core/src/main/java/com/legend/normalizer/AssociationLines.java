@@ -8,7 +8,6 @@ import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
 import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.ClassMapping;
-import com.legend.model.DatabaseDefinition;
 import com.legend.model.JoinChainElement;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
@@ -90,7 +89,8 @@ final class AssociationLines {
         Boolean paired = null;
         for (AssociationPropertyMapping written : rel.propertyMappings()) {
             ResolvedSet.Chain chain = own && written.body() instanceof PropertyMapping.Join join
-                    ? ResolvedSet.chain(join.joins(), join.database(), join.propertyName(), null, model, md) : null;
+                    ? ResolvedSet.chain(join.joins(), join.database(), join.propertyName(), null, md, model, md.views())
+                    : null;
             String property = written.body().propertyName();
             boolean toFirst = property.equals(association.property1().propertyName());
             if (!toFirst && !property.equals(association.property2().propertyName())) {
@@ -152,7 +152,7 @@ final class AssociationLines {
          *  a class with no set of its own. */
         boolean hasOneTable(ResolvedMapping md, ModelBuilder model) {
             return cls != null && md.unionOf(cls) == null && md.inheritanceOf(cls) == null
-                    && AssociationSynthesis.anchorTableOf(md, cls, model) != null;
+                    && AssociationSynthesis.anchorOf(md, cls, model) != null;
         }
     }
 
@@ -179,15 +179,15 @@ final class AssociationLines {
 
     /** The join each line written from the set {@code id} of {@code md} starts with. One that is not found is the
      *  error of the mapping that writes the line. */
-    List<DatabaseDefinition.JoinDefinition> joinsFrom(String id, ResolvedMapping md, ModelBuilder model) {
-        List<DatabaseDefinition.JoinDefinition> joins = new ArrayList<>(0);
+    List<ModelBuilder.IndexedJoin> joinsFrom(String id, ResolvedMapping md, ModelBuilder model) {
+        List<ModelBuilder.IndexedJoin> joins = new ArrayList<>(0);
         for (Line line : all) {
             PropertyMapping.Join join = line.join();
             if (join == null || !id.equals(line.source())) {
                 continue;
             }
             ResolvedSet.Chain chain = line.chain() != null ? line.chain() : ResolvedSet.chain(
-                    join.joins().subList(0, 1), join.database(), join.propertyName(), null, model, md);
+                    join.joins().subList(0, 1), join.database(), join.propertyName(), null, md, model, md.views());
             if (!chain.joins().isEmpty()) {
                 joins.add(chain.joins().get(0));
             }

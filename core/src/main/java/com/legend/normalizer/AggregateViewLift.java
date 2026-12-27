@@ -3,7 +3,6 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.ModelBuilder;
 import com.legend.model.ClassMapping;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.MappingDefinition;
@@ -26,7 +25,7 @@ final class AggregateViewLift {
      * (non-root, their own ids); the main binding carries their
      * specification facts for the router. */
     static void lift(ResolvedMapping md,
-            ClassMapping.Relational aggMain, ModelBuilder model,
+            ClassMapping.Relational aggMain,
             List<FunctionDefinition> lifted,
             List<MappingDefinition.ClassBinding> classBindings,
             Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
@@ -34,7 +33,7 @@ final class AggregateViewLift {
         for (ClassMapping.AggregateView view : java.util.Objects
                 .requireNonNull(aggMain.aggregation()).views()) {
             FunctionDefinition viewFn = MappingNormalizer.synthesizeClassMapping(
-                    md, view.set(), model, true, ledger);
+                    md, view.set(), true, ledger);
             lifted.add(viewFn);
             classBindings.add(new MappingDefinition.ClassBinding.Relational(
                     view.set().className(), view.set().setId(),
