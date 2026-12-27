@@ -24,7 +24,7 @@ are `stress::NJ_*` in `99-nested-services.pure`.
   plain, kept, cut and counted) over a relational mapping. legend-engine answers the calculator's rows in all 15, an
   empty list in the middle of a list included.
 
-**What lite does with them** (2026-12-24, DuckDB): refuses all 242.
+**What lite does with them** (2026-12-24, DuckDB): refuses all 242. With #727 (2026-12-27) 232 of them are right.
 
 | Tests | Cause |
 |---|---|

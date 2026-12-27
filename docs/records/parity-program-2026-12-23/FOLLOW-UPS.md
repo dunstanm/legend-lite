@@ -266,6 +266,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
 
 **The tests.** The 5,713 copied stress services (a Pure mapping put in front of each) and the 5,100 random questions are not
 in the repository. They found most of this page, and are worth keeping as tests.
+`MODEL-TO-MODEL-WORKING.md` says how to make the first again and where the second are kept.
+
+**Five pricing tests that SQLite may run now.** `core/src/test/resources/lanes/sqlite.txt` marks them "not run", because SQLite copied a
+shared step into each of its readers. #727 writes such a step `AS MATERIALIZED`; nobody has run them since.
 
 ## 3. Computed properties of an object that is not there
 
