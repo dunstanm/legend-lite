@@ -907,6 +907,8 @@ legend_java_library(
             "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
             "src/test/java/com/legend/integration/DataQualityComparisonRunPostgresTest.java",
             "src/test/java/com/legend/integration/NamesThatDifferInCasePostgresTest.java",
+            # and columns matched by their place
+            "src/test/java/com/legend/integration/ColumnsByPlacePostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -2379,8 +2381,8 @@ junit_test(
 junit_test(
     name = "history_loads_test",
     memory_mb = 768,
-    # three parts, each a program of its own: in two, its cases come near a medium test's 300 s
-    shard_count = 3,
+    # five parts, each a program of its own: in three, the slowest comes near a medium test's 300 s on a slow machine
+    shard_count = 5,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
@@ -2414,6 +2416,8 @@ junit_test(
 junit_test(
     name = "history_loads_postgres_test",
     memory_mb = 768,
+    # three parts: in one, its cases run past a medium test's 300 s on a slow machine
+    shard_count = 3,
     size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
@@ -3813,6 +3817,7 @@ junit_test(
     size = "medium",
     srcs = [
         "src/test/java/com/legend/integration/AbsentArgumentPostgresTest.java",
+        "src/test/java/com/legend/integration/ColumnsByPlacePostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityFunctionsPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityComparisonRunPostgresTest.java",
@@ -3827,6 +3832,7 @@ junit_test(
     jvm_flags = ["-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)"],
     select = [
         "--select-class=com.legend.integration.AbsentArgumentPostgresTest",
+        "--select-class=com.legend.integration.ColumnsByPlacePostgresTest",
         "--select-class=com.legend.integration.DataQualityFunctionsPostgresTest",
         "--select-class=com.legend.integration.DataQualityClassRuleRunPostgresTest",
         "--select-class=com.legend.integration.DataQualityComparisonRunPostgresTest",

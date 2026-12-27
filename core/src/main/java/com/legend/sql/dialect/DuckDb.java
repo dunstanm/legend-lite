@@ -776,7 +776,8 @@ public class DuckDb extends AnsiSqlRenderer {
             case EXP -> writer.function("exp", c.args());
             case LN -> writer.function("ln", c.args());
             case LOG10 -> writer.function("log10", c.args());
-            case POW -> writer.function("power", c.args());
+            case POW -> powerOfTen(a) ? writer.append("CAST('1e' || ").expr(a.get(1), 7).append(" AS DOUBLE)")
+                    : writer.function("power", a);
             case SIN -> writer.function("sin", c.args());
             case COS -> writer.function("cos", c.args());
             case TAN -> writer.function("tan", c.args());
@@ -1003,8 +1004,8 @@ public class DuckDb extends AnsiSqlRenderer {
             } else if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
                 boolean known = p.expr() instanceof SqlExpr.Star st
-                        ? starred(s.from(), st.table(), List.of(), false, spelled)
-                        : starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
+                        ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
+                        : SqlSelect.starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
                                 ((SqlExpr.StarExcept) p.expr()).except(), false, spelled);
                 if (!known) {
                     return null;

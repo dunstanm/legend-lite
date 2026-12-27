@@ -529,9 +529,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         for (SqlSelect.Projection p : ps) {
             List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
             boolean whole = p.expr() instanceof SqlExpr.Star st
-                    ? starred(s.from(), st.table(), List.of(), false, spelled)
+                    ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
                     : p.expr() instanceof SqlExpr.StarExcept se
-                            && starred(s.from(), se.table(), se.except(), false, spelled);
+                            && SqlSelect.starred(s.from(), se.table(), se.except(), false, spelled);
             if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 // a star over a source that declares no columns (a person's raw SQL) answers that source's own names:
                 // it is kept whole, never spelled as the other sources' columns alone, and the select's other columns
@@ -553,45 +553,6 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         // a star's per-key columns are written where a select writes them, last
         out.sort(java.util.Comparator.comparing(AnsiSqlRenderer::perKey));
         return changed ? s.withProjections(out) : s;
-    }
-
-    /** The columns a star over {@code table} (null: every source) passes through from {@code src}, each a labeled
-     *  projection, but those named in {@code except}: a join's sides in turn, a padded side's columns nullable (as the
-     *  select's own outputs expand a star: SqlSelect.expandStar). False when a source it reads declares no columns,
-     *  whose names only the database knows. */
-    static boolean starred(SqlSource src, @com.legend.base.Nullable String table, List<String> except,
-            boolean padded, List<SqlSelect.Projection> into) {
-        if (src instanceof SqlSource.Join j) {
-            boolean left = starred(j.left(), table, except, padded || j.kind().padsLeft(), into);
-            return starred(j.right(), table, except, padded || j.kind().padsRight(), into) && left;
-        }
-        if (src instanceof SqlSource.Dual || (table != null && !table.equals(src.alias()))) {
-            return true;
-        }
-        if (src.outputs().isEmpty()) {
-            return false;
-        }
-        for (com.legend.sql.OutputCol c : answered(src)) {
-            if (except.contains(c.name())) {
-                continue;
-            }
-            com.legend.sql.OutputCol slot = padded && !c.nullable()
-                    ? new com.legend.sql.OutputCol(c.name(), c.type(), true, c.origin()) : c;
-            into.add(new SqlSelect.Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
-        }
-        return true;
-    }
-
-    /** The columns {@code src} answers: those it declares, and through a star of its own the ones a dynamic pivot makes for each
-     *  key, which no star declares. */
-    private static List<com.legend.sql.OutputCol> answered(SqlSource src) {
-        List<com.legend.sql.OutputCol> out = new java.util.ArrayList<>(src.outputs());
-        if (src instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect s && (s.projections().isEmpty()
-                || s.projections().stream().anyMatch(p -> p.expr() instanceof SqlExpr.Star))) {
-            Stars.sources(s.from()).stream().filter(f -> !(f instanceof SqlSource.Dual)).flatMap(f -> answered(f).stream())
-                    .filter(c -> c.origin() == com.legend.sql.OutputCol.Origin.PER_KEY && !out.contains(c)).forEach(out::add);
-        }
-        return out;
     }
 
     /** The query after this dialect's passes (package-private for the cast-and-case census's test-side reader,
@@ -1617,6 +1578,16 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     // ---- the helpers a dialect's switch calls by name: a spelling several databases share, written once (helpers
     // implement, the switch decides; none is reached unless a dialect names it)
+
+    /** Whether a power is ten to a whole number. A database's own power is its machine's, which errs in the last places of some of
+     *  these; the number read from its text, {@code 1e<n>}, is exact on every machine. (Not MariaDB's and MySQL's to write: past a
+     *  Float's range they read the largest Float, where their power raises.) */
+    protected static boolean powerOfTen(List<SqlExpr> args) {
+        boolean ten = args.get(0) instanceof SqlExpr.IntLit i && i.value() == 10 || args.get(0) instanceof SqlExpr.FloatLit f && f.value() == 10
+                || args.get(0) instanceof SqlExpr.DecimalLit d && d.value().compareTo(java.math.BigDecimal.TEN) == 0;
+        return ten && args.get(1).type() instanceof com.legend.sql.TypeFact.Typed n && (n.type() == com.legend.sql.SqlType.Scalar.INTEGER
+                || n.type() == com.legend.sql.SqlType.Scalar.BIGINT || n.type() == com.legend.sql.SqlType.Scalar.HUGEINT);
+    }
 
     /** An infix operator (OR, AND, the comparisons, {@code + - *}), ANSI-spelled, parenthesized by precedence. */
     protected final SqlWriter infix(SqlWriter writer, SqlExpr.Call c, int parentPrec) {

@@ -49,6 +49,11 @@ class OnPostgres(TheValues):
     def test_what_a_query_is_handed_is_compared_as_it_is(self):
         self.compared(self.connection, lambda statements: self.made(statements, "DROP TABLE T"), self.opens)
 
+    def test_two_tables_put_together_keep_what_each_has(self):
+        self.together(
+            self.connection, lambda statements: self.made(statements, "DROP TABLE T; DROP TABLE U"), self.opens
+        )
+
     def test_a_pivots_keys_and_its_rows_are_read_as_of_one_moment(self):
         self.made("CREATE VIEW T AS SELECT 1 AS ID, current_setting('transaction_isolation') AS S", "DROP VIEW T")
         model = TABLE.replace("{CONNECTION}", self.connection)
