@@ -76,9 +76,9 @@ own executor written in Pure, `core/store/m2m/inMemory.pure` (`model-to-model/Pu
 ### Step 1. Merged classes, and links between mapped classes (#696)
 
 **Gives:** one class filled from two sources, and links between two mapped classes, over tables: 33 more stress tests
-right. And two things repaired that #665 and #682 had lost: a list its set's own `~filter` empties, under `!`, `!=` or
-`||`, no longer drops the object, before a graph fetch too; and a list behind an object that its set's `~filter` may
-leave out is answered.
+right. And two things repaired that #665 and #682 had lost: a list its set's own `~filter` empties, under `!` or `!=`,
+no longer drops the object, before a graph fetch too; and a list behind an object that its set's `~filter` may leave
+out is answered.
 
 **Done when:** its checks pass, one review passes, and nothing `main` answers right is lost.
 
@@ -165,8 +165,9 @@ read by name (5), `typeName` (3), `isNoShorterThan` (2), primitive types (2), a 
 ### Step 7. The edge-case list
 
 `FOLLOW-UPS.md`, sections 1 and 2: first the ten faults after a step, then `!=` over a list its filter empties (built,
-in `3da18ef86d`; it changes one old expected answer over plain tables to Pure's and legend-engine's), then a sorted
-`first` as a column, then the rest; last, `Firm.all().people->…` through a mapping is let through.
+in `3da18ef86d`; it changes one old expected answer over plain tables to Pure's and legend-engine's) and the other ways
+to ask of such a list, with which a fetch filtered by one is let through; then a sorted `first` as a column, then the
+rest; last, `Firm.all().people->…` through a mapping is let through.
 
 **Afterwards, each a project of its own:** JSON columns in a table's mapping; computed properties of an object that is
 not there; Pure's richer model to model; typed objects in place of JSON text (`FOLLOW-UPS.md`, sections 3 to 5).
