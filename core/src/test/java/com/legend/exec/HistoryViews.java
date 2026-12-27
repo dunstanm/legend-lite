@@ -271,10 +271,10 @@ abstract class HistoryViews {
         assertEquals(before, p.everything());
     }
 
-    /** A view's table keeps each value as its function answers it, or the batch is refused by name: rows and their
-     *  totals, whichever comes first, a sum being wider than what it sums; a decimal of more places than its column
-     *  keeps, which would be rounded, refused where one rounded by the function lands; and a total past the digits its
-     *  column keeps, the database's own refusal. Nothing of a refused batch lands. */
+    /** A view's table keeps each value as its function answers it: rows and their totals, whichever comes first, a sum
+     *  being wider than what it sums, and two columns put together of which one has more places; one that the function
+     *  rounds is kept rounded. A total past the digits that any column keeps is the database's own refusal, and nothing
+     *  of that batch lands. */
     @Test
     void aViewsTableKeepsWhatItsFunctionAnswersOrRefusesTheBatch() throws Exception {
         String rows = "#I{t::Feed.T}#->latest()";
@@ -307,28 +307,63 @@ abstract class HistoryViews {
         assertEquals(List.of("a,1.50", "b,2.26", "c,7.00"), p.rows("SELECT id, px FROM rounded ORDER BY id"));
         assertEquals(List.of("a,1.12345678901234567891", "b,2.12345678901234567891", "c,0.50000000000000000000",
                 "x,3.24691357802469135782", "y,0.50000000000000000000"), p.rows("SELECT id, px FROM fine ORDER BY id"));
-        // a total past the digits its column keeps
+        // a total of more digits than the rows' own column has
         p.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,99999999.99,0.0001,1\nb,x,2,99999999.99,2.2567,1\n");
-        List<String> before = p.everything();
-        assertThrows(RuntimeException.class, () -> p.refresh("t::Views"));
-        assertEquals(before, p.everything());
-        // a value its column would round: the totals first, kept in fewer places than the rows have; and two scales
-        Map<String, String> refused = new java.util.LinkedHashMap<>();
-        refused.put("PLACES( |" + fine + "->concatenate(" + each + ") )" + kept, "the view PLACES: its function gives a value"
-                + " in the column PX that its table, which keeps the column as ");
-        refused.put("SCALES( |" + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
-                + "->filter(r | $r.ID != 'a')->select(~[ID, Q])->rename(~Q, ~PX)) )" + kept, "the view SCALES: its function"
-                        + " gives a value in the column PX that its table, which keeps the column as ");
-        for (Map.Entry<String, String> view : refused.entrySet()) {
-            HistoryLoads.Project q = project(feed, "[ " + view.getKey() + " ]");
-            q.loadOf("t::Feed", "T", first);
-            List<String> had = q.everything();
-            DataError e = assertThrows(DataError.class, () -> q.refresh("t::Views"), view.getKey());
-            assertTrue(HistoryLoads.said(String.valueOf(e.getMessage())).contains(view.getValue()), e.getMessage());
-            assertEquals(had, q.everything(), view.getKey());
-            // the same view over values its column keeps
-            q.loadOf("t::Feed", "T", "ID,DESK,N,PX,Q,D\na,x,1,1.50,0.0001,1.5\nb,x,2,2.25,2.2500,2.25\n");
-            assertEquals(1, q.refresh("t::Views").size(), view.getKey());
+        p.refresh("t::Views");
+        for (String view : List.of("rows_first", "totals_first")) {
+            assertEquals(List.of("a,99999999.99", "b,99999999.99", "x,199999999.98"), p.rows("SELECT id, px FROM " + view
+                    + " WHERE lake_out_id = 999999999 ORDER BY id"), view);
+        }
+        // the totals before rows of more places than they are told, and two columns of other places
+        HistoryLoads.Project places = project(feed, "[ PLACES( |" + fine + "->concatenate(" + each + ") )" + kept + " SCALES( |"
+                + rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')->select(~[ID, Q])->rename(~Q, ~PX)) )" + kept + " ]");
+        places.loadOf("t::Feed", "T", first);
+        assertEquals(List.of("PLACES,1,false,5,5,0,0,t::Feed 1", "SCALES,1,false,3,3,0,0,t::Feed 1"),
+                places.refresh("t::Views"));
+        assertEquals(p.rows("SELECT id, px FROM fine WHERE lake_in_id = 1 ORDER BY id"), places.rows(
+                "SELECT id, px FROM places ORDER BY id"));
+        assertEquals(List.of("a,1.5000", "b,2.2567", "c,7.0049"), places.rows("SELECT id, px FROM scales ORDER BY id"));
+        HistoryLoads.Project most = project("[ T( ID: Varchar(4)[1], W: Decimal(38,2) ) pk=[ ID ]; ]", "[ MOST( |" + rows
+                + "->groupBy(~[], ~[W: x | $x.W : y | $y->sum()])->extend(~ID: r | 'all')->select(~[ID, W]) )" + kept + " ]");
+        most.loadOf("t::Feed", "T", "ID,W\na,1.50\n");
+        most.refresh("t::Views");
+        String large = "900000000000000000000000000000000000.00";
+        most.loadOf("t::Feed", "T", "ID,W\na," + large + "\nb," + large + "\n");
+        List<String> before = most.everything();
+        assertThrows(RuntimeException.class, () -> most.refresh("t::Views"));
+        assertEquals(before, most.everything());
+    }
+
+    /** A view's table that was made with fewer places than its function gives, as one is whose function read another table
+     *  then: its refresh is refused by name and nothing lands, and once the column is widened by hand it lands. */
+    @Test
+    void aViewsTableOfFewerPlacesIsRefusedUntilItsColumnIsWidened() throws Exception {
+        HistoryLoads.Db database = on.database();
+        String feed = "[ T( ID: Varchar(4)[1], PX: Decimal(10,2), Q: Decimal(10,4) ) pk=[ ID ]; ]";
+        String rows = "#I{t::Feed.T}#->latest()";
+        java.util.function.Function<String, HistoryLoads.Project> declared = function -> on.new Project(database, List.of(
+                new HistoryLoads.Declared("t::Feed", FEED, feed), new HistoryLoads.Declared("t::Views", "",
+                        "[ V( |" + function + " ) pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        String own = rows + "->filter(r | $r.ID == 'a')->select(~[ID, PX])";
+        HistoryLoads.Project one = declared.apply(own);
+        if (!lands(one)) {
+            return;
+        }
+        one.loadOf("t::Feed", "T", "ID,PX,Q\na,1.50,1\nb,2.25,2.2525\n");
+        one.refresh("t::Views");
+        HistoryLoads.Project two = declared.apply(own + "->concatenate(" + rows
+                + "->filter(r | $r.ID != 'a')->select(~[ID, Q])->rename(~Q, ~PX))");
+        List<String> before = two.everything();
+        String said = HistoryLoads.refused("a column of fewer places", () -> two.refresh("t::Views"));
+        assertTrue(said.contains("the table V has no column PX of type ") && said.contains(", which the model declares"), said);
+        assertEquals(before, two.everything());
+        // Snowflake changes no column's places: there the table is made anew
+        if (on.type() != com.legend.model.ConnectionDefinition.DatabaseType.Snowflake) {
+            two.change("ALTER TABLE v ALTER COLUMN px TYPE DECIMAL(12,4)");
+            two.refresh("t::Views");
+            assertEquals(List.of("a,1.5000", "b,2.2525"), two.rows("SELECT id, px FROM v WHERE lake_out_id = 999999999"
+                    + " ORDER BY id"));
         }
     }
 

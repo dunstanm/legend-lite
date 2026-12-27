@@ -1857,6 +1857,36 @@ abstract class HistoryLoads {
         return said(String.valueOf(assertThrows(RuntimeException.class, load::call, what).getMessage()));
     }
 
+    /** Two tables put together whose columns are kept otherwise, decimals of other places and whole numbers of other types: a
+     *  query sums, sorts and finds them as the same SQL by hand does. */
+    @Test
+    void twoTablesOfOtherColumnTypesArePutTogetherAsTheyAre() throws Exception {
+        Project p = new Project(database(), "t::One", "[ A( ID: Varchar(4), PX: Decimal(10,2), N: BigInt );"
+                + " B( ID: Varchar(4), PX: Decimal(10,4), N: Decimal(38,0) ); ]");
+        p.load(null, "A", "ID,PX,N\na,1.50,5\nb,2.25,8\n", "B", "ID,PX,N\nc,2.2525,7\nd,0.0001,6\n");
+        String both = "|#I{t::One.A}#->select(~[ID, PX, N])->concatenate(#I{t::One.B}#->select(~[ID, PX, N]))";
+        String byHand = " FROM (SELECT id, px, n FROM a UNION ALL SELECT id, px, n FROM b) t";
+        Map<String, String> asked = Map.of(
+                "->groupBy(~[], ~[P: r|$r.PX : v|$v->sum(), N: r|$r.N : v|$v->sum()])", "SELECT sum(px), sum(n)" + byHand,
+                "->sort(~PX->descending())->select(~[ID, PX])", "SELECT id, px" + byHand + " ORDER BY px DESC",
+                "->sort(~N->ascending())->select(~[ID, N])", "SELECT id, n" + byHand + " ORDER BY n",
+                "->filter(r|$r.PX > 2.25D)->select(~[ID, PX])", "SELECT id, px" + byHand + " WHERE px > 2.25",
+                "->filter(r|$r.N > 6)->select(~[ID])->sort(~ID->ascending())", "SELECT id" + byHand + " WHERE n > 6 ORDER BY id",
+                "->extend(~M: r|$r.PX->toOne() + 1D)->select(~[ID, M])->sort(~ID->ascending())",
+                "SELECT id, px + 1" + byHand + " ORDER BY id");
+        for (Map.Entry<String, String> one : asked.entrySet()) {
+            List<String> said = p.query(both + one.getKey());
+            assertEquals(numbers(p.rows(one.getValue())), numbers(said.subList(1, said.size())), one.getKey());
+        }
+    }
+
+    /** {@code rows} with no zero at the end of a decimal: how many a database writes is its own. */
+    private static List<String> numbers(List<String> rows) {
+        return rows.stream().map(r -> java.util.Arrays.stream(r.split(",")).map(c -> c.matches("-?\\d+\\.\\d+")
+                ? new java.math.BigDecimal(c).stripTrailingZeros().toPlainString() : c).collect(
+                        java.util.stream.Collectors.joining(","))).toList();
+    }
+
     @Test
     void aTableWhoseColumnsAreNotTheModelsIsRefused() throws Exception {
         Db database = database();

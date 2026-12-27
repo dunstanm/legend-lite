@@ -156,6 +156,23 @@
    }]
   },
   {
+   "name": "two tables put together whose Decimals have other digits",
+   "query": "|#TDS\n  id:Integer, d:Decimal\n  1, 1.5\n#->concatenate(#TDS\n  id:Integer, d:Decimal\n  2, 2.2525\n#)->extend(~[more: r|$r.d->toOne() + 1D])->select(~[id, more])->sort(~id->ascending())",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["more", "Decimal"]],
+   "rows": [
+    ["1", "2.5000"],
+    ["2", "3.2525"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "more", "type": "fixed", "scale": 4}],
+    "data": [
+     ["1", "2.5000"],
+     ["2", "3.2525"]
+    ]
+   }]
+  },
+  {
    "name": "averages of the rows so far",
    "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
    "shape": "RELATION",
