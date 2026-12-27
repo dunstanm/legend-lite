@@ -899,11 +899,14 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   columns, so every row with a value differs, and a text `'1'` is the same as a number `1`; and it gives the rows at
   zero among the negative ones.
 - **Lite** refuses the first two by name: when the model is compiled in lite's own edition, and when the rule is first
-  run in legend-engine's (lite runs a rule on a relation; one on a class and a comparison it refuses by name for now).
-  Zero is not negative, in any edition.
+  run in legend-engine's (a comparison it refuses by name for now). Zero is not negative, in any edition.
 - **A rule on rows is broken by a row it has no answer for.** Of `row|$row.QTY > 0` that is a row with no quantity, in
   both; of an assertion that is a Boolean of the row's own, `row|$row.OPEN`, it is a row with none, which legend-engine
   leaves out.
+- **A rule on a class finds more objects here.** `$this.qty > 0` is broken by a trade with no quantity too, which
+  legend-engine leaves out; and an object that lacks a value its class requires is answered with its defects, where
+  legend-engine's answer breaks off in the middle. An object that a constraint asks for and reads nothing of
+  (`$this.desk->isNotEmpty()`) is shown by the simple values its class declares, there by `{}`.
 - **What a run answers** is each validation's count of all that breaks it and, when asked for, the first rows, where
   legend-engine answers rows alone, or a count but not both. A row's `DQ_LOGICAL_DEFECT_ID` is another than
   legend-engine's: there two different rows may have one (row 1 of a quantity of 0 and row 10 of none, both of the desk

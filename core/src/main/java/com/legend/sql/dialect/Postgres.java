@@ -1855,6 +1855,9 @@ public class Postgres extends AnsiSqlRenderer {
         if (a.size() != 1) {
             throw new DialectCapability("toVariant of " + a.size() + " arguments reached Postgres");
         }
+        if (a.get(0) instanceof SqlExpr.ArrayLit none && none.elements().isEmpty()) {
+            return writer.append("CAST('[]' AS JSONB)");
+        }
         if (a.get(0) instanceof SqlExpr.StringLit) {
             // a quoted literal is of no type yet, which to_jsonb refuses (asJsonb)
             return writer.piece(asJsonb(w -> w.expr(a.get(0), 0), SqlType.Scalar.VARCHAR));
@@ -2164,13 +2167,14 @@ public class Postgres extends AnsiSqlRenderer {
         SqlExpr.PlanParam argument = !keptText() ? null : c.whens().stream().map(w -> argumentIn(w.condition()))
                 .filter(java.util.Objects::nonNull).findFirst().orElse(null);
         SqlWriter.Piece decides = argument == null ? null : w -> w.append("coalesce(CAST(" + given(argument) + " AS VARCHAR), '')");
+        boolean json = c.children().stream().anyMatch(Postgres::isBuiltJson);
         writer.append("CASE");
         for (SqlExpr.Case.When w : c.whens()) {
             writer.append(" WHEN ");
-            condition(writer, w.condition()).append(" THEN ").piece(branch(w.then(), slot, decides));
+            condition(writer, w.condition()).append(" THEN ").piece(branch(w.then(), slot, json, decides));
         }
         if (c.otherwise() != null) {
-            writer.append(" ELSE ").piece(branch(c.otherwise(), slot, decides));
+            writer.append(" ELSE ").piece(branch(c.otherwise(), slot, json, decides));
         }
         return writer.append(" END");
     }
@@ -2180,11 +2184,20 @@ public class Postgres extends AnsiSqlRenderer {
                 .filter(java.util.Objects::nonNull).findFirst().orElse(null);
     }
 
-    private SqlWriter.Piece branch(SqlExpr value, @com.legend.base.Nullable SqlType slot,
+    private SqlWriter.Piece branch(SqlExpr value, @com.legend.base.Nullable SqlType slot, boolean json,
             SqlWriter.@com.legend.base.Nullable Piece decides) {
-        return value instanceof SqlExpr.Call call && call.fn() == SqlFn.ERROR
-                ? raise(raised(call).args(), slot, slot instanceof SqlType.Array || slot instanceof SqlType.Map, decides)
-                : w -> w.expr(value, 0);
+        if (!(value instanceof SqlExpr.Call call && call.fn() == SqlFn.ERROR)) {
+            return w -> w.expr(value, 0);
+        }
+        List<SqlExpr> args = raised(call).args();
+        return json ? w -> w.append("CAST(").piece(raise(args, null, false, decides)).append(" AS JSON)")
+                : raise(args, slot, slot instanceof SqlType.Array || slot instanceof SqlType.Map, decides);
+    }
+
+    /** Whether {@code e} is json, as an object written here is ({@link #jsonObject}), and not jsonb, as a document is. */
+    private static boolean isBuiltJson(SqlExpr e) {
+        return e instanceof SqlExpr.JsonObject || e instanceof SqlAgg.Reducer r && r.fn() == SqlAgg.Fn.ANY_VALUE
+                && isBuiltJson(r.args().get(0));
     }
 
     private static DialectCapability wall(SqlFn fn, String why) {
@@ -2825,6 +2838,48 @@ public class Postgres extends AnsiSqlRenderer {
             writer.append(" ORDER BY ").join(j.orderKeys(), ", ", this::aggregateOrderKey);
         }
         return writer.append("), '[]')");
+    }
+
+    /** {@inheritDoc} */
+    @Override
+    protected SqlWriter compactList(SqlWriter writer, SqlExpr.CompactList cl, int parentPrec) {
+        return writer.append("array_remove(").expr(cl.list(), 0).append(", NULL)");
+    }
+
+    /** A list of jsonb: the object's own defects, then each child's, the child's place in the object put first in each
+     *  one's path. A child's envelope is read in the rows of it, one an element, so its place is the element's. */
+    @Override
+    protected SqlWriter checkedDefects(SqlWriter writer, SqlExpr.CheckedDefects defects) {
+        writer.append("(").expr(defects.own(), 0);
+        for (SqlExpr.CheckedDefects.Hoist h : defects.hoists()) {
+            writer.append(" || ARRAY(SELECT jsonb_set(__d.v, '{path}', jsonb_build_array(");
+            for (int i = 0; i < h.path().size(); i++) {
+                boolean last = i == h.path().size() - 1;
+                writer.append(i == 0 ? "" : ", ").append("jsonb_build_object('propertyName', ")
+                        .append(stringLit(h.path().get(i))).append(", 'index', ")
+                        .append(last && h.toMany() ? "__c.o - 1" : "NULL").append(")");
+            }
+            writer.append(") || (__d.v -> 'path')) FROM ");
+            if (h.toMany()) {
+                writer.append("json_array_elements(").expr(h.envelope(), 0).append(") WITH ORDINALITY AS __c(v, o), ");
+            }
+            writer.append("jsonb_array_elements(CAST(");
+            if (h.toMany()) {
+                writer.append("__c.v");
+            } else {
+                writer.expr(h.envelope(), 8);
+            }
+            writer.append(" -> 'defects' AS JSONB)) WITH ORDINALITY AS __d(v, o) ORDER BY ")
+                    .append(h.toMany() ? "__c.o, __d.o)" : "__d.o)");
+        }
+        return writer.append(")");
+    }
+
+    @Override
+    protected SqlWriter checkedChildValue(SqlWriter writer, SqlExpr.CheckedChildValue child) {
+        return child.toMany() ? writer.append("(SELECT coalesce(json_agg(__c.v -> 'value' ORDER BY __c.o), '[]') FROM"
+                + " json_array_elements(").expr(child.envelope(), 0).append(") WITH ORDINALITY AS __c(v, o))")
+                : writer.append("(").expr(child.envelope(), 8).append(" -> 'value')");
     }
 
     // ==================================================================
