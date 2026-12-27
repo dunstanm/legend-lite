@@ -233,6 +233,14 @@ final class ResolvedSet implements Resolved {
     }
 
     /**
+     * The chains the lines' expressions take, in the order the lines hold them: {@code carried}, those the set's rows
+     * carry; {@code apart}, those of an included mapping's set an Inline line splices, for which no join is written.
+     */
+    record Taken(List<Chain> carried, List<Chain> apart) {
+        private static final Taken NONE = new Taken(List.of(), List.of());
+    }
+
+    /**
      * What the routed joins ({@code prop[setId]}) of the lines a set writes say of its chains: they are gathered down
      * its blocks and the sets its Inline lines splice from the mapping's own, each line under the class that holds
      * it. {@code properties}: the routed ones; the fallback of an Otherwise block routes its property. {@code gap}:
@@ -270,7 +278,7 @@ final class ResolvedSet implements Resolved {
     private final @Nullable StoreRelation main;
     private final List<Line> lines;
     private final @Nullable Declared declared;
-    private final List<Chain> inLines;
+    private final Taken inLines;
     private final List<Chain> inKeys;
     private final @Nullable Direct direct;
     private final @Nullable Condition condition;
@@ -286,7 +294,7 @@ final class ResolvedSet implements Resolved {
     private final List<IndexedJoin> associated;
 
     private ResolvedSet(ClassMapping.Relational set, @Nullable StoreRelation main, List<Line> lines,
-            @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct,
+            @Nullable Declared declared, Taken inLines, List<Chain> inKeys, @Nullable Direct direct,
             @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
             @Nullable Condition kept, boolean innerMainMissing, Routed routed, Routes routes,
             boolean anyUnread, @Nullable ModelException lacks,
@@ -369,8 +377,8 @@ final class ResolvedSet implements Resolved {
                 && declared != null && parent.declared != null && declared.alike(parent.declared);
     }
 
-    /** The join navigations inside the lines' expressions, in the order the lines hold them. */
-    List<Chain> inLines() {
+    /** The join navigations inside the lines' expressions. */
+    Taken inLines() {
         return inLines;
     }
 
@@ -600,7 +608,8 @@ final class ResolvedSet implements Resolved {
         List<Line> lines = resolver.lines(set.propertyMappings(), read,
                 new In(own, set.className(), false, false, inLines, stored));
         Gathered written = read.apart;
-        return resolver.resolve(set, lines, own, inLines.isEmpty() ? List.of() : inLines,
+        return resolver.resolve(set, lines, own, inLines.isEmpty() && resolver.apart.isEmpty() ? Taken.NONE
+                        : new Taken(inLines, resolver.apart),
                 (written == null ? read : written).routed(set.className()), read.routes(md, model),
                 written != null, read.missing, stored, through);
     }
@@ -842,6 +851,8 @@ final class ResolvedSet implements Resolved {
         private final Set<String> mapped;
         /** The sets being spliced, outermost first: none but under an Inline line. */
         private final Set<String> splicing = new java.util.LinkedHashSet<>(0);
+        /** The chains the expressions of an included mapping's spliced set take ({@link Taken#apart}). */
+        private final List<Chain> apart = new ArrayList<>(0);
 
         Resolver(@Nullable StoreRelation main, ResolvedMapping md, ModelBuilder model, Set<String> mapped) {
             this.main = main;
@@ -852,7 +863,7 @@ final class ResolvedSet implements Resolved {
         }
 
         ResolvedSet resolve(ClassMapping.Relational set, List<Line> lines, @Nullable Declared declared,
-                List<Chain> inLines, Routed routed, Routes routes, boolean anyUnread,
+                Taken inLines, Routed routed, Routes routes, boolean anyUnread,
                 @Nullable ModelException missing, DatabaseDefinition.@Nullable RelationColumn[] stored,
                 @Nullable Chain through) {
             List<Chain> inKeys = set.groupBy().isEmpty() ? List.of() : new ArrayList<>();
@@ -1240,7 +1251,7 @@ final class ResolvedSet implements Resolved {
             Declared splice = of == null ? null : md.declared(of, model);
             // a splice that returns to itself holds no lines: the walk refuses it before it reads them, and its
             // routes are refused here. An included mapping's set is read off the row with no chain of its own
-            // written: its lines are resolved for the lines they hold, their navigations and routes kept nowhere
+            // written: its expressions' navigations are kept apart, and its routes nowhere
             List<Line> subs = List.of();
             DatabaseDefinition.@Nullable RelationColumn @Nullable [] stored = null;
             if (of != null && splicing.add(ie.setId())) {
@@ -1248,7 +1259,7 @@ final class ResolvedSet implements Resolved {
                         new DatabaseDefinition.RelationColumn[of.propertyMappings().size()];
                 subs = lines(of.propertyMappings(), routes, new In(splice,
                         in.owner() != null && own != null ? routes.under(own.className()) : null, true, true,
-                        own != null ? in.inLines() : new ArrayList<>(), spliced));
+                        own != null ? in.inLines() : apart, spliced));
                 stored = spliced;
                 splicing.remove(ie.setId());
             } else if (of != null && in.owner() != null) {

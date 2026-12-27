@@ -263,16 +263,27 @@ class FilterThroughJoinsTest {
         }
     }
 
-    /** A condition that takes a join a column takes too, and names another table's column there: the one the join
-     *  ends at has a column of the name, and the condition reads it. */
+    /** A condition takes a join of its own, one a column takes too or begins with, and names another table's column at
+     *  its end: the table there has a column of the name, and the condition reads it. */
     @Test
     void aConditionReadsTheRowOfAJoinAColumnTakes() {
         for (String type : List.of("(OUTER) ", "")) {
             String filter = "~filter [store::DB] " + type + "@Spare | [store::DB] Joined";
-            assertEquals("[[1, 100]]", rows(MODEL.replace("~filter [store::DB] NoAccount", filter)
-                    .replace("id: [store::DB] ORDERS.ID", "id: [store::DB] ORDERS.ID, alloc: [store::DB] @Alloc | ALLOC.ACCOUNT"),
-                    "id: o | $o.id, alloc: o | $o.alloc"), type);
-            assertEquals("[[1, 100]]", viewRows(filter + " id: ORDERS.ID PRIMARY KEY, alloc: @Alloc | ALLOC.ACCOUNT"), type);
+            for (String column : List.of("@Alloc | ALLOC.ACCOUNT", "@Alloc > @Account | ACCOUNT.ID")) {
+                assertEquals("[[1, 100]]", rows(MODEL.replace("~filter [store::DB] NoAccount", filter)
+                        .replace("id: [store::DB] ORDERS.ID", "id: [store::DB] ORDERS.ID, alloc: [store::DB] " + column),
+                        "id: o | $o.id, alloc: o | $o.alloc"), type + column);
+                assertEquals("[[1, 100]]", viewRows(filter + " id: ORDERS.ID PRIMARY KEY, alloc: " + column), type + column);
+            }
+        }
+    }
+
+    /** So of the joins the filter itself goes through. */
+    @Test
+    void aConditionReadsTheRowOfItsFiltersFirstJoin() {
+        for (String type : List.of("(INNER)", "(OUTER)", "")) {
+            assertEquals("[[1]]", orders(through(type, null, "Joined")), type);
+            assertEquals("[[1]]", orders(through(type, type, "Joined")), type);
         }
     }
 

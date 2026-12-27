@@ -179,7 +179,10 @@ final class SetWalk {
         // pass 2: the navigations in expressions and terminals, ~groupBy keys, a direct ~filter's condition.
         // A property mapping's are from the table, as legend-pure refuses them otherwise; a ~groupBy key's it
         // compiles (the probe g1, 2026-12-18); a store filter's are not probed, and keep main's answer
-        navigations(tree.inLines(), held(routes));
+        navigations(tree.inLines().carried(), held(routes));
+        if (p != null) {
+            tree.inLines().apart().forEach(p::navigates);
+        }
         navigations(tree.inKeys(), FromTable.NO);
         filter(rowBind);
         return grouped(rowBind, routes, joinKeys, lineSlots);
@@ -275,7 +278,7 @@ final class SetWalk {
             for (ModelBuilder.IndexedJoin join : tree.associated()) {
                 JoinChainEmission.collectColumnsOf(table, join.on(), joinKeys);
             }
-            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, md);
+            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, tree.lines(), md);
             Map<String, SetNode> scope = new LinkedHashMap<>();
             scope.put(table, rowBind);
             MappingNormalizer.seedAliasScope(scope, p, rowBind, table);

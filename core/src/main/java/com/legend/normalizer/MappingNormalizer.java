@@ -1803,7 +1803,8 @@ public final class MappingNormalizer {
      *  joins, the main table's columns they start from and their slots: a join only an expression or the filter
      *  reads gives the distinct neither. */
     static void applyDistinct(Pipeline p, ClassMapping.Relational rcm, SetNode.Row rowBind, String mainTable,
-            Set<String> joinKeys, Set<String> lineSlots, boolean grouped, ResolvedMapping md) {
+            Set<String> joinKeys, Set<String> lineSlots, boolean grouped, List<ResolvedSet.Line> lines,
+            ResolvedMapping md) {
         // ~primaryKey is intentionally NOT lowered into the realizing
         // function. In the engine it is object-identity metadata used at
         // graph-fetch time (PK columns/getters to correlate rows to objects
@@ -1848,11 +1849,9 @@ public final class MappingNormalizer {
                 Map<String, SetNode> scope = new LinkedHashMap<>();
                 scope.put(mainTable, rowBind);
                 seedAliasScope(scope, p, rowBind, mainTable);
-                distinctValues(rcm.propertyMappings(), scope, rowBind, p, values, md);
+                distinctValues(rcm.propertyMappings(), lines, scope, rowBind, p, values);
                 mappedCols.addAll(joinKeys);
-                for (PropertyMapping pm : rcm.propertyMappings()) {
-                    plainColumns &= collectMappedColumns(pm, mappedCols, md);
-                }
+                plainColumns &= collectMappedColumns(rcm.propertyMappings(), lines, mappedCols);
             }
             if (values.isEmpty() && plainColumns && !mappedCols.isEmpty()) {
                 List<SetNode.Col> cols = mappedCols.stream()
@@ -1925,17 +1924,24 @@ public final class MappingNormalizer {
     /** Computes the value of each of {@code pms} that is an expression into a column of its own
      *  ({@link Pipeline#distinctValues}). An enumeration's is its store's code: the set is distinct before it is
      *  decoded. */
-    private static void distinctValues(List<PropertyMapping> pms, Map<String, SetNode> scope,
-            SetNode.Row rowBind, Pipeline p, List<SetNode.Col> values, ResolvedMapping md) {
-        for (PropertyMapping pm : pms) {
+    private static void distinctValues(List<PropertyMapping> pms, List<ResolvedSet.Line> lines,
+            Map<String, SetNode> scope, SetNode.Row rowBind, Pipeline p, List<SetNode.Col> values) {
+        for (int i = 0; i < lines.size(); i++) {
+            PropertyMapping pm = pms.get(i);
+            ResolvedSet.Line line = lines.get(i);
             switch (pm) {
                 case PropertyMapping.LocalProperty lp ->
-                        distinctValues(List.of(lp.body()), scope, rowBind, p, values, md);
+                        distinctValues(List.of(lp.body()), line.subs(), scope, rowBind, p, values);
                 case PropertyMapping.Embedded emb ->
-                        distinctValues(emb.propertyMappings(), scope, rowBind, p, values, md);
-                case PropertyMapping.OtherwiseEmbedded oe -> distinctValues(oe.embedded(), scope, rowBind, p, values, md);
-                case PropertyMapping.InlineEmbedded ie ->
-                        distinctValues(inlinedLines(ie, md), scope, rowBind, p, values, md);
+                        distinctValues(emb.propertyMappings(), line.subs(), scope, rowBind, p, values);
+                case PropertyMapping.OtherwiseEmbedded oe ->
+                        distinctValues(oe.embedded(), line.subs(), scope, rowBind, p, values);
+                case PropertyMapping.InlineEmbedded ignored -> {
+                    ClassMapping.Relational read = Objects.requireNonNull(line.splice()).read();
+                    if (read != null) {
+                        distinctValues(read.propertyMappings(), line.subs(), scope, rowBind, p, values);
+                    }
+                }
                 case PropertyMapping.Expression e -> distinctValue(pm, RelOpTranslator.value(e.expression(), scope,
                         null, rowBind, p.view()), rowBind, p, values);
                 case PropertyMapping.EnumeratedExpression e -> distinctValue(pm, RelOpTranslator.value(
@@ -1946,20 +1952,6 @@ public final class MappingNormalizer {
                 case PropertyMapping.Join ignored -> { }
             }
         }
-    }
-
-    /** The lines of the one set {@code ie} inlines, read off its owner's row as an embedded mapping's are; none where
-     *  the record refuses the line (no such set, or several). */
-    private static List<PropertyMapping> inlinedLines(PropertyMapping.InlineEmbedded ie, ResolvedMapping md) {
-        List<ClassMapping.Relational> matches = new ArrayList<>();
-        for (LegacyMappingDefinition m : md.closure()) {
-            for (ClassMapping cm : m.classMappings()) {
-                if (cm instanceof ClassMapping.Relational rcm && Objects.equals(ResolvedMapping.idOf(rcm), ie.setId())) {
-                    matches.add(rcm);
-                }
-            }
-        }
-        return matches.size() == 1 ? matches.get(0).propertyMappings() : List.of();
     }
 
     private static void distinctValue(PropertyMapping pm, SetNode value, SetNode.Row rowBind, Pipeline p,
@@ -1976,49 +1968,38 @@ public final class MappingNormalizer {
         return column == null ? computed.get() : new SetNode.Read(rowBind, column);
     }
 
-    /** The MAIN-TABLE columns a property mapping reads into {@code sink};
-     * TRUE when the mapping is a plain read (no join slot). An embedded
+    /** The MAIN-TABLE columns property mappings read into {@code sink}, each resolved as {@code lines} holds it;
+     * TRUE when every one is a plain read (no join slot). An embedded
      * block contributes its sub-mappings' columns (they read the owner's
      * row); its otherwise-fallback join and every join-carrying mapping
      * answer FALSE — their reads ride a slot the dedup lists beside the
      * columns. */
-    private static boolean collectMappedColumns(PropertyMapping pm, Set<String> sink, ResolvedMapping md) {
-        switch (pm) {
-            case PropertyMapping.Column c -> sink.add(c.column());
-            case PropertyMapping.EnumeratedColumn ec -> sink.add(ec.column());
-            case PropertyMapping.Expression ignored -> { }            // its value's column (distinctValues)
-            case PropertyMapping.EnumeratedExpression ignored -> { }
-            case PropertyMapping.LocalProperty lp -> {
-                return collectMappedColumns(lp.body(), sink, md);
-            }
-            case PropertyMapping.Embedded emb -> {
-                boolean plain = true;
-                for (PropertyMapping sub : emb.propertyMappings()) {
-                    plain &= collectMappedColumns(sub, sink, md);
+    private static boolean collectMappedColumns(List<PropertyMapping> pms, List<ResolvedSet.Line> lines,
+            Set<String> sink) {
+        boolean plain = true;
+        for (int i = 0; i < lines.size(); i++) {
+            ResolvedSet.Line line = lines.get(i);
+            List<ResolvedSet.Line> subs = line.subs();
+            switch (pms.get(i)) {
+                case PropertyMapping.Column c -> sink.add(c.column());
+                case PropertyMapping.EnumeratedColumn ec -> sink.add(ec.column());
+                case PropertyMapping.Expression ignored -> { }            // its value's column (distinctValues)
+                case PropertyMapping.EnumeratedExpression ignored -> { }
+                case PropertyMapping.LocalProperty lp -> plain &= collectMappedColumns(List.of(lp.body()), subs, sink);
+                case PropertyMapping.Embedded emb -> plain &= collectMappedColumns(emb.propertyMappings(), subs, sink);
+                case PropertyMapping.OtherwiseEmbedded oe -> {
+                    collectMappedColumns(oe.embedded(), subs, sink);
+                    plain = false;
                 }
-                return plain;
-            }
-            case PropertyMapping.OtherwiseEmbedded oe -> {
-                for (PropertyMapping sub : oe.embedded()) {
-                    collectMappedColumns(sub, sink, md);
+                case PropertyMapping.Join ignored -> plain = false;
+                case PropertyMapping.JoinTerminalColumn ignored -> plain = false;
+                case PropertyMapping.InlineEmbedded ignored -> {
+                    ClassMapping.Relational read = Objects.requireNonNull(line.splice()).read();
+                    plain &= read == null || collectMappedColumns(read.propertyMappings(), subs, sink);
                 }
-                return false;
-            }
-            case PropertyMapping.Join ignored -> {
-                return false;
-            }
-            case PropertyMapping.JoinTerminalColumn ignored -> {
-                return false;
-            }
-            case PropertyMapping.InlineEmbedded ie -> {
-                boolean plain = true;
-                for (PropertyMapping sub : inlinedLines(ie, md)) {
-                    plain &= collectMappedColumns(sub, sink, md);
-                }
-                return plain;
             }
         }
-        return true;
+        return plain;
     }
 
     /** The set PINS a relational set's own property mappings declare

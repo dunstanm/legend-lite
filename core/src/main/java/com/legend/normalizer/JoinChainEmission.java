@@ -215,9 +215,6 @@ final class JoinChainEmission {
             prevTable = targetTable;
             prevAlias = slotAlias;
         }
-        if (pipeline != null && targetClassFqn == null) {
-            pipeline.hoisted(chain, Objects.requireNonNull(prevAlias, "a chain has a hop"));
-        }
     }
 
     /** The rows a hop of {@code db} lands on. */
