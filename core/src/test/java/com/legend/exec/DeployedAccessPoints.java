@@ -1540,6 +1540,30 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("1,", "3,", "9,9"), inOrder(p.query("|#P{" + p.point("the_first") + "(5)}#")));
     }
 
+    /** So does one of pairs of different types, each rebuilt as the type they share. */
+    @Test
+    void aWrittenListOfPairsFilteredByAnArgumentHoldsOnlyWhatIsKept() throws Exception {
+        Map<String, String> ends = ordered("how_many", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->size()",
+                "the_first", "[pair(1, 'a'), pair(3, $x.ID)]->filter(z|$z.first > $n)->map(z|$z.first)->first()",
+                "of_numbers", "[pair(1, 1.5), pair($x.ID, 2)]->filter(z|$z.first > $n)->size()",
+                "none", "[pair(1, 'a'), pair('q', $x.ID)]->filter(z|$x.ID > $n)->isEmpty()");
+        Map<String, String> queries = new java.util.LinkedHashMap<>();
+        ends.forEach((point, end) -> queries.put(point, FILL + "->filter(x|$x.ID->in([1, 3, 9]))->extend(~[A: x|" + end
+                + "])->select(~[ID, A])"));
+        Project p = new Project(database(), String.join(", ", queries.entrySet().stream().map(e -> e.getKey() + ": LH(n: Integer[1]|"
+                + e.getValue() + ")").toList()));
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        Map<String, List<String>> kept = Map.of("how_many", List.of("1,1", "3,1", "9,1"), "the_first", List.of("1,3", "3,3", "9,3"),
+                "of_numbers", List.of("1,0", "3,1", "9,1"), "none", List.of("1,true", "3,false", "9,false"));
+        for (String point : queries.keySet()) {
+            assertEquals(kept.get(point), inOrder(p.query("|" + queries.get(point).replace("$n", "2").formatted(p.database.own()))),
+                    point);
+            assertEquals(kept.get(point), inOrder(p.query("|#P{" + p.point(point) + "(2)}#")), point + " as a product");
+            assertEquals(kept.get(point), inOrder(p.read(UTC, "ID, A", called(p.deployed(point), "2"))), point + " deployed");
+        }
+    }
+
     /** Each form of {@code forms}. */
     static Set<Object> all(com.legend.sql.dialect.StatementForms forms) {
         Set<Object> out = new java.util.LinkedHashSet<>(forms.functions());

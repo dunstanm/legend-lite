@@ -4330,26 +4330,18 @@ public final class Lowerer {
                 // HETEROGENEOUS Pair elements (Pair<String,String> with
                 // Pair<String,Integer>: LUB Pair<String,Any>): every element
                 // CASTS to the LUB's struct shape or the array cannot type
-                if (c.info().type() instanceof Type.GenericType lubG
-                        && PlatformTypes
-                                .isPairCarrier(lubG)) {
-                    boolean uniform = c.elements().stream()
-                            .allMatch(e -> e.info().type().equals(c.info().type()));
-                    if (!uniform) {
-                        // rebuild each struct with per-field COERCION to the
-                        // LUB: Any-typed slots take the variant carrier
-                        // (to_json), never a text CAST
-                        yield new SqlExpr.ArrayLit(c.elements().stream()
-                                .map(e -> (SqlExpr) VariantShapes.pairToLub(scalar(e, columns),
-                                        e.info().type(), lubG))
-                                .toList());
-                    }
-                }
+                boolean uniform = !(c.info().type() instanceof Type.GenericType lubG && PlatformTypes.isPairCarrier(lubG))
+                        || c.elements().stream().allMatch(e -> e.info().type().equals(c.info().type()));
                 // C1 collapse ([x] = x); consumers read stamps honestly.
-                if (ValueCollections.c1Singleton(c)) {
+                if (uniform && ValueCollections.c1Singleton(c)) {
                     yield scalar(c.elements().get(0), columns);
                 }
-                SqlExpr arr = listLiteral(c, e -> scalar(e, columns));
+                // else rebuild each struct with per-field COERCION to the
+                // LUB: Any-typed slots take the variant carrier
+                // (to_json), never a text CAST
+                SqlExpr arr = listLiteral(c, e -> uniform ? scalar(e, columns) : VariantShapes.pairToLub(scalar(e, columns),
+                        e.info().type(), (Type.GenericType) c.info().type(), e.info().multiplicity() instanceof
+                                com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0));
                 // pure LITERAL FLATTENING at CONSTRUCTION (audit-of-R1:
                 // consumer-site compaction was whack-a-mole — head/tail/
                 // drop/take/makeString all read raw slots): an element
