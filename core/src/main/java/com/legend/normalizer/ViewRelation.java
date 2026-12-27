@@ -83,7 +83,7 @@ final class ViewRelation {
         // (ViewRecord.readOnTheTable), so the lift reads what the record counts as the root
         RelationalOperation viewFilter = null;
         Hoist filterThrough = null;
-        Found<RelationalOperation> filterKeeps = null;
+        ResolvedSet.Condition filterKeeps = null;
         if (viewFilterDef != null && through != null) {
             String of = through.inner() ? null : viewName + "_filter";
             ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model,
@@ -91,7 +91,7 @@ final class ViewRelation {
             filterThrough = new Hoist(of, chain);
             filterKeeps = ResolvedSet.kept(viewFilterDef,
                     through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
-                    null, model);
+                    null, model, views);
         } else if (viewFilterDef != null) {
             viewFilter = JoinChainEmission.nullSafe(
                     com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
@@ -115,6 +115,7 @@ final class ViewRelation {
         Pipeline vp = Pipeline.forView(source, views, root);
         for (Hoist hoist : hoists) {
             hoist.onto(vp);
+            vp.navigates(hoist.chain());
         }
         Map<String, SetNode> scope = new LinkedHashMap<>();
         scope.put(phys, r);
@@ -163,11 +164,9 @@ final class ViewRelation {
 
     private static void hoist(RelationalOperation op, String of, StoreRelation root, ModelBuilder model,
             LiftedViews views, List<Hoist> into) {
-        List<RelationalOperation.JoinNavigation> navigations = new ArrayList<>();
-        JoinChainEmission.collectJoinNavigations(op, navigations);
-        for (RelationalOperation.JoinNavigation nav : navigations) {
-            into.add(new Hoist(of, ResolvedSet.chain(nav, of, root, null, model, views)));
-        }
+        List<ResolvedSet.Chain> chains = new ArrayList<>();
+        ResolvedSet.navigations(op, of, root, null, model, views, chains);
+        chains.forEach(chain -> into.add(new Hoist(of, chain)));
     }
 
     /** The views a view reads, its root and those its chains land on, lifted: each is there to be read, or its wall

@@ -286,8 +286,9 @@ final class JoinChainEmission {
      *  come back to the main table, or to a table the main view reads), before any other. {@code through}: the
      *  filter's chain, which {@code p} carries; {@code kept}: the condition read so ({@link ResolvedSet#kept}). */
     static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
-            @com.legend.base.Nullable Found<RelationalOperation> kept, SetNode.Row row) {
-        RelationalOperation condition = Objects.requireNonNull(kept, "the condition of a chain that lands").found();
+            ResolvedSet.@com.legend.base.Nullable Condition kept, SetNode.Row row) {
+        Objects.requireNonNull(kept, "the condition of a chain that lands").joins().forEach(p::navigates);
+        RelationalOperation condition = kept.read().found();
         List<JoinChainElement> joins = filter.joins();
         String terminal = p.slotAfter(through, joins.size());
         SetNode terminalRow = new SetNode.Read(row, terminal);
@@ -553,35 +554,37 @@ final class JoinChainEmission {
         op.children().forEach(child -> collectColumnsOf(table, child, out));
     }
 
-    static void collectJoinNavigations(RelationalOperation op,
-                                              List<RelationalOperation.JoinNavigation> out) {
+    /** Each join navigation in {@code op}, an outer one before those in what it reads, is given to {@code met}. */
+    static void eachNavigation(RelationalOperation op,
+            java.util.function.Consumer<RelationalOperation.JoinNavigation> met) {
         switch (op) {
             case RelationalOperation.JoinNavigation jn -> {
-                out.add(jn);
-                if (jn.terminal() != null) collectJoinNavigations(jn.terminal(), out);
+                met.accept(jn);
+                if (jn.terminal() != null) {
+                    eachNavigation(jn.terminal(), met);
+                }
             }
-            case RelationalOperation.FunctionCall fc ->
-                    fc.args().forEach(a -> collectJoinNavigations(a, out));
+            case RelationalOperation.FunctionCall fc -> fc.args().forEach(a -> eachNavigation(a, met));
             case RelationalOperation.Comparison cmp -> {
-                collectJoinNavigations(cmp.left(), out);
-                collectJoinNavigations(cmp.right(), out);
+                eachNavigation(cmp.left(), met);
+                eachNavigation(cmp.right(), met);
             }
             case RelationalOperation.BooleanOp bo -> {
-                collectJoinNavigations(bo.left(), out);
-                collectJoinNavigations(bo.right(), out);
+                eachNavigation(bo.left(), met);
+                eachNavigation(bo.right(), met);
             }
-            case RelationalOperation.IsNull n   -> collectJoinNavigations(n.operand(), out);
-            case RelationalOperation.IsNotNull n -> collectJoinNavigations(n.operand(), out);
-            case RelationalOperation.Group g    -> collectJoinNavigations(g.inner(), out);
-            case RelationalOperation.ArrayLiteral a ->
-                    a.elements().forEach(e -> collectJoinNavigations(e, out));
-            case RelationalOperation.Lambda lam -> collectJoinNavigations(lam.body(), out);
+            case RelationalOperation.IsNull n -> eachNavigation(n.operand(), met);
+            case RelationalOperation.IsNotNull n -> eachNavigation(n.operand(), met);
+            case RelationalOperation.Group g -> eachNavigation(g.inner(), met);
+            case RelationalOperation.ArrayLiteral a -> a.elements().forEach(e -> eachNavigation(e, met));
+            case RelationalOperation.Lambda lam -> eachNavigation(lam.body(), met);
             case RelationalOperation.LambdaParam ignored -> { }
             case RelationalOperation.ColumnRef ignored -> { }
             case RelationalOperation.TargetColumnRef ignored -> { }
             case RelationalOperation.Literal ignored -> { }
         }
     }
+
     /**
      * The (INNER)-typed mapping ~filter as a ROW-EXPLODING source relation:
      * {@code project(filter(main-table + filter join chain, cond),
@@ -596,7 +599,7 @@ final class JoinChainEmission {
      * and {@code kept}: the filter's chain, and its condition over the rows that finds.
      */
     static SetNode rowsKept(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
-            @com.legend.base.Nullable Found<RelationalOperation> kept,
+            ResolvedSet.@com.legend.base.Nullable Condition kept,
             @com.legend.base.Nullable ResolvedMapping md) {
         SetNode.Row r = new SetNode.Row("irow");
         walkChain(p, through, null, null, p.main.table(), md, FromTable.NO);

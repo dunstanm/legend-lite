@@ -25,8 +25,8 @@ final class Pipeline {
     final Map<Step, String> slotOfStep = new java.util.HashMap<>();
     /** The slot of each physical chain, as it is written. */
     private final Map<Written, String> slotOfChain = new java.util.HashMap<>();
-    /** What a chain's slot reads, of one an expression reads another table's column at the end of. */
-    private final Map<String, StoreRelation> endOfSlot = new java.util.HashMap<>();
+    /** The chains the expressions over its rows take, as the load step resolved them, by how each is written. */
+    private final Map<Written, ResolvedSet.Chain> navigated = new java.util.HashMap<>();
     /** The join of each physical sub-row slot. */
     final Map<String, JoinChainEmission.Joined> joined = new LinkedHashMap<>();
     /** Class-typed navigate slots: property name -> MINTED alias (differs
@@ -109,9 +109,13 @@ final class Pipeline {
     void hoisted(ResolvedSet.Chain chain, String slot) {
         slotOfChain.put(new Written(java.util.Objects.requireNonNull(chain.db(), "a chain the pipeline carries"),
                 chain.written()), slot);
-        if (chain.end() != null) {
-            endOfSlot.put(slot, chain.end());
-        }
+    }
+
+    /** An expression over the rows takes {@code chain}, and is translated after this. The chain is not carried for it:
+     *  one no line carries is a gap where the expression reads it. */
+    void navigates(ResolvedSet.Chain chain) {
+        navigated.merge(new Written(java.util.Objects.requireNonNull(chain.db(), "a chain over the pipeline's rows"),
+                chain.written()), chain, (one, other) -> one.end() != null ? one : other);
     }
 
     /**
@@ -156,12 +160,14 @@ final class Pipeline {
             }
             @Override public RelOpTranslator.Hoisted hoisted(@com.legend.base.Nullable String db,
                     List<JoinChainElement> chain) {
-                String slot = slotOfChain.get(new Written(db != null ? db : main.db(), chain));
+                Written written = new Written(db != null ? db : main.db(), chain);
+                String slot = slotOfChain.get(written);
                 if (slot == null) {
                     throw notHoisted(chain);
                 }
                 return new RelOpTranslator.Hoisted(slot, java.util.Objects.requireNonNull(
-                        aliasToTargetTable.get(slot), "a slot reads a table"), endOfSlot.get(slot));
+                        aliasToTargetTable.get(slot), "a slot reads a table"), java.util.Objects.requireNonNull(
+                                navigated.get(written), "a chain an expression takes is resolved at load").end());
             }
             @Override public boolean expandsMapping() {
                 // a mapping's pipeline carries its ledger; a view's (the lift, E.5) none

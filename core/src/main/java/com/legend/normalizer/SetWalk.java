@@ -318,6 +318,9 @@ final class SetWalk {
     private void navigations(List<ResolvedSet.Chain> chains, FromTable held) {
         for (ResolvedSet.Chain chain : chains) {
             JoinChainEmission.walkChain(p, chain, null, null, mainTable, md, held);
+            if (p != null) {
+                p.navigates(chain);
+            }
         }
     }
 

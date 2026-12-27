@@ -259,9 +259,10 @@ final class ResolvedSet implements Resolved {
     record Direct(String db, DatabaseDefinition.@Nullable FilterDefinition filter) {
     }
 
-    /** A direct {@code ~filter}'s condition as the set reads it ({@link MappingNormalizer#directCondition}), and the
-     *  joins it takes. {@code read} has no value where the condition cannot be read, and where the set has no main
-     *  table: the joins are then those of the condition as it is written. */
+    /** A {@code ~filter}'s condition as its rows are read ({@link MappingNormalizer#directCondition}, a direct one's;
+     *  {@link #kept}, one's through joins), and the joins it takes. {@code read} has no value where the condition
+     *  cannot be read, and where the set has no main table: a direct one's joins are then those of the condition as
+     *  it is written. */
     record Condition(Found<RelationalOperation> read, List<Chain> joins) {
     }
 
@@ -275,7 +276,7 @@ final class ResolvedSet implements Resolved {
     private final @Nullable Condition condition;
     private final @Nullable Chain throughFilter;
     private final @Nullable Direct joined;
-    private final @Nullable Found<RelationalOperation> kept;
+    private final @Nullable Condition kept;
     private final boolean innerMainMissing;
     private final Routed routed;
     private final Routes routes;
@@ -287,7 +288,7 @@ final class ResolvedSet implements Resolved {
     private ResolvedSet(ClassMapping.Relational set, @Nullable StoreRelation main, List<Line> lines,
             @Nullable Declared declared, List<Chain> inLines, List<Chain> inKeys, @Nullable Direct direct,
             @Nullable Condition condition, @Nullable Chain throughFilter, @Nullable Direct joined,
-            @Nullable Found<RelationalOperation> kept, boolean innerMainMissing, Routed routed, Routes routes,
+            @Nullable Condition kept, boolean innerMainMissing, Routed routed, Routes routes,
             boolean anyUnread, @Nullable ModelException lacks,
             DatabaseDefinition.@Nullable RelationColumn[] stored,
             List<IndexedJoin> associated) {
@@ -401,7 +402,7 @@ final class ResolvedSet implements Resolved {
 
     /** The condition of a filter through joins, each column on the table it is of; null where there is no such
      *  filter, or lite lands its joins nowhere. */
-    @Nullable Found<RelationalOperation> kept() {
+    @Nullable Condition kept() {
         return kept;
     }
 
@@ -657,14 +658,29 @@ final class ResolvedSet implements Resolved {
         return from == null || nav.terminal() == null ? chain : chain.ending(nav.terminal(), from, model);
     }
 
+    /** The chains {@code op}, an expression over the rows of {@code from}, takes, in order, put in {@code into}:
+     *  {@code property} is the one a refusal of theirs names, if any. */
+    static void navigations(RelationalOperation op, @Nullable String property, @Nullable StoreRelation from,
+            @Nullable ResolvedMapping md, ModelBuilder model, LiftedViews views, List<Chain> into) {
+        JoinChainEmission.eachNavigation(op, nav -> into.add(chain(nav, property, from, md, model, views)));
+    }
+
     /** The condition of {@code filter}, of the database {@code db}, over the rows the chain {@code through} finds from
      *  {@code main}, each column on the table it is of; null where lite lands the chain nowhere. {@code set}: the
      *  mapping whose class the filter is of, null where it is a view's. */
-    static @Nullable Found<RelationalOperation> kept(DatabaseDefinition.FilterDefinition filter, String db,
-            Chain through, StoreRelation main, @Nullable ResolvedMapping set, ModelBuilder model) {
+    static @Nullable Condition kept(DatabaseDefinition.FilterDefinition filter, String db, Chain through,
+            StoreRelation main, @Nullable ResolvedMapping set, ModelBuilder model, LiftedViews views) {
         String end = through.endFrom(main.table());
-        return end == null ? null : Found.of(() -> ViewRelation.onItsTables(
+        if (end == null) {
+            return null;
+        }
+        Found<RelationalOperation> read = Found.of(() -> ViewRelation.onItsTables(
                 JoinChainEmission.nullSafe(filter.condition(), db, model), end, main.db(), main.table(), set, model));
+        List<Chain> joins = new ArrayList<>(0);
+        if (read.value() != null) {
+            navigations(read.value(), null, main, set, model, views, joins);
+        }
+        return new Condition(read, joins);
     }
 
     /**
@@ -824,8 +840,6 @@ final class ResolvedSet implements Resolved {
         private final ModelBuilder model;
         /** The classes the mapping and those it includes map. */
         private final Set<String> mapped;
-        /** The navigations of the expression in hand. */
-        private final List<RelationalOperation.JoinNavigation> navigations = new ArrayList<>();
         /** The sets being spliced, outermost first: none but under an Inline line. */
         private final Set<String> splicing = new java.util.LinkedHashSet<>(0);
 
@@ -856,7 +870,7 @@ final class ResolvedSet implements Resolved {
             Condition condition = null;
             Chain throughFilter = null;
             Direct joined = null;
-            Found<RelationalOperation> kept = null;
+            Condition kept = null;
             boolean innerMainMissing = false;
             if (set.filter() instanceof FilterMapping.Direct d) {
                 String db = switch (d.filter()) {
@@ -880,7 +894,7 @@ final class ResolvedSet implements Resolved {
                     Optional<DatabaseDefinition.FilterDefinition> filter = model.findFilter(db, jm.filter().name());
                     joined = new Direct(db, filter.isPresent() ? filter.get() : null);
                     kept = filter.isEmpty() || main == null ? null
-                            : ResolvedSet.kept(filter.get(), db, throughFilter, main, md, model);
+                            : ResolvedSet.kept(filter.get(), db, throughFilter, main, md, model, md.views());
                 }
                 innerMainMissing = jm.inner() && main != null && main.missing() != null;
             }
@@ -1004,11 +1018,7 @@ final class ResolvedSet implements Resolved {
         }
 
         private void navigations(RelationalOperation op, List<Chain> into) {
-            JoinChainEmission.collectJoinNavigations(op, navigations);
-            for (RelationalOperation.JoinNavigation nav : navigations) {
-                into.add(ResolvedSet.chain(nav, null, main, md, model, md.views()));
-            }
-            navigations.clear();
+            ResolvedSet.navigations(op, null, main, md, model, md.views(), into);
         }
 
         /** What is resolved of each of {@code pms}, the lines of the block {@code in}, in order; their routes
@@ -1068,9 +1078,6 @@ final class ResolvedSet implements Resolved {
                 case PropertyMapping.Join j -> join(j, among, at, routes, in);
                 case PropertyMapping.JoinTerminalColumn jtc -> {
                     Chain own = chain(jtc.joins(), jtc.database(), null);
-                    if (main != null) {
-                        own = own.ending(jtc.terminalColumn(), main, model);
-                    }
                     navigations(jtc.terminalColumn(), in.inLines());
                     if (jtc.terminalColumn() instanceof RelationalOperation.ColumnRef cr) {
                         terminal(cr, jtc.database(), at, routes, in);
