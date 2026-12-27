@@ -906,6 +906,7 @@ legend_java_library(
             "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
             "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
             "src/test/java/com/legend/integration/DataQualityComparisonRunPostgresTest.java",
+            "src/test/java/com/legend/integration/NamesThatDifferInCasePostgresTest.java",
             # a window's column read through a list operation on Postgres is :window_read_through_a_list_postgres_test's
             # (the H11 record's P1, 2026-11-19)
             "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
@@ -3818,6 +3819,7 @@ junit_test(
         "src/test/java/com/legend/integration/DataQualityClassRuleRunPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityComparisonRunPostgresTest.java",
         "src/test/java/com/legend/integration/DataQualityRuleRunPostgresTest.java",
+        "src/test/java/com/legend/integration/NamesThatDifferInCasePostgresTest.java",
         "src/test/java/com/legend/integration/WindowReadThroughAListPostgresTest.java",
     ],
     data = [
@@ -3831,6 +3833,7 @@ junit_test(
         "--select-class=com.legend.integration.DataQualityClassRuleRunPostgresTest",
         "--select-class=com.legend.integration.DataQualityComparisonRunPostgresTest",
         "--select-class=com.legend.integration.DataQualityRuleRunPostgresTest",
+        "--select-class=com.legend.integration.NamesThatDifferInCasePostgresTest",
         "--select-class=com.legend.integration.WindowReadThroughAListPostgresTest",
     ],
     runtime_deps = [":drivers"],

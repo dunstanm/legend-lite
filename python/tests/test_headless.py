@@ -302,6 +302,13 @@ class Grids(unittest.TestCase):
             self.assertEqual(sorted(out.qty.dropna().tolist()), [1])
             self.assertEqual(int(out.qty.isna().sum()), 1)
 
+    def test_its_rows_and_its_view_have_each_value_of_a_column_of_several_kinds(self):
+        frame = pd.DataFrame({"qty": [1, 2, 3, 4]})
+        grid = self.page.grid(frame, name="trades_either")
+        grid.calculate("either", "if($x.qty > 2, |$x.qty->toOne(), |if($x.qty == 1, |'say \"few\"', |[]))")
+        for out in (grid.view().to_pandas(), grid.to_pandas()):
+            self.assertEqual(repr(out.sort_values("qty").either.tolist()), repr(['say "few"', None, 3, 4]))
+
     def test_an_integer_past_64_bits_stays_exact_in_its_view(self):
         frame = pd.DataFrame({"k": ["a", "a"], "n": [2**63 - 1, 2**63 - 1]})
         out = self.page.grid(frame, name="trades_wide", rows=["k"], measures={"n": "sum"}).view().to_pandas()

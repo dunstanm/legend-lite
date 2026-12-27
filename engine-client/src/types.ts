@@ -58,6 +58,11 @@ export function ofNumbers(type: string): boolean {
   return TYPE_FACTS[type]?.plain === 'Number';
 }
 
+/** Whether a column's cells are each said by its JSON: what may be of any type, where a statement has one place for all of them. */
+export function saidInJson({ type, slot }: { readonly type: string; readonly slot?: string | null }): boolean {
+  return slot === 'JSON' && TYPE_FACTS[type]?.plain === 'Any';
+}
+
 export function isTemporal(type: string | undefined): boolean {
   return familyOf(type) === 'temporal';
 }

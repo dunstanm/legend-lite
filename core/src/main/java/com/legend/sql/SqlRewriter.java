@@ -17,6 +17,12 @@ import java.util.List;
  */
 public abstract class SqlRewriter {
 
+    /** A select before its parts are walked, which is walked as this answers it: {@link #select} is called for it when they have
+     *  been. Default: identity. */
+    protected SqlSelect enter(SqlSelect s) {
+        return s;
+    }
+
     // ---- hooks (post-children; default identity) ----
 
     protected SqlQuery select(SqlSelect s) {
@@ -64,7 +70,8 @@ public abstract class SqlRewriter {
 
     public final SqlQuery rewrite(SqlQuery q) {
         return switch (q) {
-            case SqlSelect s -> {
+            case SqlSelect entered -> {
+                SqlSelect s = enter(entered);
                 List<SqlSelect.Projection> ps = mapList(s.projections(), p -> {
                     SqlExpr e2 = rewriteExpr(p.expr());
                     return e2 == p.expr() ? p

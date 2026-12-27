@@ -10,6 +10,8 @@ import type { Receipt } from './receipt.ts';
 import type { ResultTable, Scalar } from './result.ts';
 import type { PlannedSql } from './planned-sql.ts';
 import type { PlanValue } from './requests.ts';
+import { saidInJson } from './types.ts';
+import { heldIn } from './values.ts';
 
 /** A raw read's column: its name and values, and NO Pure type -- no compiler typed it. */
 export interface RawColumn {
@@ -115,18 +117,19 @@ export interface HeldConnection {
 /**
  * A planned query's rows, typed by its plan. The engine decoded the values; the
  * compiler says what they are. A result column the plan does not type is REFUSED: the
- * two disagree about the query's shape, a bug to surface, never a gap to fill.
+ * two disagree about the query's shape, a bug to surface, never a gap to fill. A cell that is said by its JSON is what that
+ * holds.
  */
 export function typedByPlan(raw: RawTable, plan: Plan): ResultTable {
-  const types = new Map(plan.columns.map((c) => [c.name, c.type]));
+  const typed = new Map(plan.columns.map((c) => [c.name, c]));
   return {
     ...raw,
-    columns: raw.columns.map((c) => {
-      const type = types.get(c.name);
-      if (type === undefined) {
-        throw new QueryError(`the plan does not type the result column '${c.name}'`, plan.sql);
+    columns: raw.columns.map(({ name, values }) => {
+      const its = typed.get(name);
+      if (its === undefined) {
+        throw new QueryError(`the plan does not type the result column '${name}'`, plan.sql);
       }
-      return { name: c.name, type, values: c.values };
+      return { name, type: its.type, values: saidInJson(its) ? values.map((v) => (v === null ? v : heldIn(v as string))) : values };
     }),
   };
 }
