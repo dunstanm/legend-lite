@@ -103,15 +103,11 @@ public final class DataQualityQuery {
                     + " column in the rule");
         }
         Type before = shown.computeIfAbsent(c.name(), name -> c).type();
-        if (!before.equals(c.type()) && !(isNumber(before) && isNumber(c.type()))) {
+        if (!before.equals(c.type())) {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "two validations of the data quality rule '"
                     + rule + "' show a column '" + c.name() + "', one of " + before.typeName() + " and one of "
                     + c.type().typeName() + ", and one answer holds the rows of both: rename the column in the rule");
         }
-    }
-
-    private static boolean isNumber(Type type) {
-        return type instanceof Type.PrecisionDecimal || type instanceof Type.Primitive p && p.isNumeric();
     }
 
     private static Breaks breaks(Protocol.PDqRelationCheck check, ExprType checked, SpecCompiler specs) {

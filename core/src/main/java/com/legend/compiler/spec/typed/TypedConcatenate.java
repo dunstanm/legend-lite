@@ -45,9 +45,8 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
 
     /**
      * The info of a concatenate of {@code left} and {@code right} at {@code m}: when both are relations, the
-     * left's carrier and names, with each common column of the type both sides unite to ({@link #united}) and its stamp
-     * the union of both sides' (a column beyond the common prefix keeps the left's, as the arity rule in {@code
-     * ConcatenateChecker} says); otherwise the
+     * left's carrier, names and types with each common column's stamp the union of both sides' (a column beyond
+     * the common prefix keeps the left's, as the arity rule in {@code ConcatenateChecker} says); otherwise the
      * left's type. Every builder of a relation concatenate takes it, the typer's and the resolver's rebuilds
      * alike: until 2026-10-14 each took one side's schema whole, stamps included, so a NULL-constant first
      * branch ({@code []->cast(@String)}, [0..0]) stamped the united column always-empty and an enclosing test
@@ -68,7 +67,7 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
         for (int i = 0; i < ls.columns().size(); i++) {
             Type.Column lc = ls.columns().get(i);
             cols.add(i < common
-                    ? new Type.Column(lc.name(), united(lc.type(), rs.columns().get(i).type()),
+                    ? new Type.Column(lc.name(), lc.type(),
                             Multiplicity.union(lc.multiplicity(), rs.columns().get(i).multiplicity()))
                     : lc);
         }
@@ -78,34 +77,5 @@ public record TypedConcatenate(TypedSpec left, TypedSpec right, Of of, ExprType 
         }
         return new ExprType(new Type.GenericType(g.rawFqn(),
                 List.of(new Type.RelationType(cols, ls.dynamicColumns())), g.multArguments()), m);
-    }
-
-    /** The type of a column that holds values of {@code left} and of {@code right}: of two types of number, the one a
-     *  database widens both to, which holds every value of either; the left's of any other two. */
-    private static Type united(Type left, Type right) {
-        if (left.equals(right) || !isNumber(left) || !isNumber(right)) {
-            return left;
-        }
-        for (Type.Primitive wider : List.of(Type.Primitive.NUMBER, Type.Primitive.FLOAT, Type.Primitive.DECIMAL)) {
-            if (left == wider || right == wider) {
-                return wider;
-            }
-        }
-        int scale = Math.max(scale(left), scale(right));
-        return new Type.PrecisionDecimal(Math.min(Type.PrecisionDecimal.MAX_PRECISION, Math.max(whole(left), whole(right))
-                + scale), scale);
-    }
-
-    private static boolean isNumber(Type t) {
-        return t instanceof Type.PrecisionDecimal || t instanceof Type.Primitive p && p.isNumeric();
-    }
-
-    private static int scale(Type t) {
-        return t instanceof Type.PrecisionDecimal d ? d.scale() : 0;
-    }
-
-    /** How many digits stand before the point: a whole number's, sixty-four bits'. */
-    private static int whole(Type t) {
-        return t instanceof Type.PrecisionDecimal d ? d.precision() - d.scale() : 19;
     }
 }

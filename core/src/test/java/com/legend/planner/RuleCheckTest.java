@@ -61,6 +61,15 @@ class RuleCheckTest {
                 { name: 'some'; assertion: rel|$rel->assertRelationNotEmpty(); }
               ];
             }
+            DataQualityRelationValidation t::Totals
+            {
+              query: |#>{t::DB.TRADE}#->from(t::RT);
+              validations: [
+                { name: 'each'; assertion: rel|$rel->rowsWithNegativeValue(~QTY)->assertRelationEmpty(~[ID, QTY]); },
+                { name: 'shares'; assertion: rel|$rel->extend(~HALF: r|$r.QTY->toOne() / 2)->select(~[ID, HALF])->rename(~HALF, ~QTY)
+                    ->assertRelationEmpty(~[ID, QTY]); }
+              ];
+            }
             DataQualityRelationValidation t::Batches
             {
               query: |#>{t::DB.BATCH}#->from(t::RT);
@@ -134,13 +143,14 @@ class RuleCheckTest {
         for (String[] refused : new String[][] {{"t::OfADay", "takes parameters"}, {"t::Pages", "the column 'PAGE' is Binary"},
                 {"t::Objects", "is on a class"}, {"t::Copy", "compares two relations"},
                 {"t::Tallies", "show a column 'COUNT', one of String and one of Integer"},
+                {"t::Totals", "show a column 'QTY', one of Integer and one of Float"},
                 {"t::Batches", "shows a column 'DEFECT_COUNT', and its answer has one of that name"}}) {
             String why = assertThrows(NotImplementedException.class, () -> asked(refused[0], 5), refused[0]).getMessage();
             assertTrue(why.contains(refused[1]), why);
         }
         // where no row is shown nothing digests a Binary value, and no two columns meet
         assertEquals(java.util.List.of("paged"), asked("t::Pages", 0).rules());
-        for (String counted : new String[] {"t::Tallies", "t::Batches"}) {
+        for (String counted : new String[] {"t::Tallies", "t::Totals", "t::Batches"}) {
             Compiler.query(Compiler.compileModel(MODEL), asked(counted, 0).query()).plan("t::RT");
         }
     }
