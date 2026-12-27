@@ -185,21 +185,6 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
-    protected KeptForms keptForms() {
-        // no setting says how a text is read as a date here
-        return READ_BY_A_STRANGER.and(SqlFn.PARSE_DATE, Set.of("TIMESTAMP to TIMESTAMP"));
-    }
-
-
-    /** {@inheritDoc} No setting of a session's says how a date or a time is written here, or read. */
-    @Override
-    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c,
-            @com.legend.base.Nullable com.legend.sql.SqlType from) {
-        return c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ ? super.keptTextCast(writer, c, from)
-                : runCast(writer, c);
-    }
-
-    @Override
     protected String createView(com.legend.sql.SqlDdl.CreateView v) {
         return "CREATE OR REPLACE VIEW " + keptName(v.schema(), v.name()) + " " + keptNames(v.columns()) + " AS "
                 + keptText(v.body(), java.util.List.of(), v.raises()).sql();

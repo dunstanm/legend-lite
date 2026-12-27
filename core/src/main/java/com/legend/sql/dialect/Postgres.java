@@ -276,12 +276,6 @@ public class Postgres extends AnsiSqlRenderer {
         return new PostgresDeployedViews(new Postgres());
     }
 
-    @Override
-    protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
-    }
-
-
     /** {@inheritDoc} A comparison is read first here. */
     @Override
     protected int ofIs() {
@@ -358,7 +352,7 @@ public class Postgres extends AnsiSqlRenderer {
     }
 
     /** {@inheritDoc} A date's and a date-time's text are their digits as a session of lite's writes them, whatever
-     *  DateStyle the reader's has; a text read as a date is not written so far. */
+     *  DateStyle the reader's has. */
     @Override
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
         if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
@@ -389,7 +383,7 @@ public class Postgres extends AnsiSqlRenderer {
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
         // a STABLE one's answer may be read again for the same arguments in a statement; one that draws has another each time
-        String drawn = KeptForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
+        String drawn = StatementForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
                 storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
@@ -2275,12 +2269,6 @@ public class Postgres extends AnsiSqlRenderer {
                 case 's', 'd' -> isText(x) ? w -> w.expr(x, 0) : w -> w.expr(asText, 0);
                 case 'f' -> {
                     int precision = m.group(4) == null ? 6 : Integer.parseInt(m.group(4));
-                    if (anySession() && !(x.type() instanceof com.legend.sql.TypeFact.Typed t && (t.type() instanceof SqlType.Decimal
-                            || t.type() == SqlType.Scalar.INTEGER || t.type() == SqlType.Scalar.BIGINT || t.type() == SqlType.Scalar.HUGEINT))) {
-                        throw new DialectCapability("a Float written with %" + (m.group(4) == null ? "" : "." + precision) + "f in a view's or"
-                                + " a function's text: how many of its digits Postgres writes follows the session that reads the text"
-                                + " (extra_float_digits); a Decimal, as toDecimal() makes one, is written the same for all");
-                    }
                     // Pure rounds the value's own decimal text half-EVEN (FormatTools, RoundingMode.HALF_EVEN): the
                     // text is the shortest one that reads back (a float8's text; its cast to numeric keeps 15 digits),
                     // and numeric rounds half away from zero, so an exact half of the scaled value steps to its even
@@ -2518,11 +2506,6 @@ public class Postgres extends AnsiSqlRenderer {
      *  {@code 'x' || 'ffffffffffffffff'} is -1) -- MariaDB's construction. */
     @Override
     protected SqlWriter hashSigned(SqlWriter writer, List<SqlExpr> a) {
-        if (anySession() && a.stream().anyMatch(Postgres::isDouble)) {
-            throw new DialectCapability("a Float's hashCode in a view's or a function's text: Postgres hashes its text, whose digits"
-                    + " follow the session that reads it (extra_float_digits); a Decimal, as toDecimal() makes one, is hashed the same"
-                    + " for all");
-        }
         writer.append("CAST(CAST('x' || left(md5(CAST(json_build_array(");
         writer.join(a, ", ", (w, x) -> w.expr(isText(x) || x instanceof SqlExpr.NullLit ? x
                 : new SqlExpr.Cast(x, SqlType.Scalar.VARCHAR, SqlExpr.Reason.DIALECT), 0));

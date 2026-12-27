@@ -134,7 +134,7 @@ class DeployCommandTest {
         // the user and the password are the values of the variables the model names
         refused(DeployCommand.REFUSED, "connection 'desk::Server' signs in with the environment variable LAKE_USER, which is"
                 + " not set", Map.of(), args("desk::OnServer"));
-        // what a view's text cannot say whoever reads it, in words that name the access point
+        // what the database does not hold, in words that name the access point
         file("model/desk/own.pure", """
                 ###Lakehouse
                 Deployment desk::OwnOnFile { deploys: [ desk::Own ]; history: desk::File; }
@@ -144,13 +144,12 @@ class DeployCommandTest {
                 {
                   title: 'Own'
                   accessPoints: [
-                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~X: t|[3, 1]->sort()->at(0))) ]
+                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~X: t|%2026-12-01T10:00:00.1234567->adjust(1, DurationUnit.HOURS))) ]
                   ]
                 }
                 """);
-        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: LIST_SORT in a"
-                + " view's or a function's text: not yet shown to answer the same for a reader of other settings on DuckDB;"
-                + " a query through lite still runs it", Map.of(),
+        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: the date-time"
+                + " 2026-12-01T10:00:00.1234567 has a digit past the microsecond", Map.of(),
                 args("desk::OwnOnFile"));
     }
 

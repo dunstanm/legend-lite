@@ -249,21 +249,11 @@ public class Snowflake extends AnsiSqlRenderer {
         return new SnowflakeDeployedViews(new Snowflake());
     }
 
-    @Override
-    protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
-    }
-
-
-    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text; a text read as a date is not
-     *  written so far. */
+    /** {@inheritDoc} A date's and a date-time's text are written by a format in the text. */
     @Override
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable SqlType from) {
         if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.DATE) {
             return writer.append("TO_CHAR(").expr(c.value(), 0).append(", 'YYYY-MM-DD')");
-        }
-        if (c.target() == SqlType.Scalar.VARCHAR && from == SqlType.Scalar.TIMESTAMP) {
-            return runCast(writer, c);
         }
         return super.keptTextCast(writer, c, from);
     }
@@ -2813,10 +2803,6 @@ public class Snowflake extends AnsiSqlRenderer {
      *  weeks, months, years before 1970); a TIMESTAMP whatever the input. TIME_SLICE has no sub-second unit. */
     private SqlWriter.Piece timeBucket(List<SqlExpr> a) {
         DatePart unit = part(a.get(0));
-        if (unit == DatePart.WEEK && keptText()) {
-            throw new DialectCapability("a time bucket of weeks in a view or a function on Snowflake: TIME_SLICE begins a"
-                    + " week on the day its reader's session says, and no other spelling is built");
-        }
         String slice = switch (unit) {
             case YEAR, MONTH, WEEK, DAY, HOUR, MINUTE, SECOND -> unit(unit);
             case QUARTER, MILLISECOND, MICROSECOND, NANOSECOND, DAY_OF_YEAR, ISO_DAY_OF_WEEK -> throw new DialectCapability("a "

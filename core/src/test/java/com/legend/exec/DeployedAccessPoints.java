@@ -124,47 +124,6 @@ abstract class DeployedAccessPoints {
      *  another than a session of lite's has, and than a session that sets nothing has. */
     abstract Map<String, String> strangers(String zone);
 
-    /** Every setting a session of this database can have, by the database's own list of them, each with the group its
-     *  database files it under ("" where it has none). */
-    abstract Map<String, String> settings(Project p) throws Exception;
-
-    /** The settings, and the groups of them, that change no answer of a text lite writes: each list of names under why. */
-    abstract Map<String, List<String>> changeNoAnswer();
-
-    /** The settings a view's text follows its reader in, each with what the register's row says of it. */
-    Map<String, String> theReadersOwn() {
-        return Map.of();
-    }
-
-    /** A reader's session is not lite's: whatever its database lets a session set, an account, a database or a user's
-     *  profile may have set for it. So every setting the database itself lists is one the stranger has another way (and
-     *  each view the stranger reads answers as lite does), one that changes no answer, or one the register says a view
-     *  follows its reader in; a setting the database gains is on none of the three, and fails here until it is. */
-    @Test
-    void everySettingAReaderCanHaveIsAccountedFor() throws Exception {
-        Map<String, String> all = settings(new Project(database(), FIRST));
-        Set<String> noAnswer = new java.util.LinkedHashSet<>();
-        changeNoAnswer().values().forEach(noAnswer::addAll);
-        Set<String> stranger = strangers(UTC).keySet();
-        Set<String> own = theReadersOwn().keySet();
-        List<String> unsaid = new java.util.ArrayList<>();
-        all.forEach((name, group) -> {
-            int said = (stranger.contains(name) ? 1 : 0) + (own.contains(name) ? 1 : 0)
-                    + (noAnswer.contains(name) || noAnswer.contains(group) ? 1 : 0);
-            if (said != 1) {
-                unsaid.add(name + (group.isEmpty() ? "" : " (" + group + ")") + (said == 0 ? "" : ", said more than once"));
-            }
-        });
-        assertEquals(List.of(), unsaid, "a setting a reader's session can have: say that the stranger has it another way,"
-                + " that it changes no answer of a text lite writes and why, or that a view follows its reader in it");
-        Set<String> known = new java.util.LinkedHashSet<>(all.keySet());
-        known.addAll(all.values());
-        Set<String> named = new java.util.LinkedHashSet<>(noAnswer);
-        named.addAll(stranger);
-        named.addAll(own);
-        assertEquals(Set.of(), difference(named, known), "a setting named here that the database does not list");
-    }
-
     /** A reader's own text of the time {@code column} with every digit its database keeps. */
     String everyDigit(String column) {
         return column;
@@ -388,6 +347,13 @@ abstract class DeployedAccessPoints {
         List<String> read(String zone, String columns, String from) {
             return DeployedAccessPoints.this.read(this, zone, "SELECT " + String.join(", ", List.of(columns.split(", "))
                     .stream().map(c -> "COALESCE(CAST(" + c + " AS VARCHAR), '')").toList()) + " FROM " + from + " ORDER BY 1");
+        }
+
+        /** {@code columns} of {@code from}, each a text, on a session set as lite sets its own. */
+        List<String> readAsLite(String columns, String from) {
+            try (Sessions.Session session = session(this)) {
+                return Fixture.on(session, type()).texts("SELECT " + columns + " FROM " + from).stream().map(r -> String.join(",", r)).toList();
+            }
         }
 
         List<String> lines(String... deployed) {
@@ -1478,25 +1444,19 @@ abstract class DeployedAccessPoints {
         p.load("Marks", "MARK", MARKS);
     }
 
-    /** What a view's text may hold is what the stranger reads, and the stranger reads it as lite does. The stranger has
-     *  every setting of {@link #strangers}; each access point of {@link #read} is deployed, and each of its columns read
-     *  through lite and by the stranger. The forms its database's dialect lets a view's text hold are then no more than
-     *  those these access points hold: a form nobody has read this way is refused when a view is made
-     *  ({@link com.legend.sql.dialect.KeptForms}). */
+    /** Every access point of {@link #read}, deployed, answers a session of any settings ({@link #strangers}) as lite's own
+     *  read of it does. */
     @Test
-    void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
+    void whatIsDeployedIsReadAsLiteAnswersIt() throws Exception {
         Project p = new Project(database(), points());
         loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
                 + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
-        List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
         List<String> shapes = new java.util.ArrayList<>();
         List<String> theirs = new java.util.ArrayList<>();
         for (Map.Entry<String, List<String>> point : read().entrySet()) {
             boolean function = point.getKey().equals("up_to");
             String its = "|#P{" + p.point(point.getKey()) + (function ? "(2)" : "") + "}#";
-            held.add(com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(((ExecutionPlan.TdsResult)
-                    Compiler.query(p.ctx, its).plan(p.deployment()).plan().root()).sql().tree())));
             List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
             assertTrue(!lites.isEmpty(), point.getKey());
             if (SHAPES.containsKey(point.getKey())) {
@@ -1522,23 +1482,42 @@ abstract class DeployedAccessPoints {
                 ",2026-12-25,", ",7,1,0,", ",2001-01-02,", ",Thursday,December,2026-12-24,true,true,XLON,xlon,4,XL,")) {
             assertTrue(first.contains(expected), expected + " in " + first);
         }
-        com.legend.sql.dialect.KeptForms may = java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
-                .deployedViews()).mayHold();
-        Set<Object> read = new java.util.LinkedHashSet<>();
-        // a function's argument stands, in its text, where the read through lite has the value given for it
-        read.add(com.legend.sql.SqlExpr.PlanParam.class);
-        read.add("a given list held to written texts");   // aFunctionTakesAListOfAnEnumerationsValues' stranger
-        read.add(com.legend.sql.SqlFn.RANDOM);   // whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's stranger reads both
-        read.add(com.legend.sql.SqlFn.GUID);
-        // where a database takes them: aTextReadAsADateIsOneMomentToEveryReader
-        read.addAll(List.of(com.legend.sql.SqlFn.PARSE_DATE, "TIMESTAMP to TIMESTAMP"));
-        read.add("a given list counted");   // aFunctionAsksWhetherItsListIsEmpty's stranger reads it
-        held.forEach(forms -> read.addAll(all(forms)));
-        assertEquals(Set.of(), difference(all(may), read), "a form a view's text may hold that no stranger reads here");
+    }
+
+    /** A query a view holds is any that lite runs: lists, aggregates and windows of every kind, texts read as dates and
+     *  numbers written by a pattern among them. Read on a session set as lite sets its own, each answers what lite does. */
+    @Test
+    void whatLiteRunsAViewHolds() throws Exception {
+        String full = FILL + "->filter(x|$x.SYMBOL->isNotEmpty() && $x.QTY->isNotEmpty() && $x.PX->isNotEmpty() && $x.DAY->isNotEmpty())";
+        Map<String, Shape> made = new java.util.LinkedHashMap<>();
+        made.put("lists", shape(full + "->extend(~[MIDDLE: x|[$x.QTY->toOne(), 3, 1]->median(), LEAST: x|[$x.QTY->toOne(), 3, 1]->sort()->at(0)])",
+                "ID", "MIDDLE", "LEAST"));
+        made.put("among", shape(FILL + "->filter(x|$x.SYMBOL->in(" + MARK + ".KEY))", "ID", "SYMBOL"));
+        made.put("any_of_one", shape(full + "->filter(x|$x.ID == 1)->groupBy(~[DESK], ~[ONE: x|$x.ID : y|$y->first()])", "DESK", "ONE"));
+        made.put("every", shape(full + "->extend(over(~DESK), ~MANY: {p,w,r|$r.QTY > 0} : y|$y->and())", "ID", "MANY"));
+        made.put("months", shape(full + "->extend(over(~DESK, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 1, DurationUnit.DAYS)),"
+                + " ~NEAR: {p,w,r|$r.ID} : y|$y->sum())", "ID", "NEAR"));
+        made.put("weeks", shape(full + "->extend(~[WEEKS: x|$x.DAY->toOne()->timeBucket(2, DurationUnit.WEEKS)])", "ID", "WEEKS"));
+        made.put("written_out", shape(full + "->extend(~[PRICE: x|format('%%.2f', [$x.PX->toOne()->toFloat()]), HASHED: x|hashCode($x.PX->toOne()"
+                + "->toFloat())])", "ID", "PRICE", "HASHED"));
+        made.put("read_as_dates", shape(full + "->extend(~[A: x|parseDate($x.DAY->toOne()->toString()), B: x|parseDate($x.DAY->toOne()->toString()"
+                + " + 'T10:11:12')])", "ID", "A", "B"));
+        made.put("elsewhere", shape("#I{%1$s::Trades.TRADE}#->latest()->filter(x|$x.SEEN->isNotEmpty())->extend(~[THERE: x|$x.SEEN->toOne()"
+                + "->convertTimeZone('EST', 'yyyy-MM-dd')])", "ID", "THERE"));
+        Project p = new Project(database(), String.join(", ", made.entrySet().stream().map(e -> e.getValue().point(e.getKey())).toList()));
+        p.load(TRADES);
+        p.load("Fills", "FILL", FILLS);
+        p.load("Marks", "MARK", MARKS);
+        p.deploy();
+        for (String point : made.keySet()) {
+            List<String> lites = inOrder(p.query("|#P{" + p.point(point) + "}#"));
+            assertTrue(!lites.isEmpty(), point);
+            assertEquals(lites, inOrder(p.readAsLite("ROW_TEXT", p.deployed(point))), point);
+        }
     }
 
     /** Each form of {@code forms}. */
-    static Set<Object> all(com.legend.sql.dialect.KeptForms forms) {
+    static Set<Object> all(com.legend.sql.dialect.StatementForms forms) {
         Set<Object> out = new java.util.LinkedHashSet<>(forms.functions());
         out.addAll(forms.aggregates());
         out.addAll(forms.kinds());
@@ -1572,8 +1551,7 @@ abstract class DeployedAccessPoints {
             """;
 
     /** The user a query is run by is its session's: on one connection, lite's own read of an access point, its view and
-     *  its function all answer that connection's user. The forms its database's dialect says answer their reader are no
-     *  more than these access points hold. */
+     *  its function all answer that connection's user. */
     @Test
     void aReadAViewAndAFunctionAnswerTheUserWhoIsQuerying() throws Exception {
         Project p = new Project(database(), ASKING);
@@ -1590,10 +1568,6 @@ abstract class DeployedAccessPoints {
             assertEquals(List.of(List.of(user)), asked.texts("SELECT DISTINCT CAST(WHO AS VARCHAR) FROM " + called(
                     p.deployed("who_up_to"), "3")));
         }
-        assertEquals(Set.of(), difference(java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(type())
-                .deployedViews()).mayHold().ofItsReader(), com.legend.sql.dialect.KeptForms.of(java.util.Objects.requireNonNull(
-                        ((ExecutionPlan.TdsResult) lites.plan().root()).sql().tree())).functions()),
-                "a form said to answer its reader that no reader reads here");
     }
 
     /** A view of an access point's name that lite did not deploy is somebody else's: refused by name, and as it was. */

@@ -239,7 +239,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
             sent.put(query, rows);
             lites.put(query, account().texts(rows));
             assertTrue(!lites.get(query).getFirst().getFirst().equals("0"), query);
-            read.addAll(all(com.legend.sql.dialect.KeptForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
+            read.addAll(all(com.legend.sql.dialect.StatementForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
                     java.util.Objects.requireNonNull(sql.tree())))));
         });
         for (String zone : ZONES) {
@@ -422,17 +422,17 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
             TWO_DIGIT_CENTURY_START UNSUPPORTED_DDL_ACTION USE_CACHED_RESULT WEEK_OF_YEAR_POLICY WEEK_START
             """.strip().split("\\s+"));
 
-    /** {@inheritDoc} The documented ones: the stranger's own setting of each it has shows the account knows it. */
-    @Override
-    Map<String, String> settings(Project p) {
-        Map<String, String> all = new java.util.LinkedHashMap<>();
-        DOCUMENTED.forEach(name -> all.put(name, ""));
-        return all;
+    /** Every setting Snowflake documents is one that {@link #strangers} has another way, so that a statement which goes alone is
+     *  seen to answer the same under it, or one that changes no answer. */
+    @org.junit.jupiter.api.Test
+    void everySettingAStatementThatGoesAloneCanMeetIsAccountedFor() {
+        List<String> said = new java.util.ArrayList<>(strangers(UTC).keySet());
+        CHANGE_NO_ANSWER.values().forEach(said::addAll);
+        assertEquals(DOCUMENTED.stream().sorted().toList(), said.stream().sorted().toList());
     }
 
-    @Override
-    Map<String, List<String>> changeNoAnswer() {
-        return Map.of(
+    /** The settings that change no answer of a statement lite writes: each list of names under why. */
+    private static final Map<String, List<String>> CHANGE_NO_ANSWER = Map.of(
                 "what a client's driver does with rows, bound values and files, how many rows it is sent, and how its"
                         + " session is kept", List.of(
                         "CLIENT_ENABLE_LOG_INFO_STATEMENT_PARAMETERS", "CLIENT_MEMORY_LIMIT",
@@ -458,7 +458,6 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                 "a view's text names the schema of all it reads", List.of("SEARCH_PATH"),
                 "the account a shared view is read from, which a text lite writes does not ask", List.of(
                         "SIMULATED_DATA_SHARING_CONSUMER"));
-    }
 
     @Override
     String called(String name, String... arguments) {
