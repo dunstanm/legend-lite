@@ -222,22 +222,23 @@ public final class SqlTyping {
             int at = i;
             OutputCol said = outputs.get(i);
             List<OutputCol> its = branches.stream().map(b -> b.outputs().get(at)).toList();
-            List<SqlType> types = its.stream().map(OutputCol::type).distinct().toList();
-            // whole numbers by the query's word, beside a branch's that are not: no type is right for both
-            boolean cut = types.size() > 1 && integerKind(said.type())
-                    && types.stream().anyMatch(t -> t instanceof SqlType.Decimal d && d.scale() > 0);
-            os.add(cut ? said : new OutputCol(said.name(), united(said.type(), types), its.stream().anyMatch(OutputCol::nullable),
-                    its.get(0).origin()));
+            os.add(new OutputCol(said.name(), united(said.type(), its.stream().map(OutputCol::type).distinct().toList()),
+                    its.stream().anyMatch(OutputCol::nullable), its.get(0).origin()));
         }
         return os.equals(outputs) ? outputs : List.copyOf(os);
     }
 
-    /** The type of a union's column whose branches have it as {@code types}: theirs where they agree, and in a column of
-     *  decimals one with the digits of each decimal and whole number; else what the query says, {@code said}. */
+    /** The type of a union's column of which the query says {@code said} and its branches {@code types}: theirs where they
+     *  agree, and of numbers the one that holds a value of each. It is what the query says of any others, and of a column that
+     *  it says to be of doubles, as it does of one of Numbers, where no branch has a double. */
     private static SqlType united(SqlType said, List<SqlType> types) {
-        boolean decimals = said instanceof SqlType.Decimal && types.stream().allMatch(t -> t instanceof SqlType.Decimal
-                || integerKind(t));
-        return types.size() == 1 ? types.get(0) : decimals ? types.stream().reduce(SqlTyping::branchPromote).orElseThrow() : said;
+        if (types.size() == 1) {
+            return types.get(0);
+        }
+        if (!types.stream().allMatch(t -> integerKind(t) || t instanceof SqlType.Decimal || t == SqlType.Scalar.DOUBLE)) {
+            return said;
+        }
+        return said == SqlType.Scalar.DOUBLE ? said : types.stream().reduce(SqlTyping::branchPromote).orElseThrow();
     }
 
     // THE ADMISSIBILITY RELATION IS DELETED (§4bZ-V B4, 2026-08-26 —

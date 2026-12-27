@@ -173,6 +173,17 @@
    }]
   },
   {
+   "name": "whole numbers and after them decimals and Floats put together",
+   "query": "|#TDS\n  id:Integer, d:Integer, f:Integer\n  1, 1, 3\n#->concatenate(#TDS\n  id:Integer, d:Decimal, f:Float\n  2, 2.2525, 2.25\n#)->extend(~[more: r|$r.d->toOne() + 0.0001D])->select(~[id, more, f])->sort(~id->ascending())",
+   "shape": "RELATION",
+   "columns": [["id", "Integer"], ["more", "Decimal"], ["f", "Float"]],
+   "rows": [
+    ["1", "1.0001", "3.0"],
+    ["2", "2.2526", "2.25"]
+   ],
+   "snowflake": null
+  },
+  {
    "name": "averages of the rows so far",
    "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
    "shape": "RELATION",

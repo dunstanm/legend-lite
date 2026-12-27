@@ -511,6 +511,8 @@ own_corpus.matched:src/test/java/com/legend/integration/TsScaleMeasureTest.java	
 
 own_corpus.matched:src/test/java/com/legend/integration/UnionJoinMappedPropertyTest.java	9
 
+own_corpus.matched:src/test/java/com/legend/integration/UnionOfNumbersTest.java	3
+
 own_corpus.matched:src/test/java/com/legend/integration/UnionTargetLeanJoinTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/integration/UserFunctionIntegrationTest.java	89
