@@ -15,7 +15,7 @@ JSON the old code still answers, and it cannot read an object inside a record.**
 | Step | What | Enough to build? |
 |---|---|---|
 | 1 | Merged classes, links between mapped classes | **Landed**, #696 |
-| 2 | Objects inside JSON; a property with no line | **Yes.** 2a is built; the rest as a trial, saved beside this page |
+| 2 | Objects inside JSON; a property with no line | **Yes.** 2a: **landed**, #716; the rest is built as a trial, saved beside this page |
 | 3 | Checked fetch with its source record | **Yes.** A prototype exists; 38 of legend-engine's tests lack only that record |
 | 4 | Other ways to fill an object | **In part.** Three of its five parts have prototypes; two need a one-page design first |
 | 5 | Subtypes | **In part.** The prototype answers 12 of 28 tests; the rest needs design, and one decision |
@@ -95,7 +95,7 @@ tables can.
 
 Three pull requests:
 
-**2a. A property with no line** (built) takes the stored property of the same name that the source class itself declares,
+**2a. A property with no line** (landed: #716) takes the stored property of the same name that the source class itself declares,
 where the target's type and multiplicity can hold it, as Pure and legend-engine have it. An inherited one, a computed one
 and an object do not, and neither does one that the source's own mapping leaves out: the property is then empty, and
 refused where it is required. Before it a required one was refused and an optional one `null`.

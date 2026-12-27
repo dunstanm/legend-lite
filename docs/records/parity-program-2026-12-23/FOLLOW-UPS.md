@@ -146,6 +146,8 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
   (`tagged: concat('t', @J | G.TAG)`; over the class of the tables too). A dated step behind another in one tree, over the
   class of the tables (`vs(%2020-06-01){txt, w(%2021-06-01){lab}}`), reads the second at another date. A list read through
   a join (`tags: @J | G.TAG`) writes a row whose column is empty as `null` (`["x",null]`); legend-engine leaves it out.
+- An internal error: a fetch through a line that maps over a path, `$src.os->map(z|$z.s.o)`, where any property of the class `s` leads
+  to is mapped with `Otherwise` ("association-leaf rewrite hit TypedNewInstance"). A column answers.
 - `joinStrings`, `and()` and `or()` of an empty list are Pure's `""`, true and false in a fetch over a class mapped in Pure, and null
   in a column, over the class of the tables too.
 - Refused: a value worked out of a list and of a value of the object's own; the object itself as a child, where its set's
@@ -180,6 +182,9 @@ person once for each pet. A sort by such a value, `sortBy(x|$x.pets.pn == 'rex')
 - Wrong, with no error. A union one of whose sets maps a subclass leaves that set's objects out of `T.all()` (the subtypes
   step). A cross-store association between two classes in tables, its line written for one set of a union, gives the
   other set's objects the link too.
+- Wrong, with no error. A list whose line names a union of sets, `uo[uu]: @SO`, put together with another one: where the two sets
+  of `uu` and `o` give three objects, `$x.uo->concatenate($x.o).lost` gives one row (its `size()` says three). Over the class of the
+  tables, and over one mapped in Pure from it.
 - A raw error: a list of values read through a link, after a sort or a cut of a union all of whose sets are mapped in Pure
   ("IsolationWall"); a list of a query's own values asked `count()` after `distinct()` or `concatenate(…)`, and
   `T.all().opt->count()` where the only set has no line for `opt` ("UnfoldableRef").
