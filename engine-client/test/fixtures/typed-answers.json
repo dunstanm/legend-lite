@@ -106,6 +106,56 @@
    }]
   },
   {
+   "name": "a total beside a decimal of more places, which keeps them",
+   "query": "{p: Decimal[1]|#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->groupBy(~[k], ~[x: r|$r.x : v|$v->sum(), y: r|$r.y : v|$v->sum()])->extend(~[one: r|if($r.k == 'a', |$r.y->toOne(), |$r.x->toOne()), written: r|if($r.k == 'a', |1.50045D, |$r.x->toOne()), least: r|[$r.x->toOne(), $r.y->toOne()]->min() > 0D, absent: r|if($r.k == 'a', |[]->cast(@Decimal), |$r.x)->orElse($r.y->toOne()), given: r|if($r.k == 'a', |$p, |$r.x->toOne()) == $p])->select(~[k, one, written, least, absent, given])->sort(~k->ascending())}",
+   "params": {"p": ["Decimal", "1.50045"]},
+   "shape": "RELATION",
+   "columns": [["k", "String"], ["one", "Decimal"], ["written", "Decimal"], ["least", "Boolean"], ["absent", "Decimal"], ["given", "Boolean"]],
+   "rows": [
+    ["a", "2.2525", "1.50045", "true", "2.2525", "true"],
+    ["b", "2.5000", "2.50000", "true", "2.5000", "false"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "k", "type": "text", "scale": null}, {"name": "one", "type": "fixed", "scale": 4}, {"name": "written", "type": "fixed", "scale": 5}, {"name": "least", "type": "boolean", "scale": null}, {"name": "absent", "type": "fixed", "scale": 4}, {"name": "given", "type": "boolean", "scale": null}],
+    "data": [
+     ["a", "2.2525", "1.50045", "1", "2.2525", "1"],
+     ["b", "2.5000", "2.50000", "1", "2.5000", "0"]
+    ]
+   }]
+  },
+  {
+   "name": "a total looked for in a list of decimals of more places, which keep them",
+   "query": "|#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->groupBy(~[k], ~[x: r|$r.x : v|$v->sum(), y: r|$r.y : v|$v->sum()])->extend(~[among: r|[1.54D, 7D]->contains($r.x->toOne()), at: r|[1.54D, 1.5D]->indexOf($r.x->toOne())])->select(~[k, among, at])->sort(~k->ascending())",
+   "shape": "RELATION",
+   "columns": [["k", "String"], ["among", "Boolean"], ["at", "Integer"]],
+   "rows": [
+    ["a", "false", "1"],
+    ["b", "false", "-1"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "k", "type": "text", "scale": null}, {"name": "among", "type": "boolean", "scale": null}, {"name": "at", "type": "fixed", "scale": 0}],
+    "data": [
+     ["a", "false", "1"],
+     ["b", "false", "-1"]
+    ]
+   }]
+  },
+  {
+   "name": "rows put together with totals of fewer places, which keep their own",
+   "query": "|#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->select(~[k, y])->concatenate(#TDS\n  k:String, x:Decimal, y:Decimal\n  a, 1.5, 2.2525\n  b, 2.5, 0.0001\n#->groupBy(~[k], ~[y: r|$r.x : v|$v->sum()]))->groupBy(~[], ~[s: r|$r.y : v|$v->sum()])->extend(~[right: r|$r.s == 6.2526D])->select(~[right])",
+   "shape": "RELATION",
+   "columns": [["right", "Boolean"]],
+   "rows": [
+    ["true"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "right", "type": "boolean", "scale": null}],
+    "data": [
+     ["true"]
+    ]
+   }]
+  },
+  {
    "name": "averages of the rows so far",
    "query": "|#TDS\n  id:Integer, desk:String, whole:Integer\n  1, a, 1\n  2, a, 2\n  3, a, 4\n#->extend(~[cents: r|if($r.id == 1, |1.25D, |if($r.id == 2, |2.50D, |4.25D))])->extend(over(~desk, ~id->ascending(), rows(unbounded(), 0)), ~[ofWhole: {p,w,r|$r.whole} : y|$y->average(), ofCents: {p,w,r|$r.cents} : y|$y->average()])->select(~[id, ofWhole, ofCents])->sort(~id->ascending())",
    "shape": "RELATION",
