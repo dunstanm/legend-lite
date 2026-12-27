@@ -891,7 +891,7 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
 - **Lite** answers the projection with the value the line gives, in every edition. The graph fetch is refused by name.
 - **Measured:** legend-engine 4.145.0, 2026-12-25.
 
-### 76. A data quality rule checks what it says it checks (the user's answer to the data quality page, 2026-12-26; registers `data-quality-answer`, `data-quality-constraint-names`, `data-quality-missing-value`, `data-quality-comparison-equality`, `rows-with-negative-value`)
+### 76. A data quality rule checks what it says it checks (the user's answer to the data quality page, 2026-12-26; registers `data-quality-answer`, `data-quality-constraint-names`, `data-quality-missing-value`, `data-quality-comparison-equality`, `data-quality-rows-counted`, `rows-with-negative-value`)
 - **You write** a rule on a class with a constraint's name misspelt, `$[ my::Trade<positivQty>{ id } ]$`; a comparison
   of two tables that keep one column as a Float here and as a whole number there; a rule on rows with
   `rowsWithNegativeValue(~QTY)`.
@@ -899,7 +899,12 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   columns, so every row with a value differs, and a text `'1'` is the same as a number `1`; and it gives the rows at
   zero among the negative ones.
 - **Lite** refuses the first two by name: when the model is compiled in lite's own edition, and when the rule is first
-  run in legend-engine's (a comparison it refuses by name for now). Zero is not negative, in any edition.
+  run in legend-engine's. Zero is not negative, in any edition.
+- **A comparison of two relations counts every row of both.** legend-engine joins them by their keys, so a table held
+  against one that was loaded twice shows no break, and two rows under one key held against themselves show two. In lite
+  a row that one side holds more often than the other is a break, which says how often each does, and a table is always
+  itself. Equal amounts are equal however many places their columns have (`1.00` and `1.0000`), which are two texts there.
+  Each break shows both sides' compared values. Where each key is on one row, the breaks are the same in both.
 - **A rule on rows is broken by a row it has no answer for.** Of `row|$row.QTY > 0` that is a row with no quantity, in
   both; of an assertion that is a Boolean of the row's own, `row|$row.OPEN`, it is a row with none, which legend-engine
   leaves out.

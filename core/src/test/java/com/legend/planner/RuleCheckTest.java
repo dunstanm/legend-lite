@@ -12,8 +12,9 @@ import com.legend.error.NotImplementedException;
 import org.junit.jupiter.api.Test;
 
 /** A data quality rule as the query that answers it: the Pure of it, and what lite does not write yet, refused by name.
- *  What it answers is {@code integration.DataQualityRuleRunTest}'s and {@code integration.DataQualityClassRuleRunTest}'s;
- *  where it runs, {@code server.CheckCommandTest}'s and the API's own cases'. */
+ *  What it answers is {@code integration.DataQualityRuleRunTest}'s, {@code integration.DataQualityClassRuleRunTest}'s and
+ *  {@code integration.DataQualityComparisonRunTest}'s; where it runs, {@code server.CheckCommandTest}'s and the API's own
+ *  cases'. */
 class RuleCheckTest {
 
     private static final String MODEL = """
@@ -28,6 +29,8 @@ class RuleCheckTest {
               Table SCAN (ID INTEGER PRIMARY KEY, PAGE VARBINARY(20))
               Table TALLY (ID INTEGER PRIMARY KEY, COUNT VARCHAR(20))
               Table BATCH (ID INTEGER PRIMARY KEY, DEFECT_COUNT INTEGER)
+              Table SUMMED (ID INTEGER PRIMARY KEY, DIGEST VARCHAR(20))
+              Table COUNTED (ID INTEGER PRIMARY KEY, ROWS_SOURCE INTEGER)
             )
             ###Mapping
             Mapping t::M ( t::Trade: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY } )
@@ -35,6 +38,7 @@ class RuleCheckTest {
             RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
             ###Runtime
             Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
+            Runtime t::Other { mappings: []; connections: [ t::DB: [ c: t::C ] ]; }
             ###DataQualityValidation
             DataQualityRelationValidation t::Rows
             {
@@ -90,8 +94,50 @@ class RuleCheckTest {
             }
             DataQualityRelationComparison t::Copy
             {
-              source: |#>{t::DB.TRADE}#;
-              target: |#>{t::DB.TRADE}#;
+              source: |#>{t::DB.TRADE}#->from(t::RT);
+              target: |#>{t::DB.TRADE}#->filter(r|$r.ID > 0);
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Apart
+            {
+              source: |#>{t::DB.TRADE}#->from(t::RT);
+              target: |#>{t::DB.TRADE}#->from(t::Other);
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Grouped
+            {
+              source: |#>{t::DB.TRADE}#->from(t::RT);
+              target: |#>{t::DB.TRADE}#->from(t::RT);
+              keys: [ID];
+              strategy: MD5Hash { aggregatedHash: true; };
+            }
+            DataQualityRelationComparison t::Since
+            {
+              source: |#>{t::DB.TRADE}#->from(t::RT);
+              target: {least: Integer[1]|#>{t::DB.TRADE}#->filter(r|$r.ID > $least)->from(t::RT)};
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Scans
+            {
+              source: |#>{t::DB.SCAN}#->from(t::RT);
+              target: |#>{t::DB.SCAN}#->from(t::RT);
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Counts
+            {
+              source: |#>{t::DB.COUNTED}#->from(t::RT);
+              target: |#>{t::DB.COUNTED}#->from(t::RT);
+              keys: [ID];
+              strategy: MD5Hash;
+            }
+            DataQualityRelationComparison t::Sums
+            {
+              source: |#>{t::DB.SUMMED}#->from(t::RT);
+              target: |#>{t::DB.SUMMED}#->from(t::RT);
               keys: [ID];
               strategy: MD5Hash;
             }
@@ -163,10 +209,33 @@ class RuleCheckTest {
         assertEquals(new RuleCheck(counts, java.util.List.of("positive", "small"), null, "t::RT"), asked("t::Objects", 0));
     }
 
+    /** Nothing is joined: the rows of both sides are counted by their key and their digest, and of one key a row that is on
+     *  one side only is one break with one that is on the other's. The place one side names is both sides'. */
+    @Test
+    void aComparisonIsOneQuery() {
+        String half = "->project(~[ID: x|$x.ID, QTY: x|$x.QTY])->extend(~DQ_BY: row|meta::pure::functions::hash::hash("
+                + "if($row.ID->isEmpty(), |'', |'^ID^' + $row.ID->toOne()->toString()) + if($row.QTY->isEmpty(), |'', |'^QTY^'"
+                + " + $row.QTY->toOne()->toString()), meta::pure::functions::hash::HashType.MD5))->extend(~[";
+        String rest = "])->select(~[ID, DQ_BY, ROWS_SOURCE, ROWS_TARGET])";
+        String totals = "ROWS_SOURCE: x|$x.ROWS_SOURCE : y|$y->sum(), ROWS_TARGET: x|$x.ROWS_TARGET : y|$y->sum()])";
+        assertEquals(new RuleCheck("{|#>{t::DB.TRADE}#->from(t::RT)" + (half + "ROWS_SOURCE: row|1, ROWS_TARGET: row|0" + rest
+                + "->concatenate(#>{t::DB.TRADE}#->filter(r|$r.ID->meta::pure::functions::boolean::greaterThan(0))" + half
+                + "ROWS_SOURCE: row|0, ROWS_TARGET: row|1" + rest).replace("^", "\\u001E\\u001F\\u001D") + ")->groupBy(~[ID, DQ_BY], ~["
+                + totals + "->filter(row|$row.ROWS_SOURCE != $row.ROWS_TARGET)"
+                + "->extend(~DQ_ON: row|if($row.ROWS_SOURCE == 0, |2, |if($row.ROWS_TARGET == 0, |1, |0)))"
+                + "->extend(over(~[ID, DQ_ON], [~DQ_BY->ascending()]), ~DQ_NTH: {p,w,r|$p->rowNumber($r)})"
+                + "->extend(~DQ_ALONE: row|min($row.DQ_ON, 1))->groupBy(~[ID, DQ_ALONE, DQ_NTH], ~[" + totals
+                + "->aggregate(~DEFECT_COUNT: x|1 : y|$y->size())->extend(~DQ_RULE_NAME: row|'Copy')->select(~[DQ_RULE_NAME,"
+                + " DEFECT_COUNT])}", java.util.List.of("Copy"), null, "t::RT"), asked("t::Copy", 0));
+    }
+
     @Test
     void whatIsNotWrittenYetIsRefusedByName() {
         for (String[] refused : new String[][] {{"t::OfADay", "takes parameters"}, {"t::Pages", "the column 'PAGE' is Binary"},
-                {"t::Positions", "whose objects are asked for at a date"}, {"t::Copy", "compares two relations"},
+                {"t::Positions", "whose objects are asked for at a date"}, {"t::Apart", "run on 't::RT' and on 't::Other'"},
+                {"t::Grouped", "digests a group of rows as one (aggregatedHash)"}, {"t::Since", "takes parameters"},
+                {"t::Scans", "the column 'PAGE' is Binary"}, {"t::Sums", "has two columns 'DIGEST_SOURCE'"},
+                {"t::Counts", "has two columns 'ROWS_SOURCE'"},
                 {"t::Tallies", "show a column 'COUNT', one of String and one of Integer"},
                 {"t::Totals", "show a column 'QTY', one of Integer and one of Float"},
                 {"t::Batches", "shows a column 'DEFECT_COUNT', and its answer has one of that name"}}) {
