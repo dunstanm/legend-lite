@@ -139,15 +139,18 @@ class ResolveSerializeTest {
     }
 
     @Test
-    @DisplayName("a list the query filters, below the fetch: asked for is answered, denied is refused")
+    @DisplayName("a list the query filters, below the fetch: a question about it is answered, rows it tells are refused")
     void aFilteredListBelowTheFetch() {
         String fetch = "->graphFetch(#{m::Firm{legal}}#)->serialize(#{m::Firm{legal}}#)";
-        assertEquals("[{\"legal\":\"ACME\"}]",
-                graph("m::Firm.all()->filter(f|$f.staff->filter(p|$p.age > 28).name == 'Ann')" + fetch));
-        // a projection leaves out a firm none of whose staff is kept, which is wrong: not to be answered here too
-        for (String denied : List.of("!($f.staff->filter(p|$p.age > 28).name == 'Ann')",
-                "$f.staff->filter(p|$p.age > 28).name != 'Ann'")) {
-            assertThrows(NotImplementedException.class, () -> graph("m::Firm.all()->filter(f|" + denied + ")" + fetch));
+        String staff = "$f.staff->filter(p|$p.age > 28)";
+        assertEquals("[{\"legal\":\"ACME\"}]", graph("m::Firm.all()->filter(f|" + staff + "->size() == 1)" + fetch));
+        // a test of a list of which nothing is kept is nothing, not false: it would leave out a firm that is to be kept
+        String ann = "(" + staff + ".name == 'Ann')";
+        for (String told : List.of("filter(f|" + ann + ")", "filter(f|!" + ann + ")", "filter(f|" + staff + ".name != 'Ann')",
+                "filter(f|" + ann + " == false)", "filter(f|false == " + ann + ")", "filter(f|eq(" + ann + ", false))",
+                "filter(f|" + ann + "->in([false]))", "filter(f|" + ann + "->toString() == 'false')",
+                "filter(f|" + ann + " == ($f.legal == 'ACME'))", "filter(f|xor(" + ann + ", true))", "sortBy(f|" + ann + ")")) {
+            assertThrows(NotImplementedException.class, () -> graph("m::Firm.all()->" + told + fetch), told);
         }
     }
 }

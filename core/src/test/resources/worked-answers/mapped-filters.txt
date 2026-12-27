@@ -104,11 +104,6 @@ Mapping t::M
 RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
 ###Runtime
 Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
-@@q Fl s_is_fetch t::RT
-s::S.all()->filter(x|$x.os->filter(o|$o.id < 6).nm == 'p')->graphFetch(#{s::S{k}}#)->serialize(#{s::S{k}}#)
-@@a
-[{"k":1}]
-[{"k":3}]
 @@q Fl r_not t::RT
 r::S.all()->filter(x|!($x.os.nm == 'p'))->project([x|$x.k],['k'])
 @@a
@@ -211,11 +206,6 @@ m::S.all()->filter(x|!($x.os.nm == 'p'))->graphFetch(#{m::S{k}}#)->serialize(#{m
 [{"k":4}]
 [{"k":5}]
 [{"k":6}]
-@@q Fl w_is_fetch t::RT
-w::S.all()->filter(x|$x.os.nm == 'p')->graphFetch(#{w::S{k}}#)->serialize(#{w::S{k}}#)
-@@a
-[{"k":1}]
-[{"k":3}]
 @@q Fl s_one_not t::RT
 s::S.all()->filter(x|!($x.o->filter(o|$o.id < 6).nm == 'p'))->project([x|$x.k],['k'])
 @@a
@@ -224,12 +214,6 @@ s::S.all()->filter(x|!($x.o->filter(o|$o.id < 6).nm == 'p'))->project([x|$x.k],[
 [4]
 [5]
 [6]
-@@q Fl s_sorted_fetch t::RT
-s::S.all()->filter(x|$x.o->filter(o|$o.id < 6)->isNotEmpty())->sortBy(x|$x.o->filter(o|$o.id < 6)->toOne().nm)->graphFetch(#{s::S{k}}#)->serialize(#{s::S{k}}#)
-@@a in order
-[{"k":1}]
-[{"k":4}]
-[{"k":5}]
 @@q Fl r_one_not t::RT
 r::S.all()->filter(x|!($x.o.nm == 'p'))->project([x|$x.k],['k'])
 @@a
@@ -280,12 +264,42 @@ w::S.all()->filter(x|!($x.o.nm == 'p'))->project([x|$x.k],['k'])
 [4]
 [5]
 [6]
-@@q Fl w_sorted_fetch t::RT
-w::S.all()->filter(x|$x.o.nm->isNotEmpty())->sortBy(x|$x.o.nm->toOne())->graphFetch(#{w::S{k}}#)->serialize(#{w::S{k}}#)
-@@a in order
+@@q Fl r_beside_fetch t::RT
+r::S.all()->filter(x|($x.os.nm == 'p') && ($x.os->filter(o|$o.id < 3)->size() == 1))->graphFetch(#{r::S{k}}#)->serialize(#{r::S{k}}#)
+@@a
 [{"k":1}]
+[{"k":3}]
+@@q Fl r_beside_not_fetch t::RT
+r::S.all()->filter(x|!($x.os.nm == 'p') && $x.os->filter(o|$o.id < 3)->isEmpty())->graphFetch(#{r::S{k}}#)->serialize(#{r::S{k}}#)
+@@a
+[{"k":2}]
 [{"k":4}]
 [{"k":5}]
+[{"k":6}]
+@@q Fl u_beside_fetch t::RT
+u::S.all()->filter(x|($x.os.nm == 'p') && ($x.os->filter(o|$o.id < 3)->size() == 1))->graphFetch(#{u::S{k}}#)->serialize(#{u::S{k}}#)
+@@a
+[{"k":1}]
+[{"k":3}]
+@@q Fl u_beside_not_fetch t::RT
+u::S.all()->filter(x|!($x.os.nm == 'p') && $x.os->filter(o|$o.id < 3)->isEmpty())->graphFetch(#{u::S{k}}#)->serialize(#{u::S{k}}#)
+@@a
+[{"k":2}]
+[{"k":4}]
+[{"k":5}]
+[{"k":6}]
+@@q Fl m_beside_fetch t::RT
+m::S.all()->filter(x|($x.os.nm == 'p') && ($x.os->filter(o|$o.id < 3)->size() == 1))->graphFetch(#{m::S{k}}#)->serialize(#{m::S{k}}#)
+@@a
+[{"k":1}]
+[{"k":3}]
+@@q Fl m_beside_not_fetch t::RT
+m::S.all()->filter(x|!($x.os.nm == 'p') && $x.os->filter(o|$o.id < 3)->isEmpty())->graphFetch(#{m::S{k}}#)->serialize(#{m::S{k}}#)
+@@a
+[{"k":2}]
+[{"k":4}]
+[{"k":5}]
+[{"k":6}]
 @@q Fl s_last_not t::RT
 s::S.all()->filter(x|!($x.os.qs->filter(q|$q.id != 3).nm == 'a'))->project([x|$x.k],['k'])
 @@a

@@ -85,12 +85,22 @@ All of it is `main`'s too, over plain tables. `x` is a person: an optional `boss
 And DuckDB 2.0.1's `common_subplan` optimizer gives a wrong answer for one of the random questions. It would be switched off
 where `projection_pullup` is: `DuckDatabase`, `DuckDbHostOperations`, `python/legend_lite`.
 
-**A filter the query or a mapping's line writes, under `!`, `!=` or `||`.** `$x.pets->filter(t|$t.age > 3).pn != 'rex'`
-leaves out a person none of whose pets the filter keeps; Pure and legend-engine keep them. Over plain tables too, where one old
-test expects the wrong answer (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). The fix is built
-in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated comparison in `Substitution`). Before a graph fetch the same
-question is refused (`SyntheticHeads.deniesAFilteredList`), as it always was: that goes with the fix. Where two steps are filtered,
-`$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of the row, and the fix does too.
+**A test of a list that the query or a mapping's line filters, where the filter keeps none.** It is nothing in place of
+false, so an object is left out that Pure keeps (asked 2026-12-27; legend-engine keeps it too, asked with `!` and `!=`).
+Over plain tables too, where one old test expects the wrong answer
+(`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`). With `T` for
+`$x.pets->filter(t|$t.age > 3).pn == 'rex'`:
+
+- `!T`, and `!=` in place of `==`. Built in `3da18ef86d` (`SyntheticHeads.FilterCtx.beneathNot`, and the negated
+  comparison in `Substitution`).
+- `T == false`, `eq(T, false)`, `T->in([false])`, `T->toString() == 'false'`, `xor(T, true)`, and `T` compared with another
+  test. Two such values that are both missing are not equal. In a sort by `T` the object comes last. Not built.
+
+`T` itself, under `&&` and `||`, and as the condition of an `if` is right. Before a graph fetch every query that filters or
+sorts its objects by such a list is refused (`SyntheticHeads.filtersAList`), `T` itself too, as it always was: that goes with
+the fix, and with it a mapped class whose line filters a list, `T.all()->filter(t|$t.mainPet.pn == 'rex')->graphFetch(…)`.
+Where two steps are filtered, `$x.os->filter(…).qs->filter(…).nm != 'a'`, legend-engine makes the first filter a condition of
+the row, and the fix does too.
 
 **Refused, or an internal error.** Asked again the same day:
 

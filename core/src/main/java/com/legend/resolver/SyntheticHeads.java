@@ -742,13 +742,13 @@ final class SyntheticHeads {
         return descend(n, enabled, fc);
     }
 
-    /** Whether {@code n} denies something of a list that it filters itself. A projection then leaves out an object none
-     *  of whose list is kept, which is wrong: before a fetch such a list stays as it is written, and is refused. */
-    private static boolean deniesAFilteredList(TypedSpec n) {
-        return n.anyNode(d -> d instanceof TypedNativeCall not
-                && com.legend.builtin.Pure.AT_BOOLEAN_NOT.contains(not.callee().id())
-                && not.anyNode(l -> l instanceof TypedFilter f && kindOf(f) == JoinIdentity.Kind.FILTERED
-                        && Type.asClassType(f.info().type()) instanceof Type.ClassType));
+    /** Whether a list that the query filters itself tells which rows {@code n} has, or their order; {@code ofARow}:
+     *  {@code n} stands in a function of a row. A test of a list of which nothing is kept is nothing, and not false: it
+     *  could leave out an object that is to be kept, so before a fetch such a list stays as it is, and is refused. */
+    private static boolean filtersAList(TypedSpec n, boolean ofARow) {
+        return ofARow && n instanceof TypedFilter f && kindOf(f) == JoinIdentity.Kind.FILTERED
+                && Type.asClassType(f.info().type()) instanceof Type.ClassType
+                || n.children().stream().anyMatch(c -> filtersAList(c, ofARow || n instanceof TypedLambda));
     }
 
     /** The structural descent: every node kind the lift walks through,
@@ -820,7 +820,7 @@ final class SyntheticHeads {
                     liftFilteredHeads(fr.source(), enabled), fr.info());
             case com.legend.compiler.spec.typed.TypedSerialize s ->
                     s.mapChildren(c -> liftFilteredHeads(c, enabled));
-            case com.legend.compiler.spec.typed.TypedGraphFetch g -> deniesAFilteredList(g.source()) ? g
+            case com.legend.compiler.spec.typed.TypedGraphFetch g -> filtersAList(g.source(), false) ? g
                     : g.mapChildren(c -> liftFilteredHeads(c, enabled));
             case TypedLambda l -> new TypedLambda(l.parameters(),
                     l.body().stream().map(b -> liftFilteredHeads(b, enabled))
