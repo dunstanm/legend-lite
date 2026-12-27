@@ -92,7 +92,7 @@ final class SetsApart {
         return new ClassSources.PureSet(first.mappingFqn(), first.classFqn(), null, new TypedFilter(of.source(),
                 new TypedLambda(List.of(first.srcVar()), List.of(any), of.predicate().info(), of.predicate().quoted()),
                 of.info(), of.stamp()), first.srcVar(), new TypedNewInstance(first.ctor().classFqn(), lines,
-                first.ctor().info(), first.ctor().evaluation()), first.from(), severally, List.of());
+                first.ctor().info(), first.ctor().evaluation()), first.from(), severally, List.of(), List.of());
     }
 
     private static boolean isOneValue(TypedSpec line, Property p) {

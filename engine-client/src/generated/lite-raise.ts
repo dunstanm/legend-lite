@@ -130,6 +130,7 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
     { arity: 3, emptySlot: -1, template: 'what is given for %1$s is not a value of %2$s [%3$s]', slots: [], shape: 'TEMPLATE' },
   ],
   PARAMETER_OF_TOO_FEW: [
+    { arity: 1, emptySlot: -1, template: 'no value is given for %1$s, which takes one', slots: [], shape: 'TEMPLATE' },
     { arity: 2, emptySlot: -1, template: 'too few values are given for %1$s, which takes at least %2$s', slots: [], shape: 'TEMPLATE' },
   ],
   SECOND_FRACTION_NOT_KEPT: [

@@ -1203,6 +1203,20 @@ final class AssociationJoins {
         return pm.propertySpace() ? pm : null;
     }
 
+    /** The source in tables that {@code property} of {@code cs}, an end of an association its mapping has a line for,
+     *  leads to; null where it is none, or leads to objects made from others. */
+    @com.legend.base.Nullable ClassSource targetOf(ClassSource cs, String property) {
+        var assoc = ctx.findAssociationOf(cs.classFqn(), property).orElse(null);
+        if (assoc == null || sources.links().of(assoc) != null
+                || !hasLine(cs.mappingFqn(), cs.classFqn(), set -> sources.hasLinesOf(cs, set), property)) {
+            return null;
+        }
+        String target = (assoc.property1().propertyName().equals(property) ? assoc.property1() : assoc.property2())
+                .targetClassFqn();
+        return sources.hasPureSet(cs.mappingFqn(), target) ? null : sources.get(cs.mappingFqn(), target,
+                predicateMaterial(cs, assoc, property, target).targetSetId(), cs.context());
+    }
+
     /** Whether the mapping has a line for {@code property}, an end of an association on {@code classFqn}, of a set that
      *  {@code of} tells. */
     boolean hasLine(String mappingFqn, String classFqn, Predicate<String> of, String property) {

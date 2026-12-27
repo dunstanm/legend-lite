@@ -143,6 +143,28 @@ public final class KnowledgeLayer {
         return child.equals(parent) || reach(child).contains(parent);
     }
 
+    /** Whether the property {@code to}, of a data type, can hold the values of {@code of}: their type is its own or
+     *  one below it, and its multiplicity subsumes theirs. */
+    public boolean holdsData(ClassDefinition.PropertyDefinition to, ClassDefinition.PropertyDefinition of) {
+        String declared = TypeExpression.rawClassName(to.type());
+        if (declared == null || hierarchyClass(declared).isPresent()
+                || !(com.legend.compiler.element.type.Multiplicity.from(to.multiplicity())
+                        instanceof com.legend.compiler.element.type.Multiplicity.Bounded outer)
+                || !(com.legend.compiler.element.type.Multiplicity.from(of.multiplicity())
+                        instanceof com.legend.compiler.element.type.Multiplicity.Bounded inner)
+                || !outer.contains(inner)) {
+            return false;
+        }
+        java.util.Set<String> above = new java.util.HashSet<>();
+        for (String at = TypeExpression.rawClassName(of.type()); at != null && above.add(at);
+                at = model.primitiveAbove(at)) {
+            if (at.equals(declared)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private java.util.Set<String> reach(String cls) {
         java.util.Set<String> known = reach.get(cls);
         if (known != null) {
