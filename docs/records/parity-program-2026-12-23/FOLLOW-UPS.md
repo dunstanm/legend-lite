@@ -185,6 +185,11 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   writes them.
 - Null where Pure says 0: a query's `sum()` of one value that is not there, and a `groupBy`'s over an object with none.
   `distinct()` of such a value is a list of one null.
+- Null where legend-engine raises: a required plain value that a record does not give, as on `main`. A `null` in a list of objects,
+  or `[null]` for one object, is an object with nothing in it, as legend-engine has it, so what is read of it is null too; a line that
+  reads it through the list (`$src.firms.name`) raises.
+- Wrong, and on `main`: a plain value that a record writes as a list. `"name":["Ann"]` is read as the text `["Ann"]` and `[]` as the
+  text `[]`, where legend-engine gives `Ann` and nothing, and an error for two. An object written so is read right.
 - Wrong as over tables, and on `main`: whole objects, with no tree, of a merged class that has a list of values, sorted or cut: an
   object once for each value.
 - An internal or a raw error: `count()` of a list; a class's `groupBy` over a record's own list of values; a `null` inside a list
@@ -197,7 +202,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   object that is the record itself, kept where its set's `~filter` holds, as a child of another such object in one fetch.
 - Refused, over tables too: a question of what the row's own object leads to, where that object's set may leave it out
   (`$x.dear.next->isEmpty()`; of the object itself it is answered); the names of an enumeration's values through a list, fetched over
-  tables.
+  tables; a column of a line that computes (`k: $src.k + '?'`) through a list whose sets have a `~filter` in both of two mapped
+  layers ("reached substitution unlifted"; the fetch and the count are right).
+- More SQL than it needs: a value read through single objects of a record writes each of them twice, once as the object and once
+  as the one of a list of one. Behind more than three of them it is read by rows, whose size grows evenly.
 - Over tables only, refused in a fetch and wrong in a column: a line's `reverse()`, `tail()`, `init()` and `concatenate('z')` of a
   list behind a step (`$src.firms.name->reverse()`). Over a JSON document they are right.
 

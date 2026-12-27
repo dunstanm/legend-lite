@@ -6,6 +6,7 @@ package com.legend.resolver;
 import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.Property;
+import com.legend.compiler.element.TypedClass;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
@@ -195,14 +196,17 @@ final class JsonSourceFrame {
     }
 
     /** The properties of {@code classFqn} whose values a record holds: those it stores, and those an association gives
-     *  it that {@code mappingFqn} does not map. */
+     *  it, or a class it extends, that {@code mappingFqn} does not map. */
     private static List<Property> properties(ModelContext ctx, String mappingFqn, String classFqn) {
         List<Property> out = new ArrayList<>(ctx.storedProperties(classFqn));
         var mapped = ctx.findMapping(mappingFqn).orElseThrow().withIncludes(ctx::findMapping);
-        for (String name : ctx.associationProperties(classFqn)) {
-            String of = ctx.findAssociationOf(classFqn, name).orElseThrow().qualifiedName();
-            if (mapped.stream().allMatch(m -> m.associationBinding(of) == null)) {
-                ctx.findProperty(classFqn, name).ifPresent(out::add);
+        for (TypedClass declaring : ctx.lineage(classFqn)) {
+            for (String name : ctx.associationProperties(declaring.qualifiedName())) {
+                String of = ctx.findAssociationOf(declaring.qualifiedName(), name).orElseThrow().qualifiedName();
+                if (out.stream().noneMatch(p -> p.name().equals(name))
+                        && mapped.stream().allMatch(m -> m.associationBinding(of) == null)) {
+                    ctx.findProperty(classFqn, name).ifPresent(out::add);
+                }
             }
         }
         return out;

@@ -109,6 +109,8 @@ refused where it is required. Before it a required one was refused and an option
 of objects inside a record is a step to rows of its own, in the document's order; a list of plain values stays a value of its row.
 - One place makes the rows, `JsonSourceFrame`. What a source's record holds is asked of the rows a line leads to
   (`SourceRows`), where the source is itself mapped in Pure too: the loss 2a left is repaired.
+- A record that writes a list where the class has one object: a list of one is that object, an empty one is none, and two are an
+  error, as in legend-engine. One rule for a value read in place and for an object's row (`ListEncodings.ofOne`).
 - **A path, two ways.** What a mapping's line reads by a plain path (`$src.firms.name`) is a list of values: one for each that is
   there. A path that a query writes has a row for each object, an empty one where the object has no value, as over tables.
 - **Two lists as two columns.** Lists that share no step give each value of the one beside each of the other, as in Pure; lists that share

@@ -832,4 +832,17 @@ WorkedAnswersTest#answers[#3360]	measured 2026-12-27 (a new test): json-function
 WorkedAnswersTest#answers[#3361]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fg answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
 WorkedAnswersTest#answers[#3364]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/pk answers !! DialectCapability: a list's places over a list that is no literal reached H2
 WorkedAnswersTest#answers[#3365]	measured 2026-12-27 (a new test): json-functions: toOneStep-hol/fk answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3368]	measured 2026-12-27 (a new test): json-functions: asList-given/f answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3371]	measured 2026-12-27 (a new test): json-functions: asList-given/tags answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to
+WorkedAnswersTest#answers[#3372]	measured 2026-12-27 (a new test): json-functions: asList-given/ts answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t:
+WorkedAnswersTest#answers[#3374]	measured 2026-12-27 (a new test): json-functions: asList-given/size answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to
+WorkedAnswersTest#answers[#3412]	measured 2026-12-27 (a new test): json-functions: ends-inherited/f_1 answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3414]	measured 2026-12-27 (a new test): json-functions: ends-inherited/f_3 answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encodin
+WorkedAnswersTest#answers[#3415]	measured 2026-12-27 (a new test): json-functions: ends-inherited/f_4 answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3417]	measured 2026-12-27 (a new test): json-functions: ends-inherited/c_ts answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3419]	measured 2026-12-27 (a new test): json-functions: ends-inherited/c_l answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3420]	measured 2026-12-27 (a new test): json-functions: ends-inherited/c_lts answers !! DialectCapability: UNNEST reached a dialect without an unnest placement
+WorkedAnswersTest#answers[#3421]	measured 2026-12-27 (a new test): json-functions: ends-inherited/c_e answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3423]	measured 2026-12-27 (a new test): json-functions: ends-inherited/w_ts answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3424]	measured 2026-12-27 (a new test): json-functions: ends-inherited/r_ts answers !! DialectCapability: a list's places over a list that is no literal reached
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: [Update[sql=Sql[statement=CREATE LOCAL TEMPORARY TABLE legend_stage_s ON COMMIT DROP TRANSACTIONAL AS SELECT "t0".ID AS 

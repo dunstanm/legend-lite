@@ -177,16 +177,21 @@ final class ListEncodings {
     /** The one value {@code json} is, or the one of a list of one, as it is held; null where it is none. */
     private static SqlExpr oneIn(SqlExpr json,
             com.legend.compiler.element.type.Multiplicity.Bounded bounds) {
-        boolean required = bounds.lower() > 0;
-        SqlExpr many = SqlExpr.Call.of(SqlFn.JSON_ARRAY_LENGTH, json);
-        SqlExpr ofAList = within(bounds, many, SqlExpr.Call.of(SqlFn.VARIANT_GET, json, new SqlExpr.IntLit(0)));
         SqlExpr none = SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.IS_NULL, json),
                 Scalars.isOfKind(json, com.legend.sql.JsonKind.NULL));
-        SqlExpr alone = required ? Scalars.guarded(none, notOfSize(bounds, new SqlExpr.IntLit(0)), json)
+        SqlExpr alone = bounds.lower() > 0 ? Scalars.guarded(none, notOfSize(bounds, new SqlExpr.IntLit(0)), json)
                 : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.NOT, none), json)), null,
                         SqlExpr.Reason.USER);
+        return ofOne(json, bounds, java.util.function.UnaryOperator.identity(), alone);
+    }
+
+    /** What {@code read} gives of the one value of the list that {@code json} may hold where a class has one value;
+     *  {@code alone} where it holds no list. */
+    static SqlExpr ofOne(SqlExpr json, com.legend.compiler.element.type.Multiplicity.Bounded bounds,
+            java.util.function.UnaryOperator<SqlExpr> read, SqlExpr alone) {
         return new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(json, com.legend.sql.JsonKind.ARRAY),
-                ofAList)), alone, SqlExpr.Reason.USER);
+                within(bounds, SqlExpr.Call.of(SqlFn.JSON_ARRAY_LENGTH, json), read.apply(
+                        SqlExpr.Call.of(SqlFn.VARIANT_GET, json, new SqlExpr.IntLit(0)))))), alone, SqlExpr.Reason.USER);
     }
 
     /** {@code values}, {@code size} of them: raises where {@code bounds} do not hold as many. */

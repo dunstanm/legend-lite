@@ -1,6 +1,8 @@
 Functions of what a JSON record's lists hold, as a line writes them: over the document's own classes (lists), and over classes mapped
 in Pure themselves (lists2); the names of an enumeration's values, over tables (namesT) and JSON (namesJ); and toOne() of values
-(toOne-*) and of objects (toOneStep-*) where there is one, none, two, or one that holds nothing (hol).
+(toOne-*) and of objects (toOneStep-*) where there is one, none, two, or one that holds nothing (hol). Then a record that writes a
+list where the class has one object (asList-*): a list of one is that one, of none is none, of two an error, however it is read;
+and the ends that associations give a class it extends (ends-inherited).
 @@model listsA
 ###Pure
 Class s::Staff { who: String[0..1]; age: Integer[0..1]; tags: String[*]; }
@@ -1893,3 +1895,409 @@ t::G.all()->project([x|$x.l], ['v'])
 t::G.all()->graphFetch(#{t::G{l}}#)->serialize(#{t::G{l}}#)
 @@a
 !! DataError: Cannot cast a collection of size 0 to multiplicity [1]
+@@model asList-given
+###Pure
+Class s::O { id: Integer[1]; one: s::I[0..1]; req: s::I[1]; }
+Class s::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: s::I[0..1]; }
+Class t::O { id: Integer[1]; one: t::I[0..1]; req: t::I[1]; lk: String[0..1]; lin: String[0..1]; lq: Integer[0..1]; ld: StrictDate[0..1]; rk: String[1]; ts: String[*]; there: Boolean[1]; }
+Class t::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: t::I[0..1]; }
+###Mapping
+Mapping t::M
+(
+  *t::O: Pure { ~src s::O id: $src.id, one: $src.one, req: $src.req, lk: $src.one.k, lin: $src.one.in.k, lq: $src.one.q, ld: $src.one.d, rk: $src.req.k, ts: $src.one.tags, there: $src.one->isNotEmpty() }
+  *t::I: Pure { ~src s::I k: $src.k, q: $src.q, d: $src.d, tags: $src.tags, in: $src.in }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: s::O; url: 'data:application/json,[{"id":1,"one":{"k":"o","q":7,"d":"2020-01-02","tags":["x","y"],"in":{"k":"i"}},"req":{"k":"r"}},{"id":2,"one":[{"k":"o","q":7,"d":"2020-01-02","tags":["x","y"],"in":[{"k":"i"}]}],"req":[{"k":"r"}]},{"id":3,"one":[],"req":[{"k":"r"}]},{"id":4,"one":null,"req":{"k":"r"}}]'; } }# ] ]; }
+@@q asList-given f t::RT
+t::O.all()->graphFetch(#{t::O{id,one{k,q,d,tags,in{k}},req{k},lk,lin,lq,ld,rk,ts,there}}#)->serialize(#{t::O{id,one{k,q,d,tags,in{k}},req{k},lk,lin,lq,ld,rk,ts,there}}#)
+@@a
+[{"id":1,"lk":"o","lin":"i","lq":7,"ld":"2020-01-02","rk":"r","ts":["x","y"],"there":true,"one":{"k":"o","q":7,"d":"2020-01-02","tags":["x","y"],"in":{"k":"i"}},"req":{"k":"r"}}]
+[{"id":2,"lk":"o","lin":"i","lq":7,"ld":"2020-01-02","rk":"r","ts":["x","y"],"there":true,"one":{"k":"o","q":7,"d":"2020-01-02","tags":["x","y"],"in":{"k":"i"}},"req":{"k":"r"}}]
+[{"id":3,"lk":null,"lin":null,"lq":null,"ld":null,"rk":"r","ts":[],"there":false,"one":null,"req":{"k":"r"}}]
+[{"id":4,"lk":null,"lin":null,"lq":null,"ld":null,"rk":"r","ts":[],"there":false,"one":null,"req":{"k":"r"}}]
+@@q asList-given c t::RT
+t::O.all()->project([x|$x.id, x|$x.one.k, x|$x.one.q, x|$x.one.d, x|$x.one.in.k, x|$x.req.k],['c0','c1','c2','c3','c4','c5'])
+@@a
+[1, o, 7, 2020-01-02, i, r]
+[2, o, 7, 2020-01-02, i, r]
+[3, null, null, null, null, r]
+[4, null, null, null, null, r]
+@@q asList-given l t::RT
+t::O.all()->project([x|$x.id, x|$x.lk, x|$x.lq, x|$x.ld, x|$x.lin, x|$x.rk, x|$x.there],['c0','c1','c2','c3','c4','c5','c6'])
+@@a
+[1, o, 7, 2020-01-02, i, r, true]
+[2, o, 7, 2020-01-02, i, r, true]
+[3, null, null, null, null, r, false]
+[4, null, null, null, null, r, false]
+@@q asList-given tags t::RT
+t::O.all()->project([x|$x.id, x|$x.one.tags],['c0','c1'])
+@@a
+[1, x]
+[1, y]
+[2, x]
+[2, y]
+[3, null]
+[4, null]
+@@q asList-given ts t::RT
+t::O.all()->project([x|$x.id, x|$x.ts],['c0','c1'])
+@@a
+[1, x]
+[1, y]
+[2, x]
+[2, y]
+[3, null]
+[4, null]
+@@q asList-given empty t::RT
+t::O.all()->project([x|$x.id, x|$x.one->isEmpty(), x|$x.one.in->isEmpty(), x|$x.one.k->isEmpty()],['c0','c1','c2','c3'])
+@@a
+[1, false, false, false]
+[2, false, false, false]
+[3, true, true, true]
+[4, true, true, true]
+@@q asList-given size t::RT
+t::O.all()->project([x|$x.id, x|$x.one.tags->size()],['c0','c1'])
+@@a
+[1, 2]
+[2, 2]
+[3, 0]
+[4, 0]
+@@q asList-given w t::RT
+t::O.all()->filter(x|$x.one.k == 'o')->project([x|$x.id],['c0'])
+@@a
+[1]
+[2]
+@@q asList-given wl t::RT
+t::O.all()->filter(x|$x.lk == 'o')->project([x|$x.id],['c0'])
+@@a
+[1]
+[2]
+@@q asList-given wr t::RT
+t::O.all()->filter(x|$x.req.k == 'r')->project([x|$x.id],['c0'])
+@@a
+[1]
+[2]
+[3]
+[4]
+@@q asList-given win t::RT
+t::O.all()->filter(x|$x.one.in.k == 'i')->project([x|$x.id],['c0'])
+@@a
+[1]
+[2]
+@@q asList-given r t::RT
+t::O.all().one.k
+@@a
+[o]
+[o]
+@@q asList-given rr t::RT
+t::O.all().req.k
+@@a
+[r]
+[r]
+[r]
+[r]
+@@q asList-given g t::RT
+t::O.all()->project([x|$x.id, x|$x.one.k],['id','k'])->groupBy(~[k], ~[n: x|$x.id : y|$y->count()])
+@@a
+[null, 2]
+[o, 2]
+@@q asList-given s t::RT
+t::O.all()->filter(x|$x.id < 3)->sortBy(x|$x.one.k)->project([x|$x.id, x|$x.one.k],['id','k'])
+@@a in order
+[1, o]
+[2, o]
+@@model asList-two
+###Pure
+Class s::O { id: Integer[1]; one: s::I[0..1]; req: s::I[1]; }
+Class s::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: s::I[0..1]; }
+Class t::O { id: Integer[1]; one: t::I[0..1]; req: t::I[1]; lk: String[0..1]; lin: String[0..1]; lq: Integer[0..1]; ld: StrictDate[0..1]; rk: String[1]; ts: String[*]; there: Boolean[1]; }
+Class t::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: t::I[0..1]; }
+###Mapping
+Mapping t::M
+(
+  *t::O: Pure { ~src s::O id: $src.id, one: $src.one, req: $src.req, lk: $src.one.k, lin: $src.one.in.k, lq: $src.one.q, ld: $src.one.d, rk: $src.req.k, ts: $src.one.tags, there: $src.one->isNotEmpty() }
+  *t::I: Pure { ~src s::I k: $src.k, q: $src.q, d: $src.d, tags: $src.tags, in: $src.in }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: s::O; url: 'data:application/json,[{"id":1,"one":[{"k":"a"},{"k":"b"}],"req":{"k":"r"}}]'; } }# ] ]; }
+@@q asList-two f t::RT
+t::O.all()->graphFetch(#{t::O{id,one{k}}}#)->serialize(#{t::O{id,one{k}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two fl t::RT
+t::O.all()->graphFetch(#{t::O{id,lk}}#)->serialize(#{t::O{id,lk}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two c t::RT
+t::O.all()->project([x|$x.id, x|$x.one.k],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two l t::RT
+t::O.all()->project([x|$x.id, x|$x.lk],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two in t::RT
+t::O.all()->project([x|$x.id, x|$x.one.in.k],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two w t::RT
+t::O.all()->filter(x|$x.one.k == 'o')->project([x|$x.id],['c0'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two wl t::RT
+t::O.all()->filter(x|$x.lk == 'o')->project([x|$x.id],['c0'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two e t::RT
+t::O.all()->project([x|$x.id, x|$x.one->isEmpty()],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two r t::RT
+t::O.all().one.k
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [0..1]
+@@q asList-two rest t::RT
+t::O.all()->project([x|$x.id, x|$x.req.k],['c0','c1'])
+@@a
+[1, r]
+@@model asList-none
+###Pure
+Class s::O { id: Integer[1]; one: s::I[0..1]; req: s::I[1]; }
+Class s::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: s::I[0..1]; }
+Class t::O { id: Integer[1]; one: t::I[0..1]; req: t::I[1]; lk: String[0..1]; lin: String[0..1]; lq: Integer[0..1]; ld: StrictDate[0..1]; rk: String[1]; ts: String[*]; there: Boolean[1]; }
+Class t::I { k: String[1]; q: Integer[0..1]; d: StrictDate[0..1]; tags: String[*]; in: t::I[0..1]; }
+###Mapping
+Mapping t::M
+(
+  *t::O: Pure { ~src s::O id: $src.id, one: $src.one, req: $src.req, lk: $src.one.k, lin: $src.one.in.k, lq: $src.one.q, ld: $src.one.d, rk: $src.req.k, ts: $src.one.tags, there: $src.one->isNotEmpty() }
+  *t::I: Pure { ~src s::I k: $src.k, q: $src.q, d: $src.d, tags: $src.tags, in: $src.in }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: s::O; url: 'data:application/json,[{"id":1,"one":{"k":"o"},"req":[]}]'; } }# ] ]; }
+@@q asList-none f t::RT
+t::O.all()->graphFetch(#{t::O{id,req{k}}}#)->serialize(#{t::O{id,req{k}}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none fl t::RT
+t::O.all()->graphFetch(#{t::O{id,rk}}#)->serialize(#{t::O{id,rk}}#)
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none c t::RT
+t::O.all()->project([x|$x.id, x|$x.req.k],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none l t::RT
+t::O.all()->project([x|$x.id, x|$x.rk],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none in t::RT
+t::O.all()->project([x|$x.id, x|$x.req.in.k],['c0','c1'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none w t::RT
+t::O.all()->filter(x|$x.req.k == 'r')->project([x|$x.id],['c0'])
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none r t::RT
+t::O.all().req.k
+@@a
+!! DataError: Cannot cast a collection of size <computed> to multiplicity [1]
+@@q asList-none rest t::RT
+t::O.all()->project([x|$x.id, x|$x.one.k],['c0','c1'])
+@@a
+[1, o]
+@@model asList-deep
+###Pure
+Class s::N1 { k: String[1]; n: s::N2[0..1]; r: s::N2[1]; }
+Class s::N2 { k: String[1]; n: s::N3[0..1]; r: s::N3[1]; }
+Class s::N3 { k: String[1]; n: s::N4[0..1]; r: s::N4[1]; }
+Class s::N4 { k: String[1]; n: s::N5[0..1]; r: s::N5[1]; }
+Class s::N5 { k: String[1]; }
+Class s::O { id: Integer[1]; n: s::N1[0..1]; r: s::N1[1]; }
+Class t::N1 { k: String[1]; n: t::N2[0..1]; r: t::N2[1]; }
+Class t::N2 { k: String[1]; n: t::N3[0..1]; r: t::N3[1]; }
+Class t::N3 { k: String[1]; n: t::N4[0..1]; r: t::N4[1]; }
+Class t::N4 { k: String[1]; n: t::N5[0..1]; r: t::N5[1]; }
+Class t::N5 { k: String[1]; }
+Class t::O { id: Integer[1]; n: t::N1[0..1]; r: t::N1[1]; n3: String[0..1]; n5: String[0..1]; r3: String[1]; r5: String[1]; }
+###Mapping
+Mapping t::M
+(
+  *t::N1: Pure { ~src s::N1 k: $src.k, n: $src.n, r: $src.r }
+  *t::N2: Pure { ~src s::N2 k: $src.k, n: $src.n, r: $src.r }
+  *t::N3: Pure { ~src s::N3 k: $src.k, n: $src.n, r: $src.r }
+  *t::N4: Pure { ~src s::N4 k: $src.k, n: $src.n, r: $src.r }
+  *t::N5: Pure { ~src s::N5 k: $src.k }
+  *t::O: Pure { ~src s::O id: $src.id, n: $src.n, r: $src.r, n3: $src.n.n.n.k, n5: $src.n.n.n.n.n.k, r3: $src.r.r.r.k, r5: $src.r.r.r.r.r.k }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: s::O; url: 'data:application/json,[{"id":1,"r":{"k":"k1","r":{"k":"k2","r":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}},"n":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}}},"n":{"k":"k2","r":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}},"n":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}}}},"n":{"k":"k1","r":{"k":"k2","r":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}},"n":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}}},"n":{"k":"k2","r":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}},"n":{"k":"k3","r":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}},"n":{"k":"k4","r":{"k":"k5"},"n":{"k":"k5"}}}}}},{"id":2,"r":[{"k":"k1","r":[{"k":"k2","r":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}],"n":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}]}],"n":[{"k":"k2","r":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}],"n":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}]}]}],"n":[{"k":"k1","r":[{"k":"k2","r":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}],"n":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}]}],"n":[{"k":"k2","r":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}],"n":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}],"n":[{"k":"k4","r":[{"k":"k5"}],"n":[{"k":"k5"}]}]}]}]}]},{"id":3,"r":[{"k":"k1","r":[{"k":"k2","r":[{"k":"k3","r":[{"k":"k4","r":[{"k":"k5"}]}]}]}]}]}]'; } }# ] ]; }
+@@q asList-deep f t::RT
+t::O.all()->graphFetch(#{t::O{id,n{k,n{k,n{k,n{k,n{k}}}}},n3,n5,r3,r5}}#)->serialize(#{t::O{id,n{k,n{k,n{k,n{k,n{k}}}}},n3,n5,r3,r5}}#)
+@@a
+[{"id":1,"n3":"k3","n5":"k5","r3":"k3","r5":"k5","n":{"k":"k1","n":{"k":"k2","n":{"k":"k3","n":{"k":"k4","n":{"k":"k5"}}}}}}]
+[{"id":2,"n3":"k3","n5":"k5","r3":"k3","r5":"k5","n":{"k":"k1","n":{"k":"k2","n":{"k":"k3","n":{"k":"k4","n":{"k":"k5"}}}}}}]
+[{"id":3,"n3":null,"n5":null,"r3":"k3","r5":"k5","n":null}]
+@@q asList-deep n3 t::RT
+t::O.all()->project([x|$x.id, x|$x.n.n.n.k],['c0','c1'])
+@@a
+[1, k3]
+[2, k3]
+[3, null]
+@@q asList-deep n4 t::RT
+t::O.all()->project([x|$x.id, x|$x.n.n.n.n.k],['c0','c1'])
+@@a
+[1, k4]
+[2, k4]
+[3, null]
+@@q asList-deep n5 t::RT
+t::O.all()->project([x|$x.id, x|$x.n.n.n.n.n.k],['c0','c1'])
+@@a
+[1, k5]
+[2, k5]
+[3, null]
+@@q asList-deep l t::RT
+t::O.all()->project([x|$x.id, x|$x.n3, x|$x.n5, x|$x.r3, x|$x.r5],['c0','c1','c2','c3','c4'])
+@@a
+[1, k3, k5, k3, k5]
+[2, k3, k5, k3, k5]
+[3, null, null, k3, k5]
+@@q asList-deep r3 t::RT
+t::O.all()->project([x|$x.id, x|$x.r.r.r.k],['c0','c1'])
+@@a
+[1, k3]
+[2, k3]
+[3, k3]
+@@q asList-deep r4 t::RT
+t::O.all()->project([x|$x.id, x|$x.r.r.r.r.k],['c0','c1'])
+@@a
+[1, k4]
+[2, k4]
+[3, k4]
+@@q asList-deep r5 t::RT
+t::O.all()->project([x|$x.id, x|$x.r.r.r.r.r.k],['c0','c1'])
+@@a
+[1, k5]
+[2, k5]
+[3, k5]
+@@q asList-deep w t::RT
+t::O.all()->filter(x|$x.n.n.n.n.k == 'k4')->project([x|$x.id],['c0'])
+@@a
+[1]
+[2]
+@@q asList-deep m t::RT
+t::O.all()->project([x|$x.id, x|$x.n.r.n.r.k],['c0','c1'])
+@@a
+[1, k4]
+[2, k4]
+[3, null]
+@@model ends-inherited
+###Pure
+Class s::Top { id: Integer[1]; }
+Class s::Mid extends s::Top { m: String[1]; }
+Class s::Low extends s::Mid { z: String[1]; }
+Class s::T { t: String[1]; }
+Class s::U extends s::T { u: String[1]; }
+Association s::TopT { top: s::Top[1]; tt: s::T[0..1]; }
+Association s::TopTs { topOf: s::Top[1]; ts: s::T[*]; }
+Association s::MidU { mid: s::Mid[1]; uu: s::U[1]; }
+Class t::P { k: Integer[1]; z: String[1]; tt: t::T[0..1]; ts: t::T[*]; uu: t::T[1]; lt: String[0..1]; lts: String[*]; lu: String[1]; lut: String[1]; n: Integer[1]; there: Boolean[1]; }
+Class t::T { t: String[1]; }
+###Mapping
+Mapping t::M
+(
+  *t::P: Pure { ~src s::Low k: $src.id, z: $src.z, tt: $src.tt, ts: $src.ts, uu: $src.uu, lt: $src.tt.t, lts: $src.ts.t, lu: $src.uu.u, lut: $src.uu.t, n: $src.ts->size(), there: $src.tt->isNotEmpty() }
+  *t::T: Pure { ~src s::T t: $src.t }
+)
+###Relational
+Database t::DB ()
+###Connection
+RelationalDatabaseConnection t::C { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ], ModelStore: [ j: #{ JsonModelConnection { class: s::Low; url: 'data:application/json,[{"id":1,"m":"a","z":"x","tt":{"t":"one"},"ts":[{"t":"p"},{"t":"q"}],"uu":{"t":"ut","u":"uu"}},{"id":2,"m":"b","z":"y","ts":[],"uu":{"t":"u2","u":"v2"}}]'; } }# ] ]; }
+@@q ends-inherited f_0 t::RT
+t::P.all()->graphFetch(#{t::P{k,z,tt{t}}}#)->serialize(#{t::P{k,z,tt{t}}}#)
+@@a
+[{"k":1,"z":"x","tt":{"t":"one"}}]
+[{"k":2,"z":"y","tt":null}]
+@@q ends-inherited f_1 t::RT
+t::P.all()->graphFetch(#{t::P{k,ts{t}}}#)->serialize(#{t::P{k,ts{t}}}#)
+@@a
+[{"k":1,"ts":[{"t":"p"},{"t":"q"}]}]
+[{"k":2,"ts":[]}]
+@@q ends-inherited f_2 t::RT
+t::P.all()->graphFetch(#{t::P{k,uu{t}}}#)->serialize(#{t::P{k,uu{t}}}#)
+@@a
+[{"k":1,"uu":{"t":"ut"}}]
+[{"k":2,"uu":{"t":"u2"}}]
+@@q ends-inherited f_3 t::RT
+t::P.all()->graphFetch(#{t::P{k,lt,lts,lu,lut}}#)->serialize(#{t::P{k,lt,lts,lu,lut}}#)
+@@a
+[{"k":1,"lt":"one","lts":["p","q"],"lu":"uu","lut":"ut"}]
+[{"k":2,"lt":null,"lts":[],"lu":"v2","lut":"u2"}]
+@@q ends-inherited f_4 t::RT
+t::P.all()->graphFetch(#{t::P{k,n,there}}#)->serialize(#{t::P{k,n,there}}#)
+@@a
+[{"k":1,"n":2,"there":true}]
+[{"k":2,"n":0,"there":false}]
+@@q ends-inherited c_tt t::RT
+t::P.all()->project([x|$x.k, x|$x.tt.t],['c0','c1'])
+@@a
+[1, one]
+[2, null]
+@@q ends-inherited c_ts t::RT
+t::P.all()->project([x|$x.k, x|$x.ts.t],['c0','c1'])
+@@a
+[1, p]
+[1, q]
+[2, null]
+@@q ends-inherited c_uu t::RT
+t::P.all()->project([x|$x.k, x|$x.uu.t],['c0','c1'])
+@@a
+[1, ut]
+[2, u2]
+@@q ends-inherited c_l t::RT
+t::P.all()->project([x|$x.k, x|$x.lt, x|$x.lu, x|$x.lut, x|$x.n, x|$x.there],['c0','c1','c2','c3','c4','c5'])
+@@a
+[1, one, uu, ut, 2, true]
+[2, null, v2, u2, 0, false]
+@@q ends-inherited c_lts t::RT
+t::P.all()->project([x|$x.k, x|$x.lts],['c0','c1'])
+@@a
+[1, p]
+[1, q]
+[2, null]
+@@q ends-inherited c_e t::RT
+t::P.all()->project([x|$x.k, x|$x.tt->isEmpty(), x|$x.ts->size()],['c0','c1','c2'])
+@@a
+[1, false, 2]
+[2, true, 0]
+@@q ends-inherited w_tt t::RT
+t::P.all()->filter(x|$x.tt.t == 'one')->project([x|$x.k],['k'])
+@@a
+[1]
+@@q ends-inherited w_ts t::RT
+t::P.all()->filter(x|$x.ts->exists(t|$t.t == 'q'))->project([x|$x.k],['k'])
+@@a
+[1]
+@@q ends-inherited r_ts t::RT
+t::P.all().ts.t
+@@a
+[p]
+[q]
