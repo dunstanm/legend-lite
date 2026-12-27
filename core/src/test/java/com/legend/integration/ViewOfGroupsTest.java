@@ -150,6 +150,15 @@ class ViewOfGroupsTest extends AbstractDatabaseTest {
                 rows(model, "|t::P.all()->project(~[k: x|$x.k, a: x|$x.a])->from(t::M, t::RT)"));
     }
 
+    @Test
+    void aKeyNoLineOfAGroupedSetReadsIsNamedLikeNoneOfItsProperties() {
+        String model = MODEL.replace("k: Integer[0..1]", "k0: Integer[0..1]")
+                .replace("~mainTable [t::DB]V  a: [t::DB]V.A", "~groupBy(plus([t::DB]T.K, 0)) ~mainTable [t::DB]T"
+                        + "  k0: min([t::DB]T.X), a: max([t::DB]T.X)");
+        assertEquals("[[10, 10], [30, 31], [50, 50]]",
+                rows(model, "|t::P.all()->project(~[k: x|$x.k0, a: x|$x.a])->from(t::M, t::RT)"));
+    }
+
     @ParameterizedTest
     @CsvSource(delimiter = ';', quoteCharacter = '"', value = {
         "K: T.ID PRIMARY KEY, A: max(T.X)                             ; reads a row's value where the view's rows are",

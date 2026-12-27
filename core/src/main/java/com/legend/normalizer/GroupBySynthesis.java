@@ -41,10 +41,14 @@ final class GroupBySynthesis {
      *  compiles the mapping, and a query that reads the property fails; here the typer refuses the property. */
     static Columns columnsOf(ClassMapping.Relational rcm) {
         List<RelationalOperation> keyOps = rcm.groupBy();
+        Set<String> names = new TreeSet<>(String.CASE_INSENSITIVE_ORDER);
+        for (PropertyMapping pm : rcm.propertyMappings()) {
+            names.add(pm.propertyName());
+        }
         List<String> keys = new ArrayList<>();
         for (int i = 0; i < keyOps.size(); i++) {
             String base = keyBaseName(keyOps.get(i));
-            keys.add(base != null ? "k" + i + "__" + base : "k" + i);
+            keys.add(fresh(base != null ? "k" + i + "__" + base : "k" + i, names));
         }
         Set<Integer> named = new HashSet<>();
         Map<String, String> read = new LinkedHashMap<>();
