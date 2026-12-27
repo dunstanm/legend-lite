@@ -6,6 +6,7 @@ package com.legend.protocol;
 import com.legend.json.JsonCursor;
 import com.legend.protocol.Protocol.PStereotype;
 import com.legend.protocol.Protocol.PTaggedValue;
+import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
@@ -31,7 +32,7 @@ final class DataQualityReader {
 
     static Protocol.Element validation(Fields w) {
         Context ctx = null;
-        ValueSpecification filter = null;
+        LambdaFunction filter = null;
         String pkg = null;
         String name = null;
         List<PStereotype> stereotypes = null;
@@ -41,7 +42,7 @@ final class DataQualityReader {
         for (String k; (k = w.next()) != null; ) {
             switch (k) {
                 case "context" -> ctx = w.obj(DataQualityReader::context);
-                case "filter" -> filter = ProtocolReader.valueSpec(w.value());
+                case "filter" -> filter = ProtocolReader.lambda(w.value());
                 case "package" -> pkg = w.str();
                 case "name" -> name = w.str();
                 case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
@@ -179,7 +180,7 @@ final class DataQualityReader {
         String name = null;
         List<PStereotype> stereotypes = null;
         List<PTaggedValue> taggedValues = null;
-        ValueSpecification query = null;
+        LambdaFunction query = null;
         List<Protocol.PDqRelationCheck> validations = null;
         List<Protocol.PDqTestSuite> suites = null;
         SourceInfo pos = null;
@@ -189,7 +190,7 @@ final class DataQualityReader {
                 case "name" -> name = w.str();
                 case "stereotypes" -> stereotypes = DomainReader.stereotypes(w);
                 case "taggedValues" -> taggedValues = DomainReader.taggedValues(w);
-                case "query" -> query = ProtocolReader.valueSpec(w.value());
+                case "query" -> query = ProtocolReader.lambda(w.value());
                 case "validations" -> validations = w.objects("relation validation", DataQualityReader::check);
                 case "testSuites" -> suites = testSuites(w, "dataQualityRelationValidation");
                 case "sourceInformation" -> pos = w.span();
@@ -204,13 +205,13 @@ final class DataQualityReader {
     private static Protocol.PDqRelationCheck check(Fields c) {
         String name = null;
         String description = null;
-        ValueSpecification assertion = null;
+        LambdaFunction assertion = null;
         String type = null;
         for (String k; (k = c.next()) != null; ) {
             switch (k) {
                 case "name" -> name = c.str();
                 case "description" -> description = c.str();
-                case "assertion" -> assertion = ProtocolReader.valueSpec(c.value());
+                case "assertion" -> assertion = ProtocolReader.lambda(c.value());
                 case "type" -> type = c.str();
                 default -> throw c.unknown();
             }
@@ -225,8 +226,8 @@ final class DataQualityReader {
         Double expected = null;
         String pkg = null;
         String name = null;
-        ValueSpecification source = null;
-        ValueSpecification target = null;
+        LambdaFunction source = null;
+        LambdaFunction target = null;
         List<String> keys = null;
         List<String> columns = null;
         List<Protocol.PDqTestSuite> suites = null;
@@ -237,8 +238,8 @@ final class DataQualityReader {
                 case "expectedMatch" -> expected = w.dbl();
                 case "package" -> pkg = w.str();
                 case "name" -> name = w.str();
-                case "source" -> source = ProtocolReader.valueSpec(w.value());
-                case "target" -> target = ProtocolReader.valueSpec(w.value());
+                case "source" -> source = ProtocolReader.lambda(w.value());
+                case "target" -> target = ProtocolReader.lambda(w.value());
                 case "keys" -> keys = w.strings();
                 case "columnsToCompare" -> columns = w.strings();
                 case "testSuites" -> suites = testSuites(w, "dataQualityRelationComparison");

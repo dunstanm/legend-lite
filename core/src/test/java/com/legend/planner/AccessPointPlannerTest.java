@@ -195,8 +195,8 @@ class AccessPointPlannerTest {
     }
 
     /** A view's text holds only the forms a reader of other settings has read as lite does: the everyday ones are
-     *  written, and any other is refused by name, never written as it is; a list sorted in a view and a percentile among
-     *  them, which follow how their reader's session sorts. On Snowflake a date-time's type is named outright, where a
+     *  written, and any other is refused by name, never written as it is; a list sorted in a view among them, which
+     *  follows how its reader's session sorts. A function read over a group is not one read over a window. On Snowflake a date-time's type is named outright, where a
      *  reader's session may map TIMESTAMP to another. */
     @Test
     void whatCouldFollowAReadersSessionIsWrittenForAnyReaderOrRefused() {
@@ -212,10 +212,14 @@ class AccessPointPlannerTest {
                         + " not yet shown to answer the same for a reader of other settings on ", "; a query through lite still"
                         + " runs ");
             }
-            String middle = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                    history, "p: LH(|" + rows + "->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->percentile(0.25)]))"), "t::On"))
-                    .getMessage());
-            says(middle, "the aggregate QUANTILE", " in a view's or a function's text: not yet shown to answer the same");
+            for (String[] rare : new String[][] {{"->groupBy(~[VENUE], ~[X: t|$t.ID : v|$v->mode()])", "the aggregate MODE"},
+                {"->extend(over(~VENUE), ~X: {p,w,r|$r.ID} : v|$v->stdDevSample())", "STDDEV_SAMP over a window"},
+                {"->extend(over(~VENUE, ascending(~DAY), _range(-1, DurationUnit.MONTHS, 0, DurationUnit.DAYS)),"
+                        + " ~X: {p,w,r|$r.ID} : v|$v->sum())", "a window framed by RANGE of MONTHS"}}) {
+                String said = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                        history, "p: LH(|" + rows + rare[0] + ")"), "t::On")).getMessage());
+                says(said, rare[1], " in a view's or a function's text: not yet shown to answer the same");
+            }
             // and lite's own read of each is as it was
             assertTrue(Compiler.query(model(history, "p: LH(|" + rows + "->extend(~[X: t|parseDate($t.VENUE->toOne())]))"),
                     "|#P{t::Desk.p}#").plan("t::On").sql().contains("X"));
@@ -289,6 +293,35 @@ class AccessPointPlannerTest {
         }
         assertTrue(statements(AccessPointPlanner.deploy(model(ACCOUNT, every), "t::On")).stream().noneMatch(s ->
                 s.contains("READER")), "nothing asks, so nothing is asked");
+    }
+
+    /** On DuckDB a function's argument beside a group is a query of its own, but in an aggregate; lite's own read binds it
+     *  as it did. */
+    @Test
+    void anArgumentBesideAGroupIsAQueryOfItsOwnOnAFile() {
+        String points = "p: LH(n: Integer[1]|#I{t::Trades.TRADE}#->latest()->filter(t|$t.ID > $n)->groupBy(~[VENUE],"
+                + " ~[X: t|$t.ID->toOne() + $n : v|$v->sum()])->filter(t|$t.X > $n))";
+        String macro = statements(AccessPointPlanner.deploy(model(FILE, points), "t::On")).stream().filter(s ->
+                s.contains("CREATE OR REPLACE MACRO")).findFirst().orElseThrow();
+        says(macro, "ID > CAST(n AS BIGINT)", "HAVING SUM(", "> (SELECT CAST(n AS BIGINT))");
+        saysNo(Compiler.query(model(FILE, points), "{n: Integer[1]|#P{t::Desk.p($n)}#}").plan("t::On").sql(), "(SELECT ?");
+    }
+
+    /** A text that asks who reads it only in a query inside another is the protected kind too. */
+    @Test
+    void aTextThatAsksInAnInnerQueryIsMadeAsTheProtectedKind() {
+        String rows = "#I{t::Trades.TRADE}#->latest()";
+        String mine = rows + "->filter(u|($u.VENUE == currentUserId()) && ($u.ID == $t.ID))";
+        for (String filter : List.of(mine + "->size() > 0", mine + "->isEmpty()", "$t.ID->in(" + rows
+                + "->filter(u|$u.VENUE == currentUserId())->select(~[ID]))")) {
+            String points = "mine: LH(|" + rows + "->filter(t|" + filter + ")->select(~[ID])), mine_up_to: LH(n: Integer[1]|"
+                    + rows + "->filter(t|(" + filter + ") && ($t.ID <= $n))->select(~[ID]))";
+            List<String> server = statements(AccessPointPlanner.deploy(model(SERVER, points), "t::On"));
+            assertTrue(server.stream().anyMatch(s -> s.contains("VIEW t__desk.mine (id) WITH (security_barrier) AS")), filter);
+            List<String> account = statements(AccessPointPlanner.deploy(model(ACCOUNT, points), "t::On"));
+            assertTrue(account.stream().anyMatch(s -> s.contains("SECURE VIEW \"T__DESK\".\"MINE\" ")), filter);
+            assertTrue(account.stream().anyMatch(s -> s.contains("SECURE FUNCTION \"T__DESK\".\"MINE_UP_TO\"(")), filter);
+        }
     }
 
     /** Whether a query asks who is querying is told of what it reads too: an access point that asks, and no other. */
@@ -396,13 +429,19 @@ class AccessPointPlannerTest {
                 + " t__Desk.P", "p: LH(|" + rows + "), P: LH(|" + rows + ")");
         refused(IllegalArgumentException.class, "the deployment t::On deploys no access point that DuckDB serves:"
                 + " [t::Desk.p (its target is Deephaven)]", "p: LH(Deephaven, |" + rows + ")");
-        // a shape no stranger has read: two tables' rows, one after the other
+        // a shape no stranger has read: a column's values as one list
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {
-            String both = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
-                    history, "p: LH(|" + rows + "->concatenate(" + rows + "))"), "t::On")).getMessage());
-            says(both, "the access point t::Desk.p is not deployed on ", "a union", " in a view's or a function's text: not yet"
-                    + " shown to answer the same for a reader of other settings on ");
+            String listed = String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(
+                    history, "p: LH(|" + rows + "->filter(t|$t.VENUE->in(" + rows + ".VENUE)))"), "t::On")).getMessage());
+            says(listed, "the access point t::Desk.p is not deployed on ", "the aggregate LIST", " in a view's or a function's text:"
+                    + " not yet shown to answer the same for a reader of other settings on ");
         }
+        // a full join on a parameter alone, which Postgres would make and never read
+        String joined = "p: LH(n: Integer[1]|" + rows + "->join(" + rows + "->select(~[ID])->rename(~ID, ~KEY), JoinKind.FULL,"
+                + " {a, b|$n == 1})->select(~[ID, KEY]))";
+        says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER, joined),
+                "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ", "a full join on no equality of its two"
+                        + " sides reached Postgres");
         // a unit no stranger has read a function of dates by
         String weeks = "p: LH(|" + rows + "->extend(~[W: t|$t.SEEN->toOne()->timeBucket(2, DurationUnit.WEEKS)]))";
         for (String history : List.of(FILE, SERVER, ACCOUNT)) {

@@ -151,6 +151,16 @@ abstract class DeployedAccessPoints {
         return column;
     }
 
+    /** Whether this database takes a constant alone as how many rows a window goes back or forward. */
+    boolean offsetsAreConstants() {
+        return false;
+    }
+
+    /** Whether a comparison that groups are made by can be read again beside them, in lite's own query as in a view's. */
+    boolean readsAComparedKeyAgain() {
+        return true;
+    }
+
     /** Whether a deploy that breaks leaves nothing. */
     boolean whole() {
         return true;
@@ -229,6 +239,12 @@ abstract class DeployedAccessPoints {
                     Ingest %1$s::Positions Delta<CSV(parseHeader=true, quoteCharacter='"')> businessTemporalField=AS_OF
                       writeMode=BatchMilestonedBusinessTemporal %2$s
                     [ POSITION( ID: Varchar(12)[1], AS_OF: StrictDate[1], QTY: Int ) pk=[ ID ]; ]
+                    Ingest %1$s::Fills Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
+                    [ FILL( ID: BigInt[1], DESK: Varchar(8)[1], SYMBOL: Varchar(8), DAY: StrictDate, QTY: BigInt,
+                        PX: Decimal(12,4), FEE: Double, LOT: Varchar(12), RATE: Varchar(12) ) pk=[ ID ]; ]
+                    Ingest %1$s::Marks Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
+                    [ MARK( NO: BigInt[1], KEY: Varchar(20), MARKED: StrictDate, PRICE: Decimal(12,4), SECTOR: Varchar(20) )
+                      pk=[ NO ]; ]
                     Deployment %1$s::On
                     { deploys: [ %1$s::Desk%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
 
@@ -412,6 +428,86 @@ abstract class DeployedAccessPoints {
         assertTrue(!lites.isBlank() && said.contains(lites), said + " says " + lites);
     }
 
+    /** A function's argument is read beside a group, in what is kept of the groups and in what is answered of them, and
+     *  beside a window: groups over a number, and the first so many of each. */
+    @Test
+    void aFunctionsArgumentIsReadBesideAGroupAndAWindow() throws Exception {
+        Project p = new Project(database(), "over: LH(above: Integer[1]|" + FILL + "->groupBy(~[DESK], ~[TOTAL: x|$x.QTY : y|$y->sum()])"
+                + "->filter(x|$x.TOTAL > $above)->extend(~[BEYOND: x|$x.TOTAL->toOne() - $above])), all_over: LH(above: Integer[1]|" + FILL
+                + "->groupBy(~[], ~[TOTAL: x|$x.QTY : y|$y->sum()])->extend(~[BEYOND: x|$x.TOTAL->toOne() - $above])), firsts: LH("
+                + "up_to: Integer[1]|" + FILL + "->extend(over(~DESK, [descending(~QTY), ascending(~ID)]), ~[N: {p,w,r|$p->rowNumber($r)}])"
+                + "->filter(x|$x.N <= $up_to)->select(~[ID, N]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(List.of("A,16,4"), p.query("|#P{" + p.point("over") + "(12)}#"));
+        assertEquals(List.of("A,16,4"), p.read(UTC, "DESK, TOTAL, BEYOND", called(p.deployed("over"), "12")));
+        assertEquals(List.of("26,14"), p.query("|#P{" + p.point("all_over") + "(12)}#"));
+        assertEquals(List.of("26,14"), p.read(UTC, "TOTAL, BEYOND", called(p.deployed("all_over"), "12")));
+        assertEquals(inOrder(p.query("|#P{" + p.point("firsts") + "(2)}#")), p.read(UTC, "ID, N", called(p.deployed("firsts"), "2")));
+    }
+
+    /** A function's argument is read where a group and a window take one: in a group's key and in what is made of the key, as
+     *  the text between joined names, as how many tiles, which row back or forward and which row of all, and as the places
+     *  of a rounding. Where a row back or forward must be a constant, it is refused by name. */
+    @Test
+    void aFunctionsArgumentIsReadInAKeyAndAsAWindowsOffset() throws Exception {
+        String key = "->extend(~[K: x|$x.ID > $n])->groupBy(~[K], ~[T: x|$x.QTY : y|$y->sum()])";
+        String window = "->extend(over(~DESK, ascending(~ID)), ~[";
+        Map<String, String> points = new java.util.LinkedHashMap<>(Map.of(
+                "summed", "->extend(~[K: x|$x.ID + $n])->groupBy(~[K], ~[T: x|$x.QTY : y|$y->sum()])->extend(~[A: x|$x.K->toOne() * 2])"
+                        + "->select(~[K, T, A])",
+                "halves", window + "A: {p,w,r|$p->ntile($r, $n)}])->select(~[ID, A])",
+                "nths", window + "A: {p,w,r|$p->nth($w, $r, $n).PX}])->select(~[ID, A])",
+                "places", "->filter(x|$x.PX->isNotEmpty())->extend(~[A: x|round($x.PX->toOne()->toFloat(), $n)])->select(~[ID, A])"));
+        Map<String, String> compared = Map.of("worded", key + "->extend(~[A: x|if($x.K->toOne(), |'big', |'small')])->select(~[A, T])",
+                "kept", key + "->filter(x|$x.K->toOne())->select(~[T])");
+        Map<String, String> offsets = Map.of("back", window + "A: {p,w,r|$p->lag($r, $n).ID}])->select(~[ID, A])", "forward",
+                window + "A: {p,w,r|$p->lead($r, $n).ID}])->select(~[ID, A])");
+        if (offsetsAreConstants()) {
+            for (String query : offsets.values()) {
+                Project refused = new Project(database(), "p: LH(n: Integer[1]|" + FILL + query + ")");
+                String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, refused::deploy).getMessage());
+                assertTrue(said.contains("which takes a constant there"), said);
+            }
+        } else {
+            points.putAll(offsets);
+        }
+        if (readsAComparedKeyAgain()) {
+            points.putAll(compared);
+        }
+        Project p = new Project(database(), String.join(", ", points.entrySet().stream().map(e -> e.getKey()
+                + ": LH(n: Integer[1]|" + FILL + e.getValue() + ")").toList()) + ", joined: LH(by: String[1]|" + FILL
+                + "->groupBy(~[SYMBOL], ~[A: x|$x.SYMBOL : y|$y->joinStrings($by)]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : points.keySet()) {
+            List<String> lites = inOrder(p.query("|#P{" + p.point(point) + "(2)}#"));
+            assertEquals(lites, inOrder(read(p, UTC, "SELECT * FROM " + called(p.deployed(point), "2")).stream()
+                    .map(r -> r.replace("null", "")).toList()), point);
+        }
+        if (points.containsKey("back")) {
+            assertEquals(List.of("1,", "2,", "3,1", "4,2", "5,", "6,", "7,5", "8,6", "9,"), inOrder(p.query("|#P{" + p.point("back")
+                    + "(2)}#")));
+        }
+        assertEquals(inOrder(p.query("|#P{" + p.point("joined") + "('/')}#")), inOrder(p.read(UTC, "SYMBOL, A", called(
+                p.deployed("joined"), "'/'"))));
+    }
+
+    /** A text that is no number, and a remainder by zero, raise in a view what they raise in lite's own read. */
+    @Test
+    void whatIsNoNumberRaisesLitesWordsToAnyReader() throws Exception {
+        Project p = new Project(database(), "misread: LH(|" + FILL + "->filter(x|$x.ID == 1)->extend(~[N: x|parseInteger("
+                + "$x.SYMBOL->toOne())])->select(~[N])), misread_too: LH(|" + FILL + "->filter(x|$x.ID == 1)->extend(~[N: x|"
+                + "parseFloat($x.SYMBOL->toOne())])->select(~[N]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        for (String point : List.of("misread", "misread_too")) {
+            String lites = String.valueOf(assertThrows(DataError.class, () -> p.query("|#P{" + p.point(point) + "}#")).getMessage());
+            String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "N", p.deployed(point))).getMessage());
+            assertTrue(!lites.isBlank() && said.contains(lites), said + " says " + lites);
+        }
+    }
+
     /** Deployed twice, and changed: each is replaced, a function of other parameters too and one of the other kind, and
      *  one the model no longer has stays, and is listed. */
     @Test
@@ -590,7 +686,8 @@ abstract class DeployedAccessPoints {
     /** The access points the stranger reads, each with the columns it reads of it: every trade with every column of
      *  {@link #columns}; groups with a count, a sum, an average, the least and the most; the trades told apart; a sort
      *  with a limit, by a day and by a venue that one trade has none of; a function of one argument; a member of a
-     *  document a column holds; every column of a table with one more, none of them named; and two tables joined. */
+     *  document a column holds; every column of a table with one more, none of them named; two tables joined; and each of
+     *  {@link #SHAPES}. */
     static Map<String, List<String>> read() {
         Map<String, List<String>> out = new java.util.LinkedHashMap<>();
         out.put("each", new java.util.ArrayList<>(columns().keySet()));
@@ -602,6 +699,141 @@ abstract class DeployedAccessPoints {
         out.put("picked", List.of("SYMBOL", "PX_TEXT"));
         out.put("whole", List.of("ID_TEXT"));
         out.put("joined", List.of("PAIR"));
+        SHAPES.forEach((point, shape) -> out.put(point, List.of("ROW_TEXT")));
+        return out;
+    }
+
+    /** Fills of three desks: a symbol, a day, a quantity, a price and a fee that some have none of, two quantities and two
+     *  days that are the same, halves to round either way, numbers below zero, and a desk whose one fill has nothing. */
+    static final String FILLS = """
+            ID,DESK,SYMBOL,DAY,QTY,PX,FEE,LOT,RATE
+            1,A,IBM,2026-12-01,10,1.25,0.5,12,12.345
+            2,A,IBM,2026-12-02,10,1.35,1.5,-7,-0.5
+            3,A,MSFT,2026-12-02,-4,2.5,,+3,1.005
+            4,A,,,,3.5,2.5,,
+            5,B,IBM,2026-12-03,7,0.75,3.5,0,7
+            6,B,AAPL,2026-12-09,,-1.25,-1.5,5,0.25
+            7,B,AAPL,,3,2.25,0.25,,
+            8,B,,2026-12-05,0,-0.5,4.5,8,
+            9,C,MSFT,,,,,,
+            """;
+
+    /** Marks of some of their symbols: two days of one, one with no symbol, one no fill has, one with no day. */
+    static final String MARKS = """
+            NO,KEY,MARKED,PRICE,SECTOR
+            1,IBM,2026-11-30,100.5,Tech
+            2,IBM,2026-12-02,101.5,Tech
+            3,AAPL,2026-12-01,50.25,
+            4,,2026-12-01,1,None
+            5,NFLX,2026-12-01,9,Media
+            6,IBM,,102.5,Tech
+            """;
+
+    static final String FILL = "#I{%1$s::Fills.FILL}#->latest()->select(~[ID, DESK, SYMBOL, DAY, QTY, PX, FEE, LOT, RATE])";
+    static final String MARK = "#I{%1$s::Marks.MARK}#->latest()->select(~[NO, KEY, MARKED, PRICE, SECTOR])";
+
+    /** What a person writes every day, each a query and the columns of its rows that the stranger reads, joined into one
+     *  text inside the view. */
+    record Shape(String query, List<String> columns) {
+        String point(String name) {
+            return name + ": LH(|" + query + "->extend(~[ROW_TEXT: x|" + String.join(" + ':' + ", columns.stream().map(c ->
+                    "if($x." + c + "->isEmpty(), |'none', |$x." + c + "->toOne()->toString())").toList()) + "])->select(~[ROW_TEXT]))";
+        }
+    }
+
+    private static Shape shape(String query, String... columns) {
+        return new Shape(query, List.of(columns));
+    }
+
+    private static final Map<String, Shape> SHAPES = shapes();
+
+    /** Sorted rows and windows meet a missing value and two that are the same; where a window numbers its rows or counts
+     *  them, the fill's number settles which of two comes first. */
+    static Map<String, Shape> shapes() {
+        Map<String, Shape> out = new java.util.LinkedHashMap<>();
+        // rows with no partner on either side, and a key missing on both: the same to ==, and no match once toOne says it is
+        // there
+        for (String kind : List.of("LEFT", "RIGHT", "FULL")) {
+            out.put("join_" + kind.toLowerCase(Locale.ROOT), shape(FILL + "->join(" + MARK + ", JoinKind." + kind
+                    + ", {f, m|$f.SYMBOL == $m.KEY})", "ID", "SYMBOL", "NO", "KEY", "PRICE"));
+        }
+        out.put("join_numbers", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|$f.QTY == $m.PRICE})", "ID", "NO"));
+        out.put("join_beside", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|($f.SYMBOL == $m.KEY) && ($m.NO == 1)})",
+                "ID", "NO"));
+        out.put("join_every", shape(FILL + "->join(" + MARK + ", JoinKind.FULL, {f, m|true})", "ID", "NO"));
+        out.put("as_of", shape(FILL + "->asOfJoin(" + MARK + ", {f, m|$f.DAY->toOne() > $m.MARKED->toOne()},"
+                + " {f, m|$f.SYMBOL->toOne() == $m.KEY->toOne()})", "ID", "NO", "MARKED", "PRICE"));
+        out.put("on_or_after", shape(FILL + "->asOfJoin(" + MARK + ", {f, m|$f.DAY->toOne() <= $m.MARKED->toOne()},"
+                + " {f, m|$f.SYMBOL->toOne() == $m.KEY->toOne()})", "ID", "NO", "MARKED"));
+        // a group's aggregates, over values some of which are missing, and over none
+        String moment = "x|rowMapper($x.QTY, $x.FEE) : y|$y->";
+        out.put("measured", shape(FILL + "->groupBy(~[DESK], ~[QTY_SUM: x|$x.QTY : y|$y->sum(), QTY_MID: x|$x.QTY : y|$y->median(),"
+                + " FEE_MID: x|$x.FEE : y|$y->median(), PX_MID: x|$x.PX : y|$y->median(), P95: x|$x.QTY : y|$y->percentile(0.95),"
+                + " P25: x|$x.FEE : y|$y->percentile(0.25), DOWN: x|$x.FEE : y|$y->percentile(0.25, false, true),"
+                + " HELD: x|$x.FEE : y|$y->percentile(0.6, true, false), HELD_QTY: x|$x.QTY : y|$y->percentile(0.6, true, false),"
+                + " TOP: x|rowMapper($x.SYMBOL, $x.PX) : y|$y->maxBy(), LOW: x|rowMapper($x.SYMBOL, $x.PX) : y|$y->minBy(),"
+                + " TOP_FEE: x|rowMapper($x.ID, $x.FEE) : y|$y->maxBy(), LOW_FEE: x|rowMapper($x.ID, $x.FEE) : y|$y->minBy()])"
+                + "->extend(~[PX_HIGH: x|$x.PX_MID > 1.925])", "DESK", "QTY_SUM", "QTY_MID", "FEE_MID", "PX_HIGH", "P95", "P25", "DOWN", "HELD", "HELD_QTY", "TOP", "LOW",
+                "TOP_FEE", "LOW_FEE"));
+        out.put("spread", shape(FILL + "->groupBy(~[DESK], ~[A: x|$x.QTY : y|$y->stdDevSample(), B: x|$x.FEE : y|$y->stdDevPopulation(),"
+                + " C: x|$x.PX : y|$y->varianceSample(), D: x|$x.QTY : y|$y->variancePopulation(), E: " + moment + "corr(), F: "
+                + moment + "covarSample(), G: " + moment + "covarPopulation()])->extend(~[" + String.join(", ", List.of("A", "B",
+                        "C", "D", "E", "F", "G").stream().map(c -> c + "_6: x|if($x." + c + "->isEmpty(), |[], |round($x." + c
+                                + "->toOne()->toFloat(), 6))").toList()) + "])", "DESK", "A_6", "B_6", "C_6", "D_6", "E_6", "F_6",
+                "G_6"));
+        // texts joined in no order lite says: each group's are the same, or none
+        out.put("names", shape(FILL + "->groupBy(~[SYMBOL], ~[NAMES: x|$x.SYMBOL : y|$y->joinStrings('/')])", "SYMBOL", "NAMES"));
+        out.put("busy", shape(FILL + "->groupBy(~[DESK], ~[TOTAL: x|$x.QTY : y|$y->sum()])->filter(x|$x.TOTAL > 12)", "DESK", "TOTAL"));
+        out.put("within", shape(FILL + "->filter(x|$x.QTY->between(0, 8))->extend(~[SMALL: x|$x.PX->between(0, 1)])", "ID", "SMALL"));
+        // a window sorted by a day and a quantity that some have none of and some share
+        out.put("running", shape(FILL + "->extend(over(~DESK, ascending(~DAY)), ~[SOFAR: {p,w,r|$r.QTY} : y|$y->sum(),"
+                + " COUNTED: {p,w,r|$r.QTY} : y|$y->count(), MEAN: {p,w,r|$r.QTY} : y|$y->average(), LEAST: {p,w,r|$r.PX} : y|$y->min(),"
+                + " MOST: {p,w,r|$r.PX} : y|$y->max()])", "ID", "SOFAR", "COUNTED", "MEAN", "LEAST", "MOST"));
+        out.put("falling", shape(FILL + "->extend(over(~DESK, descending(~QTY)), ~[SOFAR: {p,w,r|$r.FEE} : y|$y->sum()])", "ID", "SOFAR"));
+        out.put("last_two", shape(FILL + "->extend(over(~DESK, [ascending(~DAY), ascending(~ID)], rows(-1, 0)),"
+                + " ~[MEAN: {p,w,r|$r.FEE} : y|$y->average()])->extend(over(~DESK, [ascending(~DAY), ascending(~ID)],"
+                + " rows(unbounded(), 0)), ~[SOFAR: {p,w,r|$r.FEE} : y|$y->sum()])", "ID", "MEAN", "SOFAR"));
+        out.put("nearby", shape(FILL + "->extend(over(~DESK, ascending(~QTY), _range(-5, 1)), ~[NEAR: {p,w,r|$r.FEE} : y|$y->sum()])"
+                + "->extend(over(~DESK, ascending(~DAY), _range(-2, DurationUnit.DAYS, 0, DurationUnit.DAYS)),"
+                + " ~[DAYS_2: {p,w,r|$r.FEE} : y|$y->sum()])", "ID", "NEAR", "DAYS_2"));
+        out.put("ranked", shape(FILL + "->extend(over(~DESK, descending(~QTY)), ~[RANKED: {p,w,r|$p->rank($w, $r)},"
+                + " DENSE: {p,w,r|$p->denseRank($w, $r)}, PCT: {p,w,r|$p->percentRank($w, $r)},"
+                + " DIST: {p,w,r|$p->cumulativeDistribution($w, $r)}])->extend(over(~DESK, [ascending(~QTY), ascending(~ID)]),"
+                + " ~[HALF: {p,w,r|$p->ntile($r, 2)}])", "ID", "RANKED", "DENSE", "PCT", "DIST", "HALF"));
+        out.put("top", shape(FILL + "->extend(over(~DESK, [descending(~QTY), ascending(~ID)]), ~[N: {p,w,r|$p->rowNumber($r)}])"
+                + "->filter(x|$x.N <= 2)", "ID", "N"));
+        out.put("neighbours", shape(FILL + "->extend(over(~DESK, [ascending(~DAY), ascending(~ID)]), ~[WAS: {p,w,r|$p->lag($r).PX},"
+                + " NEXT: {p,w,r|$p->lead($r, 2).SYMBOL}, OPENED: {p,w,r|$p->first($w, $r).PX}, CLOSED: {p,w,r|$p->last($w, $r).PX},"
+                + " SECOND: {p,w,r|$p->nth($w, $r, 2).PX}])", "ID", "WAS", "NEXT", "OPENED", "CLOSED", "SECOND"));
+        out.put("share", shape(FILL + "->extend(over(~DESK), ~TOTAL: {p,w,r|$r.QTY} : y|$y->sum())->filter(x|$x.TOTAL->isNotEmpty())"
+                + "->extend(~[SHARE: x|$x.QTY->toOne() / $x.TOTAL->toOne()])", "ID", "TOTAL", "SHARE"));
+        // a whole number over a decimal, and a short text over a long one; the same row twice
+        out.put("both", shape(FILL + "->extend(~[V: x|$x.QTY])->select(~[ID, V])->concatenate(" + FILL
+                + "->extend(~[V: x|$x.PX])->select(~[ID, V]))", "ID", "V"));
+        out.put("one_after_another", shape(FILL + "->extend(~[NAME: x|$x.SYMBOL])->select(~[NAME])->concatenate(" + MARK
+                + "->extend(~[NAME: x|$x.SECTOR])->select(~[NAME]))", "NAME"));
+        out.put("pivoted", shape(FILL + "->select(~[DESK, SYMBOL, QTY])->pivot(~SYMBOL, ['IBM', 'AAPL'], ~Q: x|$x.QTY : y|$y->sum())",
+                "DESK", "'IBM__|__Q'", "'AAPL__|__Q'"));
+        out.put("page", shape(FILL + "->sort([descending(~QTY), ascending(~ID)])->slice(1, 4)", "ID"));
+        out.put("but_first", shape(FILL + "->sort([ascending(~DAY), ascending(~ID)])->drop(6)", "ID"));
+        // halves, numbers below zero, and texts read as numbers
+        out.put("numbers", shape(FILL + "->filter(x|$x.LOT->isNotEmpty() && $x.PX->isNotEmpty())->extend(~[R1: x|round($x.PX->toOne(), 1),"
+                + " R0: x|round($x.PX->toOne()), FLOATED: x|round($x.PX->toOne()->toFloat(), 1), LOT_N: x|parseInteger($x.LOT->toOne()),"
+                + " LOT_F: x|parseFloat($x.LOT->toOne()), MADE: x|$x.ID->toDecimal(), M: x|mod($x.QTY->toOne(), 3),"
+                + " R: x|rem($x.QTY->toOne(), 3), QUARTER: x|$x.QTY->toOne() / 4])", "ID", "R1", "R0", "FLOATED", "LOT_N", "LOT_F",
+                "MADE", "M", "R", "QUARTER"));
+        out.put("rates", shape(FILL + "->filter(x|$x.RATE->isNotEmpty())->extend(~[AS_F: x|parseFloat($x.RATE->toOne()),"
+                + " AS_D: x|parseDecimal($x.RATE->toOne()), AS_2: x|parseDecimal($x.RATE->toOne(), 12, 2)])", "ID", "AS_F", "AS_D",
+                "AS_2"));
+        out.put("fees", shape(FILL + "->filter(x|$x.FEE->isNotEmpty())->extend(~[AS_D: x|$x.FEE->toOne()->toDecimal()])", "ID", "AS_D"));
+        out.put("maybe", shape(FILL + "->extend(~[WORD: x|if($x.QTY > 5, |$x.SYMBOL, |[]), BIG: x|if($x.QTY > 5, |$x.QTY, |[])])", "ID",
+                "WORD", "BIG"));
+        // another table's rows: one, none, and a column of it that has no value in one
+        String marks = MARK + "->filter(m|$m.KEY == $x.SYMBOL)";
+        out.put("marked", shape(FILL + "->filter(x|" + marks + "->size() > 0)", "ID"));
+        out.put("marked_too", shape(FILL + "->filter(x|" + MARK + "->exists(m|$m.KEY == $x.SYMBOL))", "ID"));
+        out.put("unmarked", shape(FILL + "->filter(x|" + marks + "->isEmpty())", "ID"));
+        out.put("in_marks", shape(FILL + "->filter(x|$x.SYMBOL->in(" + MARK + "->select(~[KEY])))", "ID"));
         return out;
     }
 
@@ -629,7 +861,16 @@ abstract class DeployedAccessPoints {
                 + " whole: LH(|" + trades + "->extend(~[ID_TEXT: t|$t.ID->toOne()->toString()])),"
                 + " joined: LH(|" + trades + "->select(~[ID, VENUE])->join(" + trades + "->select(~[ID, QTY])->rename(~ID, ~ID2),"
                 + " JoinKind.INNER, {a, b|$a.ID == $b.ID2})->extend(~[PAIR: t|$t.VENUE->toOne() + ':' + $t.QTY->toOne()"
-                + "->toString()])->select(~[PAIR]))");
+                + "->toString()])->select(~[PAIR])), " + String.join(", ", SHAPES.entrySet().stream().map(s ->
+                        s.getValue().point(s.getKey())).toList()));
+    }
+
+    /** The rows that {@link #points} reads. */
+    void loadPoints(Project p, String ticks) throws IOException {
+        p.load(TRADES);
+        p.load("Ticks", "TICK", ticks);
+        p.load("Fills", "FILL", FILLS);
+        p.load("Marks", "MARK", MARKS);
     }
 
     /** What a view's text may hold is what the stranger reads, and the stranger reads it as lite does. The stranger has
@@ -640,11 +881,12 @@ abstract class DeployedAccessPoints {
     @Test
     void whatAViewsTextMayHoldIsReadTheSameByAStranger() throws Exception {
         Project p = new Project(database(), points());
-        p.load(TRADES);
-        p.load("Ticks", "TICK", "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
+        loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,AB,\"{\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
                 + "\"{\"\"px\"\":0.8333333333333334}\"\n");
         p.deploy();
         List<com.legend.sql.dialect.KeptForms> held = new java.util.ArrayList<>();
+        List<String> shapes = new java.util.ArrayList<>();
+        List<String> theirs = new java.util.ArrayList<>();
         for (Map.Entry<String, List<String>> point : read().entrySet()) {
             boolean function = point.getKey().equals("up_to");
             String its = "|#P{" + p.point(point.getKey()) + (function ? "(2)" : "") + "}#";
@@ -652,11 +894,20 @@ abstract class DeployedAccessPoints {
                     Compiler.query(p.ctx, its).plan(p.deployment()).plan().root()).sql().tree())));
             List<String> lites = inOrder(p.query(its + "->select(~[" + String.join(", ", point.getValue()) + "])"));
             assertTrue(!lites.isEmpty(), point.getKey());
+            if (SHAPES.containsKey(point.getKey())) {
+                lites.forEach(row -> shapes.add(point.getKey() + "," + row));
+                theirs.add("SELECT '" + point.getKey() + "' AS SHAPE, ROW_TEXT FROM " + p.deployed(point.getKey()));
+                continue;
+            }
             String from = function ? called(p.deployed(point.getKey()), "2") : p.deployed(point.getKey());
             for (String zone : ZONES) {
                 assertEquals(lites, inOrder(readAsAStranger(p, zone, point.getValue().stream().map(n -> "COALESCE(CAST(" + n
                         + " AS VARCHAR), '')").toList(), from)), point.getKey() + " in " + zone);
             }
+        }
+        for (String zone : ZONES) {
+            assertEquals(inOrder(shapes), inOrder(readAsAStranger(p, zone, List.of("SHAPE", "ROW_TEXT"), "(" + String.join(
+                    " UNION ALL ", theirs) + ") AS every_shape")), zone);
         }
         // lite's own answer, of the first trade: a Thursday in the last week of 2026, seen at ten
         String first = p.query("|#P{" + p.point("each") + "}#->filter(t|$t.ID_TEXT == '1')").getFirst();
@@ -684,7 +935,7 @@ abstract class DeployedAccessPoints {
         return out;
     }
 
-    private static List<String> inOrder(List<String> rows) {
+    static List<String> inOrder(List<String> rows) {
         List<String> out = new java.util.ArrayList<>(rows);
         java.util.Collections.sort(out);
         return out;
