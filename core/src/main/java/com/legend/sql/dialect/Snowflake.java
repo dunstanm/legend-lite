@@ -3122,6 +3122,10 @@ public class Snowflake extends AnsiSqlRenderer {
     private SqlWriter valueFn(SqlWriter writer, SqlAgg.ValueFn v, Window win) {
         boolean value = v.fn() == SqlAgg.Fn.FIRST_VALUE || v.fn() == SqlAgg.Fn.LAST_VALUE
                 || v.fn() == SqlAgg.Fn.NTH_VALUE;
+        if (!value && v.args().size() > 1 && v.args().get(1) instanceof SqlExpr.PlanParam p) {
+            throw new DialectCapability("the parameter " + p.name() + " as " + v.fn() + "'s offset reached Snowflake, which takes a"
+                    + " constant there");
+        }
         if (!value || !cumulative(win)) {
             writer.append(aggregateName(v.fn())).append("(").list(v.args()).append(")");
             return over(writer, win);
