@@ -52,7 +52,7 @@ import java.util.function.Function;
  * discipline). An object, or a list of them, that a record holds under a
  * class-typed property is a frame of its own, one row an object ({@link #held}),
  * and the property a step to it as a mapping's join is, so whatever reads a join
- * reads it. A file's records have no place to find them by, and no frames below.
+ * reads it.
  */
 final class JsonSourceFrame {
 
