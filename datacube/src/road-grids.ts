@@ -45,7 +45,8 @@ export class RoadGrids {
         return { plan, rows: typedByPlan({
           columns: answer.columns.map((c, i) => ({ name: c.name, values: answer.rows.map((r) => r[i] as Scalar) })),
           rowCount: answer.rows.length, epoch, elapsedMs: performance.now() - started, receipt,
-        }, plan) };
+          // each cell is what its column says already
+        }, { ...plan, columns: plan.columns.map(({ name, type }) => ({ name, type })) }) };
       } catch (e) {
         if (signal?.aborted) throw e;
         throw new QueryFailure(await neverLanded(e, this.#module, model, runtime) ?? e, query, plan?.sql);

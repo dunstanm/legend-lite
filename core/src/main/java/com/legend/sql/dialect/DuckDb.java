@@ -1003,8 +1003,8 @@ public class DuckDb extends AnsiSqlRenderer {
             } else if (p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept) {
                 List<SqlSelect.Projection> spelled = new java.util.ArrayList<>();
                 boolean known = p.expr() instanceof SqlExpr.Star st
-                        ? starred(s.from(), st.table(), List.of(), false, spelled)
-                        : starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
+                        ? SqlSelect.starred(s.from(), st.table(), List.of(), false, spelled)
+                        : SqlSelect.starred(s.from(), ((SqlExpr.StarExcept) p.expr()).table(),
                                 ((SqlExpr.StarExcept) p.expr()).except(), false, spelled);
                 if (!known) {
                     return null;

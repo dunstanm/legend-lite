@@ -16,7 +16,7 @@ import type { Scalar } from '../result.ts';
 import { inRun } from '../run-frame.ts';
 import { ownId, snowflakeRows, type SnowflakeAsk } from '../snowflake.ts';
 import type { SnowflakePerson, SnowflakeToken } from '../snowflake-person.ts';
-import { exactNumbers } from '../exact-numbers.ts';
+import { exactCells } from '../exact-cells.ts';
 import { commandRun, type RunAnswer } from './command-run.ts';
 import { heldFile, type HeldFile, type PageFile, type PagePlanner } from './deployment.ts';
 import { outcomeUnknown, type LiteRuns } from './runs.ts';
@@ -73,7 +73,7 @@ async function queried(on: SnowflakePerson, planner: QuerySource, model: string,
   const { columns, rows } = sql === '' ? (await runPlanRows(planned, UNASKED, { parameters }))! : await inRun('a query', () =>
     askedRows(planned, 'Snowflake', parameters, (request) =>
       whole(on, request, (why, cause) => new Error(`how the query ended is not known (${why})`, { cause }), signal)));
-  return { shape, columns: columns.map((c) => ({ name: c.name, type: c.type })), rows: exactNumbers(columns, rows) };
+  return { shape, columns: columns.map((c) => ({ name: c.name, type: c.type })), rows: exactCells(columns, rows) };
 }
 
 async function commanded(on: PageSnowflake, planner: PagePlanner, model: string, deployment: string, command: SnowflakeCommand,

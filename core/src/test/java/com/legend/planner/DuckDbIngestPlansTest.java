@@ -347,7 +347,7 @@ class DuckDbIngestPlansTest {
             land(st, byDesk.land());
             land(st, busy.land());
             assertEquals(List.of("x 160", "y 290", "z 510"), rows(st, "SELECT DESK || ' ' || QTY FROM BUSY ORDER BY DESK"));
-            // a value its table would change: a row of more places than its column, typed by the totals before it, keeps
+            // a row of more places than the totals before it: the view's column has them
             IngestPlanner.Plans places = viewPlans(ctx, "PLACES");
             run(st, places.make(), null);
             land(st, places.land());
@@ -355,8 +355,10 @@ class DuckDbIngestPlansTest {
             assertEquals(9, before.size());
             run(st, trades.land(), "SELECT 'g' AS ID, 'z' AS DESK, 6 AS QTY, CAST('1.12345678901234567891' AS DECIMAL(30, 20))"
                     + " AS D");
-            assertThrows(RuntimeException.class, () -> land(st, places.land()));
-            assertEquals(before, rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID"), "the view is as it was");
+            land(st, places.land());
+            List<String> after = rows(st, "SELECT ID || ' ' || D FROM PLACES ORDER BY ID");
+            assertEquals(before.size() + 1, after.size());
+            assertTrue(after.contains("g 1.12345678901234567891"), after.toString());
         }
         // the batches a view has not read yet are a history target's: a live one keeps none. That is said of the view
         // and of nothing else its deployment lands: by its plans, by the list of tables and by a query that reads it
