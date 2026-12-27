@@ -232,11 +232,11 @@ public final class SqlTyping {
         return os.equals(outputs) ? outputs : List.copyOf(os);
     }
 
-    /** The type of a union's column whose branches have it as {@code types}: theirs where they agree, and of decimals, or of
-     *  decimals and whole numbers in a column of decimals, one with the digits of each; else what the query says, {@code said}. */
+    /** The type of a union's column whose branches have it as {@code types}: theirs where they agree, and in a column of
+     *  decimals one with the digits of each decimal and whole number; else what the query says, {@code said}. */
     private static SqlType united(SqlType said, List<SqlType> types) {
-        boolean decimals = types.stream().allMatch(t -> t instanceof SqlType.Decimal
-                || said instanceof SqlType.Decimal && integerKind(t));
+        boolean decimals = said instanceof SqlType.Decimal && types.stream().allMatch(t -> t instanceof SqlType.Decimal
+                || integerKind(t));
         return types.size() == 1 ? types.get(0) : decimals ? types.stream().reduce(SqlTyping::branchPromote).orElseThrow() : said;
     }
 
