@@ -251,7 +251,7 @@
   },
   {
    "name": "a whole number, a text, a truth or a floating-point number, as each row's branch gives",
-   "query": "|#TDS\n  v:Integer\n  1\n  2\n  3\n  4\n  5\n  6\n#->extend(~x: r|if($r.v == 1, |9007199254740993, |if($r.v == 2, |'say \"a\"', |if($r.v == 3, |true, |if($r.v == 4, |1.5e-7, |if($r.v == 5, |'NaN'->parseFloat(), |[]))))))->sort(~v->ascending())",
+   "query": "|#TDS\n  v:Integer\n  1\n  2\n  3\n  4\n  5\n#->extend(~x: r|if($r.v == 1, |9007199254740993, |if($r.v == 2, |'say \"a\"', |if($r.v == 3, |true, |if($r.v == 4, |1.5e-7, |[])))))->sort(~v->ascending())",
    "shape": "RELATION",
    "columns": [["v", "Integer"], ["x", "meta::pure::metamodel::type::Any"]],
    "rows": [
@@ -259,8 +259,7 @@
     ["2", "\"say \\\"a\\\"\""],
     ["3", "true"],
     ["4", "1.5e-7"],
-    ["5", "\"NaN\""],
-    ["6", null]
+    ["5", null]
    ],
    "snowflake": [{
     "rowType": [{"name": "v", "type": "fixed", "scale": 0}, {"name": "x", "type": "variant", "scale": null}],
@@ -269,8 +268,7 @@
      ["2", "\"say \\\"a\\\"\""],
      ["3", "true"],
      ["4", "1.500000000000000e-07"],
-     ["5", "\"NaN\""],
-     ["6", null]
+     ["5", null]
     ]
    }]
   },

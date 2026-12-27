@@ -651,7 +651,7 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  kinds more, and nothing else of the page's). Measured 455,338 on Linux x86-64; the rest is room for Linux arm64's 13 more
  *  and for the kinds the design's other steps add.
  *  455,500 -> 455,800 (2026-12-27, on the user's standing word, "Bump the download limits if needed"): a grid shows what a
- *  column of any type holds, a text without its quotes, where it showed each cell's JSON. Measured 455,739 on Linux x86-64,
+ *  column of any type holds, a text without its quotes, where it showed each cell's JSON. Measured 455,751 on Linux x86-64,
  *  main aedbfdc33d 455,493. */
 const BUDGET = 455_800;
 
@@ -929,9 +929,9 @@ const DESK_OFFER_BUDGET = 3_000;
  *  436,067 on Linux x86-64, 436,065 on main f8a8d01bb6.
  *  436,200 -> 436,500 (2026-12-26, a sign-in offered where nobody is signed in: the grid-only page's note of the same
  *  date). Measured 436,322 on Linux x86-64.
- *  436,500 -> 436,700 (2026-12-27, what a column of any type holds: the grid-only page's note of the same date). Measured
- *  436,604 on Linux x86-64, main aedbfdc33d 436,372. */
-const ENGINE_BUDGET = 436_700;
+ *  436,500 -> 436,600 (2026-12-27, what a column of any type holds: the grid-only page's note of the same date). Measured
+ *  436,542 on Linux x86-64, main aedbfdc33d 436,372. */
+const ENGINE_BUDGET = 436_600;
 
 /** What a page's first chart fetches beyond its startup, gzipped: ECharts (its chunk) and the drawing (chart-option.ts).
  *  Set 2026-10-14 at its first measure (DataCube charts batch 2, docs/DATACUBE_CHARTS_DESIGN_2026_10_09.md §5: "the
@@ -1491,7 +1491,7 @@ const EXAMPLE_BUDGET = 4_000;
  *  465,200 -> 465,500 (2026-12-26, a sign-in offered where nobody is signed in: the grid-only page's note of the same
  *  date). Measured 465,353 on Linux x86-64.
  *  465,500 -> 465,700 (2026-12-27, what a column of any type holds: the grid-only page's note of the same date). Measured
- *  465,679 on Linux x86-64, main aedbfdc33d 465,500, its whole budget. */
+ *  465,589 on Linux x86-64, main aedbfdc33d 465,500, its whole budget. */
 const WIDGET_BUDGET = 465_700;
 const LOADER_BUDGET = 10_000;
 

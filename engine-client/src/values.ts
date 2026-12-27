@@ -74,12 +74,11 @@ export function exactInteger(v: bigint): number | bigint {
 }
 
 /** What a cell holds that is said by its JSON: a number, a text or a truth. A number whose digits a double would drop is their
- *  text, and a structure is its text, as every structure is. */
+ *  text, and a structure is its text, as every structure is. DuckDB writes a number that JSON has not too, as `NaN`. */
 export function heldIn(json: string): string | number | bigint | boolean | null {
   if (/^["tfn]/.test(json)) return JSON.parse(json) as string | boolean | null;
+  if (/^[[{]/.test(json)) return json;
   if (/^-?\d+$/.test(json)) return exactInteger(BigInt(json));
-  // a structure, or a number that JSON has not: DuckDB writes `NaN` bare, and the other databases as a text
-  if (/^-?[^-\d]/.test(json)) return json;
   const near = Number(json);
   return digitsOf(String(near)) === digitsOf(json) ? near : json;
 }
