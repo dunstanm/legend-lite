@@ -181,7 +181,13 @@
     ["1", "1.0001", "3.0"],
     ["2", "2.2526", "2.25"]
    ],
-   "snowflake": null
+   "snowflake": [{
+    "rowType": [{"name": "id", "type": "fixed", "scale": 0}, {"name": "more", "type": "fixed", "scale": 4}, {"name": "f", "type": "real", "scale": null}],
+    "data": [
+     ["1", "1.0001", "3"],
+     ["2", "2.2526", "2.25"]
+    ]
+   }]
   },
   {
    "name": "averages of the rows so far",
