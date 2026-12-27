@@ -3,9 +3,7 @@
 **Signed off:** the user, 2026-12-27, for Snowflake (step 1 below, and what the points say of Snowflake): "Dude start the
 iceberg this is insane, stop everything else that is not important and do iceberg what are we waiting for", asked to sign
 off the Snowflake part with two downsides named: a text's length is no longer checked as a file loads, and a `Timestamp`
-ends in April 2262. **DuckDB (steps 2 and 3) is not signed off yet.** Its point 3 is to be corrected first: a load by
-DuckDB into Snowflake's catalog does work, one table to a commit, so what a load that dies between two commits leaves is
-still to be tried.
+ends in April 2262. **DuckDB (steps 2 and 3) is not signed off yet.**
 
 Asked for by the user, 2026-12-26: "We should add writing iceberg tables in lakehouse through snowflake and duckdb"; and
 2026-12-27: "Let's start with snow and duckdb first", "For snowflake iceberg I think there is a way to get nanos", "for
@@ -65,6 +63,9 @@ are called as today.
   no dataset.
 - `2026-12-22-lakehouse-end-to-end.md`: the deployment says where an ingest lands, a load lands whole or not at all, and
   batches are numbered, and take turns, by ingest.
+- 2026-12-27, of who loads what: "We shouldn't load into same table using different engine but different tables should be
+  able to have different engines"; and of a load by DuckDB: "you have to make sure duckdb ingests an ingest and all the
+  tables including metadata and lock in single transaction".
 - The roads rule. And goal G4: a plan is SQL and data only, so no plan holds a secret.
 
 ## The approach
@@ -78,9 +79,11 @@ are called as today.
    Azure). A company that wants the files in its own bucket says so once, on the database. The lock and the private
    tables a load passes through stay ordinary ones. Snowflake joins small files and removes old ones itself.
 3. **With DuckDB** they are of format version 2. DuckDB joins the small files of that version only, and was a little
-   faster with it. A load changes all its tables in one commit, so the catalog must take several tables at once. Apache
-   Polaris does; no other was tried. Snowflake's does not for a program from outside, so a load by DuckDB into it is
-   refused by name: DuckDB reads there, and deploys data products over what it reads.
+   faster with it. **A load changes all its tables, its record and its lock in one commit,** so DuckDB loads only where
+   the catalog takes several tables at once. What decides is what the catalog does, not whose it is. Apache Polaris does;
+   no other was tried. Snowflake's own does not for a program from outside, so a load by DuckDB into it is refused by
+   name: DuckDB reads there, and deploys data products over what it reads. **So one engine loads a table:** Snowflake
+   those in its own catalog, DuckDB those in the other. Different ingests of a project may each have their own.
 4. **Two loads at once, with DuckDB.** Nobody waits. The later commit is refused whole and lite runs that load again,
    six times at most, as it does for a clashed write today (`docs/TENET_CHARTER.md` A3 (d), which gains Iceberg's words
    for the refusal). For that each ingest has a lock and a record of its own beside its tables. With one record for all,
@@ -149,6 +152,8 @@ out keys needs a role in AWS that we may not make. Handed-out keys were tried wi
 | Two loads of one ingest at once, with DuckDB | the second refused whole. With no lock, two that only add rows both landed, as the same batch. Two first loads at once, which make the lock and the record too: batches 1 and 2, and one row in the lock, 20 times of 20 |
 | 600 small loads into one table, with DuckDB | 133 ms a load at first, 431 ms at the end. With the small files joined every twenty loads, 162 and 235 ms, and 32 to 41 ms a load for the joining |
 | The browser's own DuckDB, in a real page, on S3 | loads land whole, the second of two at once is refused, answers are right. A small load took 1.7 s to commit |
+| A lock, a table and the record in one commit, by DuckDB into Snowflake's own catalog | refused, 403, and nothing lands. Snowflake's page on programs from outside says of tables that another catalog manages: "commitTransaction (multi-table commit) isn't supported" |
+| The same load as a commit for each table, the record last | not good enough. Killed at four moments, the next load put it right each time. But Snowflake showed the record before a table's new rows in 12 of 727 questions, and a table's UPDATE and INSERT, one transaction in DuckDB, as two steps about a second apart. Written as one MERGE it was seen whole. DuckDB's own readers were right in 571 of 571 |
 | DuckDB on Snowflake's tables, signed in with our usual key | right, nanoseconds and documents too; 1.7 to 4.4 s a question after the first, through this machine's proxy |
 
 ## On each road
@@ -161,7 +166,8 @@ out keys needs a role in AWS that we may not make. Handed-out keys were tried wi
 
 ## The downsides
 
-- **DuckDB needs a catalog server that somebody runs.** Snowflake does not.
+- **DuckDB needs a catalog server that somebody runs.** Snowflake does not. Snowflake hosts Polaris too, as Open Catalog,
+  but takes no new customers for it (its page, read 2026-12-27); we have not tried it.
 - **DuckDB is slower on Iceberg than on its own file** (the table above). Nothing above 1.5 million rows was tried.
 - **With DuckDB nothing removes old files.** Storage grows, and loads slow down a little, until another program that
   writes Iceberg clears them.
