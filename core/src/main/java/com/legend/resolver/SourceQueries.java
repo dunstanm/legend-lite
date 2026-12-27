@@ -73,8 +73,8 @@ final class SourceQueries {
     /** What is read as it was, each until its own step of the design
      *  (docs/designs/2026-12-24-model-to-model-whole.md, "Tier and landing"): a property several lines map; a union that
      *  {@link ListsTogether} does not take apart; what leads to a union whose sets may keep the same object, or are not
-     *  all mapped in Pure; a source a JSON text gives; a dated class made of one that keeps no dates; and, of the objects
-     *  of a set in tables, a question about another class's extent and a checked fetch. */
+     *  all mapped in Pure; a dated class made of one that keeps no dates; and, of the objects of a set in tables, a
+     *  question about another class's extent and a checked fetch. */
     static final class NotHere extends RuntimeException {
         NotHere() {
             super(null, null, false, false);
@@ -238,16 +238,14 @@ final class SourceQueries {
             }
             return queries.notInTables.isEmpty() ? null
                     : new Written(over instanceof Mapped m ? queries.trees.values(m) : base(over), in);
-        } catch (NotHere asItWas) {
-            return stepByStep(n, sources, context);
-        } catch (Cannot why) {
-            if (queries.notInTables.isEmpty()) {
-                return stepByStep(n, sources, context);
+        } catch (NotHere | Cannot not) {
+            if (not instanceof Cannot why && !queries.notInTables.isEmpty()) {
+                throw new NotImplementedException(why.feature, "a query over " + (set != null ? "a class mapped in Pure, '"
+                        + root.classFqn() + "'" : "'" + root.classFqn() + "', whose associations lead to a class mapped in"
+                        + " Pure") + ", reads " + why.what + ", which is not supported yet");
             }
-            throw new NotImplementedException(why.feature, "a query over " + (set != null ? "a class mapped in Pure, '"
-                    + root.classFqn() + "'" : "'" + root.classFqn() + "', whose associations lead to a class mapped in"
-                    + " Pure") + ", reads " + why.what + ", which is not supported yet");
         }
+        return stepByStep(n, sources, context);
     }
 
     /** {@code n} with no value read as a record holds it ({@link #asHeld}); null where it reads none so. */
@@ -650,6 +648,10 @@ final class SourceQueries {
         boolean keeps = KEEPS.contains(id) || Pure.isToOneCall(name);
         if (!keeps && !SUMS.contains(id)) {
             throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);
+        }
+        if (!keeps && !Questions.isOfTheRow(m.base()) && isLeftOut(m.base(), f -> f.source() instanceof TypedVariable)) {
+            throw new Cannot("whether what the row's own object leads to is there, or how many are, where its set's"
+                    + " filter may leave that object out");
         }
         List<TypedSpec> args = new ArrayList<>(List.of(m.base()));
         c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l ? lambda(l, m, m.base(), env)

@@ -529,14 +529,14 @@ final class Questions {
         if (!such && !none && !size && !Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id)) {
             return null;
         }
+        if (!isOfTheRow(listOf(question))) {
+            return null;
+        }
         List<TypedSpec> where = new ArrayList<>();
         TypedSpec object = listOf(question);
-        while (object instanceof TypedFilter f && f.predicate().body().size() == 1) {
+        while (object instanceof TypedFilter f) {
             where.add(0, f.predicate());
             object = f.source();
-        }
-        if (!isThere(object)) {
-            return null;
         }
         if (such) {
             where.add(question.args().get(1));
@@ -550,6 +550,11 @@ final class Questions {
         TypedSpec one = size ? number(1, question.info()) : bool(!none);
         return holds == null ? one : new TypedIf(holds, one, Optional.of(size ? number(0, question.info()) : bool(none)),
                 question.info());
+    }
+
+    /** Whether {@code list} is the row's own object, or what filters keep of it. */
+    static boolean isOfTheRow(TypedSpec list) {
+        return list instanceof TypedFilter f ? f.predicate().body().size() == 1 && isOfTheRow(f.source()) : isThere(list);
     }
 
     /** The value {@code list}, made of a written value or of the one at the end of a plain to-one path, is, or none;

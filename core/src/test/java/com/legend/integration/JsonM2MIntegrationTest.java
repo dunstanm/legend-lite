@@ -707,13 +707,9 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
-    @DisplayName("a list of objects as a value, and an association's end read through one, are refused by name")
-    void aListOfObjectsAsAValueIsRefused() {
-        com.legend.error.NotImplementedException whole = assertThrows(com.legend.error.NotImplementedException.class,
-                () -> mapped("Integer[1]", "$src.firms->size()"));
-        assertEquals("a list of 'm::Firm' objects of a JSON document, used whole, is not supported yet", whole.getMessage());
-        assertEquals(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY,
-                com.legend.error.NotImplementedException.featureOf(whole));
+    @DisplayName("a list of objects is counted, and an association's end read through one is refused by name")
+    void aListOfObjectsIsCounted() {
+        assertEquals("[{\"p\":2},{\"p\":0},{\"p\":0}]", mapped("Integer[1]", "$src.firms->size()"));
         assertEquals("'staff' of 'm::Firm', an association's end, read through a list of a JSON document is not"
                 + " supported yet", assertThrows(com.legend.error.NotImplementedException.class,
                 () -> mapped("String[*]", "$src.firms.staff.name")).getMessage());

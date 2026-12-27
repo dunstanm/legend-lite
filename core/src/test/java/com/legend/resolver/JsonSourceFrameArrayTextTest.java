@@ -5,6 +5,7 @@ package com.legend.resolver;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedSourceUrl;
 import com.legend.error.NotImplementedException;
 import org.junit.jupiter.api.DisplayName;
@@ -25,7 +26,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 @DisplayName("JsonSourceFrame: the payload's data: source (B2a)")
 class JsonSourceFrameArrayTextTest {
 
-    private static final String MODEL = "Class m::C { a: Integer[1]; b: String[0..1]; }";
+    private static final String MODEL = "Class m::C { a: Integer[1]; b: String[0..1]; }\n###Mapping\nMapping m::M ()";
 
     @Test
     @DisplayName("the frame reads the payload's data: source, each record's text and its place; no row in the query")
@@ -33,9 +34,10 @@ class JsonSourceFrameArrayTextTest {
         ModelContext ctx = Compiler.compileModel(MODEL);
         String url = "data:application/json,[{\"a\":1},{\"a\":2}]";
         ClassSource source = JsonSourceFrame.frame(ctx, "m::M", "m::C", url, StoreResolver.Context.NONE);
-        assertTrue(source.pipeline() instanceof TypedSourceUrl u && u.url().equals(url),
-                String.valueOf(source.pipeline()));
-        assertEquals(List.of("data", TypedSourceUrl.ORDINAL),
+        // beside it only the step from a record to itself
+        assertTrue(source.pipeline() instanceof TypedNavigate itself && itself.children().get(0) instanceof TypedSourceUrl u
+                && u.url().equals(url), String.valueOf(source.pipeline()));
+        assertEquals(List.of("data", TypedSourceUrl.ORDINAL, "itself"),
                 source.rowType().columns().stream().map(c -> c.name()).toList());
         // the class's properties are its bindings; the place is never one
         assertEquals(List.of("a", "b"), List.copyOf(source.bindings().keySet()));
