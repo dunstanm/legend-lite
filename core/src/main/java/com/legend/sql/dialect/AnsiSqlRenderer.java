@@ -521,7 +521,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** {@code s}, each column it answers labeled ({@link #labeled}); itself when every one already is. */
-    private static SqlSelect labeledSelect(SqlSelect s) {
+    static SqlSelect labeledSelect(SqlSelect s) {
         List<SqlSelect.Projection> ps = s.projections().isEmpty()
                 ? List.of(new SqlSelect.Projection(new SqlExpr.Star(null), null, null)) : s.projections();
         List<SqlSelect.Projection> out = new java.util.ArrayList<>(ps.size());
@@ -550,6 +550,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 out.add(p);
             }
         }
+        // a star's per-key columns are written where a select writes them, last
+        out.sort(java.util.Comparator.comparing(AnsiSqlRenderer::perKey));
         return changed ? s.withProjections(out) : s;
     }
 
@@ -569,7 +571,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (src.outputs().isEmpty()) {
             return false;
         }
-        for (com.legend.sql.OutputCol c : src.outputs()) {
+        for (com.legend.sql.OutputCol c : answered(src)) {
             if (except.contains(c.name())) {
                 continue;
             }
@@ -578,6 +580,18 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             into.add(new SqlSelect.Projection(SqlExpr.Column.of(src.alias(), slot), c.name(), slot));
         }
         return true;
+    }
+
+    /** The columns {@code src} answers: those it declares, and through a star of its own the ones a dynamic pivot makes for each
+     *  key, which no star declares. */
+    private static List<com.legend.sql.OutputCol> answered(SqlSource src) {
+        List<com.legend.sql.OutputCol> out = new java.util.ArrayList<>(src.outputs());
+        if (src instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlSelect s && (s.projections().isEmpty()
+                || s.projections().stream().anyMatch(p -> p.expr() instanceof SqlExpr.Star))) {
+            Stars.sources(s.from()).stream().filter(f -> !(f instanceof SqlSource.Dual)).flatMap(f -> answered(f).stream())
+                    .filter(c -> c.origin() == com.legend.sql.OutputCol.Origin.PER_KEY && !out.contains(c)).forEach(out::add);
+        }
+        return out;
     }
 
     /** The query after this dialect's passes (package-private for the cast-and-case census's test-side reader,
@@ -626,8 +640,17 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         // (FloatShortestText.Expansion: gone 2026-11-26, the edition program's step 8 -- legend-pure's print of a Float
         // is Java's at a last step, at the edge; no SQL composes it)
         ps.addAll(passes());
+        if (takesNamesInAnyCase()) {
+            ps.add(new NamesApart());
+        }
         ps.add(new StoredReads(this::readsStored));
         return java.util.List.copyOf(ps);
+    }
+
+    /** Whether this database takes two columns whose names differ only in case for one, quoted or not: such are told apart
+     *  ({@link NamesApart}). */
+    protected boolean takesNamesInAnyCase() {
+        return false;
     }
 
     /** A HUGEINT-fact integer literal (past a signed BIGINT): bare, the database types it by its magnitude. */
