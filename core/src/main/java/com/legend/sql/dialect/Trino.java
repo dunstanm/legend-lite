@@ -217,7 +217,7 @@ public class Trino extends AnsiSqlRenderer {
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
                 new CheckedDefectsToLists(), new SubstringClamp(),
                 new AggregatesDeliverDouble(java.util.Set.of(SqlAgg.Fn.AVG)), new QualifyToSubselect(true),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(), new KeysWrittenOnce());
     }
 
     /** {@code OFFSET n} before {@code LIMIT m}: Trino's order (the other is a syntax error, measured). A bare

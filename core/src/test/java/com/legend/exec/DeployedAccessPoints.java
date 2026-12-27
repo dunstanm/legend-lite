@@ -97,6 +97,25 @@ abstract class DeployedAccessPoints {
         return "NULL";
     }
 
+    /** A list, one of nothing, and no list where one may be, each as an argument. */
+    abstract String list(String... values);
+
+    abstract String emptyList();
+
+    String noList() {
+        return "NULL";
+    }
+
+    /** A day as an argument, whatever format its reader's session reads one by. */
+    String day(String iso) {
+        return "DATE '" + iso + "'";
+    }
+
+    /** A Decimal as an argument. */
+    String decimal(String digits) {
+        return digits;
+    }
+
     /** {@code columns} of {@code from}, each a text, in the order of the first, read by the stranger: a session that has
      *  every one of {@link #strangers} as it says. */
     abstract List<String> readAsAStranger(Project p, String zone, List<String> columns, String from);
@@ -444,6 +463,104 @@ abstract class DeployedAccessPoints {
         assertEquals(List.of("26,14"), p.query("|#P{" + p.point("all_over") + "(12)}#"));
         assertEquals(List.of("26,14"), p.read(UTC, "TOTAL, BEYOND", called(p.deployed("all_over"), "12")));
         assertEquals(inOrder(p.query("|#P{" + p.point("firsts") + "(2)}#")), p.read(UTC, "ID, N", called(p.deployed("firsts"), "2")));
+    }
+
+    /** A function takes a list, which may be empty, not there, or hold no value: a row of no value is in none of them, and
+     *  lite's own read of the same list answers the same, whatever its reader's session has set. */
+    @Test
+    void aFunctionTakesAList() throws Exception {
+        Project p = new Project(database(), "any_of: LH(desks: String[*]|" + FILL + "->filter(x|$x.SYMBOL->in($desks))->select(~[ID])),"
+                + " none_of: LH(desks: String[*]|" + FILL + "->filter(x|!($x.SYMBOL->in($desks)))->select(~[ID])),"
+                + " held: LH({ns: Integer[*], ds: StrictDate[*]|" + FILL + "->filter(x|$x.QTY->in($ns) || $x.DAY->in($ds))"
+                + "->select(~[ID])}), grouped: LH(desks: String[*]|" + FILL + "->groupBy(~[SYMBOL], ~[N: x|$x.ID : y|$y->count()])"
+                + "->extend(~[ASKED: x|$x.SYMBOL->in($desks)->toString()])->filter(x|$x.N > 1)->select(~[SYMBOL, ASKED])), keyed: LH(desks: String[*]|" + FILL + "->extend(~[ASKED: x|"
+                + "$x.SYMBOL->in($desks)])->groupBy(~[ASKED], ~[N: x|$x.ID : y|$y->count()]))");
+        p.load("Fills", "FILL", FILLS);
+        assertEquals(5, p.deploy().size());
+        String two = list("'IBM'", "'AAPL'");
+        List<String> ibm = List.of("1", "2", "5");
+        List<String> all = List.of("1", "2", "3", "4", "5", "6", "7", "8", "9");
+        assertEquals(List.of("1", "2", "5", "6", "7"), inOrder(p.query("|#P{" + p.point("any_of") + "(['IBM', 'AAPL'])}#")));
+        assertEquals(List.of(), p.query("|#P{" + p.point("any_of") + "([])}#"));
+        assertEquals(List.of("3", "4", "8", "9"), inOrder(p.query("|#P{" + p.point("none_of") + "(['IBM', 'AAPL'])}#")));
+        assertEquals(all, inOrder(p.query("|#P{" + p.point("none_of") + "([])}#")));
+        String anyOf = p.deployed("any_of");
+        String noneOf = p.deployed("none_of");
+        assertEquals(List.of("1", "2", "5", "6", "7"), p.read(UTC, "ID", called(anyOf, two)));
+        assertEquals(ibm, p.read(UTC, "ID", called(anyOf, list("'IBM'", noText()))));
+        assertEquals(List.of(), p.read(UTC, "ID", called(anyOf, emptyList())));
+        assertEquals(List.of(), p.read(UTC, "ID", called(anyOf, noList())));
+        assertEquals(List.of("3", "4", "8", "9"), p.read(UTC, "ID", called(noneOf, two)));
+        assertEquals(List.of("3", "4", "6", "7", "8", "9"), p.read(UTC, "ID", called(noneOf, list("'IBM'", noText()))));
+        assertEquals(all, p.read(UTC, "ID", called(noneOf, emptyList())));
+        assertEquals(all, p.read(UTC, "ID", called(noneOf, noList())));
+        List<String> held = List.of("1", "2", "5", "6");
+        assertEquals(held, inOrder(p.query("|#P{" + p.point("held") + "([10], [%2026-12-03, %2026-12-09])}#")));
+        for (String zone : ZONES) {
+            assertEquals(held, inOrder(readAsAStranger(p, zone, List.of("CAST(ID AS VARCHAR)"), called(p.deployed("held"), list("10"),
+                    list(day("2026-12-03"), day("2026-12-09"))))), zone);
+        }
+        assertEquals(List.of(",false", "AAPL,true", "IBM,true", "MSFT,false"), inOrder(p.read(UTC, "SYMBOL, ASKED", called(
+                p.deployed("grouped"), two))));
+        assertEquals(List.of("5", "4"), p.read(UTC, "N", called(p.deployed("keyed"), two)).reversed());
+    }
+
+    /** A function takes a Decimal, every digit of it: 1.005 is not 1. */
+    @Test
+    void aFunctionTakesADecimal() throws Exception {
+        Project p = new Project(database(), "over: LH(d: Decimal[1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.PX > $d)"
+                + "->select(~[ID])), exactly: LH(d: Decimal[0..1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.PX == $d)"
+                + "->select(~[ID])), scaled: LH(d: Decimal[1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.PX->isNotEmpty())"
+                + "->extend(~[MORE: t|$d + 0.5D, OVER: t|$t.PX->toOne() / $d])->select(~[ID, MORE, OVER]))");
+        p.load("ID,VENUE,QTY,DAY,PX,SEEN,OK\n1,,,,1.005,,\n2,,,,1,,\n3,,,,2,,\n4,,,,,,\n5,,,,-1.0051,,\n");
+        assertEquals(3, p.deploy().size());
+        assertEquals(List.of("1", "3"), inOrder(p.query("|#P{" + p.point("over") + "(1.0049D)}#")));
+        assertEquals(List.of("1", "3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("1.0049"))));
+        assertEquals(List.of("3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("1.005"))));
+        assertEquals(List.of("3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("1.005000000000000001"))));
+        assertEquals(List.of("1", "2", "3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("-1.0051"))));
+        assertEquals(List.of("1"), p.read(UTC, "ID", called(p.deployed("exactly"), decimal("1.005"))));
+        assertEquals(p.query("|#P{" + p.point("exactly") + "([])}#"), p.read(UTC, "ID", called(p.deployed("exactly"), decimal("NULL"))));
+        assertEquals(List.of("3"), p.read(UTC, "ID", called(p.deployed("scaled"), decimal("1.005")) + " WHERE MORE = 1.505 AND OVER > 1.99"));
+        String lites = String.valueOf(assertThrows(DataError.class, () -> p.query("|#P{" + p.point("scaled") + "(0D)}#")).getMessage());
+        String said = String.valueOf(assertThrows(DataError.class, () -> p.read(UTC, "ID, OVER", called(p.deployed("scaled"),
+                decimal("0")))).getMessage());
+        assertTrue(said.contains(lites), said + " says " + lites);
+        // a number written without a point is a Decimal too, in arithmetic past what a small integer holds
+        Project large = new Project(database(), "large: LH(d: Decimal[1]|" + FILL + "->filter(x|$x.ID == 1)->extend(~[A: x|$d * 1000000,"
+                + " B: x|$d * $x.QTY->toOne() * 1000000, C: x|$d * $d])->select(~[A, B, C]))");
+        large.load("Fills", "FILL", FILLS);
+        large.deploy();
+        assertEquals(List.of("5000000000,50000000000,25000000"), large.query("|#P{" + large.point("large") + "(5000D)}#"));
+        assertEquals(List.of("1"), large.read(UTC, "1", called(large.deployed("large"), decimal("5000"))
+                + " WHERE A = 5000000000 AND B = 50000000000 AND C = 25000000"));
+        // one whose parameter was a whole number is replaced, not left beside
+        Project whole = new Project(p.database, "over: LH(d: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->filter(t|$t.ID > $d)"
+                + "->select(~[ID]))");
+        whole.deploy();
+        assertEquals(List.of("3", "4", "5"), whole.read(UTC, "ID", called(whole.deployed("over"), "2")));
+        p.deploy();
+        assertEquals(List.of("3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("1.5"))));
+    }
+
+    /** A function takes a Number as it takes a Decimal, and a Date as a time: a day is its first moment. */
+    @Test
+    void aFunctionTakesANumberAndADate() throws Exception {
+        String trades = "|#I{%1$s::Trades.TRADE}#->latest()->filter(t|";
+        Project p = new Project(database(), "over: LH(n: Number[1]" + trades + "$t.PX >= $n)->select(~[ID])), since: LH(d: Date[1]"
+                + trades + "$t.SEEN >= $d)->select(~[ID])), settled: LH(d: Date[1]" + trades + "$t.DAY >= $d)->select(~[ID]))");
+        p.load(TRADES);
+        p.deploy();
+        assertEquals(List.of("2", "3"), inOrder(p.query("|#P{" + p.point("over") + "(2.25D)}#")));
+        assertEquals(List.of("2", "3"), p.read(UTC, "ID", called(p.deployed("over"), decimal("2.25"))));
+        assertEquals(List.of("1"), inOrder(p.query("|#P{" + p.point("since") + "(%2026-12-23T11:30:01)}#")));
+        assertEquals(List.of("1"), p.read(UTC, "ID", called(p.deployed("since"), "TIMESTAMP '2026-12-23 11:30:01'")));
+        assertEquals(List.of("1", "2"), inOrder(p.query("|#P{" + p.point("since") + "(%2026-12-23)}#")));
+        assertEquals(List.of("1", "2"), p.read(UTC, "ID", called(p.deployed("since"), "TIMESTAMP '2026-12-23 00:00:00'")));
+        assertEquals(List.of("1", "2"), inOrder(p.query("|#P{" + p.point("settled") + "(%2026-12-23)}#")));
+        for (String zone : ZONES) {
+            assertEquals(List.of("1", "2"), p.read(zone, "ID", called(p.deployed("settled"), "TIMESTAMP '2026-12-23 00:00:00'")), zone);
+        }
     }
 
     /** A function's argument is read where a group and a window take one: in a group's key and in what is made of the key, as

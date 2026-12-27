@@ -1393,7 +1393,7 @@ final class Fold {
                             com.legend.sql.SqlType.Scalar.DOUBLE, col.nullable(),
                             col.origin())));
         }
-        return out == null ? s : s.withProjections(out);
+        return out == null ? s : s.withColumnsAs(out);
     }
 
     /** A root cell converted to DOUBLE — a LITERAL COLLECTION element-wise
@@ -1464,7 +1464,7 @@ final class Fold {
                     new OutputCol(col.name(), com.legend.sql.SqlType.Scalar.DOUBLE,
                             col.nullable(), col.origin())));
         }
-        return out == null ? rel : rel.withProjections(out);
+        return out == null ? rel : rel.withColumnsAs(out);
     }
 
     /** Per-lane scope: {@link LiteralSpelling.ValueLane}. */

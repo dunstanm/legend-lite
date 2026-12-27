@@ -347,7 +347,7 @@ public class MariaDb extends AnsiSqlRenderer {
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
                 new QualifyToSubselect(true), new WindowAggregatesAsCorrelated(Set.of(SqlAgg.Fn.STRING_AGG)),
-                new ConstantKeysAsExpressions());
+                new ConstantKeysAsExpressions(), new KeysWrittenOnce());
     }
 
     @Override

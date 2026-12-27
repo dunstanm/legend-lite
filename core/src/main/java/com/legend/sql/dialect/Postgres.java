@@ -385,11 +385,17 @@ public class Postgres extends AnsiSqlRenderer {
     @Override
     protected String createFunction(com.legend.sql.SqlDdl.CreateFunction f) {
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
-                storedName(p.name(), false) + " " + castTypeName(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
+    }
+
+    /** {@inheritDoc} A decimal's says no digits: Postgres holds each it is given, and drops a parameter's digits anyway. */
+    @Override
+    protected String argumentType(SqlType type) {
+        return type instanceof SqlType.Decimal ? "NUMERIC" : castTypeName(type);
     }
 
     @Override
@@ -488,7 +494,7 @@ public class Postgres extends AnsiSqlRenderer {
                 // chain of windowed levels laid out again, each value once (SelectLayers, 2026-11-04, #169)
                 new SelectMerge(n -> n.toLowerCase(java.util.Locale.ROOT), SelectMerge.queriedBy(OPERANDS_IN_A_QUERY)),
                 new SelectLayers(n -> n.toLowerCase(java.util.Locale.ROOT)),
-                new ConstantKeysAsExpressions(), new RootNumericTypes());
+                new ConstantKeysAsExpressions(), new RootNumericTypes(), new KeysWrittenOnce());
     }
 
     /** Postgres 12+ evaluates a {@code MATERIALIZED} CTE once. */
