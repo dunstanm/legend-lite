@@ -346,7 +346,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         }
         KeptForms forms = KeptForms.of(body);
         List<String> beyond = forms.beyond(keptForms());
-        if (!beyond.isEmpty() && !Boolean.getBoolean("probe.all")) {
+        if (!beyond.isEmpty()) {
             throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
                     + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
                     + " runs " + (beyond.size() == 1 ? "it" : "them"));

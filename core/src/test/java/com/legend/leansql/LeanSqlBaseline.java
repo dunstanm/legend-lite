@@ -343,7 +343,6 @@ public final class LeanSqlBaseline {
 
     /** {@code model} with the storeless runtime on {@code type}: its in-process declaration where the connector has
      *  one, else a server's coordinates (planning opens nothing). */
-    public static String withRuntimeForProbe(String m, DatabaseType t) { return withRuntime(m, t); }
     static String withRuntime(String model, DatabaseType type) {
         try {
             return StorelessRuntime.with(model, type);

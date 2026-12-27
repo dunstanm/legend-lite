@@ -4640,7 +4640,6 @@ legend_java_library(
         # the census's reader of a dialect's tree after its passes (E-4, 2026-11-12)
         "src/test/java/com/legend/sql/dialect/PassedTrees.java",
         # the test-side lowering, TypedQuery.lower's replacement (main's 795a7b8af5; merged with cf865632c, 2026-11-15)
-        "src/test/java/com/legend/planner/KeptProbeRead.java",
         "src/test/java/com/legend/planner/Lowered.java",
     ],
     deps = [
@@ -4669,97 +4668,6 @@ junit_test(
     select = ["--select-class=com.legend.leansql.LeanSqlBaselineTest"],
     deps = [
         ":lean_sql_baseline_lib",
-        "//testing",
-        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
-    ],
-    visibility = ["//gates:__pkg__"],
-)
-
-junit_test(
-    tags = ["manual"],
-    name = "kept_probe",
-    memory_mb = 3072,
-    size = "medium",
-    srcs = ["src/test/java/com/legend/sql/dialect/KeptProbeTest.java"],
-    data = [
-        "src/test/resources/lean-sql/baseline.tsv",
-        "src/test/resources/lean-sql/channel_a.jsonl",
-        "src/test/resources/lean-sql/core.jsonl",
-    ],
-    jvm_flags = [
-        "-Dlegend.lean_sql.baseline=$(rlocationpath src/test/resources/lean-sql/baseline.tsv)",
-        "-Dlegend.lean_sql.channel_a=$(rlocationpath src/test/resources/lean-sql/channel_a.jsonl)",
-        "-Dlegend.lean_sql.core=$(rlocationpath src/test/resources/lean-sql/core.jsonl)",
-    ],
-    select = ["--select-class=com.legend.sql.dialect.KeptProbeTest"],
-    deps = [
-        ":lean_sql_baseline_lib",
-        ":core",
-        "//json",
-        ":test_backends",
-        "//testing",
-        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
-    ],
-    visibility = ["//gates:__pkg__"],
-)
-
-junit_test(
-    tags = ["manual"],
-    name = "stranger_duckdb",
-    memory_mb = 3072,
-    size = "medium",
-    srcs = ["src/test/java/com/legend/sql/dialect/StrangerProbeTest.java"],
-    data = [
-        "src/test/resources/lean-sql/baseline.tsv",
-        "src/test/resources/lean-sql/channel_a.jsonl",
-        "src/test/resources/lean-sql/core.jsonl",
-    ],
-    runtime_deps = [":drivers"],
-    jvm_flags = [
-        "-Dprobe.db=DuckDB",
-        "-Dlegend.lean_sql.baseline=$(rlocationpath src/test/resources/lean-sql/baseline.tsv)",
-        "-Dlegend.lean_sql.channel_a=$(rlocationpath src/test/resources/lean-sql/channel_a.jsonl)",
-        "-Dlegend.lean_sql.core=$(rlocationpath src/test/resources/lean-sql/core.jsonl)",
-    ],
-    select = ["--select-class=com.legend.sql.dialect.StrangerProbeTest"],
-    deps = [
-        ":lean_sql_baseline_lib",
-        ":core",
-        "//json",
-        ":test_backends",
-        "//testing",
-        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
-    ],
-    visibility = ["//gates:__pkg__"],
-)
-
-junit_test(
-    tags = ["manual"],
-    name = "stranger_postgres",
-    memory_mb = 3072,
-    size = "medium",
-    srcs = ["src/test/java/com/legend/sql/dialect/StrangerProbeTest.java"],
-    data = [
-        "@embedded_postgres//:pg/PG_ROOT",
-        "@embedded_postgres//:postgres",
-        "src/test/resources/lean-sql/baseline.tsv",
-        "src/test/resources/lean-sql/channel_a.jsonl",
-        "src/test/resources/lean-sql/core.jsonl",
-    ],
-    runtime_deps = [":drivers"],
-    jvm_flags = [
-        "-Dprobe.db=Postgres",
-        "-Dembedded.postgres.root=$(rlocationpath @embedded_postgres//:pg/PG_ROOT)",
-        "-Dlegend.lean_sql.baseline=$(rlocationpath src/test/resources/lean-sql/baseline.tsv)",
-        "-Dlegend.lean_sql.channel_a=$(rlocationpath src/test/resources/lean-sql/channel_a.jsonl)",
-        "-Dlegend.lean_sql.core=$(rlocationpath src/test/resources/lean-sql/core.jsonl)",
-    ],
-    select = ["--select-class=com.legend.sql.dialect.StrangerProbeTest"],
-    deps = [
-        ":lean_sql_baseline_lib",
-        ":core",
-        "//json",
-        ":test_backends",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],
