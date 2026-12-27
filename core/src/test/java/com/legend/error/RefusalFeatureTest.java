@@ -107,7 +107,15 @@ class RefusalFeatureTest {
 
     @Test
     void aWithheldMappingsRefusalNamesIt() {
-        assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
+        assertEquals(CatalogFeature.DYNAFUNCTION, of(MODEL
+                .replace(" Join J(", " Filter Best(array_max(T.NAME) = 'a') Join J(")
+                .replace("*f::Row: Relational { ", "*f::Row: Relational { ~filter [f::DB] Best "),
+                "|f::Row.all()->project(~[id: x|$x.id])", "f::R"));
+    }
+
+    @Test
+    void anUnsupportedLinesRefusalNamesIt() {
+        assertEquals(CatalogFeature.DYNAFUNCTION, of("|f::Row.all()->project(~[best: x|$x.best])", "f::R"));
     }
 
     private static String fetch(String classFqn, String read) {

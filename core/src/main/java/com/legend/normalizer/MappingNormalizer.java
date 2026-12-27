@@ -473,13 +473,16 @@ public final class MappingNormalizer {
                         }
                         ledger.poison(new PoisonKey.ForSet(cm.className(),
                                 ResolvedMapping.idOf(cm)), Withheld.by(e));
+                        if (e instanceof NotImplementedException gap) {
+                            lifted.add(unwritten(md, cm, true, gap));
+                        }
                     }
                 }
                 continue;
             }
             String invalid = pp.invalidReason(cm);
             if (invalid != null) {
-                ledger.poison(new PoisonKey.ForClass(cm.className()), invalid);
+                ledger.withhold(cm, new Withheld(invalid, null));
                 continue;
             }
             FunctionDefinition fn;
@@ -504,7 +507,10 @@ public final class MappingNormalizer {
                 // recorded reason (loud at use, never silent).
                 // The full message rides on the poison and surfaces via
                 // StoreResolver's 0-binder error.
-                ledger.poison(new PoisonKey.ForClass(cm.className()), Withheld.by(e));
+                ledger.withhold(cm, Withheld.by(e));
+                if (e instanceof NotImplementedException gap) {
+                    lifted.add(unwritten(md, cm, false, gap));
+                }
                 continue;
             }
             lifted.add(fn);
@@ -965,6 +971,22 @@ public final class MappingNormalizer {
             case ClassMapping.Inheritance ih -> UnionSynthesis.synthInheritance(md, ih, ledger);
             case ClassMapping.RelationFunction rf -> new com.legend.model.NodeBody(synthRelationFunction(md, rf));
         };
+        return classFunction(md, cm, setDiscriminated, body);
+    }
+
+    /** The function of a set lite cannot write: its signature, so that what names the set still types (a union it is
+     *  a member of, a link to it), and the gap, which whatever needs its rows meets. */
+    private static FunctionDefinition unwritten(ResolvedMapping md, ClassMapping cm, boolean setDiscriminated,
+            NotImplementedException gap) {
+        FunctionDefinition declared = classFunction(md, cm, setDiscriminated,
+                com.legend.model.FunctionBody.of(List.of()));
+        FunctionDefinition.Synthesized from = java.util.Objects.requireNonNull(declared.synthesizedFrom());
+        return declared.withSynthesizedFrom(from.withWall(new NotImplementedException(
+                "the " + from.describe() + " is not supported: " + gap.getMessage(), gap)));
+    }
+
+    private static FunctionDefinition classFunction(ResolvedMapping md, ClassMapping cm, boolean setDiscriminated,
+            com.legend.model.FunctionBody body) {
         return new FunctionDefinition(
                 classFunctionFqn(md.qualifiedName(), cm, setDiscriminated),
                 List.of(), List.of(), List.of(),
@@ -1004,9 +1026,10 @@ public final class MappingNormalizer {
             switch (line) {
                 case ResolvedRelation.Local local -> {
                 }
-                case ResolvedRelation.Returning returning -> throw new NotImplementedException(
-                        "Relation set's Inline '" + c.property() + "' returns to set '" + c.inlineSetId()
-                        + "', which is being spliced; mapping=" + md.qualifiedName());
+                case ResolvedRelation.Returning returning -> fields.put(c.property(), new DeclaredField(
+                        new SetNode.Unsupported(new NotImplementedException("Relation set's Inline '" + c.property()
+                                + "' returns to set '" + c.inlineSetId() + "', which is being spliced; mapping="
+                                + md.qualifiedName())), Found.is(null)));
                 case ResolvedRelation.Spliced spliced -> fields.put(c.property(),
                         new DeclaredField(relationInstance(spliced.block(), row, md), spliced.stored()));
                 case ResolvedRelation.Embedded embedded -> fields.put(c.property(),
@@ -1219,14 +1242,17 @@ public final class MappingNormalizer {
             switch (line) {
                 case ResolvedPure.Local local -> fields.put(pb.propertyName(),
                         M2mRouteGuards.localField(pb, resolved.target(), md, local.collides()));
+                // it makes an instance of each of its values, so it says how many the set has
                 case ResolvedPure.Explosion explosion -> throw new NotImplementedException(
                         CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "M2M explosion '" + pb.propertyName() + "*' is a"
                       + " roadmap feature (index-aligned zip fan-out \u2014 one"
                       + " target instance per source element); mapping="
                       + md.qualifiedName());
-                case ResolvedPure.Value value -> fields.put(value.key(), new SetNode.Bound(value.key(),
+                // a name an earlier line made a gap stays one
+                case ResolvedPure.Value value -> fields.merge(value.key(), new SetNode.Bound(value.key(),
                         value.decode() == null ? m2mPropertyValue(pb, value.valueClass(), md)
-                                : m2mEnumeration(pb, pcm.className(), value.decode()), false));
+                                : m2mEnumeration(pb, pcm.className(), value.decode()), false),
+                        (held, next) -> held.value() instanceof SetNode.Unsupported ? held : next);
             }
         }
         for (String name : resolved.taken()) {
@@ -1261,8 +1287,9 @@ public final class MappingNormalizer {
     private static SetNode m2mEnumeration(ClassMapping.Pure.PropertyBinding pb, String ownerClassFqn,
             EnumerationMapping em) {
         if (em.valueMappings().isEmpty()) {
-            throw new NotImplementedException(CatalogFeature.M2M_ENUMERATION, "property '" + pb.propertyName() + "' of '"
-                    + ownerClassFqn + "' is given through enumeration mapping '" + pb.enumMappingId() + "', which lists no value");
+            return new SetNode.Unsupported(new NotImplementedException(CatalogFeature.M2M_ENUMERATION, "property '"
+                    + pb.propertyName() + "' of '" + ownerClassFqn + "' is given through enumeration mapping '"
+                    + pb.enumMappingId() + "', which lists no value"));
         }
         SetNode.Row given = new SetNode.Row("given");
         List<SetNode> unmapped = List.of(
@@ -1887,7 +1914,8 @@ public final class MappingNormalizer {
 
     /**
      * One line's field into a set's or an embedded mapping's constructor: a later line of a property replaces the
-     * field, as before (a property routed to two sets, or embedded and joined, is one field).
+     * field (a property routed to two sets, or embedded and joined, is one field), but where lite cannot write one of
+     * them the property is refused.
      *
      * <p>But A DATA TYPE'S PROPERTY WITH TWO LINES ({@link MappingReferences#dataTypeMappedAgain}), which is BOUND A
      * SECOND TIME, as the mapping has it ({@code again}): the type-checker refuses a property a set's function
@@ -1902,7 +1930,7 @@ public final class MappingNormalizer {
      * neither upstream's answer, found and measured (the record's section 12), and a change of its own. It is a
      * navigation, read through its join's slot and its routes besides its binding; three ways of refusing it in
      * this change each answered wrongly somewhere or went by legend-pure's count, which misses two lines with
-     * another between. Step 4 keeps a property's refusal on the pipeline for every reader to raise.
+     * another between.
      *
      * <p>{@code lines}: the constructor's lines, read again only where a field is named a second time;
      * {@code declared}, {@code at}: what their class declares of {@code pm}, line {@code at} of them. Returns
@@ -1912,8 +1940,14 @@ public final class MappingNormalizer {
             Map<String, SetNode.Bound> again, List<PropertyMapping> lines, PropertyMapping pm, CtorField cf,
             @com.legend.base.Nullable Declared declared, int at) {
         SetNode.Bound key = new SetNode.Bound(cf.name(), cf.value(), cf.isLocal());
-        if (fields.put(cf.name(), key) == null
-                || !MappingReferences.dataTypeMappedAgain(lines, pm, declared, at)) {
+        SetNode.Bound before = fields.put(cf.name(), key);
+        if (before == null) {
+            return again;
+        }
+        if (before.value() instanceof SetNode.Unsupported) {
+            fields.put(cf.name(), before);      // its other lines alone are not the property's rows
+        }
+        if (!MappingReferences.dataTypeMappedAgain(lines, pm, declared, at)) {
             return again;
         }
         Map<String, SetNode.Bound> more = again.isEmpty() ? new LinkedHashMap<>() : again;

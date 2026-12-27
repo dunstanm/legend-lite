@@ -4,11 +4,13 @@
 package com.legend.integration;
 
 import com.legend.Compiler;
+import com.legend.compiler.spec.edition.Edition;
 import com.legend.exec.Sessions;
 import com.legend.testbackend.Fixture;
 import com.legend.testing.LaneFloor;
 import com.legend.testing.Lean;
 import org.junit.jupiter.api.AfterAll;
+import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.Arguments;
 import org.junit.jupiter.params.provider.MethodSource;
@@ -50,7 +52,8 @@ class WorkedAnswersTest {
             "mapped-keys", "mapped-dated", "mapped-chains", "mapped-lists", "mapped-kinds", "mapped-more",
             "mapped-unmapped", "mapped-once-refused", "mapped-computed", "mapped-read-on", "mapped-computed-lists",
             "kept-row", "mapped-names", "behind-a-step", "mapped-fetched", "mapped-unions", "mapped-links",
-            "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways");
+            "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways",
+            "mapped-unsupported");
 
     /** {@code from}: the file that has the model. */
     private record Asked(String file, String from, String model, String name, String runtime,
@@ -175,6 +178,13 @@ class WorkedAnswersTest {
             session = null;
             open = null;
         }
+    }
+
+    /** A line lite does not write yet fails no compile, in any kind of set. */
+    @Test
+    void anUnsupportedLineFailsNoCompile() {
+        read("mapped-unsupported").models().values().forEach(model -> assertEquals(List.of(),
+                Compiler.compileFailures(model, Edition.LITE)));
     }
 
     @ParameterizedTest(name = "{0}")

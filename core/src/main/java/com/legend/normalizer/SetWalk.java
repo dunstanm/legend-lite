@@ -123,16 +123,13 @@ final class SetWalk {
      */
     MappingNormalizer.RelationalParts run() {
         innerSource();
-        return java.util.Objects.requireNonNull(passes(java.util.Objects.requireNonNull(routes())));
+        return java.util.Objects.requireNonNull(passes(routes()));
     }
 
-    /** The walk where it only decides. Nothing is decided past routes that are a gap of lite's. */
+    /** The walk where it only decides. */
     void decide() {
         innerSource();
-        ResolvedSet.Routed routes = routes();
-        if (routes != null) {
-            passes(routes);
-        }
+        passes(routes());
     }
 
     /** The filter's steps alone, deciding: of a set that reads, but for its filter, as a set held to every rule. */
@@ -165,13 +162,13 @@ final class SetWalk {
     /** The passes after the routes; the set's parts where the walk builds, null where it only decides. */
     private MappingNormalizer.@com.legend.base.Nullable RelationalParts passes(ResolvedSet.Routed routes) {
         com.legend.model.SetNode.Row rowBind = new com.legend.model.SetNode.Row("row");
-        // pass 1: the lines' own chains. On a ~groupBy set a class's line waits: its navigation lands after
-        // the grouping, over the grouped rows, on the group's key columns
+        // pass 1: the lines' own chains. On a ~groupBy set only a value's are joined under the grouping: a class's
+        // line navigates the grouped rows, on the group's key columns, and lite writes no other kind
         boolean grouped = !rcm.groupBy().isEmpty();
         List<PropertyMapping> pms = rcm.propertyMappings();
         for (int i = 0; i < pms.size(); i++) {
             structural(pms.get(i), tree.lines().get(i), rcm.className(), tree.declared(), i,
-                    grouped && pms.get(i) instanceof PropertyMapping.Join ? null : p, routes);
+                    grouped && GroupBySynthesis.pmAsRelationalOp(pms.get(i)) == null ? null : p, routes);
         }
         // the lines' own joins: a ~distinct set is distinct by their keys and reads their slots
         Set<String> joinKeys = p == null ? Set.of() : new LinkedHashSet<>(p.joinKeys);
@@ -179,11 +176,22 @@ final class SetWalk {
         // pass 2: the navigations in expressions and terminals, ~groupBy keys, a direct ~filter's condition.
         // A property mapping's are from the table, as legend-pure refuses them otherwise; a ~groupBy key's it
         // compiles (the probe g1, 2026-12-18); a store filter's are not probed, and keep main's answer
-        navigations(tree.inLines().carried(), held(routes));
+        for (ResolvedSet.Chain chain : tree.inLines().carried()) {
+            try {
+                navigation(chain, FromTable.YES);
+            } catch (NotImplementedException gap) {
+                if (p == null || rcm.distinct() || grouped) {
+                    throw gap;
+                }
+                p.unreached(chain, gap);
+            }
+        }
         if (p != null) {
             tree.inLines().apart().forEach(p::navigates);
         }
-        navigations(tree.inKeys(), FromTable.NO);
+        for (ResolvedSet.Chain key : tree.inKeys()) {
+            navigation(key, FromTable.NO);
+        }
         filter(rowBind);
         return grouped(rowBind, routes, joinKeys, lineSlots);
     }
@@ -193,7 +201,9 @@ final class SetWalk {
     private void filter(com.legend.model.SetNode.Row rowBind) {
         ResolvedSet.Condition condition = tree.condition();
         if (condition != null) {
-            navigations(condition.joins(), FromTable.NO);
+            for (ResolvedSet.Chain chain : condition.joins()) {
+                navigation(chain, FromTable.NO);
+            }
         }
         // pass 3: a join-mediated ~filter's chain. That it starts at the set's table is legend-pure's rule
         // alone (legend-engine compiles the probe j1): an edition's check, filterJoinFromItsTable
@@ -252,7 +262,7 @@ final class SetWalk {
             }
             if (p != null) {
                 String table = java.util.Objects.requireNonNull(mainTable);
-                p.expr = GroupBySynthesis.applyGroupBy(p.expr, rcm, rowBind, table, p, md);
+                p.expr = GroupBySynthesis.applyGroupBy(p.expr, rcm, rowBind, table, p, md, this::unwritten);
                 // the class's lines that waited navigate the grouped relation: the join condition's reads of the
                 // set's row go to the grouped columns (one that is no group's key is a gap: a grouped set
                 // cannot be navigated on what is not a key)
@@ -261,13 +271,19 @@ final class SetWalk {
                     if (!(pms.get(i) instanceof PropertyMapping.Join j)) {
                         continue;
                     }
-                    if (j.joins().size() != 1) {
-                        throw new NotImplementedException("multi-hop Join PM '" + j.propertyName()
-                                + "' on a ~groupBy class is not supported yet; mapping=" + md.qualifiedName());
+                    SetNode groups = p.expr;
+                    int slots = p.aliasToTargetTable.size();
+                    try {
+                        if (j.joins().size() != 1) {
+                            throw new NotImplementedException("multi-hop Join PM '" + j.propertyName()
+                                    + "' on a ~groupBy class is not supported yet; mapping=" + md.qualifiedName());
+                        }
+                        chains(j, tree.lines().get(i), rcm.className(), tree.declared(), i, p, routes);
+                        p.expr = GroupBySynthesis.renameGroupedNavCond(p.expr, groupedNames, j.propertyName(), md);
+                    } catch (NotImplementedException gap) {
+                        p.withdraw(groups, slots);
+                        unwritten(j, gap);
                     }
-                    structural(j, tree.lines().get(i), rcm.className(), tree.declared(), i, p,
-                            routes);
-                    p.expr = GroupBySynthesis.renameGroupedNavCond(p.expr, groupedNames, j.propertyName(), md);
                 }
             }
         }
@@ -286,20 +302,19 @@ final class SetWalk {
         }
         // each line's value, decided and, with a pipeline, written as the field the instance holds. A dropped
         // route has no field, and a line lite does not read through its Binding is left out of the instance: a
-        // query that reads either is refused
+        // query that reads either is refused. Either has one where lite cannot write its part of the pipeline: the
+        // refusal, with the reason
         Map<String, SetNode.Bound> fields = new LinkedHashMap<>();
         Map<String, SetNode.Bound> again = Map.of();
         Declared declared = tree.declared();
         for (int i = 0; i < pms.size(); i++) {
             PropertyMapping pm = pms.get(i);
-            Writing into = w != null && !tree.routes().dropped().containsKey(pm.propertyName())
-                    && !MappingNormalizer.notReadThroughItsBinding(pm, tree.lines().get(i), rcm.className(),
-                            declared, grouped)
-                    ? w : null;
-            MappingNormalizer.CtorField cf = !grouped
-                    ? field(pm, tree.lines().get(i), tree.stored(i), rcm.className(), declared, i,
-                            into)
-                    : into == null ? null : groupedField(pm, tree.lines().get(i), rcm.className(), declared, i, into);
+            boolean leftOut = tree.routes().dropped().containsKey(pm.propertyName())
+                    || MappingNormalizer.notReadThroughItsBinding(pm, tree.lines().get(i), rcm.className(),
+                            declared, grouped);
+            Writing into = w != null && (!leftOut || w.pipeline().gapOf(pm) != null) ? w : null;
+            MappingNormalizer.CtorField cf = grouped && into == null ? null
+                    : bound(pm, tree.lines().get(i), tree.stored(i), rcm.className(), declared, i, into, grouped);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, pms, pm, cf, declared, i);
             }
@@ -317,28 +332,25 @@ final class SetWalk {
         }
     }
 
-    /** The join navigations inside expressions, each walked from the set's table. */
-    private void navigations(List<ResolvedSet.Chain> chains, FromTable held) {
-        for (ResolvedSet.Chain chain : chains) {
-            JoinChainEmission.walkChain(p, chain, null, null, mainTable, md, held);
-            if (p != null) {
-                p.navigates(chain);
-            }
+    /** A join navigation inside an expression, walked from the set's table. */
+    private void navigation(ResolvedSet.Chain chain, FromTable held) {
+        JoinChainEmission.walkChain(p, chain, null, null, mainTable, md, held);
+        if (p != null) {
+            p.navigates(chain);
         }
     }
 
     /**
      * The routed joins ({@code prop[setId]}) of the lines the set writes, as its resolution gathered them: an Inline
-     * splice that returns to itself is refused here. Null where a property is routed under two owners, a gap of
-     * lite's: nothing is built past it, and nothing more of this set is decided.
+     * splice that returns to itself is refused here.
      */
-    private ResolvedSet.@com.legend.base.Nullable Routed routes() {
+    private ResolvedSet.Routed routes() {
         ResolvedSet.Routed written = tree.routed();
         if (p == null) {
             if (written.refusal() != null) {
                 throw refused(written.refusal());
             }
-            return written.gap() == null ? written : null;
+            return written;
         }
         Routes read = tree.routes();
         if (read.refusal() != null) {
@@ -346,36 +358,71 @@ final class SetWalk {
         }
         read.dropped().forEach((property, reason) -> p.ledger().poison(new PoisonKey.ForClass(rcm.className()),
                 "property '" + property + "' routes to " + reason + "; the property is dropped from this synthesis"));
-        if (read.gap() != null) {
-            throw new NotImplementedException(read.gap());
-        }
         return written;
     }
 
     /** Where the chain of {@code line}, a line of {@code property}, which holds {@code held}, goes. */
     private JoinChainEmission.Navigated navigated(String property, ResolvedSet.Line line,
             @com.legend.base.Nullable Held held) {
+        String gap = tree.routes().gaps().get(property);
+        if (gap != null) {
+            throw new NotImplementedException(gap);
+        }
         return new JoinChainEmission.Navigated(held == null ? null : held.cls(), line.pin(),
                 tree.routes().several().get(property));
     }
 
-    /** Whether a chain is held to legend-pure's rule that each hop reads the table the chain has reached: a line the
-     *  set does not read still routes its property, so the lines it reads are held as the set as written holds them,
-     *  and to none where its routes are a gap. A routed property's chain is held to none: it lands where the routes
-     *  say, in the pipeline alone. */
-    private static FromTable held(ResolvedSet.Routed routes) {
-        return routes.gap() == null ? FromTable.YES : FromTable.NO;
+    /** A line's part of pass 1 ({@link #chains}). What lite cannot write of it, its property is refused with. */
+    private void structural(PropertyMapping pm, ResolvedSet.Line line, String owner,
+            @com.legend.base.Nullable Declared declared, int at,
+            @com.legend.base.Nullable Pipeline p, ResolvedSet.Routed routes) {
+        try {
+            chains(pm, line, owner, declared, at, p, routes);
+        } catch (NotImplementedException gap) {
+            unwritten(pm, gap);
+        }
+    }
+
+    /** Lite cannot write {@code pm}: its property is refused with {@code gap}, where a query reads it. But the rows of
+     *  a {@code ~distinct} set are told apart by what its lines read, and a group's aggregates are of the rows the joins
+     *  under the grouping make, whichever line takes them: without such a line, the others' values are not known. */
+    private void unwritten(PropertyMapping pm, NotImplementedException gap) {
+        if (p == null || rcm.distinct() || !rcm.groupBy().isEmpty() && joinsUnderAGrouping(pm)) {
+            throw gap;
+        }
+        p.unwritten(pm, gap);
+    }
+
+    /** Whether {@code pm}, a line of a {@code ~groupBy} set, takes a join under the grouping. A class's line navigates
+     *  the grouped rows instead; the lines an Inline takes in are another set's, and are not asked. */
+    private static boolean joinsUnderAGrouping(PropertyMapping pm) {
+        return switch (pm) {
+            case PropertyMapping.JoinTerminalColumn ignored -> true;
+            case PropertyMapping.InlineEmbedded ignored -> true;
+            case PropertyMapping.Expression line -> line.expression().navigatesJoin();
+            case PropertyMapping.EnumeratedExpression line -> line.expression().navigatesJoin();
+            case PropertyMapping.LocalProperty local -> joinsUnderAGrouping(local.body());
+            case PropertyMapping.Embedded block ->
+                    block.propertyMappings().stream().anyMatch(SetWalk::joinsUnderAGrouping);
+            case PropertyMapping.OtherwiseEmbedded block ->
+                    block.embedded().stream().anyMatch(SetWalk::joinsUnderAGrouping);
+            case PropertyMapping.Column ignored -> false;
+            case PropertyMapping.EnumeratedColumn ignored -> false;
+            case PropertyMapping.Join ignored -> false;
+        };
     }
 
     /**
      * Pass 1: the chains a line carries of itself, descending where an embedded block's lines and a spliced set's
-     * do. A routed property's chain lands where its routes say, so it is held to no rule here, and one the
-     * classification dropped writes nothing; that an association's line starts at the set's table is legend-pure's
-     * rule alone, an edition's check ({@link MappingReferences#associationChainsFromTheirTables}).
+     * do. A chain is held to legend-pure's rule that each hop reads the table the chain has reached, but a routed
+     * property's, which lands where its routes say, in the pipeline alone; a line the set does not read routes its
+     * property all the same. One the classification dropped writes nothing; that an association's line starts at the
+     * set's table is legend-pure's rule alone, an edition's check
+     * ({@link MappingReferences#associationChainsFromTheirTables}).
      * {@code pm} is line {@code at} of a run of lines of {@code owner}; {@code declared}: what {@code owner}
      * declares of them, null where the model has no such class.
      */
-    private void structural(PropertyMapping pm, ResolvedSet.Line line, String owner,
+    private void chains(PropertyMapping pm, ResolvedSet.Line line, String owner,
             @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Pipeline p, ResolvedSet.Routed routes) {
         switch (pm) {
@@ -383,12 +430,11 @@ final class SetWalk {
                 Pipeline into = p != null && tree.routes().dropped().containsKey(j.propertyName()) ? null : p;
                 JoinChainEmission.walkChain(into, java.util.Objects.requireNonNull(line.chain()), j.propertyName(),
                         into == null ? null : navigated(j.propertyName(), line, held(declared, at)),
-                        mainTable, md, held(routes) == FromTable.NO
-                                || routes.properties().contains(j.propertyName()) ? FromTable.NO
+                        mainTable, md, routes.properties().contains(j.propertyName()) ? FromTable.NO
                                 : FromTable.BUT_AN_ASSOCIATIONS);
             }
             case PropertyMapping.JoinTerminalColumn jtc -> JoinChainEmission.walkChain(p,
-                    java.util.Objects.requireNonNull(line.chain()), null, null, mainTable, md, held(routes));
+                    java.util.Objects.requireNonNull(line.chain()), null, null, mainTable, md, FromTable.YES);
             case PropertyMapping.LocalProperty lp -> structural(lp.body(), line.subs().get(0), owner,
                     declared == null ? null : declared.block(at), 0, p, routes);
             case PropertyMapping.OtherwiseEmbedded oe -> otherwise(line, oe, owner, declared, at, p, routes);
@@ -399,9 +445,9 @@ final class SetWalk {
                     Declared block = declared.block(at);
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = emb.propertyMappings().get(i);
-                        subLine(sub, line.subs().get(i), inner.name(), held(block, i), "Embedded", "; distinct"
-                                + " same-named class-typed joins across embedded levels are a roadmap feature.", p);
-                        structural(sub, line.subs().get(i), inner.name(), block, i, p, routes);
+                        subLine(sub, line.subs().get(i), inner.name(), block, i, "Embedded", "; distinct"
+                                + " same-named class-typed joins across embedded levels are a roadmap feature.", p,
+                                routes);
                     }
                 }
             }
@@ -414,9 +460,8 @@ final class SetWalk {
                     Declared splice = spliced.declared();
                     for (int i = 0; i < line.subs().size(); i++) {
                         PropertyMapping sub = referenced.propertyMappings().get(i);
-                        subLine(sub, line.subs().get(i), referenced.className(), held(splice, i), "Inline-embedded",
-                                ".", p);
-                        structural(sub, line.subs().get(i), referenced.className(), splice, i, p, routes);
+                        subLine(sub, line.subs().get(i), referenced.className(), splice, i, "Inline-embedded", ".",
+                                p, routes);
                     }
                     splicing.remove(ie.setId());
                 }
@@ -439,21 +484,23 @@ final class SetWalk {
         return declared == null ? null : declared.held(at);
     }
 
-    /** A line of an embedded block or of a spliced set, as the pipeline takes it: a navigation's slot is its
-     *  property's name, so one the pipeline holds already for another class's property is a gap of lite's.
-     *  {@code line}: what is resolved of it; {@code held}: what the property of {@code inner} it names holds. */
+    /** Line {@code at} of an embedded block or of a spliced set, whose lines map {@code inner}. A navigation's slot is
+     *  its property's name, so one the pipeline holds already for another class's property is a gap of lite's.
+     *  {@code line}: what is resolved of it. */
     private void subLine(PropertyMapping sub, ResolvedSet.Line line, String inner,
-            @com.legend.base.Nullable Held held, String kind, String rest, @com.legend.base.Nullable Pipeline p) {
-        if (p == null) {
-            return;
+            @com.legend.base.Nullable Declared declared, int at, String kind, String rest,
+            @com.legend.base.Nullable Pipeline p, ResolvedSet.Routed routes) {
+        if (p != null) {
+            if (sub instanceof PropertyMapping.Join j && p.aliasToTargetTable.containsKey(j.propertyName())
+                    && !line.unbound() && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
+                unwritten(sub, new NotImplementedException(kind + " sub-PM '" + j.propertyName()
+                        + "' collides with an existing pipeline slot of the same name" + rest + " Mapping="
+                        + md.qualifiedName()));
+                return;
+            }
+            JoinChainEmission.recordNavSlotOwner(p, sub, inner, held(declared, at));
         }
-        if (sub instanceof PropertyMapping.Join j && p.aliasToTargetTable.containsKey(j.propertyName())
-                && !line.unbound() && !inner.equals(p.navSlotOwner.get(j.propertyName()))) {
-            throw new NotImplementedException(kind + " sub-PM '" + j.propertyName()
-                    + "' collides with an existing pipeline slot of the same name" + rest + " Mapping="
-                    + md.qualifiedName());
-        }
-        JoinChainEmission.recordNavSlotOwner(p, sub, inner, held);
+        structural(sub, line, inner, declared, at, p, routes);
     }
 
     /** An Otherwise-embedded line: its fallback's chain, a navigation the pipeline writes under the property's
@@ -484,12 +531,11 @@ final class SetWalk {
         // target is a gap met before the chain, whose joins are names still
         JoinChainEmission.walkChain(p, java.util.Objects.requireNonNull(line.chain()), oe.propertyName(),
                 p == null ? null : navigated(oe.propertyName(), line, declared.held(at)), mainTable, md,
-                routes.properties().contains(oe.propertyName()) || !targetMapped ? FromTable.NO : held(routes));
+                routes.properties().contains(oe.propertyName()) || !targetMapped ? FromTable.NO : FromTable.YES);
         Declared block = declared.block(at);
         for (int i = 0; i < line.subs().size(); i++) {
             PropertyMapping sub = oe.embedded().get(i);
-            subLine(sub, line.subs().get(i), nr.name(), held(block, i), "Otherwise-embedded", ".", p);
-            structural(sub, line.subs().get(i), nr.name(), block, i, p, routes);
+            subLine(sub, line.subs().get(i), nr.name(), block, i, "Otherwise-embedded", ".", p, routes);
         }
     }
 
@@ -501,6 +547,32 @@ final class SetWalk {
     private static boolean enumerated(PropertyMapping pm) {
         return pm instanceof PropertyMapping.EnumeratedColumn || pm instanceof PropertyMapping.EnumeratedExpression
                 || pm instanceof PropertyMapping.JoinTerminalColumn jtc && jtc.enumMapped();
+    }
+
+    /** A line's field ({@link #field}, or a {@code ~groupBy} set's, {@link #groupedField}): its property's refusal
+     *  where lite cannot write its value. */
+    private MappingNormalizer.@com.legend.base.Nullable CtorField bound(PropertyMapping pm, ResolvedSet.Line line,
+            DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
+            @com.legend.base.Nullable Declared declared, int at, @com.legend.base.Nullable Writing w,
+            boolean grouped) {
+        try {
+            return grouped && w != null ? groupedField(pm, line, owner, declared, at, w)
+                    : field(pm, line, stored, owner, declared, at, w);
+        } catch (NotImplementedException gap) {
+            if (w == null) {
+                throw gap;
+            }
+            return new MappingNormalizer.CtorField(pm.propertyName(), new SetNode.Unsupported(gap),
+                    pm instanceof PropertyMapping.LocalProperty);
+        }
+    }
+
+    /** What lite could not write of {@code pm}'s part of the pipeline, raised where its value is written. */
+    private static void requireWritten(PropertyMapping pm, @com.legend.base.Nullable Writing w) {
+        NotImplementedException gap = w == null ? null : w.pipeline().gapOf(pm);
+        if (gap != null) {
+            throw gap;
+        }
     }
 
     /**
@@ -515,6 +587,7 @@ final class SetWalk {
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
             @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
+        requireWritten(pm, w);
         MappingNormalizer.CtorField read = read(pm, line, stored, owner, declared, at, w);
         return read == null ? null : throughBinding(read, line, owner, declared);
     }
@@ -531,6 +604,7 @@ final class SetWalk {
      *  one of its own name, which the typer refuses on it. */
     private MappingNormalizer.CtorField groupedField(PropertyMapping pm, ResolvedSet.Line line, String owner,
             @com.legend.base.Nullable Declared declared, int at, Writing w) {
+        requireWritten(pm, w);
         SetNode read = new SetNode.Read(w.row(),
                 w.pipeline().groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
         return throughBinding(new MappingNormalizer.CtorField(pm.propertyName(), !enumerated(pm) ? read
@@ -684,12 +758,12 @@ final class SetWalk {
                     inner, block, false) ? w : null;
             // a navigation reads the slot pass 1 wrote; to a class no set maps there is no instance to read
             if (into != null && sub instanceof PropertyMapping.Join j && holder.subs().get(i).unbound()) {
-                throw new NotImplementedException("Embedded sub-PM '" + j.propertyName() + "' on '" + property
-                        + "' is a class-typed Join to an UNMAPPED target class \u2014 no instance to bind. Mapping="
-                        + md.qualifiedName());
+                into.pipeline().unwritten(j, new NotImplementedException("Embedded sub-PM '"
+                        + j.propertyName() + "' on '" + property + "' is a class-typed Join to an UNMAPPED target"
+                        + " class \u2014 no instance to bind. Mapping=" + md.qualifiedName()));
             }
-            MappingNormalizer.CtorField cf = field(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
-                    into);
+            MappingNormalizer.CtorField cf = bound(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
+                    into, false);
             if (cf != null) {
                 again = MappingNormalizer.putField(fields, again, subs, sub, cf, block, i);
             }

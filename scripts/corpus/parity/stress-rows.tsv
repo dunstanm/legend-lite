@@ -4785,8 +4785,8 @@ stress::MX_DealSideTree / MX_DealSideTree_suite / expected_rows	same	same		b2-fi
 stress::MX_DeskLoad / MX_DeskLoad_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-projection
 stress::MX_DeskLoadIdle / MX_DeskLoadIdle_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-projection q-query-filter q1-enumeration-literal
 stress::MX_DeskLoadTree / MX_DeskLoadTree_suite / expected_rows	same	same		e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-enumeration-transform q-graph-fetch
-stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-local-property q-projection
-stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur	c5-local-property e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-local-property q-graph-fetch
+stress::MX_LocalProperty / MX_LocalProperty_suite / expected_rows	same	refused	unnamed: execute: property 'localTag' of 'surface::GapTgt' is not supported: MNM local ma	c5-local-property e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-local-property q-projection
+stress::MX_LocalPropertyTree / MX_LocalPropertyTree_suite / expected_rows	same	refused	unnamed: execute: property 'localTag' of 'surface::GapTgt' is not supported: MNM local ma	c5-local-property e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-local-property q-graph-fetch
 stress::MX_OpenTrade / MX_OpenTrade_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-projection
 stress::MX_OpenTradeTop / MX_OpenTradeTop_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-projection
 stress::MX_OpenTradeTree / MX_OpenTradeTree_suite / expected_rows	same	same		b2-filter e2-pure-m2m-src m5-m2m-chained-relational m5-m2m-filter q-graph-fetch

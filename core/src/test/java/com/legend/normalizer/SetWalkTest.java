@@ -375,7 +375,8 @@ class SetWalkTest {
     void anInlineThatReturnsToItsSetIsAGapOfTheQueryAlone() {
         String model = overAFunction("p () Inline[p]");
         assertEquals(List.of(), refusals(model));
-        RuntimeException refused = assertThrows(RuntimeException.class, () -> sql(model));
+        assertEquals("SELECT t0.N AS n, t0.N AS of FROM T AS t0", sql(model, "n: x|$x.n, of: x|$x.p.n"));
+        RuntimeException refused = assertThrows(RuntimeException.class, () -> sql(model, "n: x|$x.p.p.n"));
         assertTrue(refused.getMessage().contains("returns to set 'p'"), refused::toString);
     }
 
