@@ -51,6 +51,11 @@ abstract class DeployedAccessPoints {
 
     abstract DatabaseType type();
 
+    /** What a deployment says of how its history target's tables are kept: nothing, so in the database's own way. */
+    String tables() {
+        return "";
+    }
+
     /** A new, empty database of the test's own. */
     abstract Db database() throws Exception;
 
@@ -224,7 +229,7 @@ abstract class DeployedAccessPoints {
                     [ MARK( NO: BigInt[1], KEY: Varchar(20), MARKED: StrictDate, PRICE: Decimal(12,4), SECTOR: Varchar(20) )
                       pk=[ NO ]; ]
                     Deployment %1$s::On
-                    { deploys: [ %1$s::Desk, %1$s::Fills, %1$s::Marks%5$s ]; history: %1$s::History keep [ appended: all, milestoned: versions ]; }
+                    { deploys: [ %1$s::Desk, %1$s::Fills, %1$s::Marks%5$s ]; history: %1$s::History%8$s keep [ appended: all, milestoned: versions ]; }
 
                     ###DataProduct
                     DataProduct %1$s::Desk
@@ -273,7 +278,7 @@ abstract class DeployedAccessPoints {
                     points.formatted(database.own()).strip(), database.body(), side == null ? "" : ", " + database.own()
                             + "::Side", side == null ? "" : "DataProduct " + database.own() + "::Side { title: 'Side'"
                             + " accessPoints: [ tables ('Its tables') [ " + side.formatted(database.own()).strip()
-                            + " ] ] }", database.group() == null ? "" : database.group() + "."));
+                            + " ] ] }", database.group() == null ? "" : database.group() + ".", tables()));
             this.database = database;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan(deployment()).root()).sql()
                     .target();

@@ -461,6 +461,11 @@ public interface SqlDialect {
         return null;
     }
 
+    /** {@link #batchLanding} in Iceberg tables; null where it is not written yet. */
+    default @com.legend.base.Nullable BatchLanding icebergLanding() {
+        return null;
+    }
+
     /** How this database keeps the views and functions lite deploys on it, written beside its dialect; null where it
      *  is not written yet. */
     default @com.legend.base.Nullable DeployedViews deployedViews() {

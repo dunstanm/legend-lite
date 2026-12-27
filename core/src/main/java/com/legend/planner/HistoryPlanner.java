@@ -51,6 +51,7 @@ import com.legend.sql.dialect.SqlDialect;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -159,7 +160,8 @@ public final class HistoryPlanner {
         }
         IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
+        BatchLanding on = landing(ctx, deployment);
+        boolean straight = !(on instanceof LandingInOneText text) || text.readsIntoATable();
         String group = declared.ingest().datasetGroup();
         String kind = Objects.requireNonNull(Objects.requireNonNull(declared.ingest().readMode()).formatType());
         BatchLanding.Layout layout = kind.equals("CSV") ? WrittenLayout.of(declared) : null;
@@ -167,7 +169,8 @@ public final class HistoryPlanner {
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
-                SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
+                SqlDdl.CreateTable table = on.keeping(Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(),
+                        group), declared.finest(d));
                 DatasetFile file = Objects.requireNonNull(files.get(d.name()));
                 String named = switch (file) {
                     case DatasetFile.Handed handed -> handed.ref().name();
@@ -176,7 +179,7 @@ public final class HistoryPlanner {
                 };
                 Cleaning cleaning = cleaning(d);
                 Map<String, BatchLanding.Written> dates = kind.equals("Parquet") ? Map.of() : WrittenTimes.of(declared, table,
-                        dialect.timestampColumnDigits());
+                        on);
                 BatchLanding.Delivered delivered = layout != null
                         ? new BatchLanding.Delivered.Csv(named, layout, dates, cleaning.trim())
                         : kind.equals("JSON") ? new BatchLanding.Delivered.Json(named, dates, cleaning.trim())
@@ -204,7 +207,7 @@ public final class HistoryPlanner {
                 WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
         ExecutionPlan.Target target = Targets.landing(
                 new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
-        Batch batch = switch (landingOn(connection.databaseType())) {
+        Batch batch = switch (on) {
             case LandingInSteps landing -> new InSteps(delivery, landing, dialect, target);
             case LandingInOneText landing -> new InOneText(delivery, landing, dialect, target, null);
         };
@@ -352,7 +355,8 @@ public final class HistoryPlanner {
                     + mayBeEmpty + " may be empty");
         }
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        InNames names = switch (landingOn(connection.databaseType())) {
+        BatchLanding on = landing(ctx, deployment);
+        InNames names = switch (on) {
             case LandingInSteps steps -> null;
             case LandingInOneText text -> {
                 if (!text.landsViews()) {
@@ -424,7 +428,7 @@ public final class HistoryPlanner {
         }
         Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"), barrier,
                 ignored, List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
-        Batch batch = switch (landingOn(connection.databaseType())) {
+        Batch batch = switch (on) {
             case LandingInSteps steps -> new InSteps(refresh, steps, dialect, target);
             case LandingInOneText text -> new InOneText(refresh, text, dialect, target, names);
         };
@@ -504,8 +508,11 @@ public final class HistoryPlanner {
         private final ConnectionDefinition.DatabaseType type;
         private final SqlDialect dialect;
         private final Places places;
+        private final BatchLanding on;
         final Map<String, Held> held = new LinkedHashMap<>();
         final Map<String, Kept> read = new LinkedHashMap<>();
+        /** The columns kept to the nanosecond ({@link FinestTimes}), by the table they are of as a statement names it. */
+        private final Map<String, Set<String>> finest = new HashMap<>();
         /** The views whose functions read the batches they have not read yet. */
         final Set<String> changes = new LinkedHashSet<>();
 
@@ -518,6 +525,7 @@ public final class HistoryPlanner {
             this.connection = connection;
             this.type = connection.databaseType();
             this.dialect = dialect;
+            this.on = HistoryPlanner.landing(ctx, deployment);
         }
 
         /** {@code view} as a batch lands it, staged in {@code staged}: its function's statement, each dataset read as of
@@ -616,22 +624,24 @@ public final class HistoryPlanner {
             SqlDdl.CreateTable declared;
             List<BatchLanding.Part> laid;
             if (!ctx.isView(d)) {
-                declared = Ddl.createTable(ctx.findOwnTableDefinition(dataset.ingest(), d.name()).orElseThrow(),
-                        of.ingest().datasetGroup());
+                declared = on.keeping(Ddl.createTable(ctx.findOwnTableDefinition(
+                        dataset.ingest(), d.name()).orElseThrow(), of.ingest().datasetGroup()), of.finest(d));
                 laid = laid(declared, change(of, d, false, null), d.storageLayoutClusterColumns());
             } else if (own) {
                 if (dataset.name().equals(view.dataset().name())) {
                     throw new IllegalStateException(view.name() + " reads itself, which is refused before it is landed");
                 }
                 after.add(dataset.name());
+                if (on.keepsFinerTimes()) {
+                    finest.put(table.table(), FinestTimes.of(elsewhere(of, d).table()));
+                }
                 return;
             } else {
-                // another ingest's view: its table is its own function's columns
-                Landing anothers = new Reads(ctx, deployment, dataset.ingest(), connection, dialect, places.blank()).landing(
-                        new IngestDefinition.View(of, d), STAGED, true, new LinkedHashSet<>());
+                Landing anothers = elsewhere(of, d);
                 declared = anothers.table();
                 laid = anothers.laid();
             }
+            finest.put(table.table(), FinestTimes.of(declared));
             boolean milestoned = of.milestoned(d);
             read.putIfAbsent(tableOf(of, d, connection), new Kept(Batch.kept(declared, milestoned), laid, milestoned
                     ? openRows(declared) : null));
@@ -641,10 +651,20 @@ public final class HistoryPlanner {
             }
         }
 
+        /** The view {@code d} of {@code of} as a refresh of its own lands it: its table is its own function's columns. */
+        private Landing elsewhere(IngestDefinition of, Protocol.PIngestDataset d) {
+            return new Reads(ctx, deployment, of.qualifiedName(), connection, dialect, places.blank()).landing(
+                    new IngestDefinition.View(of, d), STAGED, true, new LinkedHashSet<>());
+        }
+
         /** {@code view}'s table ({@link HistoryPlanner#viewTable}), as this refresh's database keeps it. */
         private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
                 boolean milestoned) {
-            return viewTable(view, columns, rows, milestoned, landingOn(type).longestName(), type.toString());
+            Protocol.PIngestDataset d = view.dataset();
+            IngestDefinition.BusinessDates holds = view.ingest().keepsBusinessDates(d) ? view.ingest().businessDatesOfAView(d)
+                    : null;
+            return on.keeping(viewTable(view, columns, rows, milestoned, on.longestName(), type.toString()), FinestTimes.of(
+                    rows, finest).stream().filter(c -> holds == null || !holds.names(c)).collect(Collectors.toSet()));
         }
     }
 
@@ -913,8 +933,7 @@ public final class HistoryPlanner {
         Function<String, SqlDdl.Column> column = name -> table.columns().stream().filter(c -> c.name().equals(name))
                 .findFirst().orElseThrow();
         if (!order.isEmpty()) {
-            return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.kind(c)
-                    == SqlDdl.ColumnType.Kind.TIMESTAMP)).toList();
+            return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.time(c))).toList();
         }
         if (change instanceof Change.Milestoned m && openRows(table).until() != null) {
             // what has no end lies together whatever its partition: it is what the next batch closes
@@ -1063,6 +1082,15 @@ public final class HistoryPlanner {
             bare = ConnectionSpecification.defaultSchema(ConnectionPlans.of(connection).specification());
         }
         return (group == null || group.equalsIgnoreCase(bare) ? d.name() : group + "." + d.name()).toLowerCase(Locale.ROOT);
+    }
+
+    /** How {@code deployment}'s history target lands a batch, in the tables it says it keeps. */
+    static BatchLanding landing(ModelContext ctx, String deployment) {
+        Protocol.PDeploymentTarget history = Objects.requireNonNull(ctx.findDeployment(deployment).orElseThrow().deployment()
+                .history());
+        SqlDialect dialect = Databases.dialect(ctx.findConnection(history.connection()).orElseThrow().databaseType());
+        return Objects.requireNonNull(history.format() == Protocol.PTableFormat.ICEBERG ? dialect.icebergLanding()
+                : dialect.batchLanding());
     }
 
     static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {

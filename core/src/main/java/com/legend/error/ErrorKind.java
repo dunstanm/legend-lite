@@ -139,6 +139,9 @@ public enum ErrorKind implements ErrorCode {
     /** [the table], or [the table, the column, its type]: lite's own, a table a load lands in that was made otherwise. */
     TABLE_NOT_AS_DECLARED(Form.of(1, "the table %1$s has a column the model does not declare"),
             Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
+    /** [the table]: lite's own. */
+    TABLE_NOT_ICEBERG(Form.of(1, "the table %1$s is there already and is no Iceberg table, and its deployment says 'as Iceberg':"
+            + " a table is never turned into one, so give the ingest a dataset group of its own (datasetGroup=...)")),
     /** [the file, the columns]: lite's own. */
     FILE_HEADER_DIFFERS(Form.of(2, "the file '%1$s': its header is not the columns the model declares, in order: %2$s")),
     /** [the file, the column, what it holds]: lite's own. */

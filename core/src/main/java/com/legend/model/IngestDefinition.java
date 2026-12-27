@@ -178,6 +178,25 @@ public record IngestDefinition(String qualifiedName, Protocol.PIngest ingest) im
         return com.legend.protocol.IngestWords.BUSINESS_TEMPORAL.equals(writeModeOf(d));
     }
 
+    /** The columns of {@code d}, a dataset whose columns are written out, that are written {@code Timestamp}, but those that
+     *  say when a row holds: a database that keeps some times to the nanosecond keeps those so, and the others, a
+     *  {@code DateTime} among them, in more years. */
+    public java.util.Set<String> finest(Protocol.PIngestDataset d) {
+        BusinessDates holds = keepsBusinessDates(d) ? businessDates(d) : null;
+        return d.source() instanceof Protocol.PIngestColumns written ? written.columns().stream().filter(c -> (holds == null
+                || !holds.names(c.name())) && TIMESTAMP.equals(typeName(c.type()))).map(TypeExpression.Column::name).collect(
+                        java.util.stream.Collectors.toCollection(java.util.LinkedHashSet::new)) : java.util.Set.of();
+    }
+
+    private static final String TIMESTAMP = "Timestamp";
+
+    /** The type {@code type} names, without the package of the precise ones; null where it names none. */
+    private static @com.legend.base.Nullable String typeName(TypeExpression type) {
+        String name = type instanceof TypeExpression.NameRef n ? n.name() : type instanceof TypeExpression.Generic g ? g.name()
+                : null;
+        return name != null && name.startsWith(PRECISE) ? name.substring(PRECISE.length()) : name;
+    }
+
     /** How a dataset's rows say the dates they hold for. {@code from}: the field that says when one starts, a column of
      *  the dataset, or, where it is {@code ofTheBatch}, a property of the document its delivery gives. {@code thru}: the
      *  column that says where one ends; null where that is worked out, at the next date known. {@code joined}: days on

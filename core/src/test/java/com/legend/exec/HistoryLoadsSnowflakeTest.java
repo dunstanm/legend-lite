@@ -89,12 +89,17 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
 
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
-        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE TABLE");
+        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE " + kinds().getLast());
     }
 
     @Test
     void whoeverMayMakeNoTableWaitsAtABarrier() throws Exception {
         new Views().aWriterWaitsAtABarrier(this::toAWriter);
+    }
+
+    /** What Snowflake calls each kind of table a load has here, the kind it keeps rows in the last. */
+    List<String> kinds() {
+        return List.of("TABLE");
     }
 
     /** The account's one role: what is made is a role's of the database's own from then on, until that one is dropped
@@ -106,13 +111,17 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         account().execute("CREATE DATABASE ROLE " + owner);
         account().execute("GRANT DATABASE ROLE " + owner + " TO ROLE " + role);
         for (String schema : schemas(own)) {
-            account().execute("GRANT OWNERSHIP ON ALL TABLES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            for (String kind : kinds()) {
+                account().execute("GRANT OWNERSHIP ON ALL " + kind + "S IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
+            }
             account().execute("GRANT OWNERSHIP ON ALL STAGES IN SCHEMA " + schema + " TO DATABASE ROLE " + owner);
             account().execute("GRANT OWNERSHIP ON SCHEMA " + schema + " TO DATABASE ROLE " + owner);
             account().execute("GRANT USAGE ON SCHEMA " + schema + " TO ROLE " + role);
             account().execute("GRANT READ ON ALL STAGES IN SCHEMA " + schema + " TO ROLE " + role);
-            account().execute("GRANT " + MAY.get(schema.equals(own) ? "" : schema.substring(own.length() + 1)
-                    .toLowerCase(Locale.ROOT)) + " ON ALL TABLES IN SCHEMA " + schema + " TO ROLE " + role);
+            for (String kind : kinds()) {
+                account().execute("GRANT " + MAY.get(schema.equals(own) ? "" : schema.substring(own.length() + 1)
+                        .toLowerCase(Locale.ROOT)) + " ON ALL " + kind + "S IN SCHEMA " + schema + " TO ROLE " + role);
+            }
         }
         account().execute("REVOKE DATABASE ROLE " + owner + " FROM ROLE " + role);
         return p.database;
@@ -260,8 +269,9 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
     /** {@inheritDoc} Snowflake changes no column's places: its values go into another, which takes its name. */
     @Override
     List<String> widens(String table, String column, String type) {
-        return List.of("ALTER TABLE " + table + " ADD COLUMN wider " + type, "UPDATE " + table + " SET wider = " + column,
-                "ALTER TABLE " + table + " DROP COLUMN " + column, "ALTER TABLE " + table + " RENAME COLUMN wider TO " + column);
+        String change = "ALTER " + kinds().getLast() + " " + table;
+        return List.of(change + " ADD COLUMN wider " + type, "UPDATE " + table + " SET wider = " + column,
+                change + " DROP COLUMN " + column, change + " RENAME COLUMN wider TO " + column);
     }
 
     @Override
@@ -351,7 +361,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         String file = "ID,N,PX,D,AT,HERE,DAY,OK\na,7,1.50,0.1,2026-12-22T09:00:00.5Z,04-Jul-2026 01:05:09 PM,2026-12-22,true\n"
                 + "b,,,,,,,\n";
         assertEquals(List.of("T,1,false,2,2,0,0"), p.load("1", "T", file));
-        p.change("ALTER TABLE t CLUSTER BY (day)");
+        p.change("ALTER " + kinds().getLast() + " t CLUSTER BY (day)");
         assertEquals(List.of("T,2,false,2,2,0,0"), p.load("2", "T", file));
         String said = refused("clustered", () -> p.load("3", "T", file.replace(",7,", ",1.7,")));
         assertTrue(said.contains("a value in its column N is not a whole number"), said);

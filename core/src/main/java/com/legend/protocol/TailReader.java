@@ -638,15 +638,23 @@ final class TailReader {
 
     private static Protocol.PDeploymentTarget deploymentTarget(Fields t) {
         String connection = null;
+        Protocol.PTableFormat format = null;
         List<Protocol.PKeep> keep = null;
         for (String k; (k = t.next()) != null; ) {
             switch (k) {
                 case "connection" -> connection = t.str();
+                case "format" -> {
+                    String word = t.str();
+                    format = Protocol.PTableFormat.of(word);
+                    if (format == null) {
+                        throw Fields.refuse("a table format '" + word + "' (Iceberg)");
+                    }
+                }
                 case "keep" -> keep = t.objects("keep", TailReader::keep);
                 default -> throw t.unknown();
             }
         }
-        return new Protocol.PDeploymentTarget(t.need(connection, "connection"), t.need(keep, "keep"));
+        return new Protocol.PDeploymentTarget(t.need(connection, "connection"), format, t.need(keep, "keep"));
     }
 
     private static Protocol.PKeep keep(Fields k) {

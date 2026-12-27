@@ -895,14 +895,18 @@ test_suite(
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
         # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
+        "//core:deployed_access_points_snowflake_iceberg_test",
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_desk_loads_snowflake_iceberg_test",
         "//core:history_desk_loads_snowflake_test",
         "//core:history_loads_bigquery_test",
         "//core:history_loads_databricks_test",
+        "//core:history_loads_snowflake_iceberg_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_bigquery_test",
         "//core:history_milestoned_loads_databricks_test",
+        "//core:history_milestoned_loads_snowflake_iceberg_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1329,6 +1333,18 @@ test_suite(
     tests = [
         ":cloud_bigquery_history_loads",
         ":cloud_bigquery_history_milestoned",
+    ],
+)
+
+# Snowflake's history loads and its data products' access points again, every table a load keeps an Iceberg one
+test_suite(
+    name = "cloud_snowflake_iceberg",
+    tags = ["manual"],
+    tests = [
+        "//core:deployed_access_points_snowflake_iceberg_test",
+        "//core:history_desk_loads_snowflake_iceberg_test",
+        "//core:history_loads_snowflake_iceberg_test",
+        "//core:history_milestoned_loads_snowflake_iceberg_test",
     ],
 )
 

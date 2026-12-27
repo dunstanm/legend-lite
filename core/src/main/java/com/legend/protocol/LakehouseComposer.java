@@ -51,8 +51,9 @@ final class LakehouseComposer {
     }
 
     private static String target(Protocol.PDeploymentTarget t) {
+        String on = t.connection() + (t.format() == null ? "" : " as " + t.format().word());
         if (t.keep().isEmpty()) {
-            return t.connection();
+            return on;
         }
         List<String> keep = new ArrayList<>();
         for (Protocol.PKeep k : t.keep()) {
@@ -64,7 +65,7 @@ final class LakehouseComposer {
                 case Protocol.PKeepVersions v -> "versions";
             });
         }
-        return t.connection() + " keep [ " + String.join(", ", keep) + " ]";
+        return on + " keep [ " + String.join(", ", keep) + " ]";
     }
 
     static String ingest(Protocol.PIngest g, PureComposer.Style style) {

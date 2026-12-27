@@ -153,6 +153,9 @@ export const RAISE_FORMS: Readonly<Record<string, readonly RaiseForm[]>> = {
     { arity: 1, emptySlot: -1, template: 'the table %1$s has a column the model does not declare', slots: [], shape: 'TEMPLATE' },
     { arity: 3, emptySlot: -1, template: 'the table %1$s has no column %2$s of type %3$s, which the model declares', slots: [], shape: 'TEMPLATE' },
   ],
+  TABLE_NOT_ICEBERG: [
+    { arity: 1, emptySlot: -1, template: 'the table %1$s is there already and is no Iceberg table, and its deployment says \'as Iceberg\': a table is never turned into one, so give the ingest a dataset group of its own (datasetGroup=...)', slots: [], shape: 'TEMPLATE' },
+  ],
   FILE_HEADER_DIFFERS: [
     { arity: 2, emptySlot: -1, template: 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', slots: [], shape: 'TEMPLATE' },
   ],
