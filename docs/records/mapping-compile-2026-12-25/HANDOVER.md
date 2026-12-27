@@ -10,7 +10,7 @@ landed and nothing here is news any more.
 2. `PLAN.md`: its rules, part 1's table, item 1.15's steps.
 3. `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off): part 1's end state, and what it will
    not do. Then `docs/designs/2026-12-23-mapping-compile.md` (signed off, steps 1 and 2): part 2's.
-4. The descriptions of pull requests 601, 628, 633, 662 and 707.
+4. The descriptions of pull requests 601, 628, 633, 662, 707 and 710.
 5. The code, in `core/src/main/java/com/legend/normalizer`: `MappingPrePass` (the load step), `MappingValidation`
    (its rules and the record), `MappingReferences`, `ResolvedMapping` (the record), `SetFrame`, `ResolvedSet`,
    `SetWalk` (the one walk, deciding or building).
@@ -36,7 +36,7 @@ Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc
 | Pull request | Branch | Holds |
 |---|---|---|
 | 707 | `claude/resolved-at-load-views-1798330000` | item 1.16, and the wrong answers it found |
-| to be opened | | item 1.17 |
+| 710 | `claude/resolved-at-load-guard-1798335600` | item 1.17, stacked on 707 |
 
 What each is worth: `PLAN.md`, "Each pull request by itself".
 
