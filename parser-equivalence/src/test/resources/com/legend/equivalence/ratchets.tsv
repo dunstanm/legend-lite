@@ -327,6 +327,8 @@ own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationT
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityRuleRunTest.java	11
+
 own_corpus.matched:src/test/java/com/legend/integration/DatePartMappingIntegrationTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/integration/DayOfWeekDatesIntegrationTest.java	5
@@ -675,6 +677,8 @@ own_corpus.matched:src/test/java/com/legend/planner/QueryDoorTest.java	8
 
 own_corpus.matched:src/test/java/com/legend/planner/QueryParametersTest.java	1
 
+own_corpus.matched:src/test/java/com/legend/planner/RuleCheckTest.java	13
+
 own_corpus.matched:src/test/java/com/legend/planner/SnapCopyTransactionTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/planner/TypeToStringTest.java	1
@@ -752,6 +756,8 @@ own_corpus.matched:src/test/java/com/legend/resolver/ValueMapPlacementTest.java	
 own_corpus.matched:src/test/java/com/legend/server/ArrowScorecardTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/server/BusyTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/server/CheckCommandTest.java	6
 
 own_corpus.matched:src/test/java/com/legend/server/ConnectionIsolationTest.java	10
 

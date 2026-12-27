@@ -13,7 +13,7 @@ import type { QueryColumn } from '../relation-type.ts';
 import type { PureModelContext } from './wire.ts';
 import type {
   DeploymentCommand, FileLoadRequest, HostOperation, IngestPlans, IngestPlansRequest, PlannedCommand, ProjectDataStatements,
-  RemoteMountRequest,
+  RemoteMountRequest, RuleAsked, RuleQuery,
   SnapCopyRequest, SnapStreamRequest, SynthesizeRequest,
 } from '../requests.ts';
 import { allFromPlan, fromPlan, planFromAnswer, plannedProjectData, type PlannedSql, type PlanText } from '../planned-sql.ts';
@@ -146,6 +146,15 @@ export class WasmGrammar {
   async deploymentPlan(model: string, deployment: string, command: DeploymentCommand): Promise<PlannedCommand> {
     const answer = await this.operate('deploymentPlan', { model, deployment, command });
     return { plan: planOf(answer), next: (fromJson(answer) as Pick<PlannedCommand, 'next'>).next };
+  }
+
+  /** `rule/query`: a data quality rule as the query that answers it. Asked while this planner holds the model, as
+   *  `projectData` is, since the query is planned on it next. */
+  async ruleQuery(model: string, asked: RuleAsked): Promise<RuleQuery> {
+    return this.#withHeld(model, async () => {
+      const answer = fromJson(await this.operate('ruleQuery', { model, ...asked })) as RuleQuery;
+      return { ...answer, query: readLambda(answer.query) };
+    });
   }
 
   /** The lines of a file that a runner is about to send, checked (planner-sources.ts FileLinesCheck). */

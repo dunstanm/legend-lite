@@ -72,6 +72,7 @@ sharedCases("the page's runner on lite's warehouse", () => planner, async () => 
   const on = await as('alice', empty());
   return {
     command: (deployment, command) => runsOnWarehouse(on, planner).deploymentRun(MODEL, deployment, command),
+    runs: runsOnWarehouse(on, planner),
     run: (plan, files) => runOnWarehouse(on, planner, plan, files),
     rows: (sql) => rows(on, sql),
     kept,

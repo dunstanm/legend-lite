@@ -22,5 +22,7 @@ public enum LakehouseFeature {
     /** Step 3: an access point deployed as a view, or as a function where it takes parameters. */
     VIEWS_AND_FUNCTIONS,
     /** Step 4. */
-    MATERIALIZED_VIEWS
+    MATERIALIZED_VIEWS,
+    /** Step 7: a data quality rule run. */
+    DATA_QUALITY
 }
