@@ -53,6 +53,11 @@ export function ofDecimals(type: string): boolean {
   return TYPE_FACTS[type]?.plain === 'Decimal';
 }
 
+/** Whether a query's column is of Numbers, whatever the query: each cell is a whole number, a decimal or a double. */
+export function ofNumbers(type: string): boolean {
+  return TYPE_FACTS[type]?.plain === 'Number';
+}
+
 export function isTemporal(type: string | undefined): boolean {
   return familyOf(type) === 'temporal';
 }
