@@ -8,6 +8,7 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.protocol.TypeExpression;
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
 
@@ -30,7 +31,7 @@ record Held(@Nullable String cls, @Nullable String kind, boolean primitive, bool
         for (String name : Type.Primitive.byFqn().keySet()) {
             held.put(name, new Held(null, platformName(name), true, false));
         }
-        return held;
+        return Collections.unmodifiableMap(held);
     }
 
     static Held of(@Nullable TypeExpression type, ModelBuilder model) {
