@@ -925,6 +925,11 @@ public final class DeploymentPlanner {
             if (!paired(c.get(), "live target")) {
                 return null;
             }
+            if (live.format() != null) {
+                problems.add(where + "'s live target " + live.connection() + " says as " + live.format().word() + ": a live"
+                        + " target keeps what is asked now in tables of its own, and a history target alone keeps them so");
+                return null;
+            }
             Target target = targetOf(c.get());
             if (target == null) {
                 problems.add(where + "'s live target " + live.connection() + " is a " + c.get().databaseType()
@@ -962,6 +967,12 @@ public final class DeploymentPlanner {
             if (!HistoryPlanner.landsOn(c.get().databaseType())) {
                 problems.add(where + "'s " + target + " is a " + c.get().databaseType() + " connection, on which lite"
                         + " keeps no history yet");
+                return null;
+            }
+            if (history.format() == Protocol.PTableFormat.ICEBERG
+                    && com.legend.database.Databases.dialect(c.get().databaseType()).icebergLanding() == null) {
+                problems.add(where + "'s " + target + " says as " + history.format().word() + ", and is a "
+                        + c.get().databaseType() + " connection: lite keeps Iceberg tables on Snowflake alone so far");
                 return null;
             }
             if (inMemory(ConnectionPlans.of(c.get()).specification(), c.get().databaseType())) {

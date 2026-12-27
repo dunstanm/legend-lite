@@ -348,6 +348,12 @@ bucket is in the model, the plan or legend-lite. It is looked for in the schema 
 says another (`@OPS.LANDING/...`). A file in a public bucket is named by its own address (`s3://bucket/trades.csv`). Such a
 load needs a `--request`.
 
+On Snowflake the tables can be Iceberg ones, which other programs read too: the deployment says
+`history: trades::Snowflake as Iceberg;`, and nothing else changes. They are in Snowflake's own
+catalog, in the storage the database or the account names, else Snowflake's own. A text there has no length to be held to,
+and a `Timestamp` keeps nanoseconds from 1677 to April 2262, a `DateTime` microseconds and any year. A table that is there
+already is not turned into one: give the ingest a dataset group of its own.
+
 Whoever runs the lakehouse makes the tables, by the first load of each ingest. The people who load after that need no right to
 make anything: `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them.
 

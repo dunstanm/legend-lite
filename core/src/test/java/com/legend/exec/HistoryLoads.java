@@ -120,6 +120,11 @@ abstract class HistoryLoads {
         return said.replaceAll("dbfs:/FileStore/" + OWN + "\\w+/", "").replaceAll("(?i)" + OWN + "[0-9a-f]+[._]", "");
     }
 
+    /** What a deployment says of how its history target's tables are kept: nothing, so in the database's own way. */
+    String tables() {
+        return "";
+    }
+
     @AfterEach
     void letGo() {
         Sessions.releaseKeptFiles();
@@ -161,7 +166,7 @@ abstract class HistoryLoads {
                     ###Lakehouse
                     %s
                     Deployment t::Deployed
-                    { deploys: [ %s ]; history: t::History keep [ appended: all, milestoned: versions ]; }
+                    { deploys: [ %s ]; history: t::History%s keep [ appended: all, milestoned: versions ]; }
 
                     ###Relational
                     Database t::DB ( )
@@ -171,7 +176,7 @@ abstract class HistoryLoads {
                     %s
                     """.formatted(ingests.stream().map(i -> "Ingest " + i.tagged() + i.name() + " " + i.lands() + " " + database.placed(
                             i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
-                                    Collectors.joining(", ")), database.body(), more));
+                                    Collectors.joining(", ")), tables(), database.body(), more));
             this.database = database;
             this.ingest = ingests.getFirst().name();
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
@@ -1007,12 +1012,12 @@ abstract class HistoryLoads {
                 + "1,2026-12-22,2026-12-22\n"
                 + "2,2026-12-22,2026-12-22 09:00:00.123456000\n"
                 + "3,2026-01-02,2026-12-22T09:00:00.5-05:00\n"
-                + "4,9999-12-31,9999-12-31 23:59:59." + "9".repeat(digits()) + "\n"
+                + "4,9999-12-31," + lastTime() + "\n"
                 + "5,0001-01-01,2026-12-22 09:00:00Z\n"
                 + "6,2026-12-22,2026-12-22 09:00+0530\n"
                 + "7,2026-12-22,2026-12-22T09:00:01+01\n"));
         assertEquals(List.of("1,2026-12-22,2026-12-22 00:00:00", "2,2026-12-22,2026-12-22 09:00:00.123456",
-                "3,2026-01-02,2026-12-22 14:00:00.5", "4,9999-12-31,9999-12-31 23:59:59." + "9".repeat(digits()),
+                "3,2026-01-02,2026-12-22 14:00:00.5", "4,9999-12-31," + lastTime(),
                 "5,0001-01-01,2026-12-22 09:00:00", "6,2026-12-22,2026-12-22 03:30:00", "7,2026-12-22,2026-12-22 08:00:01"),
                 p.rows(DATED));
         // a key is the time it says, not the text that says it
@@ -1023,6 +1028,26 @@ abstract class HistoryLoads {
     /** How many digits of a second a time keeps here. */
     int digits() {
         return Databases.dialect(type()).timestampColumnDigits();
+    }
+
+    /** The first time a {@code Timestamp} column keeps here. */
+    String firstTime() {
+        return "0001-01-01 00:00:00";
+    }
+
+    /** The last time a {@code Timestamp} column keeps here. */
+    String lastTime() {
+        return "9999-12-31 23:59:59." + "9".repeat(digits());
+    }
+
+    /** What a {@code Timestamp} column keeps, as a refusal of any other time says it. */
+    String timesKept() {
+        return "a time of the years 1 to 9999";
+    }
+
+    /** The type of a column that keeps a time of every year from 1 to 9999. */
+    String ofEveryYear() {
+        return "Timestamp";
     }
 
     private static final String DATED = "SELECT id, CAST(t.day AS VARCHAR), CAST(t.at AS VARCHAR) FROM t ORDER BY id";
@@ -1287,6 +1312,11 @@ abstract class HistoryLoads {
     @Test
     void aTextLongerThanItsColumnIsRefused() throws Exception {
         Project p = new Project(database(), "t::One", "[ T( ID: Varchar(3) ) pk=[ ID ]; ]");
+        if (!holdsATextToItsLength()) {
+            p.load(null, "T", "ID\nabcd\nabc   \n");
+            assertEquals(List.of("abc   ,6", "abcd,4"), p.rows("SELECT id, length(id) FROM t").stream().sorted().toList());
+            return;
+        }
         refused(p, "ID", List.of("abcd", "abc ", "abc   ", "éèêë").stream().collect(Collectors.toMap(text -> text, text ->
                 "a text in its column ID has more than 3 characters")));
         p.load(null, "T", "ID\nabc\néèê\nab \n");
@@ -1381,8 +1411,8 @@ abstract class HistoryLoads {
 
         // a time in each unit a file keeps one in, with its zone and without, at the ends of what the unit holds or of
         // the years a column keeps; and a whole number written as a decimal of no digits past the point
-        Project times = new Project(database, "t::Times", "Parquet", "[ TIMES( ID: BigInt[1], N: BigInt, MS: Timestamp,"
-                + " US: Timestamp, NS: Timestamp, USZ: Timestamp, NSZ: Timestamp ); ]");
+        Project times = new Project(database, "t::Times", "Parquet", "[ TIMES( ID: BigInt[1], N: BigInt, MS: %1$s,"
+                .formatted(ofEveryYear()) + " US: %1$s, NS: Timestamp, USZ: %1$s, NSZ: Timestamp ); ]".formatted(ofEveryYear()));
         assertEquals(List.of("TIMES,1,false,3,3,0,0"), times.loadFile("TIMES", parquet("times")));
         assertEquals(List.of("1,100000000000000000,9999-12-31 23:59:59.999,9999-12-31 23:59:59.999999,"
                 + "2262-04-11 23:47:16.854775,9999-12-31 23:59:59.999999,2262-04-11 23:47:16.854775",
@@ -1410,10 +1440,12 @@ abstract class HistoryLoads {
         files.put("raw-bytes", " has no column ID that holds a text, which the model declares");
         files.put("no-type-text", " has no column DOC that holds a text, which the model declares");
         files.put("too-large", ": a value in its column I is not a whole number the column holds");
-        files.put("too-long", ": a text in its column ID has more than 20 characters");
+        if (holdsATextToItsLength()) {
+            files.put("too-long", ": a text in its column ID has more than 20 characters");
+        }
         files.put("no-document", ": a value in its column DOC is not written as a JSON document");
         files.put("year-10000", ": a value in its column DAY is not written as a date of the years 1 to 9999");
-        files.put("time-10000", ": a value in its column SEEN is not written as a time of the years 1 to 9999");
+        files.put("time-10000", ": a value in its column SEEN is not written as " + timesKept());
         if (digits() < 9) {
             files.put("nanoseconds", ": a value in its column SEEN is not written as a time of at most six digits of a second");
             files.put("nanoseconds-utc", ": a value in its column AT is not written as a time of at most six digits of a second");
@@ -1600,7 +1632,9 @@ abstract class HistoryLoads {
         files.put("{\"ID\":\"a\",\"Free Text\":5}", ": a value in its column Free Text is not written as a text in quotes");
         files.put("{\"ID\":\"a\",\"Free Text\":true}", ": a value in its column Free Text is not written as a text in quotes");
         files.put("{\"ID\":5}", ": a value in its column ID is not written as a text in quotes");
-        files.put("{\"ID\":\"" + "a".repeat(21) + "\"}", ": a text in its column ID has more than 20 characters");
+        if (holdsATextToItsLength()) {
+            files.put("{\"ID\":\"" + "a".repeat(21) + "\"}", ": a text in its column ID has more than 20 characters");
+        }
         files.put("{\"ID\":\"a\",\"DAY\":\"22/12/2026\"}", ": a value in its column DAY is not written as yyyy-MM-dd");
         files.put("{\"ID\":\"a\",\"DAY\":20261222}", ": a value in its column DAY is not written as yyyy-MM-dd");
         files.put("{\"ID\":\"a\",\"AT\":1798000000}", ": a value in its column AT is not written as yyyy-MM-dd HH:mm:ss, with");
@@ -1838,8 +1872,10 @@ abstract class HistoryLoads {
         assertEquals(List.of("HEADS,1,false,2,2,0,0"), leading.load(null, "HEADS", file.replace(" ab ", " ab")
                 .replace("abc   ", "  abc")));
         assertEquals(List.of("[ab],[x y\t],1", "[abc],[-],2"), leading.rows(rows.formatted("heads")));
-        String said = refused("a text too long once trimmed", () -> both.load(null, "ENDS", "ID,NAME,N\n abcd ,x,3\n"));
-        assertTrue(names(said, "ENDS") && said.contains("ID"), said);
+        if (holdsATextToItsLength()) {
+            String said = refused("a text too long once trimmed", () -> both.load(null, "ENDS", "ID,NAME,N\n abcd ,x,3\n"));
+            assertTrue(names(said, "ENDS") && said.contains("ID"), said);
+        }
         if (readsParquet()) {
             Project typed = new Project(database, "t::Typed", "Parquet", cleaned("TYPED( ID: Varchar(3)[1], NAME: String,"
                     + " N: BigInt )", "TrimLeadingWhitespace, TrimTrailingWhitespace"));
@@ -2055,6 +2091,11 @@ abstract class HistoryLoads {
 
     /** Whether the reader lands a carriage return inside a value in quotes as it is written. */
     boolean keepsACarriageReturnInAValue() {
+        return true;
+    }
+
+    /** Whether a text longer than its column says is refused as it loads: a table that gives a text no length takes it. */
+    boolean holdsATextToItsLength() {
         return true;
     }
 

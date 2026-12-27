@@ -130,6 +130,52 @@ class HistoryPlannerTest {
         }
     }
 
+    /** A Snowflake target may keep its tables as Iceberg ones, and no other database's: each table a load keeps is made so,
+     *  its batches' record among them, and what a load keeps to itself is not. */
+    @Test
+    void whoKeepsIcebergTables() {
+        String open = " as Iceberg";
+        for (String on : List.of("t::File", "t::Server", "t::Billed", "t::Bricks")) {
+            assertTrue(problems(appended(TRADES), on + open).stream().anyMatch(p -> p.contains("history target " + on
+                    + " says as Iceberg, and is a ") && p.endsWith("lite keeps Iceberg tables on Snowflake alone so far")),
+                    problems(appended(TRADES), on + open).toString());
+        }
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, UNTIL: DateTime, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(appended(dated), "t::Cloud" + open));
+        String made = "(ID VARCHAR NOT NULL, QTY INTEGER NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, DOC VARIANT"
+                + " NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL) CATALOG = 'SNOWFLAKE' ICEBERG_VERSION = 3";
+        String kept = statements(load(model(appended(dated), "t::Trades", "t::Cloud" + open), "a", Set.of())).replace("\"", "");
+        assertTrue(kept.contains("Create Iceberg Table if not exists TRADES" + made), kept);
+        assertEquals(2, times("Create Iceberg Table ", kept), kept);
+        assertTrue(kept.contains("Create Iceberg Table if not exists BATCH_METADATA("), kept);
+        assertTrue(!statements(load(model(appended(dated), "t::Trades", "t::Cloud"), "a", Set.of())).contains("Iceberg"));
+    }
+
+    /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another
+     *  view, and every other time, its rows' own dates among them, in the years a {@code DateTime} has. */
+    @Test
+    void aViewsTimesAreKeptAsWhatTheyAreReadFrom() {
+        String ingests = appended("TRADES( ID: Varchar(20)[1], SEEN: Timestamp, UNTIL: DateTime ) pk=[ ID ];") + """
+
+                Ingest t::Views
+                [
+                  NEWEST( |#I{t::Views.EACH}#->latest()->groupBy(~[ID], ~[LAST: r|$r.AT:y|$y->max(), ENDS: r|$r.UNTIL:y|$y->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
+                  EACH( |#I{t::Trades.TRADES}#->join(#I{t::Trades.TRADES}#->select(~[ID, SEEN])->rename(~ID, ~TOLD)->rename(~SEEN, ~ALSO),
+                      JoinKind.LEFT, {a, b|$a.ID == $b.TOLD && $a.UNTIL == $b.ALSO})->extend(~[AT: r|if($r.ALSO->isEmpty(), |$r.SEEN, |$r.ALSO->toOne()->adjust(1, DurationUnit.DAYS))])
+                      ->select(~[ID, AT, UNTIL]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  DATED( |#I{t::Trades.TRADES}#->select(~[ID, SEEN]) )
+                    pk=[ ID ] businessTemporalField=SEEN writeMode=BatchMilestonedBusinessTemporal;
+                ]""";
+        String kept = statements(HistoryPlanner.refresh(model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg"), "t::D",
+                "t::Views", Set.of())).replace("\"", "");
+        for (String table : List.of("EACH(ID VARCHAR NOT NULL, AT TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, ",
+                "NEWEST(ID VARCHAR NOT NULL, LAST TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, ",
+                "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)")) {
+            assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
+        }
+    }
+
     /** Rows that say the dates they hold for: on DuckDB, Postgres and Snowflake. */
     @Test
     void whoKeepsBusinessDates() {

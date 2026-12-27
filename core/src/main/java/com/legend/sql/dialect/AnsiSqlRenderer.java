@@ -3008,7 +3008,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case com.legend.sql.SqlDdl.CreateTable ct -> {
                 // a TEMPORARY table: the one ANSI spelling every target here accepts
                 // (H2: CREATE [LOCAL] TEMPORARY TABLE; DuckDB: CREATE TEMPORARY TABLE)
-                StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : "Create Table ")
+                StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : ddlMakesTable())
                         .append(ct.ifNotExists() ? "if not exists " : "")
                         .append(ddlQualified(ct.schema(), ct.table(), ct.quoting())).append("(")
                         .append(ddlColumns(ct.columns()));
@@ -3066,6 +3066,11 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  creation does more than create writes its own (Snowflake's moves the session into the new schema). */
     protected String createSchema(com.legend.sql.SqlDdl.CreateSchema cs) {
         return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + storedName(cs.schema(), cs.quoted()) + ";";
+    }
+
+    /** The words that make a table of the database's own, before its name. */
+    protected String ddlMakesTable() {
+        return "Create Table ";
     }
 
     /** What a CREATE TABLE writes after its columns, before its ';': nothing here (a dialect whose database needs a

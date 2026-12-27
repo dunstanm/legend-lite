@@ -478,6 +478,10 @@ final class TailEmitter {
     private static void deploymentTarget(StringBuilder b, Protocol.PDeploymentTarget t) {
         b.append("{\"connection\":");
         ProtocolEmitter.str(b, t.connection());
+        if (t.format() != null) {
+            b.append(",\"format\":");
+            ProtocolEmitter.str(b, t.format().word());
+        }
         b.append(",\"keep\":[");
         for (int i = 0; i < t.keep().size(); i++) {
             Protocol.PKeep k = t.keep().get(i);

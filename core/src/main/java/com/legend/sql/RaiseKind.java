@@ -77,6 +77,8 @@ public enum RaiseKind {
     /** A table a load lands in whose columns are not the model's. Operands: the table, the declared column it has not
      *  and that column's type; the table alone where it has a column the model does not declare. */
     TABLE_NOT_AS_DECLARED,
+    /** A table a load would keep as an Iceberg one that is there already and is none. Operand: the table. */
+    TABLE_NOT_ICEBERG,
     /** A delivered file whose header is not its dataset's columns. Operands: the file, those columns. */
     FILE_HEADER_DIFFERS,
     /** A delivered file that has not one of its dataset's columns by its name, or has it holding another kind of value.
