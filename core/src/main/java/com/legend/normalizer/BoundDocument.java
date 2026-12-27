@@ -41,8 +41,24 @@ final class BoundDocument {
         if (binding == null || !model.isJsonBinding(binding)) {
             return null;
         }
-        ClassDefinition.PropertyDefinition p = model.knowledge().propertyDef(
-                model.knowledge().lineage(owner).get(0), property);
+        return readClass(model.knowledge().propertyDef(model.knowledge().lineage(owner).get(0), property), model);
+    }
+
+    /** The same of line {@code at} of a run of lines of {@code owner}; {@code declared}: what {@code owner}
+     *  declares of them, null where the model has no such class. */
+    static @com.legend.base.Nullable String readClass(String owner, @com.legend.base.Nullable Declared declared,
+            int at, @com.legend.base.Nullable String binding, ModelBuilder model) {
+        if (binding == null || !model.isJsonBinding(binding)) {
+            return null;
+        }
+        if (declared == null) {
+            throw new IllegalStateException("class unresolved on a hierarchy walk (a real model gap): " + owner);
+        }
+        return readClass(declared.stored(at), model);
+    }
+
+    private static @com.legend.base.Nullable String readClass(
+            ClassDefinition.@com.legend.base.Nullable PropertyDefinition p, ModelBuilder model) {
         return p != null && toOne(p) && p.type() instanceof TypeExpression.NameRef type
                 && model.findClass(type.name()).isPresent()
                 && !keys(type.name(), new SetNode.Text(""), new HashSet<>(), model).isEmpty() ? type.name() : null;

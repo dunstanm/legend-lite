@@ -116,7 +116,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     /** Element ids in REGISTRATION order across every {@link #add} batch
      * &mdash; the iteration order the accessors publish ("ingest order"),
      * independent of when a name was first interned as a reference. */
-    private final java.util.LinkedHashSet<Integer> elementOrder = new java.util.LinkedHashSet<>();
+    private final ElementOrder elementOrder = new ElementOrder();
     /** Ids taken in the shared packageable-element namespace across batches
      * &mdash; a second registration is a duplicate (D6b). */
     private final java.util.Set<Integer> registeredElements = new java.util.HashSet<>();
@@ -339,7 +339,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
 
     /** Every element's path, in registration order, the boot layer's among them where it joined this index. */
     public Stream<String> elementPaths() {
-        return elementOrder.stream().map(symbols::nameOf);
+        return elementOrder.ids().mapToObj(symbols::nameOf);
     }
 
     /**
@@ -1754,20 +1754,25 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
     // ====================================================================
 
     private <T> Stream<T> inOrder(ArrayList<T> slots) {
-        return elementOrder.stream().map(id -> idGet(slots, id)).filter(Objects::nonNull);
+        return elementOrder.ids().mapToObj(id -> idGet(slots, id)).filter(Objects::nonNull);
     }
 
     /** Whether {@code fqn} names a REGISTERED element of this model — the
      * symbol table's id and the registration order, no scan (the name
      * resolver's existence question, asked per candidate name). */
     public boolean hasElement(String fqn) {
-        int id = symbols.resolveId(fqn);
-        return id >= 0 && elementOrder.contains(id);
+        return elementOrder.contains(symbols.resolveId(fqn));
     }
 
     /** All {@link ClassDefinition}s in ingest order. Sparse slots filtered out. */
     public Stream<ClassDefinition> classes() {
         return inOrder(classes);
+    }
+
+    /** Those of {@code names} that are classes of this model, in the order {@link #classes()} gives them. */
+    public Stream<String> classesInOrder(java.util.Collection<String> names) {
+        return elementOrder.inOrder(names.stream().mapToInt(symbols::resolveId)
+                .filter(id -> idGet(classes, id) != null)).mapToObj(symbols::nameOf);
     }
 
     /** All {@link AssociationDefinition}s in ingest order. */

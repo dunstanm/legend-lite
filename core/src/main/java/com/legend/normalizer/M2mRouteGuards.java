@@ -120,8 +120,7 @@ final class M2mRouteGuards {
     static com.legend.model.SetNode.Bound localField(
             com.legend.model.ClassMapping.Pure.PropertyBinding pb,
             com.legend.model.@com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md,
-            com.legend.compiler.ModelBuilder model, boolean collides) {
+            ResolvedMapping md, boolean collides) {
         if (tgt != null && collides) {
             // a gap of lite's, refused when a query needs the class (legend-engine 4.145.0 compiles such a model:
             // the normalizer on demand, 2026-12-16)

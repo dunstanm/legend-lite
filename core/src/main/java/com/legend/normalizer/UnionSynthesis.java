@@ -21,7 +21,6 @@ import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
 import java.util.ArrayDeque;
 import java.util.ArrayList;
-import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
@@ -171,17 +170,16 @@ final class UnionSynthesis {
             String ownerCls, ResolvedMapping md, ModelBuilder model,
             Map<String, List<PropertyMapping.Join>> routedByProp,
             Map<String, String> ownerByProp) {
-        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, new HashMap<>(), ownerByProp,
-                new LinkedHashSet<>());
+        collectRoutedJoins(pms, ownerCls, md, model, routedByProp, ownerByProp, new LinkedHashSet<>());
     }
 
-    /** {@code unnamed}: the lines that name no set, by {@link #ownedProperty}. {@code splicing}: the Inline embedded
+    /** {@code splicing}: the Inline embedded
      * set ids being descended right now — the one way this walk can recurse (set a splices set b splices
      * set a); re-entry is a model error, never a StackOverflowError
      * (audit 2026-09-15 P0-3). */
-    static void collectRoutedJoins(List<PropertyMapping> pms,
+    private static void collectRoutedJoins(List<PropertyMapping> pms,
             String ownerCls, ResolvedMapping md, ModelBuilder model,
-            Map<String, List<PropertyMapping.Join>> routedByProp, Map<String, List<PropertyMapping.Join>> unnamed,
+            Map<String, List<PropertyMapping.Join>> routedByProp,
             Map<String, String> ownerByProp, Set<String> splicing) {
         for (PropertyMapping pm : pms) {
             switch (pm) {
@@ -190,14 +188,12 @@ final class UnionSynthesis {
                             k -> new ArrayList<>()).add(j);
                     recordOwner(ownerByProp, j.propertyName(), ownerCls, md);
                 }
-                case PropertyMapping.Join j -> unnamed.computeIfAbsent(ownedProperty(ownerCls, j.propertyName()),
-                        k -> new ArrayList<>()).add(j);
                 case PropertyMapping.Embedded emb -> {
                     String inner = embeddedOwner(ownerCls,
                             emb.propertyName(), model);
                     if (inner != null) {
                         collectRoutedJoins(emb.propertyMappings(), inner,
-                                md, model, routedByProp, unnamed, ownerByProp, splicing);
+                                md, model, routedByProp, ownerByProp, splicing);
                     }
                 }
                 case PropertyMapping.OtherwiseEmbedded oe -> {
@@ -214,7 +210,7 @@ final class UnionSynthesis {
                             oe.propertyName(), model);
                     if (inner != null) {
                         collectRoutedJoins(oe.embedded(), inner, md, model,
-                                routedByProp, unnamed, ownerByProp, splicing);
+                                routedByProp, ownerByProp, splicing);
                     }
                 }
                 case PropertyMapping.InlineEmbedded ie -> {
@@ -233,7 +229,7 @@ final class UnionSynthesis {
                                             ie.setId())) {
                                 collectRoutedJoins(r2.propertyMappings(),
                                         r2.className(), md, model,
-                                        routedByProp, unnamed, ownerByProp, splicing);
+                                        routedByProp, ownerByProp, splicing);
                                 break;
                             }
                         }
@@ -243,15 +239,11 @@ final class UnionSynthesis {
                 }
                 case PropertyMapping.LocalProperty lp ->
                         collectRoutedJoins(List.of(lp.body()), ownerCls,
-                                md, model, routedByProp, unnamed, ownerByProp, splicing);
+                                md, model, routedByProp, ownerByProp, splicing);
                 default -> {
                 }
             }
         }
-    }
-
-    private static String ownedProperty(String ownerCls, String prop) {
-        return ownerCls + "." + prop;
     }
 
     /** The owner class a routed property name resolves against — a fact
@@ -267,12 +259,14 @@ final class UnionSynthesis {
             ownerByProp.put(prop, ownerCls);
         } else if (!prior.equals(ownerCls)) {
             // a gap of lite's, refused when a query needs it (the normalizer on demand, 2026-12-16)
-            throw new NotImplementedException(
-                    "property '" + prop + "' is routed under two owners, '" + prior
-                    + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
-                    + " by property name, so the mapping cannot be normalized; mapping="
-                    + md.qualifiedName());
+            throw new NotImplementedException(routedUnderTwoOwners(prop, prior, ownerCls, md.qualifiedName()));
         }
+    }
+
+    static String routedUnderTwoOwners(String prop, String prior, String ownerCls, String mapping) {
+        return "property '" + prop + "' is routed under two owners, '" + prior
+                + "' and '" + ownerCls + "', in one class mapping; routes are keyed"
+                + " by property name, so the mapping cannot be normalized; mapping=" + mapping;
     }
 
     private static @com.legend.base.Nullable String embeddedOwner(String ownerCls,
@@ -284,50 +278,16 @@ final class UnionSynthesis {
                 && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
     }
 
-    /** {@code rcm} with the lines a query reads: of a property's several lines, one of which goes to the root set of the
-     *  property's class, a line to a subclass's set is never read (R-target,
-     *  docs/LEG2_STACK_AUDIT_2026_09_14.md). Every stage of the set's synthesis sees what is left and nothing else. */
-    static ClassMapping.Relational readLines(ResolvedMapping md, ClassMapping.Relational rcm, ModelBuilder model) {
-        List<PropertyMapping> read = readLines(md, rcm.propertyMappings(), rcm.className(), model);
-        return read.equals(rcm.propertyMappings()) ? rcm : new ClassMapping.Relational(rcm.className(), rcm.setId(),
-                rcm.extendsSetId(), rcm.root(), rcm.mainTable(), rcm.filter(), rcm.distinct(), rcm.groupBy(),
-                rcm.primaryKey(), read, rcm.propertyTargetSets(), rcm.aggregation());
-    }
-
-    /** One block's lines: the set's own, or an embedded property's. */
-    private static List<PropertyMapping> readLines(ResolvedMapping md, List<PropertyMapping> lines, String ownerCls,
+    /** The class line {@code at}'s property is declared to hold, where the model has it; else null. */
+    static @com.legend.base.Nullable String classOf(@com.legend.base.Nullable Declared declared, int at,
             ModelBuilder model) {
-        Map<String, String> rootRead = new HashMap<>();
-        for (PropertyMapping pm : lines) {
-            String target = pm instanceof PropertyMapping.Join j ? embeddedOwner(ownerCls, j.propertyName(), model) : null;
-            if (target != null && md.unionOf(target) == null && md.inheritanceOf(target) == null
-                    && toRootOf(md, target, (PropertyMapping.Join) pm)) {
-                rootRead.put(pm.propertyName(), target);
-            }
-        }
-        List<PropertyMapping> out = new ArrayList<>(lines.size());
-        for (PropertyMapping pm : lines) {
-            String target = rootRead.get(pm.propertyName());
-            if (target != null && pm instanceof PropertyMapping.Join j
-                    && md.set(j.targetSetId()) instanceof ClassMapping named && !named.className().equals(target)) {
-                continue;
-            }
-            String inner = pm instanceof PropertyMapping.Embedded || pm instanceof PropertyMapping.OtherwiseEmbedded
-                    ? embeddedOwner(ownerCls, pm.propertyName(), model) : null;
-            out.add(inner == null ? pm : switch (pm) {
-                case PropertyMapping.Embedded e -> new PropertyMapping.Embedded(e.propertyName(),
-                        readLines(md, e.propertyMappings(), inner, model), e.primaryKey());
-                case PropertyMapping.OtherwiseEmbedded oe -> new PropertyMapping.OtherwiseEmbedded(oe.propertyName(),
-                        readLines(md, oe.embedded(), inner, model), oe.fallbackSetId(), oe.fallback());
-                default -> pm;
-            });
-        }
-        return out;
+        return declared != null && declared.type(at) instanceof TypeExpression.NameRef nr
+                && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
     }
 
     /** Whether {@code line} goes to the root set of {@code target}: the set it names, else the one of the default id,
      *  else, where the mapping has none, the root itself. */
-    private static boolean toRootOf(ResolvedMapping md, String target, PropertyMapping.Join line) {
+    static boolean toRootOf(ResolvedMapping md, String target, PropertyMapping.Join line) {
         ClassMapping set = md.set(line.targetSetId() != null ? line.targetSetId()
                 : com.legend.model.SetId.defaultFor(target));
         return set == null ? line.targetSetId() == null && md.roots().get(target) != null
@@ -359,17 +319,10 @@ final class UnionSynthesis {
      * </ul>
      */
     static void classifyUnionRoutes(ResolvedMapping md,
-            ClassMapping.Relational rcm, ModelBuilder model, Pipeline p,
-            Map<String, List<PropertyMapping.Join>> routedByProp, Map<String, List<PropertyMapping.Join>> unnamed,
-            Map<String, String> ownerByProp) {
-        for (var e : routedByProp.entrySet()) {
+            ClassMapping.Relational rcm, ModelBuilder model, Pipeline p, ResolvedSet.Routed routed) {
+        for (var e : routed.byProperty().entrySet()) {
             String prop = e.getKey();
-            ClassDefinition owner = model.knowledge().hierarchyClass(ownerByProp
-                    .getOrDefault(prop, rcm.className())).orElseGet(MissProbe::miss);
-            TypeExpression pt = owner == null ? null
-                    : model.knowledge().propertyType(owner, prop);
-            String targetClass = pt instanceof TypeExpression.NameRef nr
-                    && model.knowledge().hierarchyClass(nr.name()).isPresent() ? nr.name() : null;
+            String targetClass = routed.targets().get(prop);
             ClassMapping.Union tu = targetClass == null ? null
                     : md.unionOf(targetClass);
             // FIX-A (audit-17 bucket analysis): an INHERITANCE op is a
@@ -380,13 +333,11 @@ final class UnionSynthesis {
                 ClassMapping.Inheritance tih =
                         md.inheritanceOf(targetClass);
                 if (tih != null) {
-                    memberIds = inheritanceMembers(md, tih, model).stream()
-                            .map(ResolvedMapping::idOf).toList();
+                    memberIds = md.members(tih).stackedIds();
                 }
             }
             List<PropertyMapping.Join> lines = new ArrayList<>(e.getValue());
-            List<PropertyMapping.Join> withoutSet = unnamed.getOrDefault(
-                    ownedProperty(ownerByProp.getOrDefault(prop, rcm.className()), prop), List.of());
+            List<PropertyMapping.Join> withoutSet = routed.unnamed().getOrDefault(prop, List.of());
             String defaultId = targetClass == null ? null : com.legend.model.SetId.defaultFor(targetClass);
             // beside a line to a subclass's set (in a set an Inline splices, which readLines does not see), a line that
             // names no set goes to the root where none has the default id (toRootOf)
@@ -493,11 +444,9 @@ final class UnionSynthesis {
      * The member sets of {@code u}, resolved by set id across includes: each maps the operation's class or a
      * subclass (a stray id landing on an unrelated class with coincidental property names would union unrelated
      * rows), which is refused. A member the expansion cannot stack yet (a Pure set's mixed-kind union, a missing
-     * set) is a gap of lite's with {@code ledger}; without one, where nothing is built, it ends the members
-     * decided: null.
+     * set) is a gap of lite's, and ends the members found.
      */
-    static @com.legend.base.Nullable List<ClassMapping> unionMembers(ResolvedMapping md, ClassMapping.Union u,
-            ModelBuilder model, @com.legend.base.Nullable MappingLedger ledger) {
+    static Members membersOf(ResolvedMapping md, ClassMapping.Union u, ModelBuilder model) {
         Map<String, ClassMapping> bySetId = new LinkedHashMap<>(md.includedSets());
         for (ClassMapping cm : md.classMappings()) {
             bySetId.put(ResolvedMapping.idOf(cm), cm);
@@ -506,24 +455,18 @@ final class UnionSynthesis {
         for (String setId : u.memberSetIds()) {
             ClassMapping member = bySetId.get(setId);
             if (!(member instanceof ClassMapping.Relational) && !(member instanceof ClassMapping.RelationFunction)) {
-                if (ledger == null) {
-                    return null;
-                }
                 if (member instanceof ClassMapping.Pure) {
                     // a Pure member's relation exists only at resolve time: the member list is kept for the
                     // resolver's arms, and the class's function withheld (docs/XSTORE_LEG.md, route b)
-                    ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
-                    throw new NotImplementedException(
-                            "Operation union member set '" + setId + "' of class '"
+                    return Members.gap("Operation union member set '" + setId + "' of class '"
                           + u.className() + "' is a Pure (M2M) set \u2014 the mixed-kind"
                           + " union extent synthesizes at the resolver; mapping="
-                          + md.qualifiedName());
+                          + md.qualifiedName(), true);
                 }
-                throw new NotImplementedException(
-                        "Operation union member set '" + setId + "' of class '"
+                return Members.gap("Operation union member set '" + setId + "' of class '"
                       + u.className() + "' is " + (member == null ? "missing"
                               : "not a Relational or Relation(~func) set")
-                      + "; mapping=" + md.qualifiedName());
+                      + "; mapping=" + md.qualifiedName(), false);
             }
             if (!model.knowledge().isSubtype(member.className(), u.className())) {
                 throw MappingReferences.refused(MappingReferences.unionMemberUnrelated(setId,
@@ -531,7 +474,42 @@ final class UnionSynthesis {
             }
             memberSets.add(member);
         }
-        return memberSets;
+        return Members.of(memberSets);
+    }
+
+    /**
+     * The member sets of an operation set as its mapping sees them, found where the mapping's record is written
+     * and read where its function and the routes to it are. {@code gap}: why lite cannot stack them yet, the
+     * members as far as they were found; {@code mixed}: the member it stops at is a Pure set.
+     */
+    record Members(List<ClassMapping> sets, List<String> ids, @com.legend.base.Nullable String gap, boolean mixed)
+            implements Resolved {
+
+        static Members of(List<? extends ClassMapping> sets) {
+            List<String> ids = new ArrayList<>(sets.size());
+            for (ClassMapping set : sets) {
+                ids.add(ResolvedMapping.idOf(set));
+            }
+            return new Members(List.copyOf(sets), ids, null, false);
+        }
+
+        static Members gap(String gap, boolean mixed) {
+            return new Members(List.of(), List.of(), gap, mixed);
+        }
+
+        /** The members, each of which can be stacked; lite's gap where one cannot. */
+        List<ClassMapping> stacked() {
+            if (gap != null) {
+                throw new NotImplementedException(gap);
+            }
+            return sets;
+        }
+
+        /** {@link #stacked}'s ids, in their order. */
+        List<String> stackedIds() {
+            stacked();
+            return ids;
+        }
     }
 
     /**
@@ -551,8 +529,11 @@ final class UnionSynthesis {
                     "Operation union with no member sets; class="
                   + u.className() + ", mapping=" + md.qualifiedName());
         }
-        List<ClassMapping> memberSets = java.util.Objects.requireNonNull(unionMembers(md, u, model, ledger),
-                "a union the expansion builds stacks every member");
+        Members found = md.members(u);
+        if (found.mixed()) {
+            ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
+        }
+        List<ClassMapping> memberSets = new ArrayList<>(found.stacked());
         // per-pair AssociationMapping entries ([sourceSet, targetSet]) land
         // on their owning MEMBER set as routed class-typed Join PMs — the
         // engine dispatches union navigation per member pair
@@ -616,8 +597,10 @@ final class UnionSynthesis {
         // the ordered member enumeration is SHARED with route
         // classification (inheritanceMembers): ordinal alignment by
         // construction.
-        List<ClassMapping.Relational> members =
-                inheritanceMembers(md, ih, model);
+        List<ClassMapping.Relational> members = new ArrayList<>();
+        for (ClassMapping member : md.members(ih).stacked()) {
+            members.add((ClassMapping.Relational) member);
+        }
         if (members.isEmpty()) {
             throw new NotImplementedException(
                     "inheritance Operation for '" + ih.className()
@@ -663,13 +646,22 @@ final class UnionSynthesis {
         recordKeyThreads(md, className, ms, ownSharedKeys(ms, model), model, ledger);
     }
 
+    /** The member sets of the inheritance operation {@code ih} as {@code md} sees them, or lite's gap. */
+    static Members membersOf(ResolvedMapping md, ClassMapping.Inheritance ih, ModelBuilder model) {
+        try {
+            return Members.of(inheritanceMembers(md, ih, model));
+        } catch (NotImplementedException gap) {
+            return Members.gap(String.valueOf(gap.getMessage()), false);
+        }
+    }
+
     /**
      * The ORDERED member Relational sets of an inheritance op — ONE
      * enumeration shared by {@link #synthInheritance} (concatenate thread
      * order) and route classification (ordinal computation), so the
      * ordinals align BY CONSTRUCTION (misalignment = silently wrong rows).
      */
-    static List<ClassMapping.Relational> inheritanceMembers(
+    private static List<ClassMapping.Relational> inheritanceMembers(
             ResolvedMapping md, ClassMapping.Inheritance ih,
             ModelBuilder model) {
         LinkedHashSet<ClassMapping> chosen = new LinkedHashSet<>();
@@ -710,27 +702,17 @@ final class UnionSynthesis {
     static void collectInheritanceMembers(ResolvedMapping md,
             String base, ModelBuilder model, Set<ClassMapping> chosen) {
         // ROOT class mapping per class, includes first (own definitions win)
-        Map<String, ClassMapping> rootByClass = new LinkedHashMap<>();
-        rootByClass.putAll(md.roots());
-        // strict specializations of base, and their leaves — over the
-        // WHOLE class universe (user classes AND the native catalog: a
-        // mapped metaclass's subclasses are natives; engine
-        // getMappedLeafTypes walks every class)
-        // the strict subtree of base off the two DIRECT subclass indexes
-        // (model + native catalog, each built once); then the universe
-        // order (model classes, then natives — the member order the
-        // rosters pin) restricted to it. Was: isSubclassOf per universe
-        // class per call — 45% of the metamodel's 22ms normalization.
+        Map<String, ClassMapping> rootByClass = md.roots();
+        // the strict subtree of base, the model's classes in the model's order and then the natives (a mapped
+        // metaclass's subclasses): the order the rosters pin the members in
         java.util.Set<String> subtree = model.knowledge().subtree(base);
-        List<String> subs = new ArrayList<>();
-        model.classes().forEach(cd -> {
-            if (subtree.contains(cd.qualifiedName())) {
-                subs.add(cd.qualifiedName());
-            }
-        });
-        for (ClassDefinition nc : com.legend.builtin.Pure.allNativeClasses()) {
-            if (subtree.contains(nc.qualifiedName()) && !subs.contains(nc.qualifiedName())) {
-                subs.add(nc.qualifiedName());
+        List<String> subs = new ArrayList<>(subtree.size());
+        model.classesInOrder(subtree).forEach(subs::add);
+        if (subs.size() < subtree.size()) {     // the others are natives
+            for (ClassDefinition nc : com.legend.builtin.Pure.allNativeClasses()) {
+                if (subtree.contains(nc.qualifiedName()) && !subs.contains(nc.qualifiedName())) {
+                    subs.add(nc.qualifiedName());
+                }
             }
         }
         // a leaf has no subclass at all (every subclass of a member of the
