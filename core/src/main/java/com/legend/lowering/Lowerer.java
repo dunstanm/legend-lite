@@ -69,6 +69,7 @@ import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
+import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -5188,8 +5189,10 @@ public final class Lowerer {
                 return s == pivot ? withNamed : s;
             }
         }.rewrite(base);
-        SqlSelect isolated = isolate(renamed);
-        String alias = ((SqlSource.Subselect) isolated.from()).alias();
+        // a star over the pivot and nothing more gives way to the columns that the cast names
+        SqlSelect over = renamed.projections().isEmpty() && renamed.from() == withNamed && renamed.where() == null
+                && renamed.orderBy().isEmpty() && Fold.projectionFolds(renamed) ? renamed : isolate(renamed);
+        String alias = over.from().alias();
         List<SqlSelect.Projection> projs = new ArrayList<>();
         for (Type.Column tc : tgtRow.columns()) {
             Type.Column known = src.get(tc.name());
@@ -5224,7 +5227,7 @@ public final class Lowerer {
             }
             projs.add(new SqlSelect.Projection(read, tc.name(), out));
         }
-        return isolated.withProjections(projs);
+        return over.withProjections(projs);
     }
 
     /** A generated column's PHYSICAL name from the one a cast spells (the engine's label carries the quotes). */

@@ -55,6 +55,17 @@ public sealed interface SqlSource {
             return in.isEmpty() ? named : in;
         }
 
+        /** Whether {@code column}, one of its outputs, is a column of its source, which it groups by. */
+        public static boolean groupsBy(OutputCol column) {
+            return !column.name().contains(SEPARATOR);
+        }
+
+        /** {@code column}, which it groups by, as its source has it: by the source's own name for it. */
+        public SqlExpr.Column ofSource(OutputCol column) {
+            return SqlExpr.Column.of(source.alias(), column.name(), column.type(), column.nullable(), source.outputs().stream()
+                    .filter(o -> o.name().equals(column.name())).findFirst().orElse(column).origin());
+        }
+
         /** {@code type}: the aggregate's LOWERING-typed result slot —
          * the typed fact pivot-generated columns inherit (E1: recovered
          * from backend metadata before, which typed SUM columns Decimal

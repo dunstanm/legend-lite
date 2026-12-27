@@ -1,0 +1,89 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.integration;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+
+import com.legend.Compiler;
+import com.legend.exec.Sessions;
+import com.legend.executionplan.ExecutionPlan;
+import com.legend.testbackend.Fixture;
+import com.legend.testbackend.TestBackend;
+import com.legend.testcases.PlanCases;
+import com.legend.testing.LaneFloor;
+import java.util.List;
+import java.util.Map;
+import org.junit.jupiter.api.Test;
+
+/** A pivot straight over a stored table groups by the columns that the model says and by no other, by the table's own names. */
+@org.junit.jupiter.api.extension.ExtendWith(LaneFloor.class)
+class PivotOfATableTest {
+
+    private static final String MODEL = """
+            ###Relational
+            Database store::DB
+            (
+                Table T (N BIGINT, M BIGINT, K VARCHAR(4), V BIGINT)
+                Table PAIRS (K VARCHAR(4), V BIGINT)
+            )
+
+            ###Connection
+            RelationalDatabaseConnection store::Conn { store: store::DB; type: DuckDB; specification: DuckDB { path: ''; }; auth: Test; }
+
+            ###Runtime
+            Runtime store::RT { mappings: []; connections: [ store::DB: [ environment: store::Conn ] ]; }
+            """;
+
+    /** The tables as their database keeps them. */
+    private static final String KEPT = """
+            ###Relational
+            Database store::Kept
+            (
+                Table T (M BIGINT, V BIGINT, K VARCHAR(4), N BIGINT, MORE VARCHAR(4))
+                Table PAIRS (V BIGINT, K VARCHAR(4), MORE VARCHAR(4))
+            )
+            """;
+
+    private static final String WRITTEN = "->pivot(~K, ['x', 'y'], ~s: r|$r.V : v|$v->sum())";
+    private static final String FOUND = "->pivot(~[K], ~[s: r|$r.V : v|$v->sum()])";
+    private static final String NAMED = FOUND + "->cast(@meta::pure::metamodel::relation::Relation<(N:Integer, M:Integer,"
+            + " 'x__|__s':Integer, 'y__|__s':Integer)>)";
+    private static final String BY_N = "->sort(~N->ascending())";
+
+    private static final String ALL = "[{N:1,M:100,x__|__s:10,y__|__s:20},{N:2,M:200,x__|__s:30,y__|__s:null}]";
+    private static final String FIRST = "[{N:1,M:100,x__|__s:10,y__|__s:20}]";
+
+    static final Map<String, String> ASKED = Map.of(
+            "|#>{store::DB.T}#" + WRITTEN + BY_N, ALL,
+            "|#>{store::DB.T}#" + NAMED + BY_N, ALL,
+            "|#>{store::DB.T}#" + FOUND + BY_N, ALL,
+            "|#>{store::DB.T}#->filter(r|$r.N == 1)" + WRITTEN, FIRST,
+            "|#>{store::DB.T}#->filter(r|$r.N == 1)" + NAMED, FIRST,
+            // nothing is left to group by
+            "|#>{store::DB.PAIRS}#" + WRITTEN, "[{x__|__s:40,y__|__s:20}]",
+            // of what is computed with a value that is handed over
+            "{x: Integer[1]|#>{store::DB.T}#->extend(~W: r|$r.V->toOne() * $x)->select(~[N, M, K, W])->rename(~W, ~V)" + NAMED
+                    + BY_N + "}", "[{N:1,M:100,x__|__s:20,y__|__s:40},{N:2,M:200,x__|__s:60,y__|__s:null}]");
+
+    @Test
+    void itGroupsByWhatTheModelSays() throws Exception {
+        assertAnswers(LaneFloor.backend());
+    }
+
+    static void assertAnswers(TestBackend backend) throws Exception {
+        var model = Compiler.compileModel(MODEL.replace("type: DuckDB; specification: DuckDB { path: ''; }; auth: Test;",
+                backend.connectionBody()));
+        try (Sessions.Session session = backend.openSession(); Fixture tables = Fixture.on(session)) {
+            tables.seed(Compiler.parseModel(KEPT).elements(), Map.of("T", List.of(Fixture.cells(100, 10, "x", 1, "p"), Fixture
+                    .cells(100, 20, "y", 1, "q"), Fixture.cells(200, 30, "x", 2, "r")), "PAIRS", List.of(Fixture.cells(10, "x",
+                            "p"), Fixture.cells(20, "y", "q"), Fixture.cells(30, "x", "r"))));
+            for (Map.Entry<String, String> asked : ASKED.entrySet()) {
+                ExecutionPlan plan = Compiler.query(model, asked.getKey()).executionPlan("store::RT");
+                String answered = PlanCases.write(plan, session, asked.getKey().startsWith("{x") ? Map.of("x", 2L) : Map.of(),
+                        PlanCases.Written.JSON::writer);
+                assertEquals(asked.getValue(), answered.replaceAll("[\"']", ""), asked.getKey());
+            }
+        }
+    }
+}

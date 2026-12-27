@@ -387,8 +387,8 @@ public final class CarrierStrategies extends SqlRewriter {
         List<SqlSelect.Projection> ps = new ArrayList<>();
         List<SqlExpr> group = new ArrayList<>();
         for (com.legend.sql.OutputCol oc : p.outputs()) {
-            if (!oc.name().contains("__|__")) {
-                SqlExpr g = SqlExpr.Column.of(p.source().alias(), oc);
+            if (com.legend.sql.SqlSource.Pivot.groupsBy(oc)) {
+                SqlExpr g = p.ofSource(oc);
                 group.add(g);
                 ps.add(new SqlSelect.Projection(g, oc.name(), oc));
             }

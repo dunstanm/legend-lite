@@ -96,7 +96,7 @@ final class Pivots {
             // H2's staticized-pivot restructuring (G7 caught the stale
             // qualifier: Column "_tds0.year" not found)
             SqlExpr key = on.get(0) instanceof SqlExpr.Column kc
-                    ? SqlExpr.Column.derived(null, kc.name())
+                    ? new SqlExpr.Column(null, kc.name(), com.legend.sql.SqlTyping.UNKNOWN, kc.origin())
                     : on.get(0);
             SqlSelect filtered = SqlSelect.starOf(inner)
                     .withWhere(new SqlExpr.Membership(key,
