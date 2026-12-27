@@ -260,6 +260,11 @@ JSON on both hosts (Chromium 288 ms to 287, -0.6% (1.3); the JVM 110.4 to 110.2,
 the other six: trading as JSON -5.1% (0.8) in Chromium and -5.2% on the JVM; as text at lite's door, projects -3.5%
 (1.2) and -7.4%, trading -10.5% (0.7) and -8.6%.
 
+662's code (`0d7e3caa`) against the `main` with 633 on it (`66ab6904`): level in Chromium, projects as JSON 290 ms to
+288 (-0.7% (1.0)), trading 269 to 265 (-1.4% (0.8)), as text at lite's door projects 490 to 481 (-1.9% (0.9)) and
+trading 513 to 506 (-1.4% (1.0)); on the JVM, six rounds, projects as JSON 108 to 105 (-3.7%), trading 113 to 109
+(-3.3%), as text 192 to 181 (-5.0%) and 195 to 192 (-2.3%).
+
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.
 
