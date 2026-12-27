@@ -79,6 +79,8 @@ class NamesThatDifferInCaseTest {
                     {BOTH + "->limit(5)->pivot(~QTY, ~s: x|$x.qty : y|$y->sum())", "[1, 5, null]", "[2, null, 0]"},
                     {BOTH + "->limit(5)->pivot(~[ID, QTY], ~s: x|$x.qty : y|$y->sum())->cast(@meta::pure::metamodel::relation::Relation<("
                             + "'1__|__7__|__s':Integer, '2__|__9__|__s':Integer)>)", "[5, 0]"},
+                    // among the columns a pivot makes
+                    {"#>{store::DB.T}#->select(~[ID, A])->pivot(~ID, ~[s: x|$x.A : y|$y->sum(), S: x|$x.A : y|$y->count()])", "[5, 1, 0, 1]"},
                     // both among what a pivot groups by, beside the columns it makes
                     {COUNTED + "->extend(~more: x|$x.QTY->toOne() + 1)", "[0, 9, null, 1, 10]", "[5, 7, 1, null, 8]"},
                     {COUNTED + "->limit(5)->filter(x|$x.QTY > 8)", "[0, 9, null, 1]"},

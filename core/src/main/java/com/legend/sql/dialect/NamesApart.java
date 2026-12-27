@@ -95,9 +95,14 @@ final class NamesApart extends SqlRewriter {
                 recursions.add(c.name());
                 yield Map.of();
             }
-            // which names it answers only the database knows, once it has run
+            // the database names what it makes: a column for each of the values and aggregates that a query reads by name
             case SqlSource.Pivot p -> {
-                refuse("a pivot", apart(p.source().outputs().stream().map(OutputCol::name).toList()));
+                refuse("a pivot of columns whose names", apart(p.source().outputs().stream().map(OutputCol::name).toList()));
+                if (!p.values().isEmpty()) {
+                    refuse("a pivot on values that", apart(p.values().stream().filter(SqlExpr.StringLit.class::isInstance)
+                            .map(v -> ((SqlExpr.StringLit) v).value()).toList()));
+                    refuse("a pivot of aggregates whose names", apart(p.usings().stream().map(SqlSource.Pivot.Using::alias).toList()));
+                }
                 yield Map.of();
             }
             default -> Map.of();
@@ -106,7 +111,7 @@ final class NamesApart extends SqlRewriter {
 
     private static void refuse(String what, Map<String, String> names) {
         if (!names.isEmpty()) {
-            throw new DialectCapability(what + " of columns whose names differ only in case (" + String.join(", ", names.keySet())
+            throw new DialectCapability(what + " differ only in case (" + String.join(", ", names.keySet())
                     + ") reached a database that takes them for one");
         }
     }
@@ -128,7 +133,7 @@ final class NamesApart extends SqlRewriter {
     protected SqlWith.Cte cte(SqlWith.Cte c) {
         Map<String, String> names = apart(labels(c.query()));
         if (recursions.contains(c.name())) {
-            refuse("a recursion", names);
+            refuse("a recursion of columns whose names", names);
         }
         shared.push(Map.entry(c.name(), names));
         return names.isEmpty() ? c : new SqlWith.Cte(c.name(), named(c.query(), names), c.materialized());

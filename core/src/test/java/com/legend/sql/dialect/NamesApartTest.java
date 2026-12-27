@@ -24,6 +24,7 @@ import com.legend.testbackend.StorelessRuntime;
 import java.util.List;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.function.Executable;
 
 /** {@link NamesApart}: the statements of queries that hold two columns whose names differ only in case. What such queries answer
  *  on each database, {@code integration.NamesThatDifferInCaseTest} holds. */
@@ -94,13 +95,24 @@ class NamesApartTest {
      *  names, and neither is answered wrong. */
     @Test
     void aPivotAndARecursionAreRefusedByName() {
-        assertTrue(assertThrows(DialectCapability.class, () -> statement("|" + ROWS + "->pivot(~qty, ~most: x|$x.QTY : y|$y->sum())"
-                + "->cast(@meta::pure::metamodel::relation::Relation<('5__|__most':Integer, '0__|__most':Integer)>)")).getMessage().startsWith("a pivot of columns whose names differ only in case (QTY)"));
-        SqlQuery one = columns("qty", "QTY");
+        String cast = "->cast(@meta::pure::metamodel::relation::Relation<(";
+        String keys = "#TDS\n k:String, v:Integer\n a, 5\n A, 0\n#";
+        refused("a pivot of columns whose names differ only in case (QTY)", () -> statement("|" + ROWS + "->pivot(~qty, ~most: x|$x.QTY :"
+                + " y|$y->sum())" + cast + "'5__|__most':Integer, '0__|__most':Integer)>)"));
+        refused("a pivot on values that differ only in case (A)", () -> statement("|" + keys + "->pivot(~k, ~s: x|$x.v : y|$y->sum())" + cast
+                + "'a__|__s':Integer, 'A__|__s':Integer)>)"));
+        refused("a pivot of aggregates whose names differ only in case (S)", () -> statement("|" + keys + "->pivot(~k, ~[s: x|$x.v : y|"
+                + "$y->sum(), S: x|$x.v : y|$y->count()])" + cast + "'a__|__s':Integer, 'a__|__S':Integer)>)"));
+        // what it makes is not read here
+        assertTrue(statement("|" + keys + "->pivot(~k, ~[s: x|1 : y|$y->sum(), S: x|1 : y|$y->count()])->select(~v)").contains("PIVOT"));
+        SqlSelect one = columns("qty", "QTY");
         SqlQuery itself = new SqlWith(List.of(new SqlWith.Cte("r", new SqlUnion(List.of(one, SqlSelect.starOf(new SqlSource.Cte("r",
                 "r0", one.outputs()))), true, one.outputs()))), SqlSelect.starOf(new SqlSource.Cte("r", "r1", one.outputs())), true);
-        assertTrue(assertThrows(DialectCapability.class, () -> new NamesApart().rewriteRoot(itself)).getMessage().startsWith(
-                "a recursion of columns whose names differ only in case (QTY)"));
+        refused("a recursion of columns whose names differ only in case (QTY)", () -> new NamesApart().rewriteRoot(itself));
+    }
+
+    private static void refused(String why, Executable asked) {
+        assertEquals(why + " reached a database that takes them for one", assertThrows(DialectCapability.class, asked).getMessage());
     }
 
     private static SqlSelect.Projection read(String table, String column, String label) {
