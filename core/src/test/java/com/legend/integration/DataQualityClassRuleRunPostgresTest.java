@@ -11,6 +11,11 @@ import org.junit.jupiter.api.Test;
 /** {@link DataQualityClassRuleRunTest} on the embedded Postgres. */
 class DataQualityClassRuleRunPostgresTest {
 
+    @Test
+    void everyConstraintOfTheNameIsHeld() {
+        DataQualityClassRuleRunTest.assertOneName(postgres());
+    }
+
     private static TestBackend postgres() {
         return TestBackends.of(DatabaseType.Postgres);
     }

@@ -326,7 +326,7 @@ own_corpus.matched:src/test/java/com/legend/integration/CypherDanglingEdgeTest.j
 
 own_corpus.matched:src/test/java/com/legend/integration/CypherIslandIntegrationTest.java	2
 
-own_corpus.matched:src/test/java/com/legend/integration/DataQualityClassRuleRunTest.java	12
+own_corpus.matched:src/test/java/com/legend/integration/DataQualityClassRuleRunTest.java	15
 
 own_corpus.matched:src/test/java/com/legend/integration/DataQualityFunctionsTest.java	3
 

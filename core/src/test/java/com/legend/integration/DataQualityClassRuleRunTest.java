@@ -49,6 +49,9 @@ class DataQualityClassRuleRunTest {
               settled() {if($this.id == 2, |[], |$this.id < 4)}: Boolean[0..1];
             }
             Class t::Sized [ bigEnough: $this.doubled > 0 ] { id: Integer[1]; qty: Integer[1]; doubled() {$this.qty * 2}: Integer[1]; }
+            Class t::Priced [ fair: $this.qty > 0 ] { id: Integer[1]; qty: Integer[1]; }
+            Class t::Capped extends t::Priced [ fair: $this.qty < 100 ] { }
+            Class t::Listed extends t::Capped { }
             Class t::Coded [ coded: $this.code->isNotEmpty() ] { code: String[0..1]; }
             Class t::Desk extends t::Coded [ named: $this.name != '' ] { name: String[1]; city: t::City[0..1]; }
             Class t::City [ short: $this.name->length() < 8 ] { name: String[1]; }
@@ -78,6 +81,7 @@ class DataQualityClassRuleRunTest {
                 id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY, book: [t::DB] TRADE.BOOK, desk: [t::DB] @TD, lots: [t::DB] @TL
               }
               t::Sized: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY }
+              t::Listed: Relational { ~mainTable [t::DB] TRADE id: [t::DB] TRADE.ID, qty: [t::DB] TRADE.QTY }
               t::Desk: Relational
               { ~mainTable [t::DB] DESK name: [t::DB] DESK.NAME, code: [t::DB] DESK.CODE, city: [t::DB] @DC }
               t::City: Relational { ~mainTable [t::DB] CITY name: [t::DB] CITY.NAME }
@@ -120,6 +124,7 @@ class DataQualityClassRuleRunTest {
             + rule("Settled", "t::Trade<positiveQty, hasDesk>{ id }", "t: t::Trade[1]|$t.settled")
             + rule("Whole", "t::Trade<positiveQty, hasLots>{ id, desk{ name, city{ name } }, lots{ size, parts{ label } } }", "")
             + rule("OfAbove", "t::Desk<coded>{ name }", "")
+            + rule("OfOneName", "t::Listed<fair>{ id }", "")
             + rule("Nothing", "t::Trade{ id }", "")
             + "DataQualityValidation q::OfASpace\n{\n  context: fromDataSpace(t::Space, 'desk');\n"
             + "  validationTree: $[ t::Trade<positiveQty>{ id } ]$;\n}\n";
@@ -221,6 +226,21 @@ class DataQualityClassRuleRunTest {
         });
     }
 
+    /** Two classes above may each have a constraint of one name, and an object holds both: 2 and 4 break the one, 5 the
+     *  other. legend-engine plans no checked fetch of such a class ("Cannot merge implementations"). */
+    @Test
+    void everyConstraintOfTheNameIsHeld() {
+        assertOneName(LaneFloor.backend());
+    }
+
+    static void assertOneName(TestBackend backend) {
+        over(backend, ROWS, rules -> {
+            assertEquals("[[fair, 3]]", rules.counted("OfOneName", 0));
+            assertEquals(List.of("{\"id\":2,\"qty\":-5} fair", "{\"id\":4,\"qty\":0} fair", "{\"id\":5,\"qty\":500} fair"),
+                    rules.asked("OfOneName", 10));
+        });
+    }
+
     /** Every constraint is counted over every object, however many are shown. */
     @Test
     void eachConstraintNamedHasItsCount() {
@@ -229,6 +249,10 @@ class DataQualityClassRuleRunTest {
             assertEquals("[[positiveQty, 2], [hasDesk, 1]]", rules.counted("Both", 1));
             assertEquals("[[positiveQty, 1]]", rules.counted("Later", 0));
             assertEquals("[[coded, 0]]", rules.counted("OfAbove", 0));
+            // of a list, and of what one object holds
+            assertEquals("[[hasLots, 2]]", rules.counted("Lots", 0));
+            assertEquals("[[lotsAreSmall, 1]]", rules.counted("SmallLots", 0));
+            assertEquals("[[deskIsFx, 1]]", rules.counted("DeskCode", 0));
             // 2 does not say that it is settled, so it does not pass the filter; 3 does
             assertEquals("[[positiveQty, 0], [hasDesk, 1]]", rules.counted("Settled", 0));
         });

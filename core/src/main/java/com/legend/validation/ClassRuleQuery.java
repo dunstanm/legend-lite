@@ -57,15 +57,17 @@ final class ClassRuleQuery {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the data quality rule '" + rule.qualifiedName()
                     + "' is on '" + subject + "', whose objects are asked for at a date, and lite runs none of those yet");
         }
-        List<HeldConstraint> named = rule.validationTree().constraints().stream().map(n -> held(subject, n)).toList();
+        List<HeldConstraint> held = HeldConstraint.of(subject, specs.ctx());
+        List<Named> named = rule.validationTree().constraints().stream().map(n -> new Named(n, held.stream().filter(c -> c
+                .constraint().name().equals(n)).toList())).toList();
         Place at = place();
         // a query names no deployment: it is run on one, and names its mapping
         String from = specs.ctx().findDeployment(at.runtime).isPresent() ? "->withMapping(" + at.mapping + ")"
                 : "->from(" + at.mapping + ", " + at.runtime + ")";
         String all = subject + ".all()" + (rule.filter() == null ? "" : "->filter(" + only(rule.filter(), subject) + ")");
-        String counts = named.stream().map(c -> DataQualityQuery.counted(c.constraint().name(), all + "->filter(this|" + broken(c)
+        String counts = named.stream().map(n -> DataQualityQuery.counted(n.name(), all + "->filter(this|" + broken(n)
                 + ")->project(~[BROKEN: this|1])")).reduce(DataQualityQuery::then).map(q -> "{|" + q + from + "}").orElse(null);
-        List<String> names = named.stream().map(c -> c.constraint().name()).toList();
+        List<String> names = named.stream().map(Named::name).toList();
         if (rows == 0) {
             if (counts == null) {
                 throw new IllegalArgumentException("the data quality rule '" + rule.qualifiedName() + "' names no constraint of"
@@ -87,15 +89,13 @@ final class ClassRuleQuery {
         return always ? code(filter) : "this|(" + code(filter) + ")->eval($this) == true";
     }
 
-    /** A constraint of the class or of one above it: the nearest of that name. */
-    private HeldConstraint held(String subject, String name) {
-        return HeldConstraint.of(subject, specs.ctx()).stream().filter(c -> c.constraint().name().equals(name))
-                .reduce((above, own) -> own).orElseThrow();
+    /** A name the rule asks for: the constraint of that name, or each one, where the class and one above it both have one. */
+    private record Named(String name, List<HeldConstraint> held) {
     }
 
-    /** That {@code this} breaks {@code held}: it is false, or cannot be told for a value that is missing. */
-    private String broken(HeldConstraint held) {
-        return "if(" + predicate(held) + ", |false, |true)";
+    /** That {@code this} breaks what {@code named} is: one of them is false, or cannot be told for a value that is missing. */
+    private String broken(Named named) {
+        return named.held().stream().map(c -> "if(" + predicate(c) + ", |false, |true)").collect(Collectors.joining(" || "));
     }
 
     private String predicate(HeldConstraint held) {
@@ -110,9 +110,9 @@ final class ClassRuleQuery {
     }
 
     /** The rule's tree, and beside it what {@code named} read: of a derived property, what that reads. */
-    private GraphFetchLiteral shown(String subject, List<HeldConstraint> named) {
+    private GraphFetchLiteral shown(String subject, List<Named> named) {
         List<String> values = new ArrayList<>();
-        for (HeldConstraint c : named) {
+        for (HeldConstraint c : named.stream().flatMap(n -> n.held().stream()).toList()) {
             values.add(predicate(c));
             c.constraint().messageFqn().ifPresent(m -> values.add(ofThis(m, SynthFqn.constraintMsg(c.definer(),
                     c.constraint().name()))));
