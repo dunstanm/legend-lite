@@ -263,7 +263,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
     private static List<String> aGridsQueries() {
         String trades = "|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])";
         String byOk = "->extend(over(~OK, ascending(~ID)), ~[r: {p,w,r|";
-        return List.of(trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
+        return List.of(trades + "->select(~[ID])->extend(~[WHO: t|currentUserId()])", trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
                 trades + "->concatenate(" + trades.substring(1) + "->filter(t|$t.DAY == %%2026-12-23))",
                 trades + "->join(" + trades.substring(1) + "->select(~[ID, PX])->filter(t|$t.ID > 1)->rename(~ID, ~other)->rename(~PX, ~its),"
                         + " JoinKind.LEFT, {a, b|$a.ID == $b.other})",
