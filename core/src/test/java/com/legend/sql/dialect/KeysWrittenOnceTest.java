@@ -39,8 +39,18 @@ class KeysWrittenOnceTest {
     }
 
     @Test
+    void ofTwoKeysOneInsideTheOtherEachIsWrittenOnce() {
+        assertEquals("SELECT __k0.c1 AS a, __k0.c0 AS b, SUM(__k0.c2) AS t FROM ( SELECT _tds0.v > ? AND _tds0.v < ? AS c0,"
+                + " _tds0.v > ? AS c1, _tds0.v AS c2 FROM " + VALUES + " ) AS __k0 GROUP BY __k0.c1, __k0.c0",
+                statement("{n: Integer[1], m: Integer[1]|" + ROWS + "->extend(~[a: r|$r.v > $n, b: r|($r.v > $n) && ($r.v < $m)])"
+                        + "->groupBy(~[a, b], ~t: r|$r.v : y|$y->sum())}"));
+    }
+
+    @Test
     void distinctRowsAreSortedByTheNameOfWhatTheyShow() {
         assertEquals("SELECT DISTINCT _tds0.v + ? AS k FROM " + VALUES + " ORDER BY k NULLS LAST", statement("{n: Integer[1]|"
                 + ROWS + "->extend(~k: r|$r.v + $n)->select(~k)->distinct()->sort(~k->ascending())}"));
+        assertEquals("SELECT DISTINCT CAST(_tds0.v * ? AS DOUBLE) AS k FROM " + VALUES + " ORDER BY k NULLS LAST", statement(
+                "{f: Float[1]|" + ROWS + "->extend(~k: r|$r.v * $f)->select(~k)->distinct()->sort(~k->ascending())}"));
     }
 }

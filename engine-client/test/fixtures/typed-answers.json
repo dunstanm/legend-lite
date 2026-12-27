@@ -339,6 +339,24 @@
    }]
   },
   {
+   "name": "distinct rows in the order of a Float that it computes with one it is handed",
+   "query": "{f: Float[1]|#TDS\n  v:Integer\n  1\n  2\n  2\n#->extend(~[k: r|$r.v * $f])->select(~[k])->distinct()->sort(~k->descending())}",
+   "params": {"f": ["Float", "1.25"]},
+   "shape": "RELATION",
+   "columns": [["k", "Float"]],
+   "rows": [
+    ["2.5"],
+    ["1.25"]
+   ],
+   "snowflake": [{
+    "rowType": [{"name": "k", "type": "real", "scale": null}],
+    "data": [
+     ["2.5"],
+     ["1.25"]
+    ]
+   }]
+  },
+  {
    "name": "what it computes with a Decimal that it is handed",
    "query": "{d: Decimal[1], large: Decimal[1], none: Decimal[0..1]|#TDS\n  id:Integer\n  1\n#->extend(~[more: r|$d + 0.25D, thrice: r|$d * 3D, square: r|($large * $large) == 40200.25D, none: r|$none])}",
    "params": {"d": ["Decimal", "-0.100000000000000001"], "large": ["Decimal", "200.5"], "none": ["Decimal", null]},

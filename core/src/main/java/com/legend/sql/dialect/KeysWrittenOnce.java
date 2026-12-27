@@ -12,6 +12,8 @@ import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
 import com.legend.sql.TypeFact;
 
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -50,8 +52,11 @@ final class KeysWrittenOnce extends SqlRewriter {
         Map<SqlExpr, SqlSelect.Projection> columns = new LinkedHashMap<>();
         SqlQuery terms = s.withFrom(new SqlSource.Dual()).withWhere(null).withProjections(s.projections().stream()
                 .map(p -> new SqlSelect.Projection(p.expr(), p.outputName(), p.out())).toList());
-        terms = new LookupsAsJoins.Each(e -> s.groupBy().contains(e) && takesAValue(e) ? column(alias, columns, e) : e)
-                .rewrite(terms);
+        // of two keys, one inside the other, the outer one first
+        for (SqlExpr key : s.groupBy().stream().filter(KeysWrittenOnce::takesAValue)
+                .sorted(Comparator.comparingInt((SqlExpr k) -> parts(k).size()).reversed()).toList()) {
+            terms = new LookupsAsJoins.Each(e -> e.equals(key) ? column(alias, columns, e) : e).rewrite(terms);
+        }
         terms = new LookupsAsJoins.Each(e -> e instanceof SqlExpr.Column c && c.table() != null && rows.contains(c.table())
                 ? column(alias, columns, e) : e).rewrite(terms);
         SqlSelect level = SqlSelect.starOf(s.from()).withWhere(s.where()).withProjections(List.copyOf(columns.values()));
@@ -78,11 +83,16 @@ final class KeysWrittenOnce extends SqlRewriter {
     }
 
     private static boolean takesAValue(SqlExpr e) {
-        boolean[] takes = {false};
+        return parts(e).stream().anyMatch(SqlExpr.PlanParam.class::isInstance);
+    }
+
+    /** {@code e} and every expression in it. */
+    private static List<SqlExpr> parts(SqlExpr e) {
+        List<SqlExpr> parts = new ArrayList<>();
         new LookupsAsJoins.Each(x -> {
-            takes[0] |= x instanceof SqlExpr.PlanParam;
+            parts.add(x);
             return x;
         }).of(e);
-        return takes[0];
+        return parts;
     }
 }

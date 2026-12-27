@@ -87,6 +87,8 @@ class DataSourceServersTest {
                     + " y|$y->sum()])->filter(r|$r.k > $n)->sort(~k->ascending())}", Map.of("n", 10L)), type.name());
             assertEquals("[{\"k\":12},{\"k\":11}]", rows(type, keyed + "->select(~k)->distinct()->sort(~k->descending())}",
                     Map.of("n", 10L)), type.name());
+            assertEquals("[{\"k\":5.0},{\"k\":2.5}]", rows(type, "{f: Float[1]|#TDS{v\n1\n2\n2}#->extend(~k: r|$r.v * $f)"
+                    + "->select(~k)->distinct()->sort(~k->descending())}", Map.of("f", 2.5d)), type.name());
         }
     }
 
