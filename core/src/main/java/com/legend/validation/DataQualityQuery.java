@@ -25,7 +25,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
-import java.util.Set;
 import java.util.TreeMap;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -79,20 +78,15 @@ public final class DataQualityQuery {
             case Protocol.PDataQualityRelationValidation v -> new Asked(onARelation(v, rows, specs), v.validations().stream()
                     .map(Protocol.PDqRelationCheck::name).toList(), null, null);
             case Protocol.PDataQualityValidation v -> ClassRuleQuery.of(v, rows, specs, inlined);
-            case Protocol.PDataQualityRelationComparison c -> throw new NotImplementedException(
-                    LakehouseFeature.DATA_QUALITY, "the data quality rule '" + c.qualifiedName() + "' compares two"
-                    + " relations, and lite runs none of those yet");
+            case Protocol.PDataQualityRelationComparison c -> ComparisonQuery.of(c, rows, specs);
         };
     }
 
     private static String onARelation(Protocol.PDataQualityRelationValidation rule, long rows, SpecCompiler specs) {
-        if (!rule.query().parameters().isEmpty()) {
-            throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the query of the data quality rule '"
-                    + rule.qualifiedName() + "' takes parameters, and lite runs none of those yet");
-        }
+        refuseParameters(rule.qualifiedName(), rule.query());
         ExprType checked = specs.typeQueryBody(rule.query()).getLast().info();
         List<Breaks> each = rule.validations().stream().map(v -> breaks(v, checked, specs)).toList();
-        Map<String, Type.Column> shown = new TreeMap<>();
+        Map<String, Type.Column> shown = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
         if (rows > 0) {
             each.forEach(b -> b.columns().forEach(c -> show(c, shown, rule.qualifiedName())));
         }
@@ -102,19 +96,38 @@ public final class DataQualityQuery {
         return "{|let " + Protocol.PDqRelationCheck.RELATION + " = " + code(rule.query().body().get(0)) + "; " + found + ";}";
     }
 
+    static void refuseParameters(String rule, LambdaFunction query) {
+        if (!query.parameters().isEmpty()) {
+            throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the query of the data quality rule '" + rule
+                    + "' takes parameters, and lite runs none of those yet");
+        }
+    }
+
     /** {@code c} beside what {@code rule}'s rows show already. */
     private static void show(Type.Column c, Map<String, Type.Column> shown, String rule) {
-        if (Set.of(RULE, ID, COUNT).contains(c.name())) {
+        if (Stream.of(RULE, ID, COUNT).anyMatch(c.name()::equalsIgnoreCase)) {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the data quality rule '" + rule
                     + "' shows a column '" + c.name() + "', and its answer has one of that name of its own: rename the"
                     + " column in the rule");
         }
-        Type before = shown.computeIfAbsent(c.name(), name -> c).type();
-        if (!before.equals(c.type())) {
+        Type.Column before = shown.computeIfAbsent(c.name(), name -> c);
+        if (!before.name().equals(c.name())) {
+            throw oneName(rule, before.name(), c.name());
+        }
+        if (!before.type().equals(c.type())) {
             throw new NotImplementedException(LakehouseFeature.DATA_QUALITY, "two validations of the data quality rule '"
-                    + rule + "' show a column '" + c.name() + "', one of " + before.typeName() + " and one of "
+                    + rule + "' show a column '" + c.name() + "', one of " + before.type().typeName() + " and one of "
                     + c.type().typeName() + ", and one answer holds the rows of both: rename the column in the rule");
         }
+    }
+
+    /** The refusal of two columns that {@code rule}'s query would have under one name, or under two that differ only in case,
+     *  which to a database such as DuckDB are one. */
+    static NotImplementedException oneName(String rule, String column, String other) {
+        return new NotImplementedException(LakehouseFeature.DATA_QUALITY, "the query of the data quality rule '" + rule + "' has "
+                + (column.equals(other) ? "two columns '" + column + "', one of them its own: rename the other in the rule"
+                        : "the columns '" + column + "' and '" + other + "', one name to a database that takes no notice of case:"
+                                + " rename one in the rule"));
     }
 
     private static Breaks breaks(Protocol.PDqRelationCheck check, ExprType checked, SpecCompiler specs) {
@@ -145,7 +158,7 @@ public final class DataQualityQuery {
         return Objects.requireNonNull(Type.relationSchema(relation.type()), "a rule's rows are a relation");
     }
 
-    private static List<Type.Column> columnsOf(ExprType relation) {
+    static List<Type.Column> columnsOf(ExprType relation) {
         return rowOf(relation).columns();
     }
 
@@ -163,8 +176,7 @@ public final class DataQualityQuery {
     /** The first {@code rows} of what breaks a rule, counted, named and digested; its columns are its own, or, where it
      *  is one of several, all {@code shown}, in their order, those it has not empty. */
     private static String shown(Breaks b, long rows, @Nullable Map<String, Type.Column> shown) {
-        String out = RowDigest.with(b.rows() + "->extend(~" + COUNT + SIZE + ")->limit(" + rows + ")->extend(~" + RULE
-                + ": row|" + text(b.rule()) + ")", b.columns(), Map.of(RULE, b.rule()), ID);
+        String out = named(b.rows(), b.rule(), b.columns(), rows);
         List<String> names = new ArrayList<>(b.columns().stream().map(Type.Column::name).toList());
         if (shown == null) {
             return out + "->select(" + columns(Stream.concat(names.stream(), Stream.of(RULE, ID, COUNT))) + ")";
@@ -173,6 +185,13 @@ public final class DataQualityQuery {
         return out + (missing.isEmpty() ? "" : "->extend(~[" + missing.stream().map(c -> name(c.name()) + ": row|" + none(
                 c.type())).collect(Collectors.joining(", ")) + "])") + "->select(" + columns(Stream.concat(shown.keySet()
                         .stream(), Stream.of(RULE, ID, COUNT)).sorted()) + ")";
+    }
+
+    /** The first {@code rows} of {@code breaks}, each with the count of them all, the name of {@code rule}, and its id, which
+     *  is of what it holds in {@code columns}. */
+    static String named(String breaks, String rule, List<Type.Column> columns, long rows) {
+        return RowDigest.with(breaks + "->extend(~" + COUNT + SIZE + ")->limit(" + rows + ")->extend(~" + RULE + ": row|"
+                + text(rule) + ")", columns, Map.of(RULE, rule), ID);
     }
 
     // ---- the Pure a query is written in
@@ -197,7 +216,7 @@ public final class DataQualityQuery {
         return PureComposer.convertIdentifier(column);
     }
 
-    private static String columns(Stream<String> names) {
+    static String columns(Stream<String> names) {
         return names.map(DataQualityQuery::name).collect(Collectors.joining(", ", "~[", "]"));
     }
 

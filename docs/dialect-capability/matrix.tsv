@@ -699,7 +699,7 @@ Snowflake	Snowflake	reducer	VAR_SAMP	spelled	VAR_SAMP (unordered)		2
 Snowflake	Snowflake	reducer	VAR_POP	spelled	VAR_POP (unordered)		2
 Snowflake	Snowflake	reducer	MEDIAN	emulated	numericArg: …MEDIAN(…)		6
 Snowflake	Snowflake	reducer	MODE	spelled	MODE (unordered)		6
-Snowflake	Snowflake	reducer	STRING_AGG	emulated	listagg: (CASE WHEN COUNT(…) = 0 THEN NULL ELSE … END)		506
+Snowflake	Snowflake	reducer	STRING_AGG	emulated	joined: (CASE WHEN COUNT(, ) = 0 THEN NULL ELSE ,  END)		506
 Snowflake	Snowflake	reducer	LIST	emulated	arrayAgg		1
 Snowflake	Snowflake	reducer	QUANTILE_CONT	emulated	percentile: PERCENTILE_CONT		1
 Snowflake	Snowflake	reducer	QUANTILE_DISC	emulated	percentile: PERCENTILE_DISC		1
@@ -1667,7 +1667,7 @@ DuckDb	DuckDB	reducer	VAR_SAMP	spelled	VAR_SAMP		2
 DuckDb	DuckDB	reducer	VAR_POP	spelled	VAR_POP		2
 DuckDb	DuckDB	reducer	MEDIAN	spelled	MEDIAN		6
 DuckDb	DuckDB	reducer	MODE	spelled	MODE		6
-DuckDb	DuckDB	reducer	STRING_AGG	spelled	STRING_AGG		506
+DuckDb	DuckDB	reducer	STRING_AGG	emulated	joined: STRING_AGG		506
 DuckDb	DuckDB	reducer	LIST	spelled	LIST		3
 DuckDb	DuckDB	reducer	QUANTILE_CONT	spelled	QUANTILE_CONT		0
 DuckDb	DuckDB	reducer	QUANTILE_DISC	spelled	QUANTILE_DISC		0

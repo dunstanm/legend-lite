@@ -35,6 +35,7 @@ DataQualityClassRuleRunTest#anObjectReadWholeIsShownByItsOwnValues	measured 2026
 DataQualityClassRuleRunTest#anObjectShowsWhatItsConstraintsReadAndEveryDefect	measured 2026-12-27: nested checked defects reached a dialect without list lambdas
 DataQualityClassRuleRunTest#anObjectsDefectsAreThoseOfWhatItHoldsToo	measured 2026-12-27: nested checked defects reached a dialect without list lambdas
 DataQualityClassRuleRunTest#twoObjectsWhereOneMayBeAreAnError	measured 2026-12-27: Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
+DataQualityComparisonRunTest#equalAmountsAreEqualHoweverManyPlacesTheirColumnsHave	measured 2026-12-27: a Decimal's arithmetic (PLUS) reached SQLite, which holds no exact decimal
 GraphFetchCheckedIntegrationTest#aClassMetAgainIsCheckedByWhatWasReadOfIt	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aConstraintsNavigationsAreEvaluatedAndCheckedInTheirTurn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas
 GraphFetchCheckedIntegrationTest#aFromBeforeTheSerializeOfACheckedFetchIsTheQuerysOwn	measured 2026-12-24: nested checked defects reached a dialect without list lambdas

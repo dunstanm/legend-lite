@@ -120,12 +120,12 @@ abstract class DeploymentCases {
     }
 
     /** Lite's server's answer. */
-    private static Json.Obj asked(String operation, Map<String, Object> request) {
+    private static String asked(String operation, Map<String, Object> request) {
         LiteV1Api.Buffered whole = new LiteV1Api.Buffered();
         LiteV1Api.Answer answer = whole.answer(LiteV1Api.route("/api/lite/v1/" + operation, Json.toCompact(request),
                 ConnectionResolver.liteRunner(null), LiteV1Api.Models.COMPILED, whole));
         assertEquals(200, answer.status(), answer.json());
-        return Json.parseObject(answer.json());
+        return answer.json();
     }
 
     /** What the run of a command's plan answers, each row its cells between commas, and what the plan's answer says it
