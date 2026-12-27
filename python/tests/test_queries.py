@@ -145,9 +145,7 @@ class TheValues(unittest.TestCase):
             for tables in (("T", "U"), ("U", "T")):
                 with self.subTest(column, first=tables[0]):
                     total, most = (f"->groupBy(~[], ~[s: r|$r.{column} : v|$v->{by}()])" for by in ("sum", "max"))
-                    self.assertEqual(
-                        [asked(total, tables), asked(most, tables)], [[[float(first) + float(second)]], [[second]]]
-                    )
+                    self.assertEqual([asked(total, tables), asked(most, tables)], [[[first + second]], [[second]]])
                     by_it = asked(f"->sort(~{column}->descending())->select(~[ID, {column}])", tables)
                     self.assertEqual(by_it, [[2, second], [1, first]])
                     more = f"->extend(~m: r|$r.{column}->toOne() + 1)->select(~[ID, m])->sort(~ID->ascending())"
