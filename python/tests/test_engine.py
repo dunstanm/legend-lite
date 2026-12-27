@@ -621,6 +621,35 @@ class QueryRunRoute(Served):
                 '[null,0.1,"-0.05",null,false,null,null]]}',
             )
 
+    def test_a_value_of_any_kind_is_what_it_is_in_both_forms(self):
+        table = self.frames.register("kinds", pa.table({"v": pa.array([1, 2, 3, 4], pa.int64())}))
+        for text, held, said in (
+            (
+                "|[1, 2.5D, 4.5, 'a', true, %2024-01-05]",
+                [1, Decimal("2.5"), 4.5, "a", True, datetime.date(2024, 1, 5)],
+                '[1],["2.5"],[4.5],["a"],[true],["2024-01-05"]',
+            ),
+            ("|[1, 2.5]->filter(x|$x > 5)->max()", [None], "[null]"),
+            # what a branch gives is its JSON in Arrow, which its field says
+            (
+                "|"
+                + table.accessor
+                + "->extend(~x: r|if($r.v == 1, |1, |if($r.v == 2, |'say \"a\"', |if($r.v == 3, |'NaN'->parseFloat(), "
+                + "|list([1.5, 'NaN'->parseFloat()])))))->sort(~v->ascending())->select(~x)",
+                ["1", '"say \\"a\\""', "NaN", "[1.5,NaN]"],
+                '[1],["say \\"a\\""],["NaN"],[[1.5,"NaN"]]',
+            ),
+        ):
+            asked = {"model": table.model, "query": ll.parse(text), "runtime": table.runtime}
+            status, _, body = self.ask(**asked, format="arrow")
+            self.assertEqual(status, 200, body[:300])
+            rows = pyarrow.ipc.open_stream(pa.py_buffer(body)).read_all()
+            self.assertEqual(repr(rows.column(0).to_pylist()), repr(held))
+            self.assertEqual(rows.schema.field(0).metadata[b"legend.slot"] == b"JSON", held[0] == "1")
+            status, _, body = self.ask(**asked, format="json")
+            self.assertEqual(status, 200, body[:300])
+            self.assertEqual(body.decode("utf-8").split('"rows":[', 1)[1], said + "]}")
+
     def test_each_refusal_is_lites_by_its_kind(self):
         good = self.frame_query()
         for asked, status, kind in (
