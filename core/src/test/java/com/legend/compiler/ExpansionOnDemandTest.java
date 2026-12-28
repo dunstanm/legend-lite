@@ -96,7 +96,7 @@ class ExpansionOnDemandTest {
         // amendment: every mapping expands
         PureModelContext ctx = compiled();
         ctx.index().orElseThrow().records().forEach(record -> {
-            assertEquals(List.of(), record.check().functions(), record.mappingFqn());
+            assertEquals(List.of(), record.functionsOfPure(), record.mappingFqn());
             assertEquals(null, record.structure(), record.mappingFqn());
         });
         assertEquals(Set.of(), ctx.expandedMappings());
@@ -114,7 +114,7 @@ class ExpansionOnDemandTest {
                 "legalName: FIRM.LEGAL_NAME } *w::Person[m2m]: Pure { ~src w::Firm name: $src.legalName } )"));
         List<String> typed = new java.util.ArrayList<>();
         ctx.index().orElseThrow().records().forEach(record ->
-                record.check().functions().forEach(f -> typed.add(f.qualifiedName())));
+                record.functionsOfPure().forEach(f -> typed.add(f.qualifiedName())));
         assertEquals(List.of("w::FirmMapping$class$w::Person"), typed);
         assertEquals(Set.of(), ctx.expandedMappings());
     }

@@ -4,6 +4,105 @@ For a session that takes this work over with none of its conversation. The plan 
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 2 has
 landed and nothing here is news any more.
 
+## The latest: the switch landed; model joins next (2026-12-28)
+
+**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741 and **742, the
+switch** (items 2.2 to 2.7), are on `main` (`823b55c04e`, its CI green). A mapping's functions are written and typed in
+one walk, through the compiler's own type-checker.
+
+**Model joins: pull request 743** (item 2.9, branch `claude/model-join-sets-by-class-17984820034400`, this page with it).
+The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it
+correctly without the double pass". The two large models hold two between them, so stress models were made (the kit's
+`joins`). Three faults, all fixed there:
+
+1. The compile check looked through every set of the mapping for each join and each set of its first end, so its time grew
+   with the square of the project. The sets are grouped by class, once a mapping (`M2mTypings.joinSets`).
+2. The load looked through every set for each end of each join (`ResolvedEnd.of`). The grouping by class that held
+   relational sets alone holds every kind now (`ResolvedMapping.setsWritten`), and answers both.
+3. A join's condition was typed twice: over the two ends' rows, where the association's function is written, and over
+   their classes, by `ModelJoinChecks`, once for each pair of sets. The function's typing answers the check now
+   (`BodyBuilder.condition` leaves a `ConditionReads`). Typed over the classes as well is only a condition the rows cannot
+   answer for: a comparison by order, or a call, over a column of another type or multiplicity than its property's; a
+   property of a property; a lambda; an enumeration's value.
+
+Its numbers are in its description. **Its merge needs the user's own go**: no earlier go covers it.
+
+**Next to it, found and not started:**
+
+- `RelationFunctionChecks.property` types each line of a relation-function set apart from the set's own function, 6 to 7%
+  of an edit at 600 such classes. The same way out: the function's typing answers it.
+- A project on model joins still costs more than on table joins: in Chromium, at 600 classes and 1,200 joins, 227 ms an edit
+  against 167 in lite's mode and 283 against 211 in legend-engine's. Nothing is done twice. The text is 16% longer, a
+  condition is Pure that has to be typed over the two sets' rows and held against their classes, and the collector takes
+  about 20 ms of the 60 more. In legend-engine's mode lite types nothing for a table join, as no upstream compiler does.
+- A model join that reads through another association (`$staff.address.city`) looks for that association's join among all of
+  the mapping's (`ModelJoinNesting.nested`): the square of the project again, for a rare form.
+
+### The switch, as it landed
+
+| Commit | What it does |
+|---|---|
+| `b402992801`, `d688908ffb` | A function lite writes is written where it is compiled (`BodyWriter`); a set lite cannot write is declared, with the reason for a body |
+| `6c82f1f458`, `daec9cffcd` | The operations answer typed code (`BodyBuilder`); the nodes in between and what typed them are gone |
+| `cc5a6657a0` | A set that extends another takes its parent's typed parts where it makes the same steps |
+| `6531a642e7` | A typed body is walked again only for a rule it holds a node of (`BodyNote`) |
+| `e9d00e3c86` | A set that reads as its parent takes it whole (`SetWalk.Written`) |
+| `683d7d17b8` and after | The tests compare typed code as text (`testing/TypedCode`); two faults they found, fixed: a view's mistake was said again at each set that reads it, and a set shared with its parent the identity of the call a route names a set by |
+
+**One edit on the JVM, the branch at `558f6b84dc` against `main`** (6 launches each, by pairs; the table is in 742's
+description): lite's mode, projects 152 to 137 ms, 9.9% less (0.8), trading 172 to 155 ms, 9.9% less (1.0);
+legend-engine's mode, projects 1.3% less (0.6), trading 0.3% less (1.1), so level or a little faster.
+
+**One edit in Chromium, at `a42586d321`** (12 launches of 12 pairs): lite's mode, projects 490 to 445 ms, 9.4% less (1.2),
+trading 554 to 491 ms, 11.3% less (1.9); legend-engine's, 300 to 296 ms, 1.3% less (0.9), and 298 to 292 ms, 2.0% less
+(1.6). 740 and 741 cost legend-engine's mode nothing: the unsettled cell (trading, JVM) is level; the
+build loaded second in one JVM reads about 3% slow there.
+
+**Checked.** Both large models and 3,614 random ones (96,456 answers): none is answered by one build and refused by the
+other. The stress corpus: 4,304 generated mapping functions, each with the same typed code as `main`'s but 5 the printer
+has no text for. `MappingNormalizerTest`'s 118 tests pass on `main`'s compiler with the texts they now hold. Every set of
+the corpus is written after its parent as it is alone (`ExtendedSetCorpusTest`).
+
+The head's queries: on both large models and the random ones, every answer to a query is what it was at `e9d00e3c86`, the
+last step before the two fixes. The typed functions print differently by the identity a route's set call no longer has.
+
+**CI's first run** (at `82e3385858`) was red in six jobs, and everything it showed is fixed in the commits after it: the
+claims table, the reference lane's list (one association more, declared now), the gap test, the architecture guards, and
+one call too many into the type-checker (`BodyBuilder` had two places that call `Typer.typeBody` where `main` has one: the
+one-seam scoreboard may not rise). **Its second run** (at `558f6b84dc`) was
+red in the two guard suites alone, for two guards that read the source's text, both fixed. The two suites print more than
+CI shows: the kit's `s2/cifail.sh <commit>` names each failing test from the run's kept `test.xml`. **Its third run** (at
+`a42586d321`) passed every test and wanted one dated note for a renamed test, which is written.
+
+**The answers and tests that moved,** which the user was told of before the merge: `worked-answers/mapped-links.txt`, question W2/t, is
+refused as before for the other of its two true reasons; the reference lane lists one association more; a class with an aggregate view lite cannot write answers but for the queries that
+go to that view, where `main` refuses every query of it; the tests that read
+written Pure read typed code; `PureWriter` and `ResolvedAgain` are deleted.
+
+**Also:** a set or an association lite cannot write is now declared, so the metamodel's rows
+list it, and a data product and column lineage count its table and database; where a line has two true reasons to be
+refused, another may be named; a reason `main` said twice is said once; one program's internal error is a plain refusal.
+The resolver's second run over written Pure (`ResolvedAgain`) has nothing left to run over: its two tests ask instead that
+what lite writes compiles.
+
+**To look at once more:** a built JSON array is a cast now, not a `TypedNewInstance` (`takenAsItIs`); the handling of an
+expansion that fails as a whole (`ModelBuilder.expandAll`, `SpecCompiler.checkEveryBody`) was kept.
+
+**Small speed-ups a profile shows, for part 3 and not for this pull request:** the model's names are indexed twice
+(`NameResolver.knownFqns`, `SynthesizedNames.universe`: about 0.9% of an edit); three maps a set for its properties
+where one would do; `Columns.named` compares a slot's name with up to 16 others; `Pipeline`'s 14 collections a set;
+`DynaFn.of` by name each time; `NewChecker.made` walks the class's hierarchy for defaults at every construction. Writing
+and typing the generated functions is now about 14% of a lite edit on projects and 18% on trading, before `e9d00e3c86`.
+
+**Three more faults of `main`'s own, not fixed:** the key of a class's rows is the first one a set of the class declares,
+not that of the set the rows are made from (`RelationalRootForm.primaryKeyColumns`); where a class's root cannot be written and the mapping has no other written
+set of the class, a line's routes to an included mapping's sets are answered though they are not the root's; an
+inheritance operation whose one mapped subclass maps a data type's property twice refuses every query of the class where
+the property is required, and answers with the last line where it is optional.
+
+**The tools** are on the branch `claude/compile-bench-kit-179807194316838` (never to merge), the newest in
+`scratch-kit-2026-12-28`, whose `README.md` says what each does. Never re-run by hand a CI job in which a test failed.
+
 ## Read, in this order
 
 1. `AGENTS.md`, whole. In a cloud session, `docs/CLOUD_SESSIONS.md` before the first build.

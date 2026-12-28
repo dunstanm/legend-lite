@@ -2396,7 +2396,7 @@ final class GraphEmission {
         var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
         List<com.legend.compiler.spec.typed.TypedSort.TypedSortKey> keys = new ArrayList<>();
         for (String pk : RelationalRootForm.primaryKeyColumns(hr.target().classFqn(), rel, hr.target().mappingFqn(),
-                ctx)) {
+                ctx, sources)) {
             hr.targetRow().columns().stream().map(Type.Column::name)
                     .filter(c -> c.equals(pk) || RelationalRootForm.stripQ(c).equals(pk)).findFirst()
                     .ifPresent(c -> keys.add(new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c, true, null)));
@@ -3375,13 +3375,13 @@ final class GraphEmission {
 
     /** The reference {@code root}'s objects are answered with: the class's
      * static prefix, and the row's primary key where the row shows it. */
-    static TypedSerializeGraph.ObjectReference objectReference(ModelContext mc, ClassSource cs,
-            TypedSerializeGraph root) {
+    static TypedSerializeGraph.ObjectReference objectReference(ModelContext mc, ClassSources sources,
+            ClassSource cs, TypedSerializeGraph root) {
         var rowType = Type.requireRelationSchema(root.source().info().type());
         TypedSpec row = new TypedVariable(root.rowVar(),
                 new ExprType(rowType, com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
         List<TypedFuncCol> key = new ArrayList<>();
-        for (String pk : RelationalRootForm.primaryKeyColumns(cs.classFqn(), root.source(), cs.mappingFqn(), mc)) {
+        for (String pk : RelationalRootForm.primaryKeyColumns(cs.classFqn(), root.source(), cs.mappingFqn(), mc, sources)) {
             rowType.columns().stream()
                     .filter(c -> c.name().equals(pk) || RelationalRootForm.stripQ(c.name()).equals(pk))
                     .findFirst()

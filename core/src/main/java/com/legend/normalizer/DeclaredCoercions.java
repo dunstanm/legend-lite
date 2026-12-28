@@ -7,7 +7,7 @@ import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.RelationalKinds;
 
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 
 import java.util.Set;
 
@@ -41,7 +41,7 @@ final class DeclaredCoercions {
      * loud beats silently-different, and the corpus only ever feeds
      * 'true'/'false' (where the two agree).
      */
-    static SetNode coerceToDeclaredNumeric(BodyBuilder b, SetNode value, @com.legend.base.Nullable Held held) {
+    static TypedSpec coerceToDeclaredNumeric(BodyBuilder b, TypedSpec value, @com.legend.base.Nullable Held held) {
         String simple = held == null ? null : held.kind();
         if (simple == null || !Set.of("Float", "Integer", "Decimal",
                 "Number", "DateTime", "StrictDate", "Date", "Boolean")
@@ -65,7 +65,7 @@ final class DeclaredCoercions {
      * whose own SQL reads the column bare there (testUnionForSQLQueryMerging's
      * golden; the confirming audit's S4, RULINGS item 17). The normalizer
      * reads no edition. */
-    static SetNode declaredAssertion(BodyBuilder b, SetNode read, @com.legend.base.Nullable Held held,
+    static TypedSpec declaredAssertion(BodyBuilder b, TypedSpec read, @com.legend.base.Nullable Held held,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn terminal) {
         String declared = held == null ? null : held.kind();
         if (declared == null) {
@@ -97,7 +97,7 @@ final class DeclaredCoercions {
      * emit NO cast; unknown columns and non-primitive declarations pass
      * through (the type checker stays the loud arbiter).
      */
-    static SetNode coerceColumnToDeclared(BodyBuilder b, SetNode read, @com.legend.base.Nullable Held held,
+    static TypedSpec coerceColumnToDeclared(BodyBuilder b, TypedSpec read, @com.legend.base.Nullable Held held,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, LiftedViews views) {
         String declared = held == null ? null : held.kind();
         if (declared == null) {

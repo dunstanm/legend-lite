@@ -6,7 +6,7 @@ package com.legend.resolver;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
-import com.legend.compiler.spec.BodyBuilder;
+import com.legend.compiler.spec.RowView;
 import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedGraphTree;
@@ -660,7 +660,19 @@ final class AssociationJoins {
      * declaration order — the class-binding resolution's exact rule). */
     private java.util.Optional<com.legend.model.MappingDefinition.AssociationBinding>
             associationBindingInClosure(String mappingFqn, String assocFqn) {
-        return inClosure(mappingFqn, m -> m.associationBinding(assocFqn));
+        return inClosure(mappingFqn, m -> {
+            var binding = m.associationBinding(assocFqn);
+            return binding == null || unwritten(binding) != null ? null : binding;
+        });
+    }
+
+    /** Why {@code binding}'s condition is not written ({@code SpecCompiler#unwritten}): the mapping is then as one that
+     *  does not map the association. Null where it is. */
+    private com.legend.model.@com.legend.base.Nullable Withheld unwritten(
+            com.legend.model.MappingDefinition.AssociationBinding binding) {
+        var fns = ctx.findFunction(binding.predicateFunctionFqn());
+        RuntimeException refusal = fns.size() == 1 ? specs.unwritten(fns.get(0)) : null;
+        return refusal == null ? null : com.legend.model.Withheld.by(refusal);
     }
 
     /** What {@code of} finds in {@code mappingFqn}, else in a mapping it includes, nearest first. */
@@ -1310,9 +1322,11 @@ final class AssociationJoins {
      *  recorded where it holds its lines back. */
     private MappingResolutionException notMapped(String mappingFqn, String classFqn,
             com.legend.model.AssociationDefinition assoc) {
-        var withheld = inClosure(mappingFqn, m -> ctx.mappingAssociationPoison(m.qualifiedName(),
-                assoc.qualifiedName()).orElse(null))
-                .or(() -> ctx.mappingPoison(mappingFqn, classFqn));
+        var withheld = inClosure(mappingFqn, m -> {
+            var binding = m.associationBinding(assoc.qualifiedName());
+            return binding != null ? unwritten(binding)
+                    : ctx.mappingAssociationPoison(m.qualifiedName(), assoc.qualifiedName()).orElse(null);
+        }).or(() -> ctx.mappingPoison(mappingFqn, classFqn));
         return com.legend.model.Withheld.refusing(new MappingResolutionException("association '"
                 + assoc.qualifiedName() + "' is not mapped in mapping '" + mappingFqn + "'"
                 + withheld.map(r -> " (" + r.reason() + ")").orElse(""), assoc.qualifiedName()), withheld.orElse(null));
@@ -1424,9 +1438,9 @@ final class AssociationJoins {
         }
         // the rows' names for themselves: a derived property's body and a set's bindings, written into the condition
         // below, bind names of their own
-        String srcVar = freshName(BodyBuilder.own("srcRow"), taken);
+        String srcVar = freshName(RowView.own("srcRow"), taken);
         taken.add(srcVar);
-        String tgtVar = freshName(BodyBuilder.own("tgtRow"), taken);
+        String tgtVar = freshName(RowView.own("tgtRow"), taken);
         Type.RelationType srcRow = parent.rowType();
         Set<String> unconvertedTgt = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));

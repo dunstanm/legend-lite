@@ -2585,9 +2585,9 @@ class SystemArchitectureTest {
 
     /**
      * <strong>THE NORMALIZER BUILDS NO PURE.</strong> A set, an association's predicate and a check program it
-     * states as set nodes ({@code com.legend.model.SetNode}) and data, which the type-checker types directly, a
-     * person's expression carried in them as it was written and never re-written: a variable of it that stands for
-     * a set's row is stated beside it ({@code SetNode.View}). The Pure ({@code com.legend.protocol.spec..}) it
+     * writes with the type-checker's operations ({@code com.legend.compiler.spec.BodyBuilder}) and data, a
+     * person's expression handed to them as it was written and never re-written: a variable of it that stands for
+     * a set's row is stated beside it ({@code RowView}). The Pure ({@code com.legend.protocol.spec..}) it
      * BUILDS is counted here, every way of building one: a constructor call, a call of the type-checker's call
      * builder ({@code compiler.spec.Calls}), and a changed copy of a node a person wrote ({@code with...},
      * {@code mapChildren}), which is how an expression is re-written. The map is empty and stays empty
@@ -2641,8 +2641,8 @@ class SystemArchitectureTest {
         }
         org.junit.jupiter.api.Assertions.assertEquals(NORMALIZER_PURE_DEBT, actual,
                 "the normalizer builds Pure: generated code written as Pure, or a person's expression"
-                + " re-written, where a set node is built around it as it was written"
-                + " (com.legend.compiler.spec.SetNodes) and its variables are stated as views (SetNode.View)");
+                + " re-written, where it is handed as it was written to an operation"
+                + " (com.legend.compiler.spec.BodyBuilder) and its variables are stated as views (RowView)");
     }
 
 

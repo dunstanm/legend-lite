@@ -72,11 +72,26 @@ final class M2mChecks {
         }
     }
 
+    /** A value a model-to-model line hands on to a set: the line's {@code property} of {@code mapping}, and the classes
+     *  the set builds from. {@code union}: the set is one of several. */
+    record Handoff(String mapping, String property, List<String> sourceClasses, boolean union) {
+        Handoff {
+            sourceClasses = List.copyOf(sourceClasses);
+        }
+    }
+
+    /** Whether {@code mistake} is of a value's type, which this rule refuses, and not one the load met. */
+    static boolean ofAValue(ModelException mistake) {
+        CompileKind kind = mistake.kind();
+        return kind == CompileKind.M2M_PROPERTY_TYPE || kind == CompileKind.M2M_PROPERTY_MULTIPLICITY
+                || kind == CompileKind.M2M_PROPERTY_NARROWING || kind == CompileKind.M2M_PROPERTY_NOT_THE_SOURCE;
+    }
+
     /** A value an M2M line hands on to another set, checked where the type-checker types it (the one pass: its
      *  multiplicity the constructor's own check holds): {@code value} its type, {@code engineRules} whether this
      *  edition holds legend-engine's own checks (a union's members), else legend-pure's edition, which holds its
      *  exact source class. */
-    static void handedOn(com.legend.model.SetNode.Handoff handoff, Type value, boolean engineRules,
+    static void handedOn(Handoff handoff, Type value, boolean engineRules,
             com.legend.compiler.element.ModelContext ctx) {
         String actual = rawPath(value);
         for (String expected : handoff.sourceClasses()) {

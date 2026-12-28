@@ -40,7 +40,7 @@ import java.util.Map;
  *                       are not in {@code elements}, and Phase F hands them to
  *                       the index, which runs each at most once
  * @param records        every legacy mapping's expansion, run or waiting, in element order: what the compile
- *                       route reads the functions it types from ({@link MappingExpansion#check})
+ *                       route reads the functions it types from ({@link MappingExpansion#functionsOfPure})
  */
 public record NormalizedModel(List<PackageableElement> elements, ImportScope imports,
         java.util.Map<String, LegacyMappingDefinition> legacySurfaces, List<MappingExpansion> expansions,

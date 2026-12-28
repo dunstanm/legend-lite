@@ -265,8 +265,8 @@ public record MappingDefinition(
         String functionFqn();
         List<String> primaryKeyColumns();
 
-        /** A relational class binding; {@code source} is never null.
-         * {@code primaryKeyColumns} is the extends-RESOLVED key (child's
+        /** A relational class binding. {@code source}: what its rows are made of; null where lite cannot infer the
+         * set's table, which the set's function says. {@code primaryKeyColumns} is the extends-RESOLVED key (child's
          * else parent's — user-space identity); {@code declared} is the
          * set's OWN key text, stamped at Phase E before the extends
          * pre-pass merges the parent in (the reach-back razor): the
@@ -280,13 +280,12 @@ public record MappingDefinition(
                 String functionFqn,
                 List<String> primaryKeyColumns,
                 DeclaredKeys declared,
-                RelationalSource source,
+                @com.legend.base.Nullable RelationalSource source,
                 List<AggregateViewFacts> aggregateViews,
                 java.util.Map<String, List<String>> propertyPins) implements ClassBinding {
             public Relational {
                 Objects.requireNonNull(classFqn, "classFqn");
                 Objects.requireNonNull(functionFqn, "functionFqn");
-                Objects.requireNonNull(source, "source");
                 Objects.requireNonNull(declared, "declared");
                 primaryKeyColumns = primaryKeyColumns == null ? List.of()
                         : List.copyOf(primaryKeyColumns);

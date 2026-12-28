@@ -84,13 +84,6 @@ final class StoreEscapees {
             // by decision, never an unresolved call
             return;
         }
-        if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
-                && com.legend.compiler.spec.typed.TypedViewRelation.wallOf(uc.callee())
-                        instanceof RuntimeException wall) {
-            // a store view lite did not lift, which this query reads by name: its call stood (the inliner had no body
-            // to put in its place), and the view's wall (a gap, or the model's error raised at run) is met here, at use
-            throw wall;
-        }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc) {
             throw new com.legend.error.NotImplementedException(
                     "store resolution left user call '"

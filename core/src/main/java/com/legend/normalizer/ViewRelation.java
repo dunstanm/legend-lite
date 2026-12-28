@@ -1,12 +1,13 @@
 package com.legend.normalizer;
 
 
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.BodyBuilder;
+import com.legend.compiler.spec.BodyWriter;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
 import com.legend.model.LegacyMappingDefinition;
@@ -40,12 +41,11 @@ final class ViewRelation {
         return md == null ? "store=" + db : "mapping=" + md.qualifiedName();
     }
 
-    /** THE view's relation body — called by {@link LiftedViews#lift} ONCE per
-     *  view: a view whose root or hop is another view reads that view's body
+    /** What writes a view's rows: called by {@link LiftedViews#lift} ONCE per
+     *  view, which finds here what the view reads: a view whose root or hop is another view reads that view's rows
      *  from the same owner, which lifts it first. {@code record} is what the view's record resolved (its root table, its
      *  filter): the view's own errors were the record's to find, so what cannot be written here is a gap. */
-    static SetNode viewRelationExpr(BodyBuilder b,
-            DatabaseDefinition.ViewDefinition view, String viewName, String db,
+    static BodyWriter writer(DatabaseDefinition.ViewDefinition view, String viewName, String db,
             ModelBuilder model, LiftedViews views,
             com.legend.compiler.element.type.Type.RelationType signature,
             com.legend.compiler.element.ViewRecord.Checked record) {
@@ -75,77 +75,106 @@ final class ViewRelation {
         }
         // the filter's definition is the record's: found, or the view was refused before this ran
         DatabaseDefinition.FilterDefinition viewFilterDef = record.filter();
-        FilterMapping.JoinMediated through = view.filter() instanceof FilterMapping.JoinMediated jm ? jm : null;
         // a direct filter's condition is read as legend-engine reads it, a column of the root's plain name on the root
         // (ViewRecord.readOnTheTable), so the lift reads what the record counts as the root
-        RelationalOperation viewFilter = null;
-        Hoist filterThrough = null;
-        ResolvedSet.Condition filterKeeps = null;
-        if (viewFilterDef != null && through != null) {
-            String of = through.inner() ? null : viewName + "_filter";
-            ResolvedSet.Chain chain = ResolvedSet.chain(through.joins(), through.sourceDb(), of, root, null, model,
+        RelationalOperation condition = null;
+        Through through = null;
+        if (viewFilterDef != null && view.filter() instanceof FilterMapping.JoinMediated mediated) {
+            String of = mediated.inner() ? null : viewName + "_filter";
+            ResolvedSet.Chain chain = ResolvedSet.chain(mediated.joins(), mediated.sourceDb(), of, root, null, model,
                     views);
-            filterThrough = new Hoist(of, chain);
-            filterKeeps = ResolvedSet.kept(viewFilterDef,
-                    through.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
-                    null, model, views);
+            through = new Through(mediated, new Hoist(of, chain), ResolvedSet.kept(viewFilterDef,
+                    mediated.filter() instanceof com.legend.model.FilterPointer.Cross c ? c.db() : db, chain, root,
+                    null, model, views));
         } else if (viewFilterDef != null) {
-            viewFilter = JoinChainEmission.nullSafe(
+            condition = JoinChainEmission.nullSafe(
                     com.legend.compiler.element.ViewRecord.readOnTheTable(viewFilterDef.condition(), phys), db, model);
-            hoist(viewFilter, viewName + "_filter", root, model, views, hoists);
+            hoist(condition, viewName + "_filter", root, model, views, hoists);
         }
         for (RelationalOperation keyOp : view.groupByColumns()) {
             hoist(keyOp, viewName + "_groupBy", root, model, views, hoists);
         }
-        liftWhatItReads(root, hoists, filterThrough, views);
-
-        SetNode source = root.rows(b, views);
+        Read read = new Read(view, viewName, root, hoists, condition, through, ones, views);
+        read.liftWhatItReads();
         if (through != null && root.missing() != null) {
             // legal in legend-engine, so no error of the model: the view's columns may read another database's table
-            throw new NotImplementedException("a filter through joins of the table '" + phys + "', which " + db
+            throw new UnsupportedMappingException("a filter through joins of the table '" + phys + "', which " + db
                     + " neither declares nor includes, is not supported yet");
         }
-        if (through != null && filterThrough != null && through.inner()) {
-            source = JoinChainEmission.rowsKept(Pipeline.forView(b, source, views, root), through, filterThrough.chain(),
-                    filterKeeps, null);
+        return read;
+    }
+
+    /** A view's filter through joins: its chain, and what a row must meet at its end. */
+    private record Through(FilterMapping.JoinMediated mapping, Hoist hoist,
+            ResolvedSet.@com.legend.base.Nullable Condition keeps) {
+    }
+
+    /**
+     * A view, with all it reads found, which writes its rows wherever they are read.
+     *
+     * @param condition the filter's, where it goes through no join
+     * @param ones      the columns the view's signature declares {@code [1]}
+     */
+    private record Read(DatabaseDefinition.ViewDefinition view, String name, StoreRelation root, List<Hoist> hoists,
+            @com.legend.base.Nullable RelationalOperation condition, @com.legend.base.Nullable Through through,
+            java.util.Set<String> ones, LiftedViews views) implements BodyWriter {
+
+        /** The views this one reads, its root and those its chains land on, lifted: each can be written, or its wall is
+         *  this view's too. */
+        void liftWhatItReads() {
+            List<DatabaseDefinition.ViewDefinition> read = new ArrayList<>();
+            if (root.view() != null) {
+                read.add(root.view());
+            }
+            hoists.forEach(hoist -> read.addAll(hoist.chain().views()));
+            if (through != null) {
+                read.addAll(through.hoist().chain().views());
+            }
+            read.forEach(views::lift);
+            read.forEach(views::writer);
         }
-        Pipeline vp = Pipeline.forView(b, source, views, root);
-        for (Hoist hoist : hoists) {
-            hoist.onto(vp);
-            vp.navigates(hoist.chain());
-        }
-        // before the filter's own joins: a table only the filter joins is in no column's reach
-        java.util.function.Function<SetNode, RelOpTranslator> reading = vp.reading();
-        SetNode src = vp.expr;
-        if (viewFilter != null) {
-            // a table the filter reads that the view does not join is the record's to find, before this ran
-            // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the filter
-            // spells otherwise than its join does, are the translator's to answer
-            RelationalOperation condition = viewFilter;
-            src = b.filter(src, "vr", row -> reading.apply(row).translate(condition));
-        } else if (through != null && filterThrough != null && !through.inner()) {
-            filterThrough.onto(vp);
-            ResolvedSet.Chain chain = filterThrough.chain();
-            ResolvedSet.Condition keeps = filterKeeps;
-            src = b.filter(vp.expr, "vr", row -> JoinChainEmission.filterThroughJoins(vp, through, chain, keeps, row));
-        }
-        if (GroupBySynthesis.groups(view)) {
-            src = GroupBySynthesis.viewRows(vp, src, reading, view, viewName, ones);
-        } else {
-            src = b.project(src, "vr", row -> {
-                RelOpTranslator over = reading.apply(row);
-                List<BodyBuilder.Column> cols = new ArrayList<>(view.columnMappings().size());
-                for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
-                    cols.add(new BodyBuilder.Column(vc.name(), declaredOne(b, ones, vc.name(), over.value(vc.expression()))));
-                }
-                return cols;
-            });
-        }
-        if (view.distinct()) {
+
+        @Override
+        public TypedSpec write(BodyBuilder b) {
+            TypedSpec source = root.rows(b, views);
+            if (through != null && through.mapping().inner()) {
+                source = JoinChainEmission.rowsKept(Pipeline.forView(b, source, views, root), through.mapping(),
+                        through.hoist().chain(), through.keeps(), null);
+            }
+            Pipeline vp = Pipeline.forView(b, source, views, root);
+            for (Hoist hoist : hoists) {
+                hoist.onto(vp);
+                vp.navigates(hoist.chain());
+            }
+            // before the filter's own joins: a table only the filter joins is in no column's reach
+            java.util.function.Function<TypedSpec, RelOpTranslator> reading = vp.reading();
+            TypedSpec src = vp.rows();
+            if (condition != null) {
+                // a table the filter reads that the view does not join is the record's to find, before this ran
+                // (ViewRecord.Checked#raisedAtRun): a table two of the view's joins reach, and a joined table the
+                // filter spells otherwise than its join does, are the translator's to answer
+                src = b.filter(src, "vr", row -> reading.apply(row).translate(condition));
+            } else if (through != null && !through.mapping().inner()) {
+                through.hoist().onto(vp);
+                src = b.filter(vp.rows(), "vr", row -> JoinChainEmission.filterThroughJoins(vp, through.mapping(),
+                        through.hoist().chain(), through.keeps(), row));
+            }
+            if (GroupBySynthesis.groups(view)) {
+                src = GroupBySynthesis.viewRows(vp, src, reading, view, name, ones);
+            } else {
+                src = b.project(src, "vr", row -> {
+                    RelOpTranslator over = reading.apply(row);
+                    List<BodyBuilder.Column> cols = new ArrayList<>(view.columnMappings().size());
+                    for (DatabaseDefinition.ViewDefinition.ViewColumnMapping vc : view.columnMappings()) {
+                        cols.add(new BodyBuilder.Column(vc.name(),
+                                declaredOne(b, ones, vc.name(), over.value(vc.expression()))));
+                    }
+                    return cols;
+                });
+            }
             // over the view's DECLARED columns, as the engine projects them (pureToSQLQuery.pure:5147-5157)
-            src = b.distinct(src);
+            return view.distinct() ? b.distinct(src) : src;
         }
-        return src;
     }
 
     /** A chain an expression of a view navigates. {@code of}: what the expression is, for a gap's words. */
@@ -162,26 +191,11 @@ final class ViewRelation {
         chains.forEach(chain -> into.add(new Hoist(of, chain)));
     }
 
-    /** The views a view reads, its root and those its chains land on, lifted: each is there to be read, or its wall
-     *  is. */
-    private static void liftWhatItReads(StoreRelation root, List<Hoist> hoists,
-            @com.legend.base.Nullable Hoist filter, LiftedViews views) {
-        if (root.view() != null) {
-            views.lift(root.view());
-        }
-        for (Hoist hoist : hoists) {
-            hoist.chain().views().forEach(views::lift);
-        }
-        if (filter != null) {
-            filter.chain().views().forEach(views::lift);
-        }
-    }
-
     /** A column value the signature declares {@code [1]}, trusted to one
      *  (the store's contract: a view's PRIMARY KEY, a NOT NULL column);
      *  any other column as emitted. */
-    static SetNode declaredOne(BodyBuilder b, java.util.Set<String> ones, String column,
-            SetNode value) {
+    static TypedSpec declaredOne(BodyBuilder b, java.util.Set<String> ones, String column,
+            TypedSpec value) {
         return ones.contains(column) ? b.one(value) : value;
     }
 
@@ -202,7 +216,7 @@ final class ViewRelation {
                     if (vc.name().equals(cr.column())) {
                         String why = noRowsOwn(view, vc.expression());
                         if (why != null) {
-                            throw new NotImplementedException(CatalogFeature.FILTER, "a ~filter of a table's set that"
+                            throw new UnsupportedMappingException(CatalogFeature.FILTER, "a ~filter of a table's set that"
                                     + " reads column '" + cr.column() + "' of view '" + cr.table() + "', which " + why
                                     + ", is not supported yet");
                         }
@@ -289,7 +303,7 @@ final class ViewRelation {
                 }
             }
             if (readsTable) {
-                throw new NotImplementedException("column '" + table + "." + column
+                throw new UnsupportedMappingException("column '" + table + "." + column
                         + "' is read under view '" + viewName + "', which declares no column"
                         + " carrying it; mapping=" + md.qualifiedName());
             }

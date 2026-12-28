@@ -10,7 +10,6 @@ import com.legend.compiler.spec.Env;
 import com.legend.compiler.spec.edition.Edition;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
-import com.legend.model.SetNode;
 import com.legend.protocol.spec.CInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -97,6 +96,68 @@ class AssociationConditionTest {
         assertEquals(List.of(), Compiler.compileFailures(toInstances, Edition.LITE));
         String gap = String.valueOf(assertThrows(MappingResolutionException.class, () -> planOf(toInstances)).getMessage());
         assertTrue(gap.contains("ModelJoin association 'm::Led' has a Pure-set end"), gap);
+    }
+
+    /** A model join is asked over the sets of its ends' classes and of the classes below them, the mapping's own before
+     *  an included mapping's. */
+    @Test
+    void aModelJoinIsAskedOverTheSetsBelowItsEnds() {
+        String model = """
+                Class m::Top { id: Integer[1]; fk: Integer[1]; }
+                Class m::Mid extends m::Top { }
+                Class m::Low extends m::Mid { }
+                Class m::F { id: Integer[1]; }
+                Association m::A { firm: m::F[0..1]; staff: m::Top[*]; }
+                ###Relational
+                Database m::DB ( Table T (ID INTEGER PRIMARY KEY, FK INTEGER) )
+                ###Mapping
+                Mapping m::Included ( m::Mid[mid]: Relational { id: [m::DB] T.ID, fk: [m::DB] T.FK } )
+                Mapping m::M
+                (
+                  include mapping m::Included
+                  m::Low[low]: Relational { id: [m::DB] T.ID, fk: [m::DB] T.FK }
+                  m::F[f]: Relational { id: [m::DB] T.ID }
+                  m::A: ModelJoin { {firm: m::F[1], staff: m::Top[1] | $staff.fk == $firm.id} }
+                )
+                """;
+        assertEquals(List.of(), Compiler.compileFailures(model, Edition.LITE));
+        assertEquals(List.of("class m::Low has no property 'nope'"),
+                Compiler.compileFailures(model.replace("$staff.fk", "$staff.nope"), Edition.LITE).stream()
+                        .map(RuntimeException::getMessage).toList());
+    }
+
+    /** A model join's end is its class's first set, the mapping's own before an included mapping's. */
+    @Test
+    void aModelJoinReadsTheMappingsOwnSetBeforeAnIncludedOnes() {
+        String plan = planOf("""
+                ###Pure
+                Class m::P { fk: Integer[0..1]; }
+                Class m::F { legal: String[0..1]; id: Integer[0..1]; }
+                Association m::A { firm: m::F[0..1]; staff: m::P[*]; }
+                function m::included(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::DB.INCLUDED}# }
+                function m::own(): meta::pure::metamodel::relation::Relation<Any>[1] { #>{m::DB.OWN}# }
+                ###Relational
+                Database m::DB
+                (
+                  Table P (ID INTEGER PRIMARY KEY, FK INTEGER)
+                  Table INCLUDED (THEIRS INTEGER PRIMARY KEY, LEGAL VARCHAR(10))
+                  Table OWN (OURS INTEGER PRIMARY KEY, LEGAL VARCHAR(10))
+                )
+                ###Mapping
+                Mapping m::Included ( *m::F[included]: Relation { ~func m::included():Relation<Any>[1] legal: LEGAL, id: THEIRS } )
+                Mapping m::M
+                (
+                  include mapping m::Included
+                  m::F[own]: Relation { ~func m::own():Relation<Any>[1] legal: LEGAL, id: OURS }
+                  *m::P[p]: Relational { ~mainTable [m::DB] P  fk: [m::DB] P.FK }
+                  m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm.id} }
+                )
+                ###Connection
+                RelationalDatabaseConnection m::Conn { store: m::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+                ###Runtime
+                Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
+                """);
+        assertTrue(plan.contains("FK = t1.OURS"), plan);
     }
 
     @Test
@@ -217,7 +278,7 @@ class AssociationConditionTest {
     @Test
     void aRowsNameForItselfIsBoundOnce() {
         ExprType row = ExprType.one(Type.Primitive.INTEGER);
-        Env scope = Env.empty().with(SetNode.Row.own("srcRow").name(), row).with("srcRow", row);
+        Env scope = Env.empty().with("srcRow'", row).with("srcRow", row);
         for (Executable again : List.<Executable>of(() -> scope.with("srcRow'", row),
                 () -> scope.withLet("srcRow'", row, new CInteger(2L)),
                 () -> scope.withDeferred("srcRow'", new CInteger(2L)))) {

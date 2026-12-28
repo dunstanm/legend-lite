@@ -321,7 +321,7 @@ final class CorrelatedSubselects {
         // fallback for PK-less parents.
         List<String> pkKeys = RelationalRootForm.primaryKeyColumns(
                 cs.classFqn(), cs.pipeline(), cs.mappingFqn(),
-                sources.ctx());
+                sources.ctx(), sources);
         List<String> keyCols = !pkKeys.isEmpty() ? pkKeys
                 : parentEquiKeys(aj.condition(), aj.prefix());
         List<TypedLambda> allCorrs = new ArrayList<>();
@@ -485,7 +485,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
      *  PK-less parent (the caller falls back to the condition's keys). */
     private List<String> parentKeyColumns(ClassSource cs) {
         return RelationalRootForm.primaryKeyColumns(cs.classFqn(), cs.pipeline(),
-                cs.mappingFqn(), sources.ctx());
+                cs.mappingFqn(), sources.ctx(), sources);
     }
 
 
@@ -1095,7 +1095,7 @@ private static boolean referencesVar(TypedSpec n, String var) {
                 // first declared key column when it has one, else its first.
                 java.util.List<String> tpk = RelationalRootForm.primaryKeyColumns(
                         aj.target().classFqn(), aj.target().pipeline(), cs.mappingFqn(),
-                        sources.ctx());
+                        sources.ctx(), sources);
                 String tcol = tpk.isEmpty() ? aj.targetRow().columns().get(0).name() : tpk.get(0);
                 Type.Column tc = aj.targetRow().columns().stream()
                         .filter(c -> c.name().equals(tcol)).findFirst()

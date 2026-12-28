@@ -475,7 +475,9 @@ public final class ClassSources {
     /** Why {@code mapping}, or one it includes, writes the set of {@code setId} and does not realize it. */
     private java.util.Optional<Withheld> withheld(MappingDefinition mapping, String classFqn, String setId,
             LinkedHashSet<String> visited) {
-        java.util.Optional<Withheld> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId);
+        java.util.Optional<Withheld> reason = ctx.mappingSetPoison(mapping.qualifiedName(), classFqn, setId)
+                .or(() -> mapping.bindings().ofClass(classFqn).stream().filter(set -> setId.equals(setIdOf(set)))
+                        .findFirst().map(set -> refusalOf(mapping, set)));
         visited.add(mapping.qualifiedName());
         for (MappingInclude inc : mapping.includes()) {
             if (reason.isEmpty() && !visited.contains(inc.mappingPath())) {
@@ -741,14 +743,15 @@ public final class ClassSources {
     }
 
     /** The binding of the set whose function {@code call}, a route's target, calls: null where {@code mapping} and
-     *  its includes have none, and lite's gap where it could not write the set. */
+     *  its includes have none. A set lite does not support is refused with its reason. */
     private MappingDefinition.@com.legend.base.Nullable ClassBinding routed(MappingDefinition mapping,
             com.legend.compiler.spec.typed.TypedUserCall call) {
-        RuntimeException wall = com.legend.compiler.spec.typed.TypedViewRelation.wallOf(call.callee());
-        if (wall != null) {
-            throw wall;
+        MappingDefinition.ClassBinding set = findBindingByFunction(mapping, call.callee().qualifiedName(),
+                new LinkedHashSet<>());
+        if (set == null) {
+            specs.compile(call.callee());
         }
-        return findBindingByFunction(mapping, call.callee().qualifiedName(), new LinkedHashSet<>());
+        return set;
     }
 
     /** The route's rows re-rooted: its base table reference (the set's main
@@ -810,7 +813,7 @@ public final class ClassSources {
             return null;
         }
         MappingDefinition.ClassBinding own = mapping.bindings().withSetId(setId);
-        if (own != null) {
+        if (own != null && written(own)) {
             return own;
         }
         for (MappingInclude inc : mapping.includes()) {
@@ -844,12 +847,33 @@ public final class ClassSources {
         if (!seen.add(mapping.qualifiedName())) {
             return null;
         }
-        Withheld why = mapping.facts().withheldSet(setId);
+        MappingDefinition.ClassBinding own = mapping.bindings().withSetId(setId);
+        Withheld why = own != null ? refusalOf(mapping, own) : mapping.facts().withheldSet(setId);
         for (MappingInclude inc : mapping.includes()) {
             MappingDefinition included = why != null ? null : ctx.findMapping(inc.mappingPath()).orElse(null);
             why = included == null ? why : withheldSet(included, setId, seen);
         }
         return why;
+    }
+
+    /** Why {@code set} has no rows to read, where its function is not written ({@link SpecCompiler#unwritten}): it is
+     *  as a set the mapping does not bind, and nothing answers in its place. Null where it is written. */
+    private @com.legend.base.Nullable Withheld unwritten(MappingDefinition.ClassBinding set) {
+        List<TypedFunction> fns = ctx.findFunction(set.functionFqn());
+        RuntimeException refusal = fns.size() == 1 ? specs.unwritten(fns.get(0)) : null;
+        return refusal == null ? null : Withheld.by(refusal);
+    }
+
+    /** Whether {@code set} has rows to read. */
+    boolean written(MappingDefinition.ClassBinding set) {
+        return unwritten(set) == null;
+    }
+
+    /** {@link #unwritten}, as the reason a query of the set {@code set} itself is refused with. None for a union of
+     *  sets of two kinds: the resolver makes its rows of its members'. */
+    private @com.legend.base.Nullable Withheld refusalOf(MappingDefinition mapping, MappingDefinition.ClassBinding set) {
+        return set instanceof MappingDefinition.ClassBinding.Operation
+                && ctx.mixedUnionMembers(mapping.qualifiedName(), set.classFqn()) != null ? null : unwritten(set);
     }
 
     /** A binding's set id — {@link com.legend.model.SetId}, the one rule. */
@@ -863,7 +887,7 @@ public final class ClassSources {
             return null;
         }
         MappingDefinition.ClassBinding own = mapping.bindings().realizedBy(functionFqn);
-        if (own != null) {
+        if (own != null && written(own)) {
             return own;
         }
         for (MappingInclude inc : mapping.includes()) {
@@ -1230,7 +1254,7 @@ public final class ClassSources {
     boolean hasPureSet(String mappingFqn, String classFqn) {
         return ctx.findMapping(mappingFqn).stream().flatMap(m -> m.withIncludes(ctx::findMapping).stream())
                 .flatMap(m -> m.bindings().ofClass(classFqn).stream())
-                .anyMatch(MappingDefinition.ClassBinding.Pure.class::isInstance);
+                .anyMatch(set -> set instanceof MappingDefinition.ClassBinding.Pure && written(set));
     }
 
     /** Whether {@code classFqn} is mapped in {@code mappingFqn} by a union one of whose sets is mapped in Pure. */
@@ -1515,7 +1539,7 @@ public final class ClassSources {
         // columns first; the root table's PRIMARY KEY flags only when the mapping declares none; never any other
         // column (a class with neither has no identity, which elementId refuses by name)
         List<String> identity = binding.primaryKeyColumns().isEmpty()
-                ? RelationalRootForm.primaryKeyColumns(classFqn, pipeline, mappingFqn, ctx)
+                ? RelationalRootForm.primaryKeyColumns(classFqn, pipeline, mappingFqn, ctx, this)
                 : binding.primaryKeyColumns();
         pseudoBindings(bindings, rowType, mapper.parameters().get(0), identity);
 
@@ -2254,6 +2278,44 @@ public final class ClassSources {
         if (setId == null && mapping.facts().withheld().contains(classFqn)) {
             return new Answer(null);
         }
+        MappingDefinition.ClassBinding own = ownBinding(mapping, classFqn, setId);
+        // the mapping's own binding beats every include's (the engine's
+        // rootClassMappingByClass: includes' answers first, then own,
+        // the LAST root wins — clean-sheet homework R1); duplicate set
+        // ids across a closure are rejected at Phase E (R5), as the
+        // engine's compiler rejects them
+        if (own != null && written(own)) {
+            return new Answer(own);
+        }
+        // a class whose own root is not written has none; a set asked for by its id may be an included mapping's too
+        if (own != null && setId == null) {
+            return new Answer(null);
+        }
+        visited.add(mapping.qualifiedName());
+        // R1 among the includes: each include answers with its own rule
+        // (own beats its includes'); the LATER include beats the earlier.
+        // A class mapped in two included mappings is legal in the engine;
+        // the old "ambiguously mapped" wall here was ours alone.
+        Answer last = null;
+        for (MappingInclude inc : mapping.includes()) {
+            if (visited.contains(inc.mappingPath())) {
+                continue;
+            }
+            MappingDefinition inner = ctx.findMapping(inc.mappingPath()).orElseThrow(() ->
+                    new MappingResolutionException("mapping '" + mapping.qualifiedName()
+                            + "' includes unknown mapping '" + inc.mappingPath() + "'"));
+            Answer found = answer(inner, classFqn, setId, visited);
+            if (found != null) {
+                last = found;
+            }
+        }
+        return last;
+    }
+
+    /** The binding {@code mapping} itself has for the set {@code setId}, or for the class where that is null: its root's
+     *  or its only set's. Null where it has none. */
+    private MappingDefinition.@com.legend.base.Nullable ClassBinding ownBinding(MappingDefinition mapping,
+            String classFqn, @com.legend.base.Nullable String setId) {
         List<MappingDefinition.ClassBinding> local = new ArrayList<>();
         for (MappingDefinition.ClassBinding cb : mapping.bindings().ofClass(classFqn)) {
             if (setId == null || setId.equals(com.legend.model.SetId.of(cb))) {
@@ -2292,33 +2354,7 @@ public final class ClassSources {
                         classFqn);
             }
         }
-        if (local.size() == 1) {
-            // the mapping's own binding beats every include's (the engine's
-            // rootClassMappingByClass: includes' answers first, then own,
-            // the LAST root wins — clean-sheet homework R1); duplicate set
-            // ids across a closure are rejected at Phase E (R5), as the
-            // engine's compiler rejects them
-            return new Answer(local.get(0));
-        }
-        visited.add(mapping.qualifiedName());
-        // R1 among the includes: each include answers with its own rule
-        // (own beats its includes'); the LATER include beats the earlier.
-        // A class mapped in two included mappings is legal in the engine;
-        // the old "ambiguously mapped" wall here was ours alone.
-        Answer last = null;
-        for (MappingInclude inc : mapping.includes()) {
-            if (visited.contains(inc.mappingPath())) {
-                continue;
-            }
-            MappingDefinition inner = ctx.findMapping(inc.mappingPath()).orElseThrow(() ->
-                    new MappingResolutionException("mapping '" + mapping.qualifiedName()
-                            + "' includes unknown mapping '" + inc.mappingPath() + "'"));
-            Answer found = answer(inner, classFqn, setId, visited);
-            if (found != null) {
-                last = found;
-            }
-        }
-        return last;
+        return local.size() == 1 ? local.get(0) : null;
     }
 
     /** Per-class dispatch: the runtime candidate that BINDS the class wins. */
@@ -2437,8 +2473,16 @@ public final class ClassSources {
             if (!seen.add(m)) {
                 continue;
             }
-            ctx.mappingPoison(m, classFqn).ifPresent(by -> out.put(m, by));
-            ctx.findMapping(m).ifPresent(def -> def.includes().forEach(inc -> queue.add(inc.mappingPath())));
+            Withheld recorded = ctx.mappingPoison(m, classFqn).orElse(null);
+            MappingDefinition mapping = ctx.findMapping(m).orElse(null);
+            MappingDefinition.ClassBinding own = mapping == null ? null : ownBinding(mapping, classFqn, null);
+            Withheld unwritten = own == null ? null : unwritten(own);
+            if (recorded != null || unwritten != null) {
+                out.put(m, recorded == null ? unwritten : unwritten == null ? recorded : unwritten.and(recorded));
+            }
+            if (mapping != null) {
+                mapping.includes().forEach(inc -> queue.add(inc.mappingPath()));
+            }
         }
         return out;
     }

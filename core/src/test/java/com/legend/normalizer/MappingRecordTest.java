@@ -321,9 +321,9 @@ class MappingRecordTest {
                 + " @PersonFirm | FIRM.LEGAL)");
         Compiler.compileModel(gap);
         // and the set is refused when a query reads the class (the fourth audit of PR #323, nit 3)
-        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
-        assertTrue(poison.contains("Relational mapping without ~mainTable or an inferable column binding"),
-                poison);
+        String reason = com.legend.testing.TypedCode.unwritten(module(gap).context()).get("w::M$class$w::Person");
+        assertTrue(reason != null
+                && reason.contains("Relational mapping without ~mainTable or an inferable column binding"), reason);
     }
 
     @Test

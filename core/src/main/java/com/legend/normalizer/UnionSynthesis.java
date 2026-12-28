@@ -3,10 +3,10 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.spec.BodyBuilder;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
@@ -33,16 +33,12 @@ final class UnionSynthesis {
      * {@code m1() -> concatenate(m2()) -> …} in member order, nothing else.
      * The query side builds the union from the arms (ClassSources' stack
      * builder); the normalizer publishes nothing about them. */
-    static SetNode stackBody(BodyBuilder b, ClassMapping operation, List<NamedSet> members, MappingLedger ledger) {
-        SetNode out = null;
-        List<String> ids = new ArrayList<>(members.size());
+    private static TypedSpec stackBody(BodyBuilder b, List<NamedSet> members) {
+        TypedSpec out = null;
         for (NamedSet m : members) {
-            SetNode call = b.function(m.function());
+            TypedSpec call = b.function(m.function());
             out = out == null ? call : b.concatenate(out, call);
-            ids.add(m.id());
         }
-        // the arms as a FACT beside the body (the binding's memberSetIds)
-        ledger.operationMembers.put(ResolvedMapping.idOf(operation), List.copyOf(ids));
         return java.util.Objects.requireNonNull(out, "an operation with no members");
     }
 
@@ -123,7 +119,7 @@ final class UnionSynthesis {
         /** The members, each of which can be stacked; lite's gap where one cannot. */
         List<NamedSet> stacked() {
             if (gap != null) {
-                throw new NotImplementedException(gap);
+                throw new UnsupportedMappingException(gap);
             }
             return sets;
         }
@@ -137,19 +133,35 @@ final class UnionSynthesis {
      * terminal reads the aligned row. Properties outside the shared set are
      * absent from the binding table — demanding one is loud downstream.
      */
-    static SetNode synthUnion(BodyBuilder b, ResolvedMapping md, ClassMapping.Union u, MappingLedger ledger) {
+    static TypedSpec synthUnion(BodyBuilder b, ResolvedMapping md, ClassMapping.Union u) {
         if (u.memberSetIds().isEmpty()) {
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "Operation union with no member sets; class="
                   + u.className() + ", mapping=" + md.qualifiedName());
         }
+        return stackBody(b, md.members(u).stacked());
+    }
+
+    /** What the resolver asks of {@code u}'s class: its sets where one of them is Pure, and its rows' keys. */
+    static void recordFacts(ResolvedMapping md, ClassMapping.Union u, MappingLedger ledger) {
         Members found = md.members(u);
+        if (u.memberSetIds().isEmpty()) {
+            return;
+        }
         if (found.mixed() && md.isRootOrSole(u)) {
             ledger.mixedUnions.put(u.className(), List.copyOf(u.memberSetIds()));
         }
-        List<NamedSet> members = found.stacked();
-        recordKeyThreads(u.className(), members, md.views(), ledger);
-        return stackBody(b, u, members, ledger);
+        if (found.gap() == null) {
+            recordKeyThreads(u.className(), found.sets(), md.views(), ledger);
+        }
+    }
+
+    /** What the resolver asks of {@code ih}'s class: its rows' keys. The rows of one member have its own. */
+    static void recordFacts(ResolvedMapping md, ClassMapping.Inheritance ih, MappingLedger ledger) {
+        List<NamedSet> members = md.members(ih).sets();
+        if (members.size() > 1) {
+            recordKeyThreads(ih.className(), members, md.views(), ledger);
+        }
     }
 
     /**
@@ -160,31 +172,28 @@ final class UnionSynthesis {
      * so the shared-property projection over the base owner is exactly the
      * engine's router semantics.
      */
-    static com.legend.model.FunctionBody synthInheritance(BodyBuilder b, ResolvedMapping md,
-            ClassMapping.Inheritance ih, MappingLedger ledger) {
+    static TypedSpec synthInheritance(BodyBuilder b, ResolvedMapping md,
+            ClassMapping.Inheritance ih, Set<String> mapped) {
         // ENGINE ALGORITHM (router_operations.pure getMappedLeafTypes) —
         // the ordered member enumeration is SHARED with route
         // classification (inheritanceMembers): ordinal alignment by
         // construction.
         List<NamedSet> members = md.members(ih).stacked();
         if (members.isEmpty()) {
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "inheritance Operation for '" + ih.className()
                     + "' finds no mapped subclass sets; mapping="
                     + md.qualifiedName());
         }
         if (members.size() == 1) {
             // the sole member's own synthesis is the class's function (no
-            // stack); the fact names the one arm
-            NamedSet sole = members.get(0);
-            ledger.operationMembers.put(ResolvedMapping.idOf(ih), List.of(sole.id()));
-            return MappingNormalizer.synthRelational(b, md, (ClassMapping.Relational) sole.set(), ledger);
+            // stack); the binding names the one arm
+            return MappingNormalizer.synthRelational(b, md, (ClassMapping.Relational) members.get(0).set(), mapped);
         }
         // a SINGLE-TABLE hierarchy (every member over one bare table) is
         // the same stack: the builder reads the arms' shared table and
         // scans it once (StackBuilder.collapsedTable) — no policy here
-        recordKeyThreads(ih.className(), members, md.views(), ledger);
-        return new com.legend.model.NodeBody(stackBody(b, ih, members, ledger));
+        return stackBody(b, members);
     }
 
     /** The member sets of the inheritance operation {@code ih} as {@code md} sees them, or lite's gap. */
@@ -192,7 +201,7 @@ final class UnionSynthesis {
         try {
             return Members.of(inheritanceMembers(md, ih, model).stream().map(set -> NamedSet.seen(set, md, model))
                     .toList());
-        } catch (NotImplementedException gap) {
+        } catch (UnsupportedMappingException gap) {
             return Members.gap(String.valueOf(gap.getMessage()), false);
         }
     }
@@ -217,14 +226,14 @@ final class UnionSynthesis {
                         if (md.set(setId) instanceof ClassMapping.Relational mr2) {
                             members.add(mr2);
                         } else {
-                            throw new NotImplementedException(
+                            throw new UnsupportedMappingException(
                                     "inheritance member union set '" + setId
                                     + "' is not a Relational set; mapping="
                                     + md.qualifiedName());
                         }
                     }
                 }
-                default -> throw new NotImplementedException(
+                default -> throw new UnsupportedMappingException(
                         "inheritance Operation member for '" + cm.className()
                         + "' is a " + cm.getClass().getSimpleName()
                         + " mapping — not supported yet; mapping="
@@ -320,7 +329,7 @@ final class UnionSynthesis {
      */
     static Arm inboundArm(Pipeline p, ResolvedSet.Chain chain,
             String prop, StoreRelation member, ResolvedMapping md) {
-        SetNode rows = member.rows(p.b, p.views);
+        TypedSpec rows = member.rows(p.b, p.views);
         RelOpTranslator.PipelineView outside = RelOpTranslator.PipelineView.outside(true, md.names());
         String prevTable = member.table();
         DatabaseDefinition.ViewDefinition prevView = member.view();
@@ -337,7 +346,7 @@ final class UnionSynthesis {
             JoinChainEmission.Joined hop = new JoinChainEmission.Joined(join, joined.on(), prevTable, prevAlias, midTgt,
                     outside);
             String midAlias = "nl__" + prop + "__inb__" + join;
-            rows = p.b.join(rows, midAlias, null, midView != null ? p.views.body(midView)
+            rows = p.b.join(rows, midAlias, null, midView != null ? p.views.rows(p.b, midView)
                     : p.b.table(java.util.Objects.requireNonNull(chain.db(h)), midTgt), (s, t) -> hop.on(p.b, s, t));
             prevTable = midTgt;
             prevView = midView;
@@ -348,7 +357,7 @@ final class UnionSynthesis {
 
     /** {@code rows}: the member's, with every table between beside them; {@code alias}: the slot the first hop lands
      *  on, of {@code table}. */
-    record Arm(SetNode rows, String table, String alias) {
+    record Arm(TypedSpec rows, String table, String alias) {
     }
 
     /**

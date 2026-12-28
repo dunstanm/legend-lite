@@ -1232,7 +1232,7 @@ t::T.all()->graphFetch(#{t::T{lb}}#)->serialize(#{t::T{lb}}#)
 @@q W2 t t::RT
 t::U.all()->project(~[u: u|$u.uid, v: u|$u.t.lb])
 @@a
-!! MappingResolutionException: class 't::T' set 'w' is not mapped in mapping 't::M' (Operation union member set 'a' of class 't::T' is a Pure (M2M) set — the mixed-kind union extent synthesizes at the resolver; mapping=t::M)
+!! NotImplementedException: property 't' of class 't::U' leads to the sets 'w', 'b' of 't::T', which no union of the mapping 't::M' puts together: that is not supported yet
 @@seed W3
 S|1|x|5
 S|2|y|null

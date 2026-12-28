@@ -68,8 +68,10 @@ final class CastReRoot {
         var md = ctx.findMapping(src.mappingFqn()).orElse(null);
         if (md != null) {
             for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, subFqn)) {
-                pk = cb.primaryKeyColumns();
-                break;
+                if (sources.written(cb)) {
+                    pk = cb.primaryKeyColumns();
+                    break;
+                }
             }
         }
         if (pk.isEmpty()) {
@@ -133,7 +135,7 @@ final class CastReRoot {
         ExprType rowInfo = new ExprType(row, one);
         TypedSpec joined = new TypedJoin(left, right,
                 AssociationJoins.leftKind(), condLam, Optional.of(prefix),
-                ViewFrames.frameNameOf(ctx, t),
+                ViewFrames.frameNameOf(ctx, sources, t),
                 new ExprType(Type.relation(row), one), false /* resolver-synth */);
         Map<String, TypedSpec> bindings = new LinkedHashMap<>();
         for (var e : t.bindings().entrySet()) {

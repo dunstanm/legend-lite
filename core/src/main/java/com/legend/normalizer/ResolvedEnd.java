@@ -4,12 +4,11 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassMapping;
-import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.compiler.spec.BodyBuilder;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -73,19 +72,17 @@ sealed interface ResolvedEnd {
     static ResolvedEnd of(ResolvedMapping md, String classFqn, @Nullable String setId, ModelBuilder model) {
         ClassMapping.Relational relational = null;
         ClassMapping.Pure pure = null;
-        for (LegacyMappingDefinition m : md.closure()) {
-            for (ClassMapping cm : m.classMappings()) {
-                if (!cm.className().equals(classFqn) || setId != null && !setId.equals(ResolvedMapping.idOf(cm))) {
-                    continue;
-                }
-                if (cm instanceof ClassMapping.RelationFunction rf) {
-                    return relation(rf, model);
-                }
-                if (cm instanceof ClassMapping.Relational rcm && relational == null) {
-                    relational = rcm;
-                } else if (cm instanceof ClassMapping.Pure pcm && pure == null) {
-                    pure = pcm;
-                }
+        for (ClassMapping cm : md.setsWritten(classFqn)) {
+            if (setId != null && !setId.equals(ResolvedMapping.idOf(cm))) {
+                continue;
+            }
+            if (cm instanceof ClassMapping.RelationFunction rf) {
+                return relation(rf, model);
+            }
+            if (cm instanceof ClassMapping.Relational rcm && relational == null) {
+                relational = rcm;
+            } else if (cm instanceof ClassMapping.Pure pcm && pure == null) {
+                pure = pcm;
             }
         }
         if (relational != null) {
@@ -100,7 +97,7 @@ sealed interface ResolvedEnd {
             }
             return new OfPure(ResolvedMapping.idOf(pure), locals);
         }
-        throw new NotImplementedException(
+        throw new UnsupportedMappingException(
                 "XStore/ModelJoin association end class '" + classFqn
                 + "' resolves to no Relation or Relational set"
                 + (setId != null ? " for set id '" + setId + "'" : "")
@@ -146,7 +143,7 @@ sealed interface ResolvedEnd {
         if (table == null) {
             // the record refuses a relational set where both upstreams surely find no main table
             // (MappingNormalizer.upstreamsFindNoTable), so this is a set whose table lite's inference does not find
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "No ~mainTable lite can name or infer for class '" + rcm.className() + "' in mapping="
                   + md.qualifiedName() + " (required to synthesize AssociationMapping)");
         }
@@ -173,7 +170,7 @@ sealed interface ResolvedEnd {
     }
 
     /** The rows of {@code end}, null for one that has none of its own. */
-    static @Nullable SetNode rows(BodyBuilder b, ResolvedEnd end, LiftedViews views) {
+    static @Nullable TypedSpec rows(BodyBuilder b, ResolvedEnd end, LiftedViews views) {
         return switch (end) {
             case OfRelation relation -> relation.rows().read(b);
             case OfTable of -> of.table().rows(b, views);

@@ -145,55 +145,28 @@ final class NewChecker {
                 com.legend.compiler.spec.typed.Evaluation.of(ni), env);
     }
 
-    /** The instance a relational set builds from one row of type {@code row}, from the set's record: each line bound
-     *  as a construction written in Pure binds it, its value typed as the node it is, but for a line that is the
-     *  parent's ({@link ExtendedSet.Parts#line}): its value stands. */
-    static TypedSpec ofSet(Typer t, com.legend.model.SetBody set, Type.RelationType row, Env env) {
-        String classFqn = set.classFqn();
+    /** An instance a mapping builds: each of {@code lines} bound as a construction written in Pure binds it, one more
+     *  for a property given twice; a value an instance holds already for the same property is held to it no more. */
+    static TypedSpec of(Typer t, String classFqn, java.util.List<BodyBuilder.Field> lines, Env env) {
         Map<String, TypedSpec> properties = new LinkedHashMap<>();
         requireClass(t, classFqn);
-        ExtendedSet.Parts taken = t.partsOf(set);
-        for (int i = 0; i < set.lines().size(); i++) {
-            com.legend.model.SetBody.Line line = set.lines().get(i);
-            TypedSpec parents = taken == null ? null : taken.line(i);
-            if (parents != null && properties.putIfAbsent(line.property(), parents) == null) {
-                continue;
+        for (BodyBuilder.Field line : lines) {
+            if (line.held()) {
+                properties.put(line.name(), line.value());
+            } else {
+                bind(t, classFqn, line.name(), line.local(), line.shown(), line::value, properties, env);
             }
-            bind(t, classFqn, line.property(), line.local(), written(line.value()),
-                    () -> value(t, line.value(), env), properties, env);
         }
         return made(t, classFqn, java.util.List.of(), properties,
-                com.legend.compiler.spec.typed.Evaluation.of(set.construction()), env);
+                com.legend.compiler.spec.typed.Evaluation.synthesized(), env);
     }
 
-    /** The instance a construction among a set's nodes builds, each binding typed as the node it is. */
-    static TypedSpec ofMade(Typer t, com.legend.model.SetNode.Made made, Env env) {
-        String classFqn = made.className();
-        if (JsonChecker.isArray(t, classFqn)) {
-            return SetTyper.direct(t, JsonChecker.array(made), env);
-        }
-        Map<String, TypedSpec> properties = new LinkedHashMap<>();
+    /** A construction of {@code classFqn} that gives its properties what {@code of} gives them: its class declares each as
+     *  {@code of}'s does. */
+    static TypedSpec like(Typer t, String classFqn, TypedNewInstance of, Env env) {
         requireClass(t, classFqn);
-        for (com.legend.model.SetNode.Bound bound : made.properties()) {
-            bind(t, classFqn, bound.name(), bound.isLocal(), written(bound.value()),
-                    () -> value(t, bound.value(), env), properties, env);
-        }
-        return made(t, classFqn, java.util.List.of(), properties,
-                com.legend.compiler.spec.typed.Evaluation.of(made), env);
-    }
-
-    /** A binding's value typed as the node it is: an expression a person wrote as a record's field is
-     *  ({@link Typer#synthRecordField}). */
-    private static TypedSpec value(Typer t, com.legend.model.SetNode value, Env env) {
-        return value instanceof com.legend.model.SetNode.Pure user && user.views().isEmpty()
-                ? t.synthRecordField(t.takenUp(user.written()), env) : SetTyper.direct(t, value, env);
-    }
-
-    /** What a refusal of {@code value} shows: the expression a person wrote; null for a node the normalizer built,
-     *  which its property names. */
-    private static com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification written(
-            com.legend.model.SetNode value) {
-        return value instanceof com.legend.model.SetNode.Pure user ? user.written() : null;
+        return made(t, classFqn, java.util.List.of(), of.properties(),
+                com.legend.compiler.spec.typed.Evaluation.synthesized(), env);
     }
 
     private static void requireClass(Typer t, String classFqn) {
@@ -203,7 +176,8 @@ final class NewChecker {
     }
 
     /** One binding of a construction of {@code classFqn}, typed ({@code typed}) and put among {@code properties}.
-     *  {@code written}: what a refusal of the value shows ({@link #written}). */
+     *  {@code written}: what a refusal of the value shows, the expression a person wrote; null where lite wrote it,
+     *  and its property names it. */
     private static void bind(Typer t, String classFqn, String name, boolean local,
             com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification written,
             java.util.function.Supplier<TypedSpec> typed, Map<String, TypedSpec> properties, Env env) {
@@ -277,8 +251,9 @@ final class NewChecker {
     /** The construction of {@code classFqn} its bindings make: its required properties bound, its declared defaults
      *  taken, typed as the class. {@code typeArguments}: the type arguments it was written with. */
     private static TypedSpec made(Typer t, String classFqn, java.util.List<com.legend.protocol.TypeExpression>
-            typeArguments, Map<String, TypedSpec> properties, com.legend.compiler.spec.typed.Evaluation evaluation,
+            typeArguments, Map<String, TypedSpec> bound, com.legend.compiler.spec.typed.Evaluation evaluation,
             Env env) {
+        Map<String, TypedSpec> properties = bound;
         // MISSING-REQUIRED validation (Part-1 fix, 2026-08-26 — real
         // pure's NewValidator:132 rejects at COMPILE time; our lowering
         // was emitting a NULL slot that flowed to a silent null value
@@ -310,6 +285,9 @@ final class NewChecker {
                 if (p instanceof Property.Stored s && s.defaultValue()
                                 instanceof com.legend.protocol.spec.ValueSpecification written
                         && !properties.containsKey(s.name())) {
+                    if (properties == bound) {
+                        properties = new LinkedHashMap<>(bound);
+                    }
                     properties.put(s.name(), t.inEditionOf(cf, () -> t.typeBody(written, env, Expected.infer())));
                 }
             }

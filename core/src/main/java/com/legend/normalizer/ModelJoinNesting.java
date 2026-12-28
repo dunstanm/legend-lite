@@ -4,7 +4,7 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
 import com.legend.model.ClassMapping;
@@ -50,7 +50,7 @@ final class ModelJoinNesting {
         String classA = ad.property1().targetClassFqn();
         String classB = ad.property2().targetClassFqn();
         if (mj.lambda().parameters().size() != 2) {
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "ModelJoin for '" + name + "' needs a"
                     + " 2-param lambda; got " + mj.lambda().parameters().size());
         }
@@ -95,7 +95,7 @@ final class ModelJoinNesting {
     private static ResolvedAssociation.Nested nested(String name, Hop hop, boolean fromFirst, String fromClass,
             ResolvedEnd.OfRows from, ResolvedMapping md, ModelBuilder model) {
         AssociationDefinition ad = model.findAssociationOf(fromClass, hop.property())
-                .orElseThrow(() -> new NotImplementedException("ModelJoin for '" + name + "': '$" + hop.var() + "."
+                .orElseThrow(() -> new UnsupportedMappingException("ModelJoin for '" + name + "': '$" + hop.var() + "."
                         + hop.property() + "' is neither a column of '" + fromClass + "' nor an association's end"
                         + " (mapping=" + md.qualifiedName() + ")"));
         String toClass = ad.property1().propertyName().equals(hop.property())
@@ -109,7 +109,7 @@ final class ModelJoinNesting {
             }
         }
         if (mj == null) {
-            throw new NotImplementedException("ModelJoin for '"
+            throw new UnsupportedMappingException("ModelJoin for '"
                     + name + "': nested hop '$" + hop.var()
                     + "." + hop.property() + "' navigates association '"
                     + ad.qualifiedName() + "' which has no ModelJoin"
@@ -120,7 +120,7 @@ final class ModelJoinNesting {
         ResolvedEnd.OfRows to = ofRows(ResolvedEnd.of(md, toClass, null, model), join.associationName(), md);
         return new ResolvedAssociation.Nested(fromFirst, hop.property(), to, Found.of(() -> {
             if (join.lambda().parameters().size() != 2) {
-                throw new NotImplementedException("nested ModelJoin '"
+                throw new UnsupportedMappingException("nested ModelJoin '"
                         + join.associationName() + "' needs a 2-param lambda");
             }
             Ends vars = vars(join, ad, fromClass, toClass);
@@ -137,7 +137,7 @@ final class ModelJoinNesting {
         if (end instanceof ResolvedEnd.OfRows rows) {
             return rows;
         }
-        throw new NotImplementedException(
+        throw new UnsupportedMappingException(
                 "ModelJoin association '" + name
                 + "' has a Pure-set end — the property-space route"
                 + " covers XStore only so far (mapping="
@@ -175,7 +175,7 @@ final class ModelJoinNesting {
                 && p0.name().equals(ad.property2().propertyName())) {
             return new Ends(p1.name(), p0.name());
         }
-        throw new NotImplementedException(
+        throw new UnsupportedMappingException(
                 "ModelJoin for '" + mj.associationName() + "': lambda params ["
                 + p0.name() + ": " + t0 + ", " + p1.name() + ": " + t1
                 + "] pair with the association ends neither by exact type"

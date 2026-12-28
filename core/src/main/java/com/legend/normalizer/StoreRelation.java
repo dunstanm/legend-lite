@@ -9,7 +9,7 @@ import com.legend.compiler.spec.BodyBuilder;
 import com.legend.error.ModelException;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.LegacyMappingDefinition;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Optional;
@@ -149,8 +149,8 @@ record StoreRelation(LegacyMappingDefinition.TableReference named, String table,
         return null;
     }
 
-    /** Its rows: a view's as the view was lifted, else the table's. */
-    SetNode rows(BodyBuilder b, LiftedViews views) {
-        return view != null ? views.body(view) : b.table(db(), table);
+    /** Its rows: the view's, else the table's. */
+    TypedSpec rows(BodyBuilder b, LiftedViews views) {
+        return view != null ? views.rows(b, view) : b.table(db(), table);
     }
 }

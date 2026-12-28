@@ -3,14 +3,14 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.compiler.RelationalArrayRules;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.RelationalOperation;
 import com.legend.model.RelationalOperation.FunctionCall;
 
@@ -43,7 +43,7 @@ final class SemiStructuredArrays {
             DynaFn.ARRAY_CONCATENATE, "concatenate");
 
     /** An array as a Pure collection, and the Pure type of its elements where the operation names it. */
-    private record Elements(SetNode collection, @com.legend.base.Nullable String type) {
+    private record Elements(TypedSpec collection, @com.legend.base.Nullable String type) {
     }
 
     private final BodyBuilder b;
@@ -56,7 +56,7 @@ final class SemiStructuredArrays {
     }
 
     /** The one value {@code call}, a function over an array, answers; null when it is no such function. */
-    @com.legend.base.Nullable SetNode value(FunctionCall call) {
+    @com.legend.base.Nullable TypedSpec value(FunctionCall call) {
         DynaFn fn = RelOpTranslator.dyna(call);
         if (FILTER.equals(call.name()) || TRANSFORM.equals(call.name()) || arrayExtraction(call)) {
             throw notOneValue(call.name());
@@ -145,7 +145,7 @@ final class SemiStructuredArrays {
         return new Elements(pure(fn, of.collection()), of.type());
     }
 
-    private SetNode pure(DynaFn fn, SetNode... args) {
+    private TypedSpec pure(DynaFn fn, TypedSpec... args) {
         return b.call(java.util.Objects.requireNonNull(PURE.get(fn), fn.name()), args);
     }
 
@@ -161,7 +161,7 @@ final class SemiStructuredArrays {
         return array(call.args().get(0));
     }
 
-    private SetNode of(Set<String> types, FunctionCall call) {
+    private TypedSpec of(Set<String> types, FunctionCall call) {
         Elements read = only(call);
         if (read.type() == null || !types.contains(read.type())) {
             throw refused(call.name() + " over an array of " + (read.type() == null
@@ -204,7 +204,7 @@ final class SemiStructuredArrays {
     }
 
     /** Each element's text as the database casts it, which is what it joins. */
-    private SetNode texts(Elements read) {
+    private TypedSpec texts(Elements read) {
         if ("String".equals(read.type())) {
             return read.collection();
         }
@@ -217,12 +217,12 @@ final class SemiStructuredArrays {
         return b.map(read.collection(), "array_element", element -> b.cast(element, "String"));
     }
 
-    private SetNode one(RelationalOperation op) {
+    private TypedSpec one(RelationalOperation op) {
         return b.one(values.translate(op));
     }
 
     /** The document's value at the path of {@code call}, an extraction of an array. */
-    private SetNode document(FunctionCall call) {
+    private TypedSpec document(FunctionCall call) {
         if (!(call.args().get(1) instanceof RelationalOperation.Literal path && path.value() instanceof String steps)) {
             throw refused("extractFromSemiStructured is supported with a path written as a string only");
         }
@@ -236,7 +236,7 @@ final class SemiStructuredArrays {
     }
 
     /** This, in the body of {@code lambda}, whose one parameter is {@code element}. */
-    private SemiStructuredArrays inside(RelationalOperation.Lambda lambda, SetNode element) {
+    private SemiStructuredArrays inside(RelationalOperation.Lambda lambda, TypedSpec element) {
         return new SemiStructuredArrays(b, values.with(PARAMETER + lambda.parameters().get(0), element));
     }
 
@@ -270,8 +270,8 @@ final class SemiStructuredArrays {
     }
 
     /** A dynafunction's form lite does not write: a refusal of that feature, by {@code reason}. */
-    private static NotImplementedException refused(String reason) {
-        return new NotImplementedException(CatalogFeature.DYNAFUNCTION, reason);
+    private static UnsupportedMappingException refused(String reason) {
+        return new UnsupportedMappingException(CatalogFeature.DYNAFUNCTION, reason);
     }
 
     private static RuntimeException notOneValue(String fn) {

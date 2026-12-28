@@ -805,95 +805,52 @@ final class Overloads {
                 refineParseDate(r.chosen(), typedArgs, refineDecimalCarrier(r.chosen(), r.output()))));
     }
 
-    /** The value of a function a set's nodes call, applied as {@code a}: what {@link #applyGeneric} makes of the same
-     *  call written as Pure. */
+    /** The value of a call lite writes, applied as {@code a}: what {@link #applyGeneric} makes of the same call written
+     *  as Pure. */
     TypedSpec applied(Application a, Env env) {
         return requiresNormalization(a.chosen()) && storedLambdas.isEmpty() ? expanded(a, null, env)
                 : applied(a.chosen(), a.args(), a.out(), null, env);
     }
 
-    /** {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). */
-    Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
-            Env env) {
-        return checkDeferredNodes(function, referents, raw, null, env);
-    }
-
-    /** The same, the first argument typed already where {@code first} is given. */
-    Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
-            @com.legend.base.Nullable TypedSpec first, Env env) {
-        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
-        for (com.legend.model.SetNode node : raw) {
-            slots.add(slotOf(node, env));
+    /** {@link #checkWithDeferred} of a call of {@code function} over {@code values}, typed already, and then
+     *  {@code last}. */
+    Application checkWith(String function, List<String> referents, List<TypedSpec> values, Part.Slot last) {
+        List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(values.size() + 1);
+        for (int i = 0; i < values.size(); i++) {
+            slots.add(null);
         }
-        return checkSlots(function, false, candidatesOf(function, referents), slots,
-                i -> i == 0 && first != null ? first : SetTyper.direct(t, raw.get(i), env),
+        slots.add(last);
+        return checkSlots(function, false, candidatesOf(function, referents), slots, values::get,
                 (chosen, typed, out) -> out);
     }
 
-    /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
-     *  ({@link DeferredArgs#deferredArg}). */
-    static boolean deferredNode(com.legend.model.SetNode node) {
-        return node instanceof com.legend.model.SetNode.Lambda
-                || node instanceof com.legend.model.SetNode.Col col && col.function1() != null
-                || node instanceof com.legend.model.SetNode.Cols cols && (cols.colSpecs().isEmpty()
-                        || cols.colSpecs().stream().anyMatch(c -> c.function1() != null));
-    }
-
-    /** {@code node}, an argument of a call over a set's nodes, as the argument typed after its call's overload is
-     *  chosen that it is; null for a value. */
-    private Part.@com.legend.base.Nullable Slot slotOf(com.legend.model.SetNode node, Env env) {
-        if (!deferredNode(node)) {
-            return null;
-        }
-        return switch (node) {
-            case com.legend.model.SetNode.Lambda lambda -> new Part.Lambda(lambda.parameters().size(),
-                    lambda.parameters().isEmpty(), () -> SetTyper.direct(t, lambda, env),
-                    (against, b) -> typeLambdaNode(lambda, against, b, env));
-            case com.legend.model.SetNode.Col one -> new Part.Columns(nodeColumns(List.of(one), env), false,
-                    () -> SetTyper.direct(t, one, env));
-            case com.legend.model.SetNode.Cols list -> new Part.Columns(nodeColumns(list.colSpecs(), env), true,
-                    () -> SetTyper.direct(t, list, env));
-            default -> throw new IllegalStateException(
-                    "an argument typed after its overload of no known kind: " + node.getClass().getSimpleName());
-        };
-    }
-
-    /** The columns of a set's nodes, each function typed as the node it is. */
-    private List<Part.Column> nodeColumns(List<com.legend.model.SetNode.Col> specs, Env env) {
-        List<Part.Column> columns = new ArrayList<>(specs.size());
-        for (com.legend.model.SetNode.Col col : specs) {
-            com.legend.model.SetNode.Lambda first = col.function1();
-            com.legend.model.SetNode.Lambda second = col.function2();
-            columns.add(new Part.Column(col.name(),
-                    first == null ? null : (against, bound) -> typeLambdaNode(first, against, bound, env),
-                    second == null ? null : (against, bound) -> typeLambdaNode(second, against, bound, env)));
-        }
-        return columns;
-    }
-
-    /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
-     *  typed against the function type its parameter declares. */
-    private TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType, Bindings b, Env env) {
-        Type.FunctionType ftype = extractFunctionType(functionParamType);
-        if (ftype.params().size() != lam.parameters().size()) {
-            throw new TypeInferenceException("lambda has " + lam.parameters().size()
+    /** The function of {@code parameters} that answers {@code value}, typed over them already, as {@code declared}, the
+     *  function type an overload's parameter states, takes it with what {@code b} has solved. */
+    TypedLambda functionOf(List<com.legend.compiler.spec.typed.TypedVariable> parameters, TypedSpec value,
+            Type declared, Bindings b) {
+        Type.FunctionType ftype = extractFunctionType(declared);
+        if (ftype.params().size() != parameters.size()) {
+            throw new TypeInferenceException("lambda has " + parameters.size()
                     + " parameter(s) but the function type expects " + ftype.params().size());
         }
-        if (lam.body().size() != 1) {
-            throw new IllegalStateException("a function of a set states " + lam.body().size() + " expressions, not one");
+        return closed(ftype, parameters, value, b);
+    }
+
+    /** {@link #functionOf} where nothing is left to solve: {@code value} is held to {@code answer}. */
+    TypedLambda functionOf(List<com.legend.compiler.spec.typed.TypedVariable> parameters, TypedSpec value,
+            Type.Param answer) {
+        return closed(new Type.FunctionType(List.of(), answer), parameters, value, new Bindings());
+    }
+
+    private TypedLambda closed(Type.FunctionType ftype,
+            List<com.legend.compiler.spec.typed.TypedVariable> parameters, TypedSpec value, Bindings b) {
+        List<String> names = new ArrayList<>(parameters.size());
+        List<Type.Param> scope = new ArrayList<>(parameters.size());
+        for (com.legend.compiler.spec.typed.TypedVariable parameter : parameters) {
+            names.add(parameter.name());
+            scope.add(new Type.Param(parameter.info().type(), parameter.info().multiplicity()));
         }
-        Env lambdaScope = env;
-        List<String> names = new ArrayList<>();
-        List<Type.Param> scopeParams = new ArrayList<>();
-        for (int i = 0; i < lam.parameters().size(); i++) {
-            Type.Param parameter = scopeParameter(ftype, i, b);
-            String name = lam.parameters().get(i).name();
-            names.add(name);
-            scopeParams.add(parameter);
-            lambdaScope = lambdaScope.with(name, new ExprType(parameter.type(), parameter.multiplicity()));
-        }
-        return closeLambda(ftype, names, scopeParams, new ArrayList<>(),
-                SetTyper.direct(t, lam.body().get(0), lambdaScope), b);
+        return closeLambda(ftype, names, scope, new ArrayList<>(1), value, b);
     }
 
     /** What a function may answer: anything, at most one of anything, and whether something holds. */
@@ -921,25 +878,6 @@ final class Overloads {
         TypedLambda typed = (TypedLambda) typeLambda(thunk, new Type.FunctionType(List.of(), VALUES), new Bindings(),
                 env);
         return typed.body().get(typed.body().size() - 1);
-    }
-
-    /** {@code lam}, a set's function whose {@code parameters}' types are known, so that there is nothing to solve: its
-     *  value is held to {@code answer}. */
-    TypedLambda functionNode(com.legend.model.SetNode.Lambda lam, Env env, Type.Param answer,
-            Type.Param... parameters) {
-        if (lam.parameters().size() != parameters.length || lam.body().size() != 1) {
-            throw new IllegalStateException("a function of a set over " + parameters.length + " value(s) states "
-                    + lam.parameters().size() + " parameter(s) and " + lam.body().size() + " expression(s)");
-        }
-        Env scope = env;
-        List<String> names = new ArrayList<>(parameters.length);
-        for (int i = 0; i < parameters.length; i++) {
-            String name = lam.parameters().get(i).name();
-            names.add(name);
-            scope = scope.with(name, new ExprType(parameters[i].type(), parameters[i].multiplicity()));
-        }
-        return closeLambda(new Type.FunctionType(List.of(), answer), names, List.of(parameters), new ArrayList<>(1),
-                SetTyper.direct(t, lam.body().get(0), scope), new Bindings());
     }
 
     /** Parameter {@code i} of a function typed against {@code ftype}, as {@code b} has solved it. */

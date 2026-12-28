@@ -28,7 +28,7 @@ import java.util.Set;
  * a STRICT build rejects them (the engine rejects them at compile time),
  * a MODULE build records them as per-set poisons and synthesis skips
  * the set (the binding is withheld; the reason raises at use). The
- * roadmap gaps ({@code NotImplementedException}) are not validation:
+ * roadmap gaps ({@code UnsupportedMappingException}) are not validation:
  * they stay per-set poisons in both builds.
  *
  * <p>The record (the normalizer on demand, step 1, 2026-12-16; {@link #record}): once every mapping is pre-passed

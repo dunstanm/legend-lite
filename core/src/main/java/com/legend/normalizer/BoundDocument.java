@@ -3,7 +3,7 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.ModelBuilder;
 import com.legend.model.ClassDefinition;
@@ -64,16 +64,16 @@ final class BoundDocument {
     }
 
     /** The instance of {@code shape} in {@code value}, a column's text or its semi-structured value. */
-    static SetNode instance(BodyBuilder b, Shape shape, SetNode value) {
+    static TypedSpec instance(BodyBuilder b, Shape shape, TypedSpec value) {
         return made(b, shape, b.document(value));
     }
 
-    private static SetNode made(BodyBuilder b, Shape shape, SetNode document) {
+    private static TypedSpec made(BodyBuilder b, Shape shape, TypedSpec document) {
         List<BodyBuilder.Field> fields = new ArrayList<>(shape.keys().size());
         for (Key key : shape.keys()) {
             String name = key.property().name();
             fields.add(b.field(name, false, key.property(), () -> {
-                SetNode at = b.call("get", document, b.text(name));
+                TypedSpec at = b.call("get", document, b.text(name));
                 return key.inner() != null ? made(b, key.inner(), at)
                         : b.to(at, java.util.Objects.requireNonNull(key.primitive()));
             }));

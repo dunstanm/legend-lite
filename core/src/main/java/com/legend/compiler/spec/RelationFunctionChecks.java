@@ -47,7 +47,7 @@ final class RelationFunctionChecks {
             SpecCompiler specs) {
         com.legend.compiler.element.type.Multiplicity body;
         try {
-            if (!(specs.typeNode(typing.program()) instanceof com.legend.compiler.spec.typed.TypedMap rows)
+            if (!(specs.typeLine(typing) instanceof com.legend.compiler.spec.typed.TypedMap rows)
                     || rows.mapper().body().isEmpty()) {
                 return;
             }

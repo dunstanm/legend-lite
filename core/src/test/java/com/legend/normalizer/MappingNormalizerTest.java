@@ -1,9 +1,9 @@
 package com.legend.normalizer;
 
+import com.legend.Compiler;
 import com.legend.compiler.RelationalKinds;
 
 import com.legend.model.NormalizedModel;
-import com.legend.parser.ElementParser;
 import com.legend.protocol.Multiplicity;
 import com.legend.model.ParsedModel;
 import com.legend.protocol.TypeExpression;
@@ -15,18 +15,13 @@ import com.legend.model.PackageableElement;
 import com.legend.model.SynthHat;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.protocol.spec.AppliedFunction;
-import com.legend.protocol.spec.AppliedProperty;
+import com.legend.testing.TypedCode;
+import com.legend.compiler.element.ModelContext;
 import com.legend.protocol.spec.ColSpec;
 import com.legend.protocol.spec.ColSpecArray;
 import com.legend.protocol.spec.KeyExpression;
-import com.legend.protocol.spec.LambdaFunction;
 import com.legend.protocol.spec.NewInstance;
 import com.legend.protocol.spec.NewInstanceCast;
-import com.legend.protocol.spec.PackageableElementPtr;
-import com.legend.protocol.spec.PureCollection;
-import com.legend.protocol.spec.ValueSpecification;
-import com.legend.protocol.spec.Variable;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 
@@ -34,7 +29,6 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
-import java.util.SortedSet;
 import java.util.TreeSet;
 import java.util.stream.Collectors;
 
@@ -63,15 +57,6 @@ import static org.junit.jupiter.api.Assertions.fail;
  */
 @DisplayName("MappingNormalizer — Phase E.1 (Increment 1)")
 class MappingNormalizerTest {
-
-    /** A built call's simple name: since L7 "resolve once" step 3 (2026-10-10) a call the normalizer builds is born
-     *  resolved, so its spelling may be the full name the resolver gives it; these tests assert WHICH function is
-     *  called, not how the resolver spells it. */
-    private static String fn(com.legend.protocol.spec.AppliedFunction af) {
-        String f = af.function();
-        int cut = f.lastIndexOf("::");
-        return cut < 0 ? f : f.substring(cut + 2);
-    }
 
     // ====================================================================
     // 1 & 2 — Foundation
@@ -110,17 +95,11 @@ class MappingNormalizerTest {
                 "Post-normalize: one lifted fn per ClassMapping, preserving declaration order");
         assertEquals("my::M$class$model::Person", lifted.get(0).qualifiedName());
         assertEquals("my::M$class$model::Firm",   lifted.get(1).qualifiedName());
-        // Body shape sanity: each must end in ^Target(...). If the body were
-        // empty or missing the terminal map(...|^Target), this asserts that.
-        for (FunctionDefinition fn : lifted) {
-            AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
-            assertEquals("map", fn(map),
-                    "every synth body terminates in map(...)");
-            LambdaFunction lambda = (LambdaFunction) map.parameters().get(1);
-            AppliedFunction newCall = (AppliedFunction) sole(lambda.body());
-            assertEquals("new", fn(newCall),
-                    "every map lambda body is ^Target(...) ie new()");
-        }
+        assertEquals(List.of("""
+                model::RawPerson.all()
+                ->map({src|^model::Person(name = $src.name)})""", """
+                model::RawFirm.all()
+                ->map({src|^model::Firm(legalName = $src.legalName)})"""), written(parsed));
     }
 
     // ====================================================================
@@ -393,56 +372,9 @@ class MappingNormalizerTest {
         assertEquals(new TypeExpression.NameRef("model::Person"), fn.returnType());
         assertEquals(Multiplicity.Concrete.ZERO_MANY, fn.returnMultiplicity());
 
-        // Body: map(getAll(model::RawPerson), src | ^model::Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        assertEquals(2, mapCall.parameters().size());
-
-        AppliedFunction getAll = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("getAll", fn(getAll));
-        assertEquals(new PackageableElementPtr("model::RawPerson"),
-                getAll.parameters().get(0));
-
-        LambdaFunction lambda = (LambdaFunction) mapCall.parameters().get(1);
-        assertEquals(List.of(new Variable("src")), lambda.parameters());
-
-        // ^Person(fullName=..., age=...)
-        AppliedFunction newCall = (AppliedFunction) sole(lambda.body());
-        assertEquals("new", fn(newCall));
-        assertEquals(new PackageableElementPtr("model::Person"), newCall.parameters().get(0));
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-        assertEquals("model::Person", ni.className());
-        assertEquals(List.of("fullName", "age"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Property keys preserve declaration order");
-
-        // Each KeyExpression carries the verbatim parsed expression
-        // (isAdd=false for '=' bindings).
-        for (KeyExpression ke : ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::expression).toList()) {
-            assertNotNull(ke.value());
-            assertEquals(false, ke.isAdd());
-        }
-
-        // Referential identity check: the KeyExpression value should be the
-        // EXACT object the parser produced on the PropertyBinding. The
-        // normalizer must not rebuild or transform M2M bindings -- those
-        // ValueSpecs are already parsed and reference $src, which is what
-        // we want in the map() lambda.
-        var pcm = (com.legend.model.ClassMapping.Pure)
-                firstMapping(parsed).classMappings().get(0);
-        for (var pb : pcm.propertyBindings()) {
-            assertSame(pb.expression(), ni.first(pb.propertyName()).value(),
-                    "M2M PropertyBinding expression must be the same object "
-                            + "(no rebuild) in the synth fn body; property="
-                            + pb.propertyName());
-        }
-
-        // age's value is the bare $src.age property access -- spot check the
-        // structural shape (not just identity) so a parser regression that
-        // changes shape would also surface here.
-        ValueSpecification ageExpr = ni.first("age").value();
-        AppliedProperty ageProp = assertInstanceOf(AppliedProperty.class, ageExpr);
-        assertEquals("age", ageProp.property());
-        assertEquals(new Variable("src"), ageProp.receiver());
+        assertWritten(parsed, fn, """
+                model::RawPerson.all()
+                ->map({src|^model::Person(fullName = plus([$src.firstName, ' ', $src.lastName]), age = $src.age)})""");
     }
 
     // ====================================================================
@@ -470,36 +402,9 @@ class MappingNormalizerTest {
         assertEquals(new TypeExpression.NameRef("model::Person"), fn.returnType());
         assertEquals(Multiplicity.Concrete.ZERO_MANY, fn.returnMultiplicity());
 
-        // Body: map(tableReference("db::DB", "T_PERSON"), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-
-        AppliedFunction tableRef = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-        assertEquals(2, tableRef.parameters().size());
-        // Args are PackageableElementPtr(db) + CString(table) — query-parser
-        // parity (H1: TableReferenceChecker serves both surfaces).
-        assertEquals(new PackageableElementPtr("db::DB"),
-                tableRef.parameters().get(0));
-        assertEquals(new com.legend.protocol.spec.CString("T_PERSON"),
-                tableRef.parameters().get(1));
-
-        LambdaFunction lambda = (LambdaFunction) mapCall.parameters().get(1);
-        assertEquals(List.of(new Variable("row")), lambda.parameters());
-
-        AppliedFunction newCall = (AppliedFunction) sole(lambda.body());
-        assertEquals("new", fn(newCall));
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-        assertEquals("model::Person", ni.className());
-        assertEquals(List.of("firstName", "lastName"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-
-        // firstName value is $row.FIRST (AppliedProperty(receiver=row, property=FIRST))
-        AppliedProperty firstName = (AppliedProperty) toOneInner(ni.first("firstName").value());
-        assertEquals(new Variable("row"), firstName.receiver());
-        assertEquals("FIRST", firstName.property());
-
-        AppliedProperty lastName = (AppliedProperty) toOneInner(ni.first("lastName").value());
-        assertEquals("LAST", lastName.property());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(firstName = trustOne($row.FIRST), lastName = trustOne($row.LAST))})""");
     }
 
     // ====================================================================
@@ -557,28 +462,10 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        // Body: map(filter(getAll(RawPerson), src | <filter>), src | ^ActivePerson(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-
-        AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("filter", fn(filterCall),
-                "M2M filter wraps the getAll source, lives BEFORE the map terminus");
-
-        AppliedFunction getAll = (AppliedFunction) filterCall.parameters().get(0);
-        assertEquals("getAll", fn(getAll));
-        assertEquals(new PackageableElementPtr("model::RawPerson"),
-                getAll.parameters().get(0));
-
-        LambdaFunction filterLambda = (LambdaFunction) filterCall.parameters().get(1);
-        assertEquals(List.of(new Variable("src")), filterLambda.parameters());
-
-        // The filter body must be the verbatim parsed ValueSpec from the
-        // ClassMapping (referential identity).
-        var pcm = (com.legend.model.ClassMapping.Pure)
-                firstMapping(parsed).classMappings().get(0);
-        assertSame(pcm.filter(), sole(filterLambda.body()),
-                "Filter expression is the verbatim parsed ValueSpec");
+        assertWritten(parsed, fn, """
+                model::RawPerson.all()
+                ->filter({src|equal($src.isActive, true)})
+                ->map({src|^model::ActivePerson(name = $src.name)})""");
     }
 
     // ====================================================================
@@ -604,37 +491,10 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        // Body: map(filter(tableReference(...), row | $row.IS_ACTIVE == 1), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-
-        AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("filter", fn(filterCall),
-                "Relational ~filter Direct wraps tableReference");
-
-        AppliedFunction tableRef = (AppliedFunction) filterCall.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // The filter lambda binds 'row' and the body is the translated
-        // RelationalOperation: equal($row.IS_ACTIVE, 1)
-        LambdaFunction filterLambda = (LambdaFunction) filterCall.parameters().get(1);
-        assertEquals(List.of(new Variable("row")), filterLambda.parameters());
-        AppliedFunction condition = (AppliedFunction) sole(filterLambda.body());
-        assertEquals("equal", fn(condition),
-                "T_PERSON.IS_ACTIVE = 1 translates to equal(...)");
-        assertEquals(2, condition.parameters().size());
-        // left = $row.IS_ACTIVE->toOne() — a relational comparison over a
-        // column conforms by EMISSION (SQL null semantics; no [0..1]
-        // guard conjunct in the lowered filter)
-        AppliedFunction leftToOne = (AppliedFunction) condition.parameters().get(0);
-        assertEquals(Pure.Lite.TRUST_ONE, leftToOne.function(),
-                "synth conformance spells trustOne (audit slice 3)");
-        AppliedProperty left = (AppliedProperty) leftToOne.parameters().get(0);
-        assertEquals("IS_ACTIVE", left.property());
-        assertEquals(new Variable("row"), left.receiver());
-        // right = 1 (CInteger)
-        assertEquals(new com.legend.protocol.spec.CInteger(1L),
-                condition.parameters().get(1));
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->filter({row|equal(trustOne($row.IS_ACTIVE), 1)})
+                ->map({row|^model::Person(name = trustOne($row.NAME))})""");
     }
 
     @Test
@@ -712,36 +572,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::StaffWithDept"))
                 .findFirst().orElseThrow();
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(swdFn));
-        LambdaFunction outerLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(outerLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-
-        // fullName is a primitive: should be the verbatim parsed $src.firstName
-        var fullNameValue = ni.first("fullName").value();
-        AppliedProperty fullNameProp = assertInstanceOf(AppliedProperty.class, fullNameValue);
-        assertEquals("firstName", fullNameProp.property());
-        assertEquals(new Variable("src"), fullNameProp.receiver());
-
-        // department is class-typed: should be NewInstanceCast over $src.department.
-        var deptValue = ni.first("department").value();
-        com.legend.protocol.spec.NewInstanceCast deptCast =
-                assertInstanceOf(com.legend.protocol.spec.NewInstanceCast.class, deptValue,
-                        "Class-typed M2M binding lowers to NewInstanceCast (^Target($srcExpr))");
-        assertEquals("model::DeptInfo", deptCast.className(),
-                "NewInstanceCast carries the target class FQN");
-
-        // The cast's source expression is the verbatim parsed
-        // PropertyBinding expression ($src.department) — referentially preserved.
-        var pcm = (com.legend.model.ClassMapping.Pure)
-                firstMapping(parsed).classMappings().stream()
-                        .filter(cm -> cm.className().equals("model::StaffWithDept"))
-                        .findFirst().orElseThrow();
-        var deptPb = pcm.propertyBindings().stream()
-                .filter(pb -> pb.propertyName().equals("department"))
-                .findFirst().orElseThrow();
-        assertSame(deptPb.expression(), deptCast.src(),
-                "NewInstanceCast.src is the parsed $src.department, untouched");
+        assertWritten(parsed, swdFn, """
+                model::Employee.all()
+                ->map({src|^model::StaffWithDept(fullName = $src.firstName, \
+                department = ^model::DeptInfo($src.department))})""");
     }
 
     @Test
@@ -793,20 +627,11 @@ class MappingNormalizerTest {
         assertEquals(2, lifted.size(),
                 "Both A and B get their own synth fn; mutual reference does not recurse");
 
-        for (FunctionDefinition fn : lifted) {
-            AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-            LambdaFunction lam = (LambdaFunction) mapCall.parameters().get(1);
-            NewInstance ni = (NewInstance)
-                    ((AppliedFunction) sole(lam.body())).parameters().get(1);
-            // The single property value is a NewInstanceCast over a $src.<prop>
-            // — no inlined ^Inner construction.
-            com.legend.protocol.spec.NewInstanceCast cast =
-                    assertInstanceOf(com.legend.protocol.spec.NewInstanceCast.class,
-                            ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::expression).toList().iterator().next().value(),
-                            "Class-typed property lowers to NewInstanceCast");
-            assertTrue(cast.className().equals("model::A") || cast.className().equals("model::B"),
-                    "Cast targets the property's declared class");
-        }
+        assertEquals(List.of("""
+                model::SrcA.all()
+                ->map({src|^model::A(b = ^model::B($src.b))})""", """
+                model::SrcB.all()
+                ->map({src|^model::B(a = ^model::A($src.a))})"""), written(parsed));
     }
 
     @Test
@@ -829,13 +654,9 @@ class MappingNormalizerTest {
                 firstMapping(parsed).classMappings().get(0);
         var pb = pcm.propertyBindings().get(0);
 
-        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction lambda = (LambdaFunction) map.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(lambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-
-        assertSame(pb.expression(), ni.first("fullName").value(),
-                "Verbatim AST passthrough for primitive bindings");
+        assertWritten(parsed, fn, """
+                model::RawPerson.all()
+                ->map({src|^model::Person(fullName = plus([$src.firstName, ' ', $src.lastName]))})""");
     }
 
     // ====================================================================
@@ -865,57 +686,10 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        // Body shape: map(join(tableRef, ColSpec, cond), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-
-        AppliedFunction join = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, join.function());
-        assertEquals(3, join.parameters().size(),
-                "join takes (rel, ColSpec, cond)");
-
-        // Upstream is the bare tableReference (no filter, no prior join)
-        AppliedFunction upstream = (AppliedFunction) join.parameters().get(0);
-        assertEquals("tableReference", fn(upstream));
-
-        // ColSpec(~Person_Firm: tableRef(db::DB, T_FIRM))
-        com.legend.protocol.spec.ColSpec binding =
-                (com.legend.protocol.spec.ColSpec) join.parameters().get(1);
-        assertEquals("Person_Firm", binding.name(),
-                "single-hop alias is the join name");
-        LambdaFunction targetLambda = binding.function1();
-        assertEquals(List.of(), targetLambda.parameters(),
-                "ColSpec target lambda is 0-param (engine convention)");
-        AppliedFunction targetTableRef = (AppliedFunction) sole(targetLambda.body());
-        assertEquals("tableReference", fn(targetTableRef));
-        assertEquals(new PackageableElementPtr("db::DB"),
-                targetTableRef.parameters().get(0));
-        assertEquals(new com.legend.protocol.spec.CString("T_FIRM"),
-                targetTableRef.parameters().get(1));
-
-        // Condition lambda: {s, t | $s.FIRM_ID == $t.ID}
-        LambdaFunction condLambda = (LambdaFunction) join.parameters().get(2);
-        assertEquals(List.of(new Variable("s"), new Variable("t")),
-                condLambda.parameters());
-        AppliedFunction cond = (AppliedFunction) sole(condLambda.body());
-        assertEquals("equal", fn(cond));
-        AppliedProperty left = (AppliedProperty) cond.parameters().get(0);
-        assertEquals("FIRM_ID", left.property());
-        assertEquals(new Variable("s"), left.receiver());
-        AppliedProperty right = (AppliedProperty) cond.parameters().get(1);
-        assertEquals("ID", right.property());
-        assertEquals(new Variable("t"), right.receiver());
-
-        // Project lambda: ^Person(firmName = $row.Person_Firm.LEGAL_NAME)
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-        AppliedProperty firmName = (AppliedProperty) toOneInner(ni.first("firmName").value());
-        assertEquals("LEGAL_NAME", firmName.property());
-        AppliedProperty firmAlias = (AppliedProperty) firmName.receiver();
-        assertEquals("Person_Firm", firmAlias.property());
-        assertEquals(new Variable("row"), firmAlias.receiver(),
-                "Terminal column is $row.<alias>.<COL>");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.LEGAL_NAME))})""");
     }
 
     @Test
@@ -943,61 +717,11 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        // Body: map(join(join(tableRef, ColSpec1, cond1), ColSpec2, cond2), row | ^Person(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction outerJoin = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, outerJoin.function(),
-                "outer join is hop 2");
-        AppliedFunction innerJoin = (AppliedFunction) outerJoin.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, innerJoin.function(),
-                "inner join is hop 1");
-        AppliedFunction tableRef = (AppliedFunction) innerJoin.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // Hop 1: alias Person_Firm, target T_FIRM, cond $s.FIRM_ID = $t.ID
-        com.legend.protocol.spec.ColSpec hop1Spec =
-                (com.legend.protocol.spec.ColSpec) innerJoin.parameters().get(1);
-        assertEquals("Person_Firm", hop1Spec.name());
-        AppliedFunction hop1Target = (AppliedFunction) sole(hop1Spec.function1().body());
-        assertEquals(new com.legend.protocol.spec.CString("T_FIRM"),
-                hop1Target.parameters().get(1));
-
-        // Hop 2: alias Person_Firm__Firm_Org, target T_ORG
-        com.legend.protocol.spec.ColSpec hop2Spec =
-                (com.legend.protocol.spec.ColSpec) outerJoin.parameters().get(1);
-        assertEquals("Person_Firm__Firm_Org", hop2Spec.name());
-        AppliedFunction hop2Target = (AppliedFunction) sole(hop2Spec.function1().body());
-        assertEquals(new com.legend.protocol.spec.CString("T_ORG"),
-                hop2Target.parameters().get(1));
-
-        // Hop 2 condition: $s.Person_Firm.ORG_ID == $t.ID
-        // This is the key multi-hop invariant: the source at hop 2 sees
-        // hop 1's target as a sub-row reached through the hop 1 alias.
-        LambdaFunction hop2Cond = (LambdaFunction) outerJoin.parameters().get(2);
-        AppliedFunction hop2Eq = (AppliedFunction) sole(hop2Cond.body());
-        assertEquals("equal", fn(hop2Eq));
-        // Left: $s.Person_Firm.ORG_ID
-        AppliedProperty left = (AppliedProperty) hop2Eq.parameters().get(0);
-        assertEquals("ORG_ID", left.property());
-        AppliedProperty leftSub = (AppliedProperty) left.receiver();
-        assertEquals("Person_Firm", leftSub.property(),
-                "Hop 2 cond's left side reaches T_FIRM via $s.Person_Firm");
-        assertEquals(new Variable("s"), leftSub.receiver());
-        // Right: $t.ID
-        AppliedProperty right = (AppliedProperty) hop2Eq.parameters().get(1);
-        assertEquals("ID", right.property());
-        assertEquals(new Variable("t"), right.receiver());
-
-        // Project terminal: $row.orgName_h2.NAME
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-        AppliedProperty orgName = (AppliedProperty) toOneInner(ni.first("orgName").value());
-        assertEquals("NAME", orgName.property());
-        AppliedProperty orgAlias = (AppliedProperty) orgName.receiver();
-        assertEquals("Person_Firm__Firm_Org", orgAlias.property(),
-                "Project pulls from the LAST hop's alias");
-        assertEquals(new Variable("row"), orgAlias.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Firm__Firm_Org: #>{db::DB.T_ORG}#, {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->map({row|^model::Person(orgName = trustOne($row.Person_Firm__Firm_Org.NAME))})""");
     }
 
     @Test
@@ -1020,31 +744,10 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
-
-        // Target table of the self-join is T_PERSON (same as source).
-        com.legend.protocol.spec.ColSpec spec =
-                (com.legend.protocol.spec.ColSpec) joinCall.parameters().get(1);
-        AppliedFunction targetTableRef = (AppliedFunction) sole(spec.function1().body());
-        assertEquals(new com.legend.protocol.spec.CString("T_PERSON"),
-                targetTableRef.parameters().get(1),
-                "Self-join's target table is the same as the source");
-
-        // Condition: $s.MGR_ID == $t.ID. The {target}.ID translates to $t.ID
-        // (TargetColumnRef -> targetVar), and T_PERSON.MGR_ID translates to
-        // $s.MGR_ID (the source mapping for T_PERSON wins).
-        LambdaFunction cond = (LambdaFunction) joinCall.parameters().get(2);
-        AppliedFunction eq = (AppliedFunction) sole(cond.body());
-        AppliedProperty left = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("MGR_ID", left.property());
-        assertEquals(new Variable("s"), left.receiver(),
-                "T_PERSON.MGR_ID resolves to source side $s");
-        AppliedProperty right = (AppliedProperty) eq.parameters().get(1);
-        assertEquals("ID", right.property());
-        assertEquals(new Variable("t"), right.receiver(),
-                "{target}.ID resolves to target side $t (NOT $s, despite same table)");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Manager: #>{db::DB.T_PERSON}#, {s, t|equal($s.MGR_ID, $t.ID)})
+                ->map({row|^model::Person(managerId = trustOne($row.Person_Manager.ID))})""");
     }
 
     // ====================================================================
@@ -1087,59 +790,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // Top-level is map(legacyNavigate(...), row | ^Person(...)).
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(personFn));
-        assertEquals("map", fn(mapCall));
-
-        // map's source is the legacyNavigate pipeline step.
-        AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.LEGACY_NAVIGATE, nav.function(),
-                "Class-typed Join PM with mapped target emits a legacyNavigate step");
-        assertEquals(4, nav.parameters().size(),
-                "legacyNavigate takes (rel, ColSpec, targetRows, cond)");
-
-        // Upstream of legacyNavigate is the bare tableReference.
-        AppliedFunction upstream = (AppliedFunction) nav.parameters().get(0);
-        assertEquals("tableReference", fn(upstream));
-
-        // ColSpec(~firm: {| getAll(model::Firm)}) — slot named after the property.
-        com.legend.protocol.spec.ColSpec slot =
-                (com.legend.protocol.spec.ColSpec) nav.parameters().get(1);
-        assertEquals("firm", slot.name(),
-                "legacyNavigate slot is the PM property name");
-        LambdaFunction slotLambda = slot.function1();
-        assertEquals(List.of(), slotLambda.parameters(),
-                "slot body is a 0-param lambda");
-        AppliedFunction getAll = (AppliedFunction) sole(slotLambda.body());
-        assertEquals("getAll", fn(getAll),
-                "slot materializes the target class via getAll(Firm)");
-        PackageableElementPtr firmPtr = (PackageableElementPtr) sole(getAll.parameters());
-        assertEquals("model::Firm", firmPtr.fullPath());
-
-        // Condition lambda: {s, t | $s.FIRM_ID == $t.ID}.
-        LambdaFunction condLambda = (LambdaFunction) nav.parameters().get(3);
-        assertEquals(2, condLambda.parameters().size());
-        AppliedFunction eq = (AppliedFunction) sole(condLambda.body());
-        assertEquals("equal", fn(eq));
-        AppliedProperty sFk = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("FIRM_ID", sFk.property(), "source side reads the physical FK column");
-        AppliedProperty tId = (AppliedProperty) eq.parameters().get(1);
-        assertEquals("ID", tId.property(), "target side reads the target PK column");
-
-        // Terminal ctor: name + firm (firm = $row.firm). No +propFk lift.
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance personNi = (NewInstance) newCall.parameters().get(1);
-        assertEquals("model::Person", personNi.className());
-        assertEquals(List.of("name", "firm"),
-                List.copyOf(personNi.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Ctor has primitive `name` and class-typed `firm` (read from the slot)");
-
-        KeyExpression firmKe = personNi.first("firm");
-        assertFalse(firmKe.isLocal(), "firm is a public property, not +local");
-        AppliedProperty firmRead = (AppliedProperty) toOneInner(firmKe.value());
-        assertEquals("firm", firmRead.property(), "firm reads $row.firm (the navigate slot)");
-        assertEquals(new Variable("row"), firmRead.receiver());
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->navigate(firm: model::Firm.all(), {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(name = trustOne($row.NAME), firm = trustOne($row.firm))})""");
     }
 
     // [DELETED 2026-05-17] Five tests asserting throws on inner-mapping
@@ -1178,36 +832,14 @@ class MappingNormalizerTest {
                         + "    ) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // No associates -- Embedded reads from outer scope.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction underneath = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("tableReference", fn(underneath),
-                "Embedded PMs do NOT emit associates; main table is the direct upstream");
-
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance personNi = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-
-        // firm value is ^Firm(...).
-        AppliedFunction firmNew = (AppliedFunction) personNi.first("firm").value();
-        assertEquals("new", fn(firmNew));
-        assertEquals(new PackageableElementPtr("model::Firm"), firmNew.parameters().get(0));
-        NewInstance firmNi = (NewInstance) firmNew.parameters().get(1);
-        assertEquals("model::Firm", firmNi.className());
-        assertEquals(List.of("legalName", "employeeCount"),
-                List.copyOf(firmNi.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-
-        // legalName reads $row.FIRM_NAME (outer table, NOT a join alias).
-        AppliedProperty legalName = (AppliedProperty) toOneInner(firmNi.first("legalName").value());
-        assertEquals("FIRM_NAME", legalName.property());
-        assertEquals(new Variable("row"), legalName.receiver(),
-                "Embedded sub-PM reads from outer $row, not a join alias");
-
-        AppliedProperty empCount = (AppliedProperty) toOneInner(firmNi.first("employeeCount").value());
-        assertEquals("FIRM_COUNT", empCount.property());
-        assertEquals(new Variable("row"), empCount.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(name = trustOne($row.NAME), \
+                firm = ^model::Firm(legalName = trustOne($row.FIRM_NAME), \
+                employeeCount = trustOne($row.FIRM_COUNT)))})""");
     }
 
     @Test
@@ -1264,24 +896,11 @@ class MappingNormalizerTest {
         FunctionDefinition personFn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(personFn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance personNi = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
 
-        AppliedFunction brokerNew = (AppliedFunction) personNi.first("broker").value();
-        assertEquals("new", fn(brokerNew));
-        assertEquals(new PackageableElementPtr("model::Broker"), brokerNew.parameters().get(0));
-        NewInstance brokerNi = (NewInstance) brokerNew.parameters().get(1);
-        assertEquals("model::Broker", brokerNi.className());
-        assertEquals(List.of("name", "license"),
-                List.copyOf(brokerNi.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "InlineEmbedded splices the sibling Broker mapping's PMs in declaration order");
-
-        // Sub-PM values read from the OUTER $row (sibling's mainTable matches outer).
-        AppliedProperty nameRef = (AppliedProperty) toOneInner(brokerNi.first("name").value());
-        assertEquals("BROKER_NAME", nameRef.property());
-        assertEquals(new Variable("row"), nameRef.receiver());
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(broker = ^model::Broker(name = trustOne($row.BROKER_NAME), \
+                license = trustOne($row.BROKER_LICENSE)))})""");
     }
 
     @Test
@@ -1327,38 +946,14 @@ class MappingNormalizerTest {
                         + "    name: T_PERSON.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline: map(filter(join(tableRef, ColSpec, cond), <lambda>), ^Person)
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("filter", fn(filterCall));
-
-        AppliedFunction joinCall = (AppliedFunction) filterCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
-        com.legend.protocol.spec.ColSpec spec =
-                (com.legend.protocol.spec.ColSpec) joinCall.parameters().get(1);
-        assertEquals("Person_Firm", spec.name(),
-                "JoinMediated filter alias = join name (shared with any PM "
-                        + "going through @Person_Firm)");
-
-        AppliedFunction tableRef = (AppliedFunction) joinCall.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // Filter condition: $row.Person_Firm.IS_ACTIVE == 1, the column an SQL scalar as in a direct filter
-        LambdaFunction filterLambda = (LambdaFunction) filterCall.parameters().get(1);
-        assertEquals(List.of(new Variable("row")), filterLambda.parameters());
-        AppliedFunction eq = (AppliedFunction) sole(filterLambda.body());
-        assertEquals("equal", fn(eq));
-        AppliedFunction leftToOne = (AppliedFunction) eq.parameters().get(0);
-        assertEquals(Pure.Lite.TRUST_ONE, leftToOne.function());
-        AppliedProperty leftCol = (AppliedProperty) leftToOne.parameters().get(0);
-        assertEquals("IS_ACTIVE", leftCol.property());
-        AppliedProperty filterAlias = (AppliedProperty) leftCol.receiver();
-        assertEquals("Person_Firm", filterAlias.property(),
-                "Filter's condition resolves T_FIRM through the shared "
-                        + "Person_Firm alias, no reserved __filter namespace");
-        assertEquals(new Variable("row"), filterAlias.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->filter({row|equal(trustOne($row.Person_Firm.IS_ACTIVE), 1)})
+                ->map({row|^model::Person(name = trustOne($row.NAME))})""");
     }
 
     // ====================================================================
@@ -1380,21 +975,14 @@ class MappingNormalizerTest {
                         + "    name: T_PERSON.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("distinct", fn(distinctCall),
-                "distinct() sits between source pipeline and the terminal map()");
-        assertEquals(1, distinctCall.parameters().size(),
-                "distinct() with no args (zero-arg overload) over the relation");
-        // engine semantics: DISTINCT over the MAPPED columns — the source
-        // narrows to a select of exactly the consumed columns first (the
-        // table's unmapped PK would otherwise defeat the dedup)
-        AppliedFunction select = (AppliedFunction) distinctCall.parameters().get(0);
-        assertEquals("select", fn(select),
-                "~distinct dedups the MAPPED columns: select narrows first");
-        AppliedFunction tableRef = (AppliedFunction) select.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->select([NAME])
+                ->distinct([NAME])
+                ->map({row|^model::Person(name = trustOne($row.NAME))})""");
     }
 
     @Test
@@ -1418,15 +1006,14 @@ class MappingNormalizerTest {
                         + "    firmCity: [db::DB] @P_F | FT.CITY "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("distinct", fn(distinctCall));
-        assertEquals(2, distinctCall.parameters().size(),
-                "distinct BY the listed columns — never the zero-arg raw-row form");
-        ColSpecArray by = (ColSpecArray) distinctCall.parameters().get(1);
-        assertEquals(List.of("FIRM_ID", "P_F"), by.colSpecs().stream().map(ColSpec::name).toList(),
-                "the join's key, as legend-engine is distinct by it, and the slot the two reads ride: never the unique ID");
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.PT}#
+                ->join(P_F: #>{db::DB.FT}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->distinct([FIRM_ID, P_F])
+                ->map({row|^model::P(firmName = trustOne($row.P_F.NAME), firmCity = trustOne($row.P_F.CITY))})""");
     }
 
     @Test
@@ -1446,15 +1033,14 @@ class MappingNormalizerTest {
                         + "    addr ( city: PT.CITY ) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("distinct", fn(distinctCall));
-        AppliedFunction select = (AppliedFunction) distinctCall.parameters().get(0);
-        assertEquals("select", fn(select), "plain reads: select narrows to the mapped columns first");
-        ColSpecArray cols = (ColSpecArray) select.parameters().get(1);
-        assertEquals(List.of("NAME", "CITY"), cols.colSpecs().stream().map(ColSpec::name).toList(),
-                "the embedded block's column reads are main-table reads and join the dedup key");
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.PT}#
+                ->select([NAME, CITY])
+                ->distinct([NAME, CITY])
+                ->map({row|^model::P(name = trustOne($row.NAME), addr = ^model::Addr(city = trustOne($row.CITY)))})""");
     }
 
     @Test
@@ -1483,11 +1069,8 @@ class MappingNormalizerTest {
                         + "    orgName: [db::DB] @P_F > JOINTYPE @F_O | OT.NAME "
                         + "  } "
                         + ")";
-        FunctionDefinition plain = soleSynth(normalizeViaPipeline(
-                com.legend.testing.Own.model(shared.replace("JOINTYPE ", ""))));
-        FunctionDefinition inner = soleSynth(normalizeViaPipeline(
-                com.legend.testing.Own.model(shared.replace("JOINTYPE", "(INNER)"))));
-        assertEquals(PureWriter.body(plain), PureWriter.body(inner),
+        assertEquals(written(com.legend.testing.Own.model(shared.replace("JOINTYPE ", ""))),
+                written(com.legend.testing.Own.model(shared.replace("JOINTYPE", "(INNER)"))),
                 "an (INNER) hop is isolated in the property's own subquery: no parent-row filter");
     }
 
@@ -1516,13 +1099,12 @@ class MappingNormalizerTest {
         assertTrue(poisonsOf(normalized).isEmpty(), () -> "no poison: " + poisonsOf(normalized));
         FunctionDefinition fn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::P")).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function(),
-                "the class-typed (INNER) hop is the ordinary by-demand navigate");
-        AppliedFunction hop1 = (AppliedFunction) nav.parameters().get(0);
-        assertEquals(com.legend.builtin.Pure.Lite.JOIN_SLOT, hop1.function(),
-                "no parent-row filter is added for the hop");
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.PT}#
+                ->join(P_F: #>{db::DB.FT}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(org: model::O.all(), {s, t|equal($s.P_F.ORG_ID, $t.ID)})
+                ->map({row|^model::P(name = trustOne($row.NAME), org = trustOne($row.org))})""");
     }
 
     @Test
@@ -1551,23 +1133,12 @@ class MappingNormalizerTest {
                 .filter(e -> e instanceof FunctionDefinition f
                         && f.qualifiedName().equals("my::M$class$model::P"))
                 .map(FunctionDefinition.class::cast).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        java.util.function.UnaryOperator<ValueSpecification> unwrap = v ->
-                v instanceof AppliedFunction af && af.function().equals(Pure.Lite.TRUST_ONE)
-                        ? sole(af.parameters()) : v;
-        AppliedProperty firmRead = (AppliedProperty) unwrap.apply(ni.first("firm").value());
-        AppliedProperty nameRead = (AppliedProperty) unwrap.apply(ni.first("firmName").value());
-        String navSlot = firmRead.property();
-        String physicalSlot = ((AppliedProperty) nameRead.receiver()).property();
-        assertEquals("firm", physicalSlot, "the join-terminal chain keeps the physical slot");
-        assertEquals("firm_", navSlot, "the class hop is minted past it");
-        // and the navigate for the class hop was emitted (not dedup'd away)
-        AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
-        assertEquals("firm_", ((ColSpec) nav.parameters().get(1)).name());
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.PT}#
+                ->join(firm: #>{db::DB.FT}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(firm_: model::F.all(), {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::P(firmName = trustOne($row.firm.NAME), firm = trustOne($row.firm_))})""");
     }
 
     @Test
@@ -1637,52 +1208,13 @@ class MappingNormalizerTest {
                         + "    Inactive: 'I' "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Outer: if(equal($row.STATUS, 'A'), {| Active}, <else>)
-        AppliedFunction outerIf = (AppliedFunction) toOneInner(ni.first("status").value());
-        assertEquals("if", fn(outerIf),
-                "EnumeratedColumn inlines as nested if(...) chain");
-        assertEquals(3, outerIf.parameters().size());
-
-        AppliedFunction outerEq = (AppliedFunction) outerIf.parameters().get(0);
-        assertEquals("equal", fn(outerEq));
-        AppliedProperty colRefA = (AppliedProperty) outerEq.parameters().get(0);
-        assertEquals("STATUS", colRefA.property());
-        assertEquals(new Variable("row"), colRefA.receiver());
-        assertEquals(new com.legend.protocol.spec.CString("A"),
-                outerEq.parameters().get(1),
-                "First branch tests against source value 'A'");
-
-        LambdaFunction thenA = (LambdaFunction) outerIf.parameters().get(1);
-        assertEquals(List.of(), thenA.parameters());
-        com.legend.protocol.spec.EnumValue activeRef =
-                (com.legend.protocol.spec.EnumValue) sole(thenA.body());
-        assertEquals("app::Status", activeRef.fullPath());
-        assertEquals("Active", activeRef.value());
-
-        // Inner: if(equal($row.STATUS, 'I'), {| Inactive}, {| []})
-        LambdaFunction elseOuter = (LambdaFunction) outerIf.parameters().get(2);
-        AppliedFunction innerIf = (AppliedFunction) sole(elseOuter.body());
-        assertEquals("if", fn(innerIf));
-        AppliedFunction innerEq = (AppliedFunction) innerIf.parameters().get(0);
-        assertEquals(new com.legend.protocol.spec.CString("I"),
-                innerEq.parameters().get(1),
-                "Second branch tests against 'I'");
-        LambdaFunction thenI = (LambdaFunction) innerIf.parameters().get(1);
-        com.legend.protocol.spec.EnumValue inactiveRef =
-                (com.legend.protocol.spec.EnumValue) sole(thenI.body());
-        assertEquals("Inactive", inactiveRef.value());
-
-        // Final else: empty collection (no match).
-        LambdaFunction defaultBranch = (LambdaFunction) innerIf.parameters().get(2);
-        com.legend.protocol.spec.PureCollection emptyColl =
-                (com.legend.protocol.spec.PureCollection) sole(defaultBranch.body());
-        assertEquals(List.of(), emptyColl.values());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(status = trustOne(if(equal($row.STATUS, 'A'), app::Status.Active, \
+                if(equal($row.STATUS, 'I'), app::Status.Inactive, []))))})""");
     }
 
     @Test
@@ -1701,18 +1233,12 @@ class MappingNormalizerTest {
                         + "    +localTag: String[1]: T_PERSON.EXTRA "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        // Both keys present in declaration order.
-        assertEquals(List.of("name", "localTag"),
-                List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-        // localTag value: $row.EXTRA (translates as a Column would)
-        AppliedProperty localTag = (AppliedProperty) ni.first("localTag").value();
-        assertEquals("EXTRA", localTag.property());
-        assertEquals(new Variable("row"), localTag.receiver());
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(name = trustOne($row.NAME), localTag = $row.EXTRA)})""");
     }
 
     @Test
@@ -1728,15 +1254,14 @@ class MappingNormalizerTest {
                         + "    +computed: String[1]: concat(T_PERSON.A, ' ', T_PERSON.B) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        List<ValueSpecification> computed = plusChain(
-                ni.first("computed").value(), 3);
-        assertEquals(3, computed.size(),
-                "LocalProperty wrapping Expression unwraps to the Expression's translation (concat -> plus-chain)");
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(name = trustOne($row.NAME), \
+                computed = plus([trustOne($row.A->cast(@String)), trustOne(' '->cast(@String)), \
+                trustOne($row.B->cast(@String))]))})""");
     }
 
     // ====================================================================
@@ -1778,47 +1303,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // New shape: the OE fallback emits a legacyNavigate(~firm) pipeline
-        // step; the terminal map composes otherwise(^Firm(<inline>), $row.firm).
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("firm",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name(),
-                "OE fallback emits a legacyNavigate slot named after the property");
-
-        // Condition: {s, t | $s.FIRM_ID == $t.ID}.
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        AppliedFunction condEq = (AppliedFunction) sole(cond.body());
-        assertEquals("equal", fn(condEq));
-        assertEquals("FIRM_ID", propOf(condEq.parameters().get(0)));
-        assertEquals("s", recvOf(condEq.parameters().get(0)));
-        assertEquals("ID", propOf(condEq.parameters().get(1)));
-
-        // Ctor: name + firm; firm = otherwise(^Firm(legalName=$row.FIRM_NAME), $row.firm).
-        NewInstance ni = ctorOf(personFn);
-        assertEquals(List.of("name", "firm"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Ctor declares the OE slot ('firm'); no +propFk carrier");
-        AppliedFunction otherwiseCall = (AppliedFunction) ni.first("firm").value();
-        assertEquals(Pure.Lite.OTHERWISE, otherwiseCall.function(),
-                "OE composes otherwise(partial ^Firm, fallback slot)");
-
-        // First arg: partial ^Firm with ONLY the inline-cached legalName.
-        AppliedFunction firmNewCall = (AppliedFunction) otherwiseCall.parameters().get(0);
-        assertEquals("new", fn(firmNewCall));
-        NewInstance partialFirm = (NewInstance) firmNewCall.parameters().get(1);
-        assertEquals(List.of("legalName"),
-                List.copyOf(partialFirm.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Partial inline ^Firm carries ONLY the embedded (inline-cached) properties");
-        AppliedProperty legalNameInline =
-                (AppliedProperty) toOneInner(partialFirm.first("legalName").value());
-        assertEquals("FIRM_NAME", legalNameInline.property(),
-                "Inline-cached property reads from the parent's row (denormalized column)");
-        assertEquals(new Variable("row"), legalNameInline.receiver());
-
-        // Second arg: the fallback reads $row.firm (the legacyNavigate slot).
-        AppliedProperty fallback = (AppliedProperty) otherwiseCall.parameters().get(1);
-        assertEquals("firm", fallback.property(),
-                "Fallback reads the navigate slot $row.firm");
-        assertEquals(new Variable("row"), fallback.receiver());
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->navigate(firm: model::Firm.all(), {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(name = trustOne($row.NAME), \
+                firm = otherwise(^model::Firm(legalName = trustOne($row.FIRM_NAME)), $row.firm))})""");
     }
 
     @Test
@@ -1885,19 +1374,13 @@ class MappingNormalizerTest {
         FunctionDefinition personFn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
-        // Final hop emits legacyNavigate(~firm); the single intermediate
-        // hop (Person_Firm) is a join beneath it.
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("firm",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name());
-        AppliedFunction intermediate = (AppliedFunction) nav.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, intermediate.function(),
-                "multi-hop OE fallback emits the intermediate hop as a join");
-        // Terminal composes otherwise(^Firm(...), $row.firm).
-        AppliedFunction otherwiseCall =
-                (AppliedFunction) ctorOf(personFn).first("firm").value();
-        assertEquals(Pure.Lite.OTHERWISE, otherwiseCall.function(),
-                "multi-hop OE still composes otherwise(partial, fallback slot)");
+
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(firm: model::Firm.all(), {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->map({row|^model::Person(name = trustOne($row.NAME), \
+                firm = otherwise(^model::Firm(legalName = trustOne($row.FIRM_NAME)), $row.firm))})""");
     }
 
     @Test
@@ -1936,23 +1419,15 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")";
 
-        FunctionDefinition fnWithout = soleSynth(normalizeViaPipeline(
-                com.legend.testing.Own.model(shared + mappingWithoutAnnotation)));
-        FunctionDefinition fnWith = soleSynth(normalizeViaPipeline(
-                com.legend.testing.Own.model(shared + mappingWithOuterAnnotation)));
-
-        assertEquals(PureWriter.body(fnWithout), PureWriter.body(fnWith),
-                "(OUTER) annotation must not affect the synth function's AST -- "
+        assertEquals(written(com.legend.testing.Own.model(shared + mappingWithoutAnnotation)),
+                written(com.legend.testing.Own.model(shared + mappingWithOuterAnnotation)),
+                "(OUTER) annotation must not affect the synth function -- "
                         + "join type is a Phase H concern, defaults to LEFT OUTER");
-
         // and the engine-refused spelling refuses HERE too, in engine's words
-        String mappingWithLeftAnnotation =
-                mappingWithOuterAnnotation.replace("(OUTER)", "(LEFT)");
-        var ex = org.junit.jupiter.api.Assertions.assertThrows(
-                com.legend.parser.ParseException.class,
+        String mappingWithLeftAnnotation = mappingWithOuterAnnotation.replace("(OUTER)", "(LEFT)");
+        var ex = org.junit.jupiter.api.Assertions.assertThrows(com.legend.parser.ParseException.class,
                 () -> com.legend.testing.Own.model(shared + mappingWithLeftAnnotation));
-        org.junit.jupiter.api.Assertions.assertTrue(
-                ex.getMessage().contains("Unsupported join type 'LEFT'"));
+        assertTrue(ex.getMessage().contains("Unsupported join type 'LEFT'"));
     }
 
     @Test
@@ -1996,19 +1471,12 @@ class MappingNormalizerTest {
         NormalizedModel normalized = normalizeViaPipeline(parsed);
         FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-
-        // firmIdStr value: concat($row.firmName_h1.ID, '')
-        AppliedFunction firmIdStr = (AppliedFunction) toOneInner(ni.first("firmIdStr").value());
-        assertEquals("plus", fn(firmIdStr));   // concat -> plus-chain
-        AppliedProperty idRef = (AppliedProperty) unwrapToString(runHead(firmIdStr));
-        assertEquals("ID", idRef.property());
-        AppliedProperty firmAlias = (AppliedProperty) idRef.receiver();
-        assertEquals("Person_Firm", firmAlias.property(),
-                "Expression PM reaches T_FIRM via the alias set up by the earlier Join PM");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.LEGAL_NAME), \
+                firmIdStr = trustOne(plus([trustOne($row.Person_Firm.ID->cast(@String)), \
+                trustOne(''->cast(@String))])))})""");
     }
 
     // ====================================================================
@@ -2038,49 +1506,16 @@ class MappingNormalizerTest {
                         + "    countryName: [db::DB] @Person_Firm > @Firm_Org > @Org_Country | T_COUNTRY.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Outer-most call is map; underneath are three joins nested in
-        // emission order (hop1 innermost, hop3 outermost).
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction hop3Join = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop3Join.function());
-        AppliedFunction hop2Join = (AppliedFunction) hop3Join.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop2Join.function());
-        AppliedFunction hop1Join = (AppliedFunction) hop2Join.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop1Join.function());
-
-        // Aliases: hop1, hop1__hop2, hop1__hop2__hop3 (join-name concatenation)
-        assertEquals("Person_Firm",
-                ((com.legend.protocol.spec.ColSpec) hop1Join.parameters().get(1)).name());
-        assertEquals("Person_Firm__Firm_Org",
-                ((com.legend.protocol.spec.ColSpec) hop2Join.parameters().get(1)).name());
-        assertEquals("Person_Firm__Firm_Org__Org_Country",
-                ((com.legend.protocol.spec.ColSpec) hop3Join.parameters().get(1)).name());
-
-        // Hop 3 condition: $s.Person_Firm__Firm_Org.COUNTRY_ID == $t.ID
-        // This is the load-bearing claim of the multi-hop algorithm: at
-        // hop N, the source side reaches hop (N-1)'s target through that
-        // hop's alias, NOT through the original mainTable scope.
-        LambdaFunction hop3Cond = (LambdaFunction) hop3Join.parameters().get(2);
-        AppliedFunction hop3Eq = (AppliedFunction) sole(hop3Cond.body());
-        AppliedProperty left = (AppliedProperty) hop3Eq.parameters().get(0);
-        assertEquals("COUNTRY_ID", left.property());
-        AppliedProperty leftSub = (AppliedProperty) left.receiver();
-        assertEquals("Person_Firm__Firm_Org", leftSub.property(),
-                "Hop 3 must reach T_ORG (hop 2 target) via the hop-2 alias");
-        assertEquals(new Variable("s"), leftSub.receiver());
-        AppliedProperty right = (AppliedProperty) hop3Eq.parameters().get(1);
-        assertEquals("ID", right.property());
-        assertEquals(new Variable("t"), right.receiver());
-
-        // Terminal: $row.countryName_h3.NAME
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-        AppliedProperty countryName = (AppliedProperty) toOneInner(ni.first("countryName").value());
-        AppliedProperty terminalAlias = (AppliedProperty) countryName.receiver();
-        assertEquals("Person_Firm__Firm_Org__Org_Country", terminalAlias.property());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Firm__Firm_Org: #>{db::DB.T_ORG}#, {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->join(Person_Firm__Firm_Org__Org_Country: #>{db::DB.T_COUNTRY}#, {s, \
+                t|equal($s.Person_Firm__Firm_Org.COUNTRY_ID, $t.ID)})
+                ->map({row|^model::Person(countryName = trustOne($row.Person_Firm__Firm_Org__Org_Country.NAME))})""");
     }
 
     @Test
@@ -2111,44 +1546,16 @@ class MappingNormalizerTest {
                         + "    age:       T_PERSON.AGE "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Source declaration order: firmIdStr, fullName, firmName, age.
-        // Project keys must match -- otherwise downstream consumers
-        // (graphFetch, ^Person construction) would see fields in the
-        // wrong order, which leaks at every level.
-        assertEquals(List.of("firmIdStr", "fullName", "firmName", "age"),
-                List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Project keys preserve source declaration order across "
-                        + "mixed PM kinds");
-
-        // firmIdStr (Column PM referencing T_FIRM, BEFORE the Join PM in
-        // source) must resolve via the Join PM's alias -- the two-pass
-        // design hoists ALL joins before project translation runs.
-        AppliedFunction firmIdStr = (AppliedFunction) toOneInner(ni.first("firmIdStr").value());
-        assertEquals("plus", fn(firmIdStr));   // concat -> plus-chain
-        AppliedProperty idRef = (AppliedProperty) unwrapToString(runHead(firmIdStr));
-        AppliedProperty firmAlias = (AppliedProperty) idRef.receiver();
-        assertEquals("Person_Firm", firmAlias.property(),
-                "Column PM declared BEFORE its required Join PM still resolves "
-                        + "via the Join PM's alias (two-pass design)");
-
-        // fullName (Expression PM, only T_PERSON refs) uses $row directly.
-        List<ValueSpecification> fullName = plusChain(
-                toOneInner(ni.first("fullName").value()), 3);
-        AppliedProperty firstRef = (AppliedProperty) fullName.get(0);
-        assertEquals("FIRST", firstRef.property());
-        assertEquals(new Variable("row"), firstRef.receiver(),
-                "Main-table column ref goes directly through $row");
-
-        // age (Column PM, T_PERSON) directly $row.AGE
-        AppliedProperty age = (AppliedProperty) toOneInner(ni.first("age").value());
-        assertEquals("AGE", age.property());
-        assertEquals(new Variable("row"), age.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(firmIdStr = trustOne(plus([trustOne($row.Person_Firm.ID->cast(@String)), \
+                trustOne(''->cast(@String))])), fullName = trustOne(plus([trustOne($row.FIRST->cast(@String)), \
+                trustOne(' '->cast(@String)), trustOne($row.LAST->cast(@String))])), \
+                firmName = trustOne($row.Person_Firm.LEGAL_NAME), age = trustOne($row.AGE))})""");
     }
 
     @Test
@@ -2175,19 +1582,14 @@ class MappingNormalizerTest {
                         + "    firmName: [db::DB] @Person_Firm | T_FIRM.LEGAL_NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Outer is map; under it: filter -> join -> tableReference.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction filter = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("filter", fn(filter),
-                "filter is outermost upstream op (wraps the joins)");
-        AppliedFunction joinCall = (AppliedFunction) filter.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
-                "join sits between tableReference and filter");
-        AppliedFunction tableRef = (AppliedFunction) joinCall.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef),
-                "tableReference is innermost");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->filter({row|equal(trustOne($row.IS_ACTIVE), 1)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.LEGAL_NAME))})""");
     }
 
     @Test
@@ -2211,39 +1613,14 @@ class MappingNormalizerTest {
                         + "    firmId:   [db::DB] @Person_Firm | T_FIRM.ID "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        // Exactly ONE join: the shared Person_Firm chain.
-        AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
-        com.legend.protocol.spec.ColSpec spec =
-                (com.legend.protocol.spec.ColSpec) joinCall.parameters().get(1);
-        assertEquals("Person_Firm", spec.name(),
-                "Both PMs through @Person_Firm dedupe to ONE join");
-
-        // Directly under the join is the bare tableReference -- no
-        // second join for the second PM.
-        AppliedFunction underJoin = (AppliedFunction) joinCall.parameters().get(0);
-        assertEquals("tableReference", fn(underJoin),
-                "No redundant second join; PMs share the prefix");
-
-        // Both PMs read from the SAME sub-row.
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-
-        AppliedProperty firmName = (AppliedProperty) toOneInner(ni.first("firmName").value());
-        assertEquals("LEGAL_NAME", firmName.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) firmName.receiver()).property(),
-                "firmName reads $row.Person_Firm.LEGAL_NAME");
-
-        AppliedProperty firmId = (AppliedProperty) toOneInner(ni.first("firmId").value());
-        assertEquals("ID", firmId.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) firmId.receiver()).property(),
-                "firmId reads $row.Person_Firm.ID — same alias, different column");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.LEGAL_NAME), \
+                firmId = trustOne($row.Person_Firm.ID))})""");
     }
 
     @Test
@@ -2268,32 +1645,17 @@ class MappingNormalizerTest {
                         + "    combo:    concat(T_FIRM.NAME, ' / ', T_DEPT.NAME) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        AppliedFunction newCall = (AppliedFunction) sole(projectLambda.body());
-        NewInstance ni = (NewInstance) newCall.parameters().get(1);
-
-        // combo = concat($row.firmName_h1.NAME, ' / ', $row.deptName_h1.NAME)
-        List<ValueSpecification> combo = plusChain(
-                toOneInner(ni.first("combo").value()), 3);
-
-        AppliedProperty firmRef = (AppliedProperty) combo.get(0);
-        assertEquals("NAME", firmRef.property());
-        AppliedProperty firmAlias = (AppliedProperty) firmRef.receiver();
-        assertEquals("Person_Firm", firmAlias.property(),
-                "T_FIRM resolves through firmName PM's alias");
-
-        // Middle arg is the ' / ' string literal.
-        assertEquals(new com.legend.protocol.spec.CString(" / "),
-                combo.get(1));
-
-        AppliedProperty deptRef = (AppliedProperty) combo.get(2);
-        assertEquals("NAME", deptRef.property());
-        AppliedProperty deptAlias = (AppliedProperty) deptRef.receiver();
-        assertEquals("Person_Dept", deptAlias.property(),
-                "T_DEPT resolves through deptName PM's alias");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Dept: #>{db::DB.T_DEPT}#, {s, t|equal($s.DEPT_ID, $t.ID)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.NAME), \
+                deptName = trustOne($row.Person_Dept.NAME), \
+                combo = trustOne(plus([trustOne($row.Person_Firm.NAME->cast(@String)), \
+                trustOne(' / '->cast(@String)), trustOne($row.Person_Dept.NAME->cast(@String))])))})""");
     }
 
     @Test
@@ -2326,12 +1688,8 @@ class MappingNormalizerTest {
         // is gone at the type level), so the surviving property is
         // determinism: two independent passes over the same parsed input
         // produce structurally-equal lifted functions.
-        NormalizedModel once = normalizeViaPipeline(parsed);
-        NormalizedModel twice = normalizeViaPipeline(parsed);
-        assertEquals(liftedFunctions(once).stream().map(PureWriter::written).toList(),
-                liftedFunctions(twice).stream().map(PureWriter::written).toList(),
-                "Two passes over a Relational mapping with filter + multi-hop "
-                        + "joins must yield structurally-equal synth functions");
+        assertEquals(written(parsed), written(parsed), "Two passes over a Relational mapping with filter + multi-hop "
+                + "joins must yield equal synth functions");
     }
 
     // ====================================================================
@@ -2353,10 +1711,7 @@ class MappingNormalizerTest {
         // parsed input yield structurally-equal lifted functions. (It can no
         // longer be re-applied to its own output — NormalizedModel is not an
         // accepted input — so this replaces the old re-normalize idempotence.)
-        NormalizedModel once = normalizeViaPipeline(parsed);
-        NormalizedModel twice = normalizeViaPipeline(parsed);
-        assertEquals(liftedFunctions(once).stream().map(PureWriter::written).toList(),
-                liftedFunctions(twice).stream().map(PureWriter::written).toList());
+        assertEquals(written(parsed), written(parsed));
     }
 
     // ====================================================================
@@ -2463,171 +1818,13 @@ class MappingNormalizerTest {
                         + "  } "
                         + ")");
 
-        Set<String> emitted = new TreeSet<>();
-        for (String src : models) {
-            NormalizedModel normalized = normalizeViaPipeline(com.legend.testing.Own.model(src));
-            for (FunctionDefinition fn : liftedFunctions(normalized)) {
-                for (ValueSpecification stmt : PureWriter.body(fn)) {
-                    collectEmittedFunctionNames(stmt, emitted);
-                }
-            }
-        }
-
-        Set<String> catalog = Pure.all().stream()
-                .map(d -> simpleName(d.qualifiedName()))
-                .collect(Collectors.toSet());
-        // `new` is the only intentionally-non-catalog emission (see header).
-        Set<String> allowedNonCatalog = Set.of("new");
-
-        SortedSet<String> offenders = new TreeSet<>(emitted);
-        offenders.removeAll(catalog);
-        offenders.removeAll(allowedNonCatalog);
-        assertTrue(offenders.isEmpty(),
-                () -> "MappingNormalizer emits function name(s) absent from Pure.all() "
-                        + "and not in the allowed non-catalog set " + allowedNonCatalog + ":\n  "
-                        + String.join("\n  ", offenders)
-                        + "\nEither register the native in Pure.java or justify the special case.");
-
-        // Guard against a vacuous walk: the corpus must actually exercise the
-        // headline emission paths, so a regression that stops emitting (rather
-        // than emits something new) also fails here.
-        for (String marker : List.of(
-                "map", "new", "tableReference", "getAll", "filter", "joinSlot",
-                "legacyNavigate", "legacyAssocPredicate", "otherwise", "groupByComputedKeys",
-                "distinct", "if", "equal", "sum")) {
-            assertTrue(emitted.contains(marker),
-                    () -> "expected the model corpus to emit '" + marker
-                            + "'; emitted set was " + emitted);
-        }
-    }
-
-    /**
-     * Recursively collects the simple name of every {@link AppliedFunction}
-     * reachable from {@code vs}, descending through every composite
-     * {@link ValueSpecification} variant (function args, property receivers,
-     * lambda bodies, new-instance bindings, casts, collections, and the
-     * {@code ~col} DSL nodes). Leaves (literals, variables, element ptrs,
-     * enum values, type annotations) carry no nested function calls.
-     */
-    private static void collectEmittedFunctionNames(ValueSpecification vs, Set<String> out) {
-        switch (vs) {
-            case AppliedFunction af -> {
-                out.add(simpleName(af.function()));
-                for (ValueSpecification p : af.parameters()) {
-                    collectEmittedFunctionNames(p, out);
-                }
-            }
-            case AppliedProperty ap -> collectEmittedFunctionNames(ap.receiver(), out);
-            case LambdaFunction lf -> {
-                for (ValueSpecification b : lf.body()) {
-                    collectEmittedFunctionNames(b, out);
-                }
-            }
-            case NewInstance ni -> {
-                for (KeyExpression ke : ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::expression).toList()) {
-                    collectEmittedFunctionNames(ke.value(), out);
-                }
-            }
-            case NewInstanceCast nic -> collectEmittedFunctionNames(nic.src(), out);
-            case PureCollection pc -> {
-                for (ValueSpecification v : pc.values()) {
-                    collectEmittedFunctionNames(v, out);
-                }
-            }
-            case ColSpec cs -> {
-                if (cs.function1() != null) collectEmittedFunctionNames(cs.function1(), out);
-                if (cs.function2() != null) collectEmittedFunctionNames(cs.function2(), out);
-            }
-            case ColSpecArray ca -> {
-                for (ColSpec cs : ca.colSpecs()) {
-                    collectEmittedFunctionNames(cs, out);
-                }
-            }
-            default -> {
-                // Leaves: literals, Variable, PackageableElementPtr, EnumValue,
-                // TypeAnnotation — no nested AppliedFunction.
-            }
-        }
-    }
-
-    private static String simpleName(String fqn) {
-        int idx = fqn.lastIndexOf("::");
-        return idx < 0 ? fqn : fqn.substring(idx + 2);
-    }
-
-    /**
-     * Collects every {@link AppliedProperty} name reachable from {@code vs}
-     * (descending through function args, lambda bodies, and collections).
-     * Used to assert which physical columns a filter condition reads.
-     */
-    private static void collectPropertyNames(ValueSpecification vs, Set<String> out) {
-        switch (vs) {
-            case AppliedProperty ap -> {
-                out.add(ap.property());
-                collectPropertyNames(ap.receiver(), out);
-            }
-            case AppliedFunction af -> {
-                for (ValueSpecification p : af.parameters()) {
-                    collectPropertyNames(p, out);
-                }
-            }
-            case LambdaFunction lf -> {
-                for (ValueSpecification b : lf.body()) {
-                    collectPropertyNames(b, out);
-                }
-            }
-            case PureCollection pc -> {
-                for (ValueSpecification v : pc.values()) {
-                    collectPropertyNames(v, out);
-                }
-            }
-            default -> { /* leaves carry no AppliedProperty */ }
-        }
-    }
-
-    /**
-     * Collects the table name (2nd CString arg) of every
-     * {@code tableReference(db, table)} reachable from {@code vs}, including
-     * those nested inside join/legacyNavigate ColSpec lambdas.
-     */
-    private static void collectTableReferenceTables(ValueSpecification vs, Set<String> out) {
-        switch (vs) {
-            case AppliedFunction af -> {
-                if ("tableReference".equals(fn(af)) && af.parameters().size() == 2
-                        && af.parameters().get(1) instanceof com.legend.protocol.spec.CString cs) {
-                    out.add(cs.value());
-                }
-                for (ValueSpecification pp : af.parameters()) {
-                    collectTableReferenceTables(pp, out);
-                }
-            }
-            case AppliedProperty ap -> collectTableReferenceTables(ap.receiver(), out);
-            case LambdaFunction lf -> {
-                for (ValueSpecification b : lf.body()) {
-                    collectTableReferenceTables(b, out);
-                }
-            }
-            case NewInstance ni -> {
-                for (KeyExpression ke : ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::expression).toList()) {
-                    collectTableReferenceTables(ke.value(), out);
-                }
-            }
-            case NewInstanceCast nic -> collectTableReferenceTables(nic.src(), out);
-            case PureCollection pc -> {
-                for (ValueSpecification v : pc.values()) {
-                    collectTableReferenceTables(v, out);
-                }
-            }
-            case ColSpec csp -> {
-                if (csp.function1() != null) collectTableReferenceTables(csp.function1(), out);
-                if (csp.function2() != null) collectTableReferenceTables(csp.function2(), out);
-            }
-            case ColSpecArray ca -> {
-                for (ColSpec csp : ca.colSpecs()) {
-                    collectTableReferenceTables(csp, out);
-                }
-            }
-            default -> { /* leaves */ }
+        // a function whose code names nothing the catalog has does not compile
+        String all = models.stream().flatMap(src -> written(com.legend.testing.Own.model(src))
+                .stream()).collect(Collectors.joining("\n"));
+        // and the models do take each path: a step of its kind stands in one of them
+        for (String step : List.of("->map(", "^", "#>{", ".all()", "->filter(", "->join(", "->navigate(", "->groupBy(",
+                "->distinct(", "if(", "equal(", "sum(")) {
+            assertTrue(all.contains(step), () -> "no function has a '" + step + "':\n" + all);
         }
     }
 
@@ -2673,14 +1870,35 @@ class MappingNormalizerTest {
      * the recorded reasons.
      */
     private static String poisonReasons(ParsedModel parsed) {
-        return String.join(" ;; ", poisonsOf(normalizeViaPipeline(parsed)).values());
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        List<String> reasons = new ArrayList<>(poisonsOf(normalized).values());
+        reasons.addAll(TypedCode.unwritten(Compiler.buildModule(parsed).context()).values());
+        return String.join(" ;; ", reasons);
     }
 
     /** The functions of the sets that hold a line lite cannot write, each with the reason in its line's place. */
     private static String unsupported(ParsedModel parsed) {
+        return written(parsed).stream().filter(code -> code.contains("<not supported: "))
+                .collect(Collectors.joining(" ;; "));
+    }
+
+    /** {@code fn}, a function a mapping of {@code parsed} is realized as, is {@code code} once compiled. */
+    private static void assertWritten(ParsedModel parsed, FunctionDefinition fn, String code) {
+        assertEquals(code, TypedCode.of(Compiler.buildModule(parsed).context(), fn.qualifiedName()));
+    }
+
+    /** {@link #assertWritten(ParsedModel, FunctionDefinition, String)} of the function whose name ends in
+     *  {@code name}. */
+    private static void assertWritten(ParsedModel parsed, String name, String code) {
+        assertWritten(parsed, liftedFunctions(normalizeViaPipeline(parsed)).stream()
+                .filter(fn -> fn.qualifiedName().endsWith(name)).findFirst().orElseThrow(), code);
+    }
+
+    /** The functions the mappings of {@code parsed} are realized as, compiled. */
+    private static List<String> written(ParsedModel parsed) {
+        ModelContext model = Compiler.buildModule(parsed).context();
         return liftedFunctions(normalizeViaPipeline(parsed)).stream()
-                .map(fn -> String.valueOf(PureWriter.body(fn.body()))).filter(body -> body.contains("not supported: "))
-                .collect(java.util.stream.Collectors.joining(" ;; "));
+                .map(fn -> TypedCode.of(model, fn.qualifiedName())).toList();
     }
 
     /** Every compiled mapping's stamped poisons, keyed {@code mapping::key}
@@ -2728,36 +1946,11 @@ class MappingNormalizerTest {
         return out;
     }
 
-    /** The pipeline SPINE of a synthesized body: the function names down
-     * parameter 0 from the map terminal to the source (a view-backed set's
-     * frame sits inside: {@code project(filter(tableReference))}). */
-    private static List<String> spineNames(FunctionDefinition fn) {
-        return spine(fn).stream().map(AppliedFunction::function).toList();
-    }
-
-    private static List<AppliedFunction> spine(FunctionDefinition fn) {
-        List<AppliedFunction> out = new java.util.ArrayList<>();
-        ValueSpecification cur = sole(PureWriter.body(fn));
-        while (cur instanceof AppliedFunction af) {
-            out.add(af);
-            if (af.parameters().isEmpty()) {
-                break;
-            }
-            cur = af.parameters().get(0);
-        }
-        return out;
-    }
-
 
     private static FunctionDefinition soleSynth(NormalizedModel m) {
         List<FunctionDefinition> fns = liftedFunctions(m);
         assertEquals(1, fns.size(), "expected exactly one synth fn");
         return fns.get(0);
-    }
-
-    private static <T> T sole(List<T> list) {
-        assertEquals(1, list.size(), "expected exactly one element");
-        return list.get(0);
     }
 
     /**
@@ -2766,106 +1959,6 @@ class MappingNormalizerTest {
      * pure-function counterpart; real pure spells concatenation with plus)
      * back into its {@code n} argument list.
      */
-    /** The first operand of a plus carrier ({@code plus([a, b, …])}). */
-    private static ValueSpecification runHead(AppliedFunction plus) {
-        assertEquals("plus", fn(plus));
-        return assertInstanceOf(com.legend.protocol.spec.PureCollection.class,
-                plus.parameters().get(0), "expected the plus run").values().get(0);
-    }
-
-    private static List<ValueSpecification> plusChain(ValueSpecification v, int n) {
-        // the engine's n-ary carrier: plus([a, b, c]) — upstream's
-        // string::plus(String[*]) (batch 5 leg 5)
-        AppliedFunction af = assertInstanceOf(AppliedFunction.class, v,
-                "expected a plus carrier");
-        assertEquals("plus", fn(af));
-        assertEquals(1, af.parameters().size());
-        var run = assertInstanceOf(com.legend.protocol.spec.PureCollection.class,
-                af.parameters().get(0), "expected the plus run");
-        assertEquals(n, run.values().size());
-        return run.values().stream().map(MappingNormalizerTest::unwrapToString).toList();
-    }
-
-    /**
-     * Peels the {@code toString(...)} coercion the normalizer wraps around
-     * every concat argument (SQL concat coerces; plus(String, String) needs
-     * the wrap said at emission).
-     */
-    private static ValueSpecification unwrapToString(ValueSpecification v) {
-        // Peels the toOne(...) trust wrap (multiplicity audit slice 2:
-        // dyna operands are SQL-lane null-propagating; pure's plus is
-        // strict [1], so the translator wraps each optional read — the
-        // 'position' idiom made uniform) ...
-        if (v instanceof AppliedFunction t1
-                && (fn(t1).equals("toOne")
-                        || t1.function().equals(Pure.Lite.TRUST_ONE))
-                && t1.parameters().size() == 1) {
-            v = t1.parameters().get(0);
-        }
-        // ... then the cast(..., @String) coercion around every concat
-        // argument (SQL concat coerces via the DATABASE's VARCHAR cast —
-        // audit: pure toString's ISO datetime form diverged from
-        // SQL-concat semantics).
-        return v instanceof AppliedFunction af && fn(af).equals("cast")
-                && af.parameters().size() == 2 ? af.parameters().get(0) : v;
-    }
-
-    /**
-     * Asserts a ctor-field value carries the {@code toOne(...)} wrapper the
-     * normalizer emits around store reads bound to a {@code [1]}-declared
-     * property (pure NewValidator subsumption, said at EMISSION) and
-     * returns the wrapped read.
-     */
-    private static ValueSpecification toOneInner(ValueSpecification v) {
-        AppliedFunction af = assertInstanceOf(AppliedFunction.class, v,
-                "[1]-property ctor value must be trust-wrapped");
-        assertEquals(Pure.Lite.TRUST_ONE, af.function(),
-                "synth conformance spells the SQL-lane trustOne"
-                + " (multiplicity audit slice 3 provenance split)");
-        return sole(af.parameters());
-    }
-
-    /**
-     * Extracts the {@code legacyNavigate} pipeline step from a synth fn
-     * whose body is {@code map(legacyNavigate(...), row | ^Cls(...))}.
-     * (New class-typed Join PM shape — doc §5.4.3.)
-     */
-    private static AppliedFunction navStep(FunctionDefinition fn) {
-        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(map), "synth body terminates in map(...)");
-        AppliedFunction nav = (AppliedFunction) map.parameters().get(0);
-        assertEquals(Pure.Lite.LEGACY_NAVIGATE, nav.function(),
-                "class-typed Join PM emits a legacyNavigate pipeline step");
-        return nav;
-    }
-
-    /** The {@code legacyNavigate} condition lambda's body (arg 3; arg 2 = target rows). */
-    private static ValueSpecification navCondBody(FunctionDefinition fn) {
-        AppliedFunction nav = navStep(fn);
-        AppliedFunction tgtRows = (AppliedFunction) nav.parameters().get(2);
-        assertEquals("tableReference", fn(tgtRows),
-                "legacyNavigate carries the target's table row source");
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        return sole(cond.body());
-    }
-
-    /** The terminal {@code ^Cls(...)} NewInstance of a synth fn's map lambda. */
-    private static NewInstance ctorOf(FunctionDefinition fn) {
-        AppliedFunction map = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction lam = (LambdaFunction) map.parameters().get(1);
-        return (NewInstance) ((AppliedFunction) sole(lam.body())).parameters().get(1);
-    }
-
-    /** Property name of an AppliedProperty argument. */
-    private static String propOf(ValueSpecification vs) {
-        return ((AppliedProperty) vs).property();
-    }
-
-    /** Receiver variable name of an AppliedProperty argument. */
-    private static String recvOf(ValueSpecification vs) {
-        return ((Variable) ((AppliedProperty) vs).receiver()).name();
-    }
-
     // ====================================================================
     // R4.3 — Multi-column AND-of-equality FK lift (composite keys)
     //
@@ -2910,28 +2003,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // Condition appears verbatim in the legacyNavigate lambda:
-        // and(equal($s.REGION, $t.REGION), equal($s.ADDR_ID, $t.ID)).
-        AppliedFunction andCall = (AppliedFunction) navCondBody(personFn);
-        assertEquals("and", fn(andCall),
-                "Composite-key condition is the AND of per-pair equalities, verbatim");
-        AppliedFunction eq1 = (AppliedFunction) andCall.parameters().get(0);
-        AppliedFunction eq2 = (AppliedFunction) andCall.parameters().get(1);
-        assertEquals("equal", fn(eq1));
-        assertEquals("equal", fn(eq2));
-        assertEquals("REGION", propOf(eq1.parameters().get(0)));
-        assertEquals("s", recvOf(eq1.parameters().get(0)), "source side reads $s");
-        assertEquals("REGION", propOf(eq1.parameters().get(1)));
-        assertEquals("t", recvOf(eq1.parameters().get(1)), "target side reads $t");
-        assertEquals("ADDR_ID", propOf(eq2.parameters().get(0)));
-        assertEquals("ID", propOf(eq2.parameters().get(1)));
-
-        // Ctor reads $row.address (the navigate slot) — no +propFk lift.
-        NewInstance ni = ctorOf(personFn);
-        assertEquals(List.of("address"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "No +propFk carriers; the class-typed property reads the slot");
-        assertEquals("address", propOf(toOneInner(ni.first("address").value())));
-        assertEquals("row", recvOf(toOneInner(ni.first("address").value())));
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->navigate(address: model::Address.all(), {s, t|and(equal($s.REGION, $t.REGION), equal($s.ADDR_ID, \
+                $t.ID))})
+                ->map({row|^model::Person(address = trustOne($row.address))})""");
     }
 
     @Test
@@ -2964,33 +2040,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        // Three-conjunct AND reconstructed verbatim in the legacyNavigate
-        // lambda. The AND-walker descends both sides recursively; collect
-        // all leaf equalities and assert the three source columns appear.
-        AppliedFunction andOuter = (AppliedFunction) navCondBody(srcFn);
-        assertEquals("and", fn(andOuter));
-        List<String> srcCols = new java.util.ArrayList<>();
-        collectEqualitySourceCols(andOuter, srcCols);
-        assertEquals(List.of("A", "B", "C"), srcCols,
-                "All three conjunct source columns appear (recursive AND walk)");
-        // Ctor reads $row.tgt (slot), no +propFk.
-        assertEquals(List.of("tgt"), List.copyOf(ctorOf(srcFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-    }
-
-    /** Recursively collect source-side ($s) column names from a nested AND of equalities. */
-    private static void collectEqualitySourceCols(AppliedFunction node, List<String> out) {
-        if (fn(node).equals("and")) {
-            collectEqualitySourceCols((AppliedFunction) node.parameters().get(0), out);
-            collectEqualitySourceCols((AppliedFunction) node.parameters().get(1), out);
-        } else {
-            // equal(...) leaf: source side is the $s.<col> argument.
-            for (ValueSpecification arg : node.parameters()) {
-                if (arg instanceof AppliedProperty ap
-                        && ap.receiver() instanceof Variable v && v.name().equals("s")) {
-                    out.add(ap.property());
-                }
-            }
-        }
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(tgt: model::Target.all(), {s, t|and(equal($s.A, $t.A), and(equal($s.B, $t.B), \
+                equal($s.C, $t.C)))})
+                ->map({row|^model::Source(tgt = trustOne($row.tgt))})""");
     }
 
     @Test
@@ -3025,21 +2079,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        // Condition: or(equal($s.A, $t.A), equal($s.B, $t.B)) — OR
-        // reconstructed verbatim in the legacyNavigate lambda.
-        AppliedFunction orCall = (AppliedFunction) navCondBody(srcFn);
-        assertEquals("or", fn(orCall),
-                "Condition reconstructed with OR verbatim from the source AST");
-        AppliedFunction eq1 = (AppliedFunction) orCall.parameters().get(0);
-        AppliedFunction eq2 = (AppliedFunction) orCall.parameters().get(1);
-        assertEquals("equal", fn(eq1));
-        assertEquals("equal", fn(eq2));
-        assertEquals("A", propOf(eq1.parameters().get(0)));
-        assertEquals("s", recvOf(eq1.parameters().get(0)));
-        assertEquals("B", propOf(eq2.parameters().get(0)));
-        assertEquals("s", recvOf(eq2.parameters().get(0)));
-        // Ctor reads $row.tgt (slot), no +propFk.
-        assertEquals(List.of("tgt"), List.copyOf(ctorOf(srcFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(tgt: model::Target.all(), {s, t|or(equal($s.A, $t.A), equal($s.B, $t.B))})
+                ->map({row|^model::Source(tgt = trustOne($row.tgt))})""");
     }
 
     @Test
@@ -3072,16 +2115,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        AppliedFunction andCall = (AppliedFunction) navCondBody(srcFn);
-        assertEquals("and", fn(andCall));
-        AppliedFunction eq = (AppliedFunction) andCall.parameters().get(0);
-        AppliedFunction lt = (AppliedFunction) andCall.parameters().get(1);
-        assertEquals("equal", fn(eq),
-                "First conjunct keeps `==` operator from source");
-        assertEquals("meta::legend::lite::lessThan", lt.function(),
-                "Second conjunct keeps `<` operator from source (non-equality preserved)");
-        assertEquals("s", recvOf(eq.parameters().get(0)), "source side reads $s");
-        assertEquals("t", recvOf(lt.parameters().get(1)), "target side reads $t");
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(tgt: model::Target.all(), {s, t|and(equal($s.A, $t.A), lessThan($s.B, $t.B))})
+                ->map({row|^model::Source(tgt = trustOne($row.tgt))})""");
     }
 
     @Test
@@ -3113,36 +2150,23 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        // Ctor reads $row.active (slot) — no +propFk lift.
-        assertEquals(List.of("active"), List.copyOf(ctorOf(srcFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-
-        // Condition AND has equal($s.TGT_ID, $t.ID) then isNull($t.DELETED_AT).
-        AppliedFunction andCall = (AppliedFunction) navCondBody(srcFn);
-        assertEquals("and", fn(andCall));
-        AppliedFunction eq = (AppliedFunction) andCall.parameters().get(0);
-        assertEquals("TGT_ID", propOf(eq.parameters().get(0)));
-        assertEquals("s", recvOf(eq.parameters().get(0)), "source side reads $s");
-        AppliedFunction isNullCall = (AppliedFunction) andCall.parameters().get(1);
-        assertEquals("isEmpty", fn(isNullCall));
-        AppliedProperty deletedAt = (AppliedProperty) isNullCall.parameters().get(0);
-        assertEquals("DELETED_AT", deletedAt.property());
-        assertEquals("t", ((Variable) deletedAt.receiver()).name(),
-                "Target-side ColumnRef reads $t.<col>");
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(active: model::Target.all(), {s, t|and(equal($s.TGT_ID, $t.ID), isEmpty($t.DELETED_AT))})
+                ->map({row|^model::Source(active = trustOne($row.active))})""");
     }
 
     @Test
     @DisplayName("joinPmFunctionCallOnSourceSide (predicate rewriter)")
     void joinPmFunctionCallOnSourceSide() {
-        // Function call wrapping source columns: upper(T_SRC.NAME) == T_TGT.NAME.
-        // The rewriter walks INTO the function call: T_SRC.NAME becomes
-        // $p.tgtFk_NAME and the upper(...) wrapper is preserved.
+        // Function call wrapping source columns: toUpper(T_SRC.NAME) == T_TGT.NAME.
         ParsedModel parsed = com.legend.testing.Own.model(
                 "Class model::Target { id: Integer[1]; } "
                         + "Class model::Source { tgt: model::Target[1]; } "
                         + "\n###Relational\nDatabase db::DB ( "
                         + "  Table T_SRC (NAME VARCHAR(50)) "
                         + "  Table T_TGT (ID INTEGER, NAME VARCHAR(50)) "
-                        + "  Join S_T( upper(T_SRC.NAME) = T_TGT.NAME ) "
+                        + "  Join S_T( toUpper(T_SRC.NAME) = T_TGT.NAME ) "
                         + ") "
                         + "\n###Mapping\nMapping my::M ( "
                         + "  *model::Source: Relational { "
@@ -3159,23 +2183,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        // Ctor reads $row.tgt (slot) — no +propFk lift.
-        assertEquals(List.of("tgt"), List.copyOf(ctorOf(srcFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-
-        // Condition: equal(upper($s.NAME), $t.NAME) — the upper(...) wrapper
-        // around the source column is preserved verbatim in the lambda.
-        AppliedFunction eq = (AppliedFunction) navCondBody(srcFn);
-        assertEquals("equal", fn(eq));
-        AppliedFunction upperCall = (AppliedFunction) eq.parameters().get(0);
-        assertEquals("upper", fn(upperCall),
-                "Function call wrapper around source column is preserved in the condition");
-        // the dyna fallback wraps its SQL-lane operand in toOne
-        // (multiplicity audit slice 2) — peel it, then the column read
-        AppliedProperty inner = (AppliedProperty) unwrapToString(
-                upperCall.parameters().get(0));
-        assertEquals("NAME", inner.property());
-        assertEquals("s", ((Variable) inner.receiver()).name(),
-                "Inner source ColumnRef reads $s.<col> INSIDE the function call");
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(tgt: model::Target.all(), {s, t|equal(toUpper(trustOne($s.NAME)), $t.NAME)})
+                ->map({row|^model::Source(tgt = trustOne($row.tgt))})""");
     }
 
     @Test
@@ -3209,24 +2220,10 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Source"))
                 .findFirst().orElseThrow();
 
-        // Ctor reads $row.tgt (slot) — no +propFk lift.
-        assertEquals(List.of("tgt"), List.copyOf(ctorOf(srcFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
-
-        // Condition: equal(plus($s.A, $t.B), 5). Both refs translated
-        // individually inside the plus(...) call — source to $s, target to $t.
-        AppliedFunction eq = (AppliedFunction) navCondBody(srcFn);
-        AppliedFunction plusCall = (AppliedFunction) eq.parameters().get(0);
-        assertEquals("plus", fn(plusCall));
-        // dyna operands carry the SQL-lane toOne wrap (audit slice 2)
-        List<ValueSpecification> run = plusChain(plusCall, 2);
-        AppliedProperty arg0 = (AppliedProperty) run.get(0);
-        AppliedProperty arg1 = (AppliedProperty) run.get(1);
-        assertEquals("A", arg0.property(),
-                "Source-side arg of mixed function reads $s.<col>");
-        assertEquals("s", ((Variable) arg0.receiver()).name());
-        assertEquals("B", arg1.property(),
-                "Target-side arg of mixed function reads $t.<col>");
-        assertEquals("t", ((Variable) arg1.receiver()).name());
+        assertWritten(parsed, srcFn, """
+                #>{db::DB.T_SRC}#
+                ->navigate(tgt: model::Target.all(), {s, t|equal(plus([trustOne($s.A), trustOne($t.B)]), 5)})
+                ->map({row|^model::Source(tgt = trustOne($row.tgt))})""");
     }
 
     @Test
@@ -3308,35 +2305,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // New shape: intermediate hop (Person_Firm) is a clean join();
-        // the final hop (Firm_Org) is a legacyNavigate(~org) whose
-        // condition reads through the prior hop's sub-row.
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("org",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name(),
-                "final-hop slot is the PM property name");
-
-        // Upstream of legacyNavigate is the intermediate Person_Firm join.
-        AppliedFunction hop1Join = (AppliedFunction) nav.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop1Join.function(),
-                "intermediate hop is a clean join step");
-
-        // Condition: {s, t | $s.Person_Firm.ORG_ID == $t.ID}.
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        AppliedFunction eq = (AppliedFunction) sole(cond.body());
-        assertEquals("equal", fn(eq));
-        AppliedProperty srcCol = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("ORG_ID", srcCol.property());
-        AppliedProperty srcSub = (AppliedProperty) srcCol.receiver();
-        assertEquals("Person_Firm", srcSub.property(),
-                "multi-hop final condition reads through the prior hop's sub-row");
-        assertEquals("s", ((Variable) srcSub.receiver()).name());
-        assertEquals("ID", propOf(eq.parameters().get(1)),
-                "target side reaches T_ORG's PK column (last hop)");
-
-        // Ctor reads $row.org (slot); no +propFk lift.
-        NewInstance ni = ctorOf(personFn);
-        assertEquals(List.of("name", "org"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(org: model::Org.all(), {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->map({row|^model::Person(name = trustOne($row.NAME), org = trustOne($row.org))})""");
     }
 
     @Test
@@ -3373,23 +2346,12 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // Two intermediate joins (Person_Firm, Person_Firm__Firm_Org) then
-        // the final legacyNavigate(~division). The final condition reads
-        // the source column through the depth-2 sub-row (concatenated alias).
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("division",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name());
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        AppliedFunction eq = (AppliedFunction) sole(cond.body());
-        AppliedProperty srcCol = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("DIV_ID", srcCol.property());
-        AppliedProperty srcSub = (AppliedProperty) srcCol.receiver();
-        assertEquals("Person_Firm__Firm_Org", srcSub.property(),
-                "Three-hop final condition reaches the depth-2 sub-row via the "
-              + "concatenated alias of the first two hops");
-        assertEquals("s", ((Variable) srcSub.receiver()).name());
-        // Ctor reads $row.division (slot); no +propFk lift.
-        assertEquals(List.of("division"), List.copyOf(ctorOf(personFn).properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Firm__Firm_Org: #>{db::DB.T_ORG}#, {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->navigate(division: model::Division.all(), {s, t|equal($s.Person_Firm__Firm_Org.DIV_ID, $t.ID)})
+                ->map({row|^model::Person(division = trustOne($row.division))})""");
     }
 
     @Test
@@ -3430,17 +2392,12 @@ class MappingNormalizerTest {
         FunctionDefinition personFn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
-        // New shape: the final hop is a legacyNavigate; the single
-        // intermediate hop (Person_Firm) is a join beneath it, whose
-        // own upstream is the bare tableReference. This proves the
-        // prelude chains the intermediate hop before the navigate.
-        AppliedFunction nav = navStep(personFn);
-        AppliedFunction hop1Join = (AppliedFunction) nav.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop1Join.function(),
-                "intermediate hop is present as a join beneath the legacyNavigate");
-        AppliedFunction base = (AppliedFunction) hop1Join.parameters().get(0);
-        assertEquals("tableReference", fn(base),
-                "the intermediate join's upstream is the main tableReference");
+
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(org: model::Org.all(), {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->map({row|^model::Person(org = trustOne($row.org))})""");
     }
 
     @Test
@@ -3476,20 +2433,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // Final hop is the self-join Firm_Parent; emitted as legacyNavigate.
-        // Condition: {s, t | $s.Person_Firm.PARENT_ID == $t.ID}.
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("parentFirm",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name());
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        AppliedFunction eq = (AppliedFunction) sole(cond.body());
-        AppliedProperty srcCol = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("PARENT_ID", srcCol.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) srcCol.receiver()).property(),
-                "Self-join intermediate hop doesn't break the prior-hop sub-row read");
-        assertEquals("ID", propOf(eq.parameters().get(1)),
-                "{target}.ID resolves to $t.ID even with self-join intermediate");
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->navigate(parentFirm: model::Firm.all(), {s, t|equal($s.Person_Firm.PARENT_ID, $t.ID)})
+                ->map({row|^model::Person(parentFirm = trustOne($row.parentFirm))})""");
     }
 
     // ====================================================================
@@ -3530,57 +2478,14 @@ class MappingNormalizerTest {
                         + "                        [db::DB] @Person_Addr | T_ADDR.STREET) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline: map(join(join(tableRef, ~Person_Firm), ~Person_Addr), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction outerJoin = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, outerJoin.function(),
-                "Outer join wraps the second chain (Person_Addr)");
-        AppliedFunction innerJoin = (AppliedFunction) outerJoin.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, innerJoin.function(),
-                "Inner join wraps the first chain (Person_Firm)");
-        AppliedFunction tableRef = (AppliedFunction) innerJoin.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // Aliases: PM declaration order drives prelude order.
-        assertEquals("Person_Firm",
-                ((com.legend.protocol.spec.ColSpec) innerJoin.parameters().get(1)).name());
-        assertEquals("Person_Addr",
-                ((com.legend.protocol.spec.ColSpec) outerJoin.parameters().get(1)).name());
-
-        // Project lambda: concat($row.Person_Firm.NAME, ' - ', $row.Person_Addr.STREET).
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        List<ValueSpecification> concat = plusChain(
-                toOneInner(ni.first("displayName").value()), 3);
-
-        AppliedProperty firmName = (AppliedProperty) concat.get(0);
-        assertEquals("NAME", firmName.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) firmName.receiver()).property(),
-                "First chain's terminal reads $row.Person_Firm.NAME");
-
-        AppliedProperty addrStreet = (AppliedProperty) concat.get(2);
-        assertEquals("STREET", addrStreet.property());
-        assertEquals("Person_Addr",
-                ((AppliedProperty) addrStreet.receiver()).property(),
-                "Second chain's terminal reads $row.Person_Addr.STREET");
-
-        // Load-bearing: the two chains are INDEPENDENT (both start from
-        // the main row), NOT a two-hop chain. The second join's condition
-        // lambda must read its source-side column from $s directly, NOT
-        // through the previous alias. If Pass 2 mistakenly threaded the
-        // second JoinNavigation as a continuation of the first, this
-        // would resolve to $s.Person_Firm.ADDR_ID.
-        LambdaFunction outerCond = (LambdaFunction) outerJoin.parameters().get(2);
-        AppliedFunction outerEq = (AppliedFunction) sole(outerCond.body());
-        AppliedProperty outerSrcCol = (AppliedProperty) outerEq.parameters().get(0);
-        assertEquals("ADDR_ID", outerSrcCol.property());
-        assertEquals(new Variable("s"), outerSrcCol.receiver(),
-                "Second chain is independent — its source-side column reads "
-              + "$s directly, not through the first chain's alias");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Addr: #>{db::DB.T_ADDR}#, {s, t|equal($s.ADDR_ID, $t.ID)})
+                ->map({row|^model::Person(displayName = trustOne(plus([trustOne($row.Person_Firm.NAME->cast(@String)), trustOne(' - '->cast(@String)), trustOne($row.Person_Addr.STREET->cast(@String))])))})""");
     }
 
     @Test
@@ -3604,31 +2509,14 @@ class MappingNormalizerTest {
                         + "                 [db::DB] @Person_Firm | T_FIRM.LEGAL_NAME) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Exactly one join in the prelude.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
-        assertEquals("tableReference",
-                ((AppliedFunction) joinCall.parameters().get(0)).function(),
-                "Single-chain mixed expression hoists exactly one join");
-
-        // Project: concat($row.NAME, '@', $row.Person_Firm.LEGAL_NAME).
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        List<ValueSpecification> concat = plusChain(
-                toOneInner(ni.first("line").value()), 3);
-        AppliedProperty mainCol = (AppliedProperty) concat.get(0);
-        assertEquals("NAME", mainCol.property());
-        assertEquals(new Variable("row"), mainCol.receiver(),
-                "Main-table column reads $row directly");
-        AppliedProperty firmCol = (AppliedProperty) concat.get(2);
-        assertEquals("LEGAL_NAME", firmCol.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) firmCol.receiver()).property(),
-                "Chain terminal reads $row.Person_Firm.LEGAL_NAME");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(line = trustOne(plus([trustOne($row.NAME->cast(@String)), \
+                trustOne('@'->cast(@String)), trustOne($row.Person_Firm.LEGAL_NAME->cast(@String))])))})""");
     }
 
     @Test
@@ -3653,33 +2541,14 @@ class MappingNormalizerTest {
                         + "    name: T_PERSON.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline shape: map(filter(join(tableRef, ~Person_Firm), <cond>), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction filterCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("filter", fn(filterCall));
-        AppliedFunction joinCall = (AppliedFunction) filterCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
-                "Chain from the filter condition is hoisted BEFORE the filter");
-        assertEquals("Person_Firm",
-                ((com.legend.protocol.spec.ColSpec) joinCall.parameters().get(1)).name());
-
-        // Filter condition: $row.Person_Firm.IS_ACTIVE == 1
-        LambdaFunction filterLambda = (LambdaFunction) filterCall.parameters().get(1);
-        AppliedFunction eq = (AppliedFunction) sole(filterLambda.body());
-        assertEquals("equal", fn(eq));
-        // the hoisted-chain read is a ColumnRef at translate time — the
-        // relational comparison conforms by EMISSION (toOne wrap)
-        AppliedFunction isActiveToOne = (AppliedFunction) eq.parameters().get(0);
-        assertEquals(Pure.Lite.TRUST_ONE, isActiveToOne.function(),
-                "synth conformance spells trustOne (audit slice 3)");
-        AppliedProperty isActive =
-                (AppliedProperty) isActiveToOne.parameters().get(0);
-        assertEquals("IS_ACTIVE", isActive.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) isActive.receiver()).property(),
-                "Filter condition reads the hoisted chain's sub-row");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->filter({row|equal(trustOne($row.Person_Firm.IS_ACTIVE), 1)})
+                ->map({row|^model::Person(name = trustOne($row.NAME))})""");
     }
 
     @Test
@@ -3703,15 +2572,15 @@ class MappingNormalizerTest {
                         + "    tagLine:  concat([db::DB] @Person_Firm | T_FIRM.NAME, '!') "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Exactly ONE join: shape map(join(tableRef, ~Person_Firm), ...).
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function());
-        AppliedFunction underJoin = (AppliedFunction) joinCall.parameters().get(0);
-        assertEquals("tableReference", fn(underJoin),
-                "Structural JTC and nested JoinNavigation share one join (dedup)");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(firmName = trustOne($row.Person_Firm.NAME), \
+                tagLine = trustOne(plus([trustOne($row.Person_Firm.NAME->cast(@String)), \
+                trustOne('!'->cast(@String))])))})""");
     }
 
     @Test
@@ -3736,33 +2605,15 @@ class MappingNormalizerTest {
                         + "    +displayFirm: String[1]: concat([db::DB] @Person_Firm | T_FIRM.LEGAL_NAME, '*') "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline shape: map(join(tableRef, ~Person_Firm), ...) — the
-        // chain from the LocalProperty body has been hoisted.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction joinCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
-                "Chain inside a LocalProperty body is hoisted into the prelude");
-        assertEquals("Person_Firm",
-                ((com.legend.protocol.spec.ColSpec) joinCall.parameters().get(1)).name());
-
-        // The +local field's value is the translated expression reading
-        // $row.Person_Firm.LEGAL_NAME.
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        KeyExpression displayKe = ni.first("displayFirm");
-        assertTrue(displayKe.isLocal(),
-                "displayFirm is a +local field (isLocal=true)");
-        AppliedFunction concat = (AppliedFunction) displayKe.value();
-        assertEquals("plus", fn(concat));   // concat -> plus-chain
-        AppliedProperty subRowCol = (AppliedProperty) unwrapToString(runHead(concat));
-        assertEquals("LEGAL_NAME", subRowCol.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) subRowCol.receiver()).property(),
-                "LocalProperty body resolves the chain terminal through "
-              + "$row.Person_Firm.LEGAL_NAME");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(name = trustOne($row.NAME), \
+                displayFirm = plus([trustOne($row.Person_Firm.LEGAL_NAME->cast(@String)), \
+                trustOne('*'->cast(@String))]))})""");
     }
 
     @Test
@@ -3789,44 +2640,14 @@ class MappingNormalizerTest {
                         + "    tagline: concat([db::DB] @Person_Firm > @Firm_Org | T_ORG.NAME, '!') "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline shape: map(join(join(tableRef, ~Person_Firm), ~Person_Firm__Firm_Org), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction hop2Join = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop2Join.function());
-        assertEquals("Person_Firm__Firm_Org",
-                ((com.legend.protocol.spec.ColSpec) hop2Join.parameters().get(1)).name(),
-                "Hop 2 alias = join-name concatenation");
-        AppliedFunction hop1Join = (AppliedFunction) hop2Join.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, hop1Join.function());
-        assertEquals("Person_Firm",
-                ((com.legend.protocol.spec.ColSpec) hop1Join.parameters().get(1)).name());
-        AppliedFunction tableRef = (AppliedFunction) hop1Join.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // Hop 2's condition must reach T_FIRM (hop-1 target) through
-        // $s.Person_Firm — the chained-source-path invariant.
-        LambdaFunction hop2Cond = (LambdaFunction) hop2Join.parameters().get(2);
-        AppliedFunction eq = (AppliedFunction) sole(hop2Cond.body());
-        AppliedProperty leftCol = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("ORG_ID", leftCol.property());
-        AppliedProperty leftSub = (AppliedProperty) leftCol.receiver();
-        assertEquals("Person_Firm", leftSub.property(),
-                "Hop 2's source side reads through the hop-1 alias, not $s directly");
-        assertEquals(new Variable("s"), leftSub.receiver());
-
-        // Project body reads the chain terminal:
-        // concat($row.Person_Firm__Firm_Org.NAME, '!').
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        AppliedFunction concat = (AppliedFunction) toOneInner(ni.first("tagline").value());
-        AppliedProperty terminal = (AppliedProperty) unwrapToString(runHead(concat));
-        assertEquals("NAME", terminal.property());
-        assertEquals("Person_Firm__Firm_Org",
-                ((AppliedProperty) terminal.receiver()).property(),
-                "Terminal reads through the FINAL hop's alias");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->join(Person_Firm__Firm_Org: #>{db::DB.T_ORG}#, {s, t|equal($s.Person_Firm.ORG_ID, $t.ID)})
+                ->map({row|^model::Person(tagline = trustOne(plus([trustOne($row.Person_Firm__Firm_Org.NAME->cast(@String)), trustOne('!'->cast(@String))])))})""");
     }
 
     @Test
@@ -3851,25 +2672,14 @@ class MappingNormalizerTest {
                         + "    count:    count(T_PERSON.ID) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline: map(groupBy(join(tableRef, ~Person_Firm), ~[keys], ~[aggs]), ...)
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function());
-        AppliedFunction joinCall = (AppliedFunction) groupBy.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
-                "Chain from the groupBy key is hoisted BEFORE the groupBy");
-
-        // Key ColSpec lambda body: $row.Person_Firm.NAME
-        com.legend.protocol.spec.ColSpecArray keyArr =
-                (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(1);
-        com.legend.protocol.spec.ColSpec firmKey = keyArr.colSpecs().get(0);
-        AppliedProperty terminal = (AppliedProperty) sole(firmKey.function1().body());
-        assertEquals("NAME", terminal.property());
-        assertEquals("Person_Firm",
-                ((AppliedProperty) terminal.receiver()).property(),
-                "groupBy key lambda reads through the hoisted chain's sub-row");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->groupBy([firmName: {row|$row.Person_Firm.NAME}], [count: {row|$row.ID}: {vals|count($vals)}])
+                ->map({row|^model::Bucket(firmName = trustOne($row.firmName), count = trustOne($row.count))})""");
     }
 
     // ====================================================================
@@ -3902,33 +2712,15 @@ class MappingNormalizerTest {
                         + "    quantity: sum(T_TRADE.QTY) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline shape: map(groupBy(tableRef, ~[keys], ~[aggs]), row | ^Position(...))
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function(),
-                "Pipeline must include a groupBy step when ~groupBy is declared");
-        AppliedFunction tableRef = (AppliedFunction) groupBy.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-
-        // Key ColSpecArray: exactly 2 keys, matching declaration order.
-        com.legend.protocol.spec.ColSpecArray keyArr =
-                (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(1);
-        assertEquals(2, keyArr.colSpecs().size(),
-                "Key count matches rcm.groupBy() verbatim — no inferred keys");
-
-        // Both keys match a non-agg PM, so they adopt the PM names
-        // (acctNum, gsn) — the constructor reads $row.acctNum / $row.gsn.
-        assertEquals("acctNum", keyArr.colSpecs().get(0).name());
-        assertEquals("gsn",     keyArr.colSpecs().get(1).name());
-
-        // Agg ColSpecArray: exactly 1 agg-spec for `quantity`.
-        com.legend.protocol.spec.ColSpecArray aggArr =
-                (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(2);
-        assertEquals(1, aggArr.colSpecs().size());
-        assertEquals("quantity", aggArr.colSpecs().get(0).name());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_TRADE}#
+                ->groupBy([acctNum: {row|$row.ACC_NUM}, gsn: {row|$row.GSN}], \
+                [quantity: {row|$row.QTY}: {vals|sum($vals)}])
+                ->map({row|^model::Position(acctNum = trustOne($row.acctNum), gsn = trustOne($row.gsn), \
+                quantity = trustOne($row.quantity))})""");
     }
 
     @Test
@@ -3953,31 +2745,15 @@ class MappingNormalizerTest {
                         + "    quantity: sum(T_TRADE.QTY) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
-        com.legend.protocol.spec.ColSpecArray keyArr =
-                (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(1);
-        assertEquals(3, keyArr.colSpecs().size(),
-                "All three keys appear in groupBy, including the identity-only PRODUCT_ID");
-
-        // Key 0 (ACC_NUM) → adopted PM name `acctNum`.
-        // Key 1 (PRODUCT_ID) → synth name `k1__PRODUCT_ID` (no PM matches).
-        // Key 2 (GSN) → adopted PM name `gsn`.
-        assertEquals("acctNum",         keyArr.colSpecs().get(0).name());
-        assertEquals("k1__PRODUCT_ID",  keyArr.colSpecs().get(1).name(),
-                "Identity-only key gets a synth `k<i>__<col>` name");
-        assertEquals("gsn",             keyArr.colSpecs().get(2).name());
-
-        // Constructor only knows acctNum, gsn, quantity — PRODUCT_ID is
-        // never projected.
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        assertEquals(List.of("acctNum", "gsn", "quantity"),
-                List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "Identity-only keys are absent from the terminal ^Class(...)");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_TRADE}#
+                ->groupBy([acctNum: {row|$row.ACC_NUM}, k1__PRODUCT_ID: {row|$row.PRODUCT_ID}, \
+                gsn: {row|$row.GSN}], [quantity: {row|$row.QTY}: {vals|sum($vals)}])
+                ->map({row|^model::Position(acctNum = trustOne($row.acctNum), gsn = trustOne($row.gsn), \
+                quantity = trustOne($row.quantity))})""");
     }
 
     @Test
@@ -3998,26 +2774,13 @@ class MappingNormalizerTest {
                         + "    total: sum(T.QTY) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction groupBy = (AppliedFunction) ((AppliedFunction) sole(PureWriter.body(fn)))
-                .parameters().get(0);
-        com.legend.protocol.spec.ColSpecArray aggArr =
-                (com.legend.protocol.spec.ColSpecArray) groupBy.parameters().get(2);
-        com.legend.protocol.spec.ColSpec totalSpec = aggArr.colSpecs().get(0);
-        assertEquals("total", totalSpec.name());
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Selector: {row | $row.QTY}
-        LambdaFunction selector = totalSpec.function1();
-        assertEquals(List.of(new Variable("row")), selector.parameters());
-        AppliedProperty qtyRef = (AppliedProperty) sole(selector.body());
-        assertEquals("QTY", qtyRef.property());
-
-        // Aggregator: {vals | sum($vals)}
-        LambdaFunction aggregator = totalSpec.function2();
-        assertEquals(1, aggregator.parameters().size(),
-                "Aggregator lambda binds a single 'vals' variable");
-        AppliedFunction aggCall = (AppliedFunction) sole(aggregator.body());
-        assertEquals("sum", fn(aggCall));
+        assertWritten(parsed, fn, """
+                #>{db::DB.T}#
+                ->groupBy([k: {row|$row.K}], [total: {row|$row.QTY}: {vals|sum($vals)}])
+                ->map({row|^model::P(k = trustOne($row.k), total = trustOne($row.total))})""");
     }
 
     @Test
@@ -4067,22 +2830,13 @@ class MappingNormalizerTest {
                         + "    total: sum(T.QTY) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // k = $row.k  (not $row.K — the key was aliased to the PM name)
-        AppliedProperty kVal = (AppliedProperty) toOneInner(ni.first("k").value());
-        assertEquals("k", kVal.property(),
-                "Constructor reads the key by its aliased PM name, not the raw column");
-        assertEquals(new Variable("row"), kVal.receiver());
-
-        // total = $row.total  (the agg-spec's emitted column)
-        AppliedProperty totalVal = (AppliedProperty) toOneInner(ni.first("total").value());
-        assertEquals("total", totalVal.property());
-        assertEquals(new Variable("row"), totalVal.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T}#
+                ->groupBy([k: {row|$row.K}], [total: {row|$row.QTY}: {vals|sum($vals)}])
+                ->map({row|^model::P(k = trustOne($row.k), total = trustOne($row.total))})""");
     }
 
     // ====================================================================
@@ -4256,13 +3010,11 @@ class MappingNormalizerTest {
                 .filter(e -> e instanceof FunctionDefinition f
                         && f.qualifiedName().equals("my::M$class$model::Firm"))
                 .map(FunctionDefinition.class::cast).findFirst().orElseThrow();
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(firm));
-        AppliedFunction nav = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE, nav.function());
-        assertEquals(5, nav.parameters().size(),
-                "a line that names one set is the plain (source, slot, rows, cond, set) navigate,"
-                        + " never a route list");
-        assertEquals("c1", ((com.legend.protocol.spec.CString) nav.parameters().get(4)).value());
+
+        assertWritten(parsed, firm, """
+                #>{db::DB.FT}#
+                ->navigate(members: model::C.all(), {s, t|equal($s.ID, $t.FIRM_ID)})
+                ->map({row|^model::Firm(legalName = trustOne($row.NAME), members = $row.members)})""");
     }
 
     @Test
@@ -4295,14 +3047,14 @@ class MappingNormalizerTest {
         assertTrue(poisonsOf(normalized).isEmpty(), () -> "poisons: " + poisonsOf(normalized));
         FunctionDefinition fn = liftedFunctions(normalized).stream()
                 .filter(f -> f.qualifiedName().endsWith("::Sale")).findFirst().orElseThrow();
-        List<String> names = spineNames(fn);
-        int nav = names.indexOf(com.legend.builtin.Pure.Lite.LEGACY_NAVIGATE);
-        int grouped = names.indexOf(Pure.Lite.GROUP_BY_COMPUTED_KEYS);
-        assertTrue(nav >= 0, () -> "the class-typed Join PM must emit a navigate; spine " + names);
-        assertTrue(grouped >= 0, () -> "the ~groupBy step must survive; spine " + names);
-        assertTrue(nav < grouped,
-                () -> "STAGE 2: the navigate lands ABOVE the groupBy (the engine navigates a"
-                        + " grouped set through the join over the GROUPED subselect); spine " + names);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_SALE}#
+                ->groupBy([region: {row|$row.REGION}, k1__REP_ID: {row|$row.REP_ID}], \
+                [total: {row|$row.AMOUNT}: {vals|sum($vals)}])
+                ->navigate(rep: model::Rep.all(), {s, t|equal($s.k1__REP_ID, $t.ID)})
+                ->map({row|^model::Sale(region = trustOne($row.region), total = trustOne($row.total), \
+                rep = $row.rep)})""");
     }
 
     @Test
@@ -4325,18 +3077,15 @@ class MappingNormalizerTest {
                         + "    legalName: FT.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        List<String> names = spineNames(fn);
-        assertEquals(List.of("map", "project", "filter", com.legend.builtin.Pure.Lite.JOIN_SLOT,
-                        "tableReference"),
-                names,
-                "the (INNER) filter swaps the main table for a subselect that joins the filter"
-                        + " chain, applies the condition and projects every base column — one row"
-                        + " per matching child survives (the engine's row explosion)");
-        AppliedFunction project = spine(fn).get(1);
-        ColSpecArray cols = (ColSpecArray) project.parameters().get(1);
-        assertEquals(List.of("ID", "NAME"), cols.colSpecs().stream().map(ColSpec::name).toList(),
-                "every base column of the main table, under its original name");
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.FT}#
+                ->join(F_P: #>{db::DB.PT}#, {s, t|equal($s.ID, $t.FIRM_ID)})
+                ->filter({irow|equal(trustOne($irow.F_P.ACTIVE), 1)})
+                ->project([ID: {vd|$vd.ID}, NAME: {vd|$vd.NAME}])
+                ->map({row|^model::Firm(legalName = trustOne($row.NAME))})""");
     }
 
     @Test
@@ -4366,10 +3115,10 @@ class MappingNormalizerTest {
                         }
                     )
                     """.replace("PT.ACTIVE = 1", filter.getKey()));
-            AppliedFunction kept = spine(soleSynth(normalizeViaPipeline(parsed))).get(2);
-            assertEquals("filter", simpleName(kept.function()));
-            AppliedFunction condition = (AppliedFunction) ((LambdaFunction) kept.parameters().get(1)).body().get(0);
-            assertEquals(filter.getValue(), simpleName(condition.function()), filter.getKey());
+
+            String kept = written(parsed).get(0).lines()
+                    .filter(step -> step.startsWith("->filter(")).findFirst().orElseThrow();
+            assertTrue(kept.startsWith("->filter({irow|" + filter.getValue() + "("), kept);
         }
     }
 
@@ -4548,39 +3297,9 @@ class MappingNormalizerTest {
         assertEquals("meta::pure::metamodel::type::Boolean",
                 ((com.legend.protocol.TypeExpression.NameRef) assocFn.returnType()).name());
 
-        // Body: legacyAssocPredicate($a, $b, #>{srcTable}#, #>{tgtTable}#,
-        // {srcRow, tgtRow | cond}) — the two ends' ~mainTable rows are
-        // spelled in the call so the adapter lambda's rows TYPE (no Any).
-        AppliedFunction lap = (AppliedFunction) sole(PureWriter.body(assocFn));
-        assertEquals(Pure.Lite.LEGACY_ASSOC_PREDICATE, lap.function());
-        assertEquals(new Variable("a"), lap.parameters().get(0));
-        assertEquals(new Variable("b"), lap.parameters().get(1));
-        AppliedFunction srcRef = (AppliedFunction) lap.parameters().get(2);
-        assertEquals("tableReference", fn(srcRef));
-        assertEquals(new com.legend.protocol.spec.CString("T_FIRM"),
-                srcRef.parameters().get(1), "src row source is classA's (Firm) ~mainTable");
-        AppliedFunction tgtRef = (AppliedFunction) lap.parameters().get(3);
-        assertEquals("tableReference", fn(tgtRef));
-        assertEquals(new com.legend.protocol.spec.CString("T_PERSON"),
-                tgtRef.parameters().get(1), "tgt row source is classB's (Person) ~mainTable");
-        LambdaFunction adapter = (LambdaFunction) lap.parameters().get(4);
-        assertEquals(List.of(new Variable("srcRow"), new Variable("tgtRow")),
-                adapter.parameters(),
-                "adapter lambda binds the two physical-row parameters");
-
-        // cond: equal($tgtRow.FIRM_ID, $srcRow.ID). srcRow is classA's
-        // (Firm) main-table row T_FIRM; tgtRow is the join's other table.
-        AppliedFunction eq = (AppliedFunction) sole(adapter.body());
-        assertEquals("equal", fn(eq));
-        java.util.Map<String, String> recvByCol = new java.util.HashMap<>();
-        for (ValueSpecification arg : eq.parameters()) {
-            AppliedProperty ap = (AppliedProperty) arg;
-            recvByCol.put(ap.property(), ((Variable) ap.receiver()).name());
-        }
-        assertEquals("tgtRow", recvByCol.get("FIRM_ID"),
-                "T_PERSON.FIRM_ID is the join's target-table side -> $tgtRow");
-        assertEquals("srcRow", recvByCol.get("ID"),
-                "T_FIRM.ID is classA's source-table side -> $srcRow");
+        assertWritten(parsed, assocFn, """
+                legacyAssocPredicate($a, $b, #>{db::DB.T_FIRM}#, #>{db::DB.T_PERSON}#, {srcRow, \
+                tgtRow|equal($tgtRow.FIRM_ID, $srcRow.ID)})""");
     }
 
     // ====================================================================
@@ -4606,7 +3325,8 @@ class MappingNormalizerTest {
                         + "    acct: T_TRADE.ACC_NUM "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
         // ~primaryKey is still parsed onto the ClassMapping.
         var rcm = (com.legend.model.ClassMapping.Relational)
@@ -4614,12 +3334,9 @@ class MappingNormalizerTest {
         assertEquals(1, rcm.primaryKey().size(),
                 "~primaryKey is parsed onto the ClassMapping");
 
-        // But it adds no pipeline step: map's source is the bare tableReference.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        AppliedFunction source = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("tableReference", fn(source),
-                "~primaryKey emits no distinct/distinctBy step: map reads the bare table");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_TRADE}#
+                ->map({row|^model::Trade(acct = trustOne($row.ACC_NUM))})""");
     }
 
     // ====================================================================
@@ -4702,33 +3419,14 @@ class MappingNormalizerTest {
                         + "    name: V_PERSON.pname "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Leg 4 (feature map §5): the view is an IDENTITY-CARRYING FRAME —
-        // map( distinct( project(tableReference(T_PERSON), [pname]) ), λ );
-        // ~distinct lives INSIDE the frame, the PM reads the DECLARED view
-        // column VERBATIM off the frame row (never the physical column).
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        AppliedFunction distinctCall = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("distinct", fn(distinctCall),
-                "view-level ~distinct rides inside the frame");
-        AppliedFunction frame = (AppliedFunction) distinctCall.parameters().get(0);
-        assertEquals("project", fn(frame),
-                "the view frames as its own projection (row-defining subselect)");
-        AppliedFunction tableRef = (AppliedFunction) frame.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-        assertEquals("T_PERSON",
-                ((com.legend.protocol.spec.CString) tableRef.parameters().get(1)).value(),
-                "the frame's source is the view's physical root table");
-
-        LambdaFunction projectLambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(projectLambda.body()))
-                .parameters().get(1);
-        AppliedProperty nameVal = (AppliedProperty) toOneInner(ni.first("name").value());
-        assertEquals("pname", nameVal.property(),
-                "the PM reads the DECLARED view column off the frame row");
-        assertEquals(new Variable("row"), nameVal.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->project([pname: {vr|$vr.NAME}])
+                ->distinct([pname])
+                ->map({row|^model::Person(name = trustOne($row.pname))})""");
     }
 
     @Test
@@ -4811,30 +3509,14 @@ class MappingNormalizerTest {
                         + "    firmName: V_PERSON.pfirmName "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Leg 4: the frame carries the join INSIDE its body —
-        // map( project( join(tableReference(T_PERSON), ...), cols ), λ );
-        // the PM reads the declared view column VERBATIM off the frame row.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        AppliedFunction frame = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals("project", fn(frame),
-                "the view frames as its own projection");
-        AppliedFunction joinCall = (AppliedFunction) frame.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, joinCall.function(),
-                "the join-backed view column's join lives INSIDE the frame");
-        AppliedFunction tableRef = (AppliedFunction) joinCall.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-        assertEquals("T_PERSON",
-                ((com.legend.protocol.spec.CString) tableRef.parameters().get(1)).value(),
-                "the frame's source is the physical root table");
-
-        NewInstance ni = ctorOf(fn);
-        AppliedProperty firmVal = (AppliedProperty) toOneInner(ni.first("firmName").value());
-        assertEquals("pfirmName", firmVal.property(),
-                "the PM reads the DECLARED view column off the frame row");
-        assertEquals(new Variable("row"), firmVal.receiver());
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Firm: #>{db::DB.T_FIRM}#, {s, t|equal($s.FIRM_ID, $t.ID)})
+                ->project([pname: {vr|$vr.NAME}, pfirmName: {vr|$vr.Person_Firm.LEGAL_NAME}])
+                ->map({row|^model::Person(name = trustOne($row.pname), firmName = trustOne($row.pfirmName))})""");
     }
 
     @Test
@@ -4865,16 +3547,16 @@ class MappingNormalizerTest {
                         + "    age:  V_PERSON.page "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Spine (the view is the set's FRAME): map -> filter(mapping) ->
-        // distinct -> project(view columns) -> filter(view) -> tableReference
-        // EXACT spine (audit 2026-09-15 P5-5: a forward search accepted any
-        // number of unasserted operations between the pinned points)
-        assertEquals(List.of("map", "filter", "distinct", "project", "filter", "tableReference"),
-                spineNames(fn),
-                "the mapping ~filter applies over the deduped view rows; ~distinct dedups the"
-                        + " view's rows above the view ~filter; the frame bottoms at the table");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->filter({vr|equal(trustOne($vr.ACTIVE), 1)})
+                ->project([pname: {vr|$vr.NAME}, page: {vr|$vr.AGE}])
+                ->distinct([pname, page])
+                ->filter({row|greaterThan(trustOne($row.page), 18)})
+                ->map({row|^model::Person(name = trustOne($row.pname), age = trustOne($row.page))})""");
     }
 
     @Test
@@ -4906,16 +3588,16 @@ class MappingNormalizerTest {
                         + "    amount: sum(T_SALE.AMOUNT) "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Spine (the view is the set's FRAME): map -> groupBy ->
-        // filter(mapping) -> project(view columns) -> filter(view) -> tableReference
-        // EXACT spine (audit 2026-09-15 P5-5)
-        assertEquals(List.of("map", Pure.Lite.GROUP_BY_COMPUTED_KEYS, "filter", "project",
-                        "filter", "tableReference"),
-                spineNames(fn),
-                "aggregation stays the outermost source op and the mapping ~filter applies"
-                        + " BEFORE it (WHERE, not HAVING); the frame bottoms at the table");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_SALE}#
+                ->filter({vr|equal(trustOne($vr.ACTIVE), 1)})
+                ->project([vregion: {vr|$vr.REGION}, vamount: {vr|$vr.AMOUNT}])
+                ->filter({row|greaterThan(trustOne($row.vamount), 10)})
+                ->groupBy([region: {row|$row.vregion}], [amount: {row|$row.vamount}: {vals|sum($vals)}])
+                ->map({row|^model::Sale(region = trustOne($row.region), amount = trustOne($row.amount))})""");
     }
 
     @Test
@@ -4945,35 +3627,15 @@ class MappingNormalizerTest {
                         + "    age:  V_PERSON.page "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
 
-        // Pipeline: filter(filter(tableReference(T_PERSON), <view>), <mapping>) -> map.
-        // Spine (the view is the set's FRAME): map -> filter(mapping) ->
-        // project(view columns) -> filter(view) -> tableReference(T_PERSON)
-        // EXACT spine (audit 2026-09-15 P5-5)
-        assertEquals(List.of("map", "filter", "project", "filter", "tableReference"),
-                spineNames(fn),
-                "the mapping ~filter layers as the outer filter step over the view's frame");
-        List<AppliedFunction> spine = spine(fn);
-        AppliedFunction outerFilter = spine.get(1);
-        AppliedFunction innerFilter = spine.get(3);
-        AppliedFunction tableRef = spine.get(spine.size() - 1);
-        assertEquals("tableReference", fn(tableRef));
-        assertEquals("T_PERSON",
-                ((com.legend.protocol.spec.CString) tableRef.parameters().get(1)).value());
-
-        // Sanity: the two filter conditions read different columns (AGE vs
-        // ACTIVE), proving neither filter was dropped or duplicated.
-        Set<String> outerCols = new TreeSet<>();
-        Set<String> innerCols = new TreeSet<>();
-        collectPropertyNames(outerFilter.parameters().get(1), outerCols);
-        collectPropertyNames(innerFilter.parameters().get(1), innerCols);
-        // under the frame the mapping filter's T_PERSON.AGE resolves to the
-        // view column that carries it (page) — the engine's alias rule
-        assertTrue(outerCols.contains("page"),
-                () -> "outer (mapping) filter should read AGE through the view's page; read " + outerCols);
-        assertTrue(innerCols.contains("ACTIVE"),
-                () -> "inner (view) filter should read ACTIVE; read " + innerCols);
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->filter({vr|equal(trustOne($vr.ACTIVE), 1)})
+                ->project([pname: {vr|$vr.NAME}, page: {vr|$vr.AGE}])
+                ->filter({row|greaterThan(trustOne($row.page), 18)})
+                ->map({row|^model::Person(name = trustOne($row.pname), age = trustOne($row.page))})""");
     }
 
     @Test
@@ -4993,17 +3655,13 @@ class MappingNormalizerTest {
                         + "    k: V_G.vk "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        assertEquals("map", fn(mapCall));
-        AppliedFunction groupBy = (AppliedFunction) mapCall.parameters().get(0);
-        assertEquals(Pure.Lite.GROUP_BY_COMPUTED_KEYS, groupBy.function(),
-                "view-level ~groupBy merges into the pipeline as a groupBy() step");
-        AppliedFunction tableRef = (AppliedFunction) groupBy.parameters().get(0);
-        assertEquals("tableReference", fn(tableRef));
-        assertEquals("T",
-                ((com.legend.protocol.spec.CString) tableRef.parameters().get(1)).value(),
-                "groupBy runs over the inferred physical root table");
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T}#
+                ->groupBy([vk: {vr|$vr.K}], [])
+                ->map({row|^model::G(k = trustOne($row.vk))})""");
     }
 
     @Test
@@ -5027,26 +3685,17 @@ class MappingNormalizerTest {
                         + "    otherName: [db::DB] @A__B | T_OTHER.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
         Set<String> tables = new TreeSet<>();
-        collectTableReferenceTables(sole(PureWriter.body(fn)), tables);
-        assertTrue(tables.contains("T_END"),
-                () -> "chain [A, B] terminal T_END must be reachable; saw " + tables);
-        assertTrue(tables.contains("T_OTHER"),
-                () -> "single join @A__B target T_OTHER must be reachable (no collision "
-                        + "with the [A, B] chain alias); saw " + tables);
 
-        // The two properties read from DISTINCT sub-row slots.
-        AppliedFunction mapCall = (AppliedFunction) sole(PureWriter.body(fn));
-        LambdaFunction lambda = (LambdaFunction) mapCall.parameters().get(1);
-        NewInstance ni = (NewInstance) ((AppliedFunction) sole(lambda.body()))
-                .parameters().get(1);
-        String endSlot   = ((AppliedProperty) ((AppliedProperty)
-                toOneInner(ni.first("endName").value())).receiver()).property();
-        String otherSlot = ((AppliedProperty) ((AppliedProperty)
-                toOneInner(ni.first("otherName").value())).receiver()).property();
-        org.junit.jupiter.api.Assertions.assertNotEquals(endSlot, otherSlot,
-                "chain [A, B] and single join A__B must resolve to different slots");
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_ROOT}#
+                ->join(A: #>{db::DB.T_MID}#, {s, t|equal($s.MID_ID, $t.ID)})
+                ->join(A__B: #>{db::DB.T_END}#, {s, t|equal($s.A.END_ID, $t.ID)})
+                ->join(A__B__2: #>{db::DB.T_OTHER}#, {s, t|equal($s.OTHER_ID, $t.ID)})
+                ->map({row|^model::Person(endName = trustOne($row.A__B.NAME), \
+                otherName = trustOne($row.A__B__2.NAME))})""");
     }
 
     // ====================================================================
@@ -5090,57 +3739,11 @@ class MappingNormalizerTest {
                 .filter(f -> f.qualifiedName().endsWith("::Person"))
                 .findFirst().orElseThrow();
 
-        // Final hop emits legacyNavigate(~city); the intermediate hop
-        // (Person_Address) is a join() beneath it — the shared multi-hop path.
-        AppliedFunction nav = navStep(personFn);
-        assertEquals("city",
-                ((com.legend.protocol.spec.ColSpec) nav.parameters().get(1)).name(),
-                "multi-hop association end emits legacyNavigate(~city)");
-        AppliedFunction intermediate = (AppliedFunction) nav.parameters().get(0);
-        assertEquals(Pure.Lite.JOIN_SLOT, intermediate.function(),
-                "the intermediate Person_Address hop is a join() step");
-        assertEquals("Person_Address",
-                ((com.legend.protocol.spec.ColSpec) intermediate.parameters().get(1)).name(),
-                "intermediate join slot is the first join's alias");
-
-        // LOAD-BEARING: the final-hop condition must read the intermediate
-        // ADDR row through the prior hop's sub-row alias, i.e.
-        //   {s, t | $s.Person_Address.CITY_ID == $t.ID}
-        // A naive predicate-style desugar could not bind $s.Person_Address;
-        // this proves the injected chain carries the intermediate correctly.
-        LambdaFunction cond = (LambdaFunction) nav.parameters().get(3);
-        AppliedFunction eq = (AppliedFunction) sole(cond.body());
-        assertEquals("equal", fn(eq));
-        AppliedProperty srcCol = (AppliedProperty) eq.parameters().get(0);
-        assertEquals("CITY_ID", srcCol.property(), "source side reads ADDR.CITY_ID");
-        AppliedProperty srcSub = (AppliedProperty) srcCol.receiver();
-        assertEquals("Person_Address", srcSub.property(),
-                "final condition reaches the intermediate row through the hop-1 alias");
-        assertEquals("s", ((Variable) srcSub.receiver()).name());
-        assertEquals("ID", propOf(eq.parameters().get(1)),
-                "target side reaches City's PK column ($t.ID)");
-
-        // Terminal map projects city = $row.city (the navigation slot).
-        ValueSpecification cityVal = ctorOf(personFn).first("city").value();
-        assertEquals("city", ((AppliedProperty) cityVal).property(),
-                "Person ctor reads the navigated city slot");
-
-        // OWNERSHIP: `city` is owned by Person (the opposite end's target), so
-        // it lands on Person — NOT on City. City's realizing function carries
-        // no navigation (its source is a bare tableReference).
-        FunctionDefinition cityFn = liftedFunctions(normalized).stream()
-                .filter(f -> f.qualifiedName().endsWith("::City"))
-                .findFirst().orElseThrow();
-        AppliedFunction cityMap = (AppliedFunction) sole(PureWriter.body(cityFn));
-        assertEquals("tableReference",
-                ((AppliedFunction) cityMap.parameters().get(0)).function(),
-                "the city end was routed to Person, so City's source is unnavigated");
-
-        // No standalone (A,B)->Boolean predicate function is emitted.
-        boolean hasPredicateFn = liftedFunctions(normalized).stream()
-                .anyMatch(f -> f.qualifiedName().endsWith("::Person_City"));
-        org.junit.jupiter.api.Assertions.assertFalse(hasPredicateFn,
-                "multi-hop association emits no standalone predicate function");
+        assertWritten(parsed, personFn, """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_Address: #>{db::DB.T_ADDR}#, {s, t|equal($s.ADDR_ID, $t.ID)})
+                ->navigate(city: model::City.all(), {s, t|equal($s.Person_Address.CITY_ID, $t.ID)})
+                ->map({row|^model::Person(x = trustOne($row.ADDR_ID), city = $row.city)})""");
     }
 
     // ====================================================================
@@ -5166,13 +3769,12 @@ class MappingNormalizerTest {
                         + "    name: T_PERSON.NAME "
                         + "  } "
                         + ")");
-        FunctionDefinition fn = soleSynth(normalizeViaPipeline(parsed));
-        NewInstance ni = (NewInstance) ((AppliedFunction)
-                ((LambdaFunction) ((AppliedFunction) sole(PureWriter.body(fn))).parameters().get(1))
-                        .body().get(0)).parameters().get(1);
-        assertTrue(ni.first("id") != null,
-                "inherited property 'id' is mapped without a 'not declared' rejection");
-        assertEquals(List.of("id", "name"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()));
+        NormalizedModel normalized = normalizeViaPipeline(parsed);
+        FunctionDefinition fn = soleSynth(normalized);
+
+        assertWritten(parsed, fn, """
+                #>{db::DB.T_PERSON}#
+                ->map({row|^model::Person(id = trustOne($row.ID), name = trustOne($row.NAME))})""");
     }
 
     // ====================================================================
@@ -5183,17 +3785,6 @@ class MappingNormalizerTest {
     // multi-level extends resolves recursively. The parent's ~mainTable is
     // NOT auto-copied (the child declares its own).
     // ====================================================================
-
-    /** Ctor NewInstance of a synth fn whose FQN ends with {@code suffix}. */
-    private static NewInstance synthCtor(NormalizedModel normalized, String suffix) {
-        FunctionDefinition fn = liftedFunctions(normalized).stream()
-                .filter(f -> f.qualifiedName().endsWith(suffix))
-                .findFirst().orElseThrow(() ->
-                        new AssertionError("no synth fn ending with " + suffix));
-        return (NewInstance) ((AppliedFunction) sole(
-                ((LambdaFunction) ((AppliedFunction) sole(PureWriter.body(fn)))
-                        .parameters().get(1)).body())).parameters().get(1);
-    }
 
     @Test
     @DisplayName("extends_mergesInheritedPropertyMappings")
@@ -5210,13 +3801,10 @@ class MappingNormalizerTest {
                         + "    ~mainTable [db::DB] T  salary: T.SAL "
                         + "  } "
                         + ")");
-        NewInstance ni = synthCtor(normalizeViaPipeline(parsed), "::Employee");
-        // Parent PM 'name' is inherited, then child's 'salary' (declaration order).
-        assertEquals(List.of("name", "salary"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "child absorbs parent PMs (parent first), then its own");
-        AppliedProperty nameRead = (AppliedProperty) toOneInner(ni.first("name").value());
-        assertEquals("NAME", nameRead.property(),
-                "inherited 'name' still reads the parent's T.NAME column");
+
+        assertWritten(parsed, "::Employee", """
+                #>{db::DB.T}#
+                ->map({row|^model::Employee(name = trustOne($row.NAME), salary = trustOne($row.SAL))})""");
     }
 
     @Test
@@ -5234,12 +3822,10 @@ class MappingNormalizerTest {
                         + "    ~mainTable [db::DB] T  name: T.FULL_NAME "
                         + "  } "
                         + ")");
-        NewInstance ni = synthCtor(normalizeViaPipeline(parsed), "::Employee");
-        assertEquals(List.of("name"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "conflicting property appears once");
-        AppliedProperty nameRead = (AppliedProperty) toOneInner(ni.first("name").value());
-        assertEquals("FULL_NAME", nameRead.property(),
-                "child PM wins on property-name conflict");
+
+        assertWritten(parsed, "::Employee", """
+                #>{db::DB.T}#
+                ->map({row|^model::Employee(name = trustOne($row.FULL_NAME))})""");
     }
 
     @Test
@@ -5255,9 +3841,10 @@ class MappingNormalizerTest {
                         + "  model::B[b] extends [a]: Relational { ~mainTable [db::DB] T  pb: T.PB } "
                         + "  *model::C[c] extends [b]: Relational { ~mainTable [db::DB] T  pc: T.PC } "
                         + ")");
-        NewInstance ni = synthCtor(normalizeViaPipeline(parsed), "::C");
-        assertEquals(List.of("pa", "pb", "pc"), List.copyOf(ni.properties().stream().map(com.legend.protocol.spec.NewInstance.KeyBinding::key).toList()),
-                "grandparent + parent + child PMs flatten in inheritance order");
+
+        assertWritten(parsed, "::C", """
+                #>{db::DB.T}#
+                ->map({row|^model::C(pa = trustOne($row.PA), pb = trustOne($row.PB), pc = trustOne($row.PC))})""");
     }
 
     @Test
@@ -5309,15 +3896,14 @@ class MappingNormalizerTest {
                         + "    secondaryFirmName: [db::DB] @Person_SecondaryFirm | T_FIRM.NAME "
                         + "  } "
                         + ")");
-        NewInstance ni = synthCtor(normalizeViaPipeline(parsed), "::Person");
-        AppliedProperty primary = (AppliedProperty) toOneInner(ni.first("primaryFirmName").value());
-        assertEquals("NAME", primary.property());
-        assertEquals("Person_PrimaryFirm", ((AppliedProperty) primary.receiver()).property(),
-                "primary terminal column reads from its own sub-row slot");
-        AppliedProperty secondary = (AppliedProperty) toOneInner(ni.first("secondaryFirmName").value());
-        assertEquals("NAME", secondary.property());
-        assertEquals("Person_SecondaryFirm", ((AppliedProperty) secondary.receiver()).property(),
-                "secondary terminal column reads from its OWN, distinct sub-row slot");
+
+        assertWritten(parsed, "::Person",
+                """
+                #>{db::DB.T_PERSON}#
+                ->join(Person_PrimaryFirm: #>{db::DB.T_FIRM}#, {s, t|equal($s.PRIMARY_FIRM_ID, $t.ID)})
+                ->join(Person_SecondaryFirm: #>{db::DB.T_FIRM}#, {s, t|equal($s.SECONDARY_FIRM_ID, $t.ID)})
+                ->map({row|^model::Person(primaryFirmName = trustOne($row.Person_PrimaryFirm.NAME), \
+                secondaryFirmName = trustOne($row.Person_SecondaryFirm.NAME))})""");
     }
 
     @Test

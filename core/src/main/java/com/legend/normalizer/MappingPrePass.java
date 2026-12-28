@@ -6,7 +6,7 @@ package com.legend.normalizer;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.MappingDefinition;
@@ -180,7 +180,7 @@ final class MappingPrePass {
                 // Pure (M2M) extends is not covered by §5.2.3; reject loudly
                 // rather than silently ignore the inheritance (AGENTS.md: no
                 // fallbacks).
-                throw new NotImplementedException(
+                throw new UnsupportedMappingException(
                         "Class mapping for '" + cm.className() + "' uses extends ["
                       + cm.extendsSetId() + "] on " + kindOf(cm) + " class mapping; "
                       + "only Relational extends is supported. Mapping="
@@ -220,7 +220,7 @@ final class MappingPrePass {
                   + "' exists in mapping=" + md.qualifiedName());
         }
         if (!(parent instanceof ClassMapping.Relational parentRcm)) {
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "Class mapping for '" + child.className() + "' extends ["
                   + parentSetId + "] which is not a Relational mapping; only "
                   + "Relational extends is supported. Mapping=" + md.qualifiedName());

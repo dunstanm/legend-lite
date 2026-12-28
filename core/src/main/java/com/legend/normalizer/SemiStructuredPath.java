@@ -4,7 +4,7 @@
 package com.legend.normalizer;
 
 
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.BodyBuilder;
 import java.util.ArrayList;
 import java.util.List;
@@ -26,17 +26,17 @@ final class SemiStructuredPath {
     }
 
     /** {@code document}'s value at {@code path}, as Pure's {@code get}s. */
-    static SetNode read(BodyBuilder b, SetNode document, String path) {
-        SetNode value = document;
-        for (SetNode step : steps(b, path)) {
+    static TypedSpec read(BodyBuilder b, TypedSpec document, String path) {
+        TypedSpec value = document;
+        for (TypedSpec step : steps(b, path)) {
             value = b.call("get", value, step);
         }
         return value;
     }
 
     /** The keys {@code path} steps through, in order: a String each member, an Integer each element. */
-    private static List<SetNode> steps(BodyBuilder b, String path) {
-        List<SetNode> steps = new ArrayList<>();
+    private static List<TypedSpec> steps(BodyBuilder b, String path) {
+        List<TypedSpec> steps = new ArrayList<>();
         Matcher step = STEP.matcher(path);
         int read = 0;
         while (read < path.length()) {

@@ -45,7 +45,9 @@ class LegendLiteGapTest {
      *  gap. */
     private void refusedWhenUsed(String label, String fragment, String src, String mapping, String classFqn) {
         assertNull(reject(src), label + " is a gap of lite's, never a model error: the model compiles");
-        String poison = com.legend.Compiler.compileModel(src).mappingPoison(mapping, classFqn).map(com.legend.model.Withheld::reason).orElse(null);
+        var model = com.legend.Compiler.compileModel(src);
+        String poison = model.mappingPoison(mapping, classFqn).map(com.legend.model.Withheld::reason).orElseGet(
+                () -> com.legend.testing.TypedCode.unwritten(model).get(mapping + "$class$" + classFqn));
         assertNotNull(poison, label + " is realized now — the gap has CLOSED. Remove it from "
                 + "this test and from the exclusion that skips it.");
         assertTrue(poison.contains(fragment),

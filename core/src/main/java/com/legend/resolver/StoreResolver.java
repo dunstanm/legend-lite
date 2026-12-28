@@ -1310,7 +1310,7 @@ public final class StoreResolver {
                 AssociationJoins.leftKind(), cond0, Optional.of(aj.prefix()),
                 // a VIEW-backed target joins as a frame NAMED BY THE VIEW
                 // (legalentity_view_0, never the physical table's group)
-                ViewFrames.frameNameOf(ctx, aj.target()),
+                ViewFrames.frameNameOf(ctx, sources, aj.target()),
                 joinInfo0, false /* resolver-synth */);
         TypedSpec joined;
         // a cut counts objects: a list read off the one the step leads to is joined above it
@@ -1348,7 +1348,7 @@ public final class StoreResolver {
             joined = new TypedJoin(left, aj.targetPipeline(),
                     rowPreserving ? AssociationJoins.leftKind() : AssociationJoins.innerKind(), cond,
                     Optional.of(aj.prefix()),
-                    ViewFrames.frameNameOf(ctx, aj.target()),
+                    ViewFrames.frameNameOf(ctx, sources, aj.target()),
                     new ExprType(Type.relation(row),
                             com.legend.compiler.element.type.Multiplicity.Bounded.ONE),
                     false /* resolver-synth */);
@@ -2272,7 +2272,7 @@ public final class StoreResolver {
                     aj.rowDropping() ? AssociationJoins.innerKind() : AssociationJoins.leftKind(),
                     java.util.Objects.requireNonNull(joinCond, "joinCond"),
                     Optional.of(aj.prefix()),
-                    ViewFrames.frameNameOf(ctx, aj.target()),
+                    ViewFrames.frameNameOf(ctx, sources, aj.target()),
                     new ExprType(
                             Type.relation(new Type.RelationType(cols)),
                             com.legend.compiler.element.type.Multiplicity.Bounded.ONE),
@@ -2312,7 +2312,7 @@ public final class StoreResolver {
             if (midAj != null && aj != null) {
                 var cmf = corrSubs.foldChainMid(cs, head, aj, midAj,
                         filterPos, synthetics, withJoins, usedChainPrefixes,
-                        ViewFrames.frameNameOf(ctx, midAj.target()));
+                        ViewFrames.frameNameOf(ctx, sources, midAj.target()));
                 withJoins = cmf.withJoins();
                 aj = cmf.aj();
             }
@@ -3573,7 +3573,7 @@ public final class StoreResolver {
                         context, /*arrayWrap*/ true, info, checkedEnvelope, written);
         return serializeTypeCfg == null ? env : GraphEmission.withTypeKey(env, serializeTypeCfg,
                 GraphEmission.stringPlusCallee(ctx), serializeTypeCfg.includeObjectReference()
-                        ? GraphEmission.objectReference(ctx, cs, env) : null);
+                        ? GraphEmission.objectReference(ctx, sources, cs, env) : null);
     }
 
     /** {@code top}, a projection or a grouping, over {@code base}: {@code sub} writes a lambda over the rows, and
@@ -3891,7 +3891,7 @@ public final class StoreResolver {
                 new Substitution.Registries(assocs, assocEnds, existsSubs,
                         aggReads, inQueryReads, callees.isNotEmpty(), callees.equalities(),
                         RelationalRootForm.primaryKeyColumns(cs.classFqn(),
-                                m.pipeline(), cs.mappingFqn(), ctx),
+                                m.pipeline(), cs.mappingFqn(), ctx, sources),
                         callees.in(), callees.bool("and"), callees.bool("or"),
                         callees.fail(), ctx::isSubtype),
                 new Substitution.TemporalView(temporal.root().legacyDates(),
