@@ -3225,6 +3225,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         throw unmeasuredWrite("a MERGE");
     }
 
+    /** {@link com.legend.sql.SqlFn#ASKED_BEFORE} where no question is answered in more statements than one. */
+    static DialectCapability askedNothingBefore() {
+        return new DialectCapability("a question that reads what the statement before it asked is written for DuckDB's Iceberg"
+                + " tables alone so far");
+    }
+
     private DialectCapability unmeasuredWrite(String what) {
         return new DialectCapability(what + " on " + getClass().getSimpleName() + ": no spelling measured on its"
                 + " database (the store writes run on DuckDB, H2 and Postgres, the writes design's leg 2)");

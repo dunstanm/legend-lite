@@ -111,6 +111,14 @@ class OwnCorpusConformanceTest {
             // DatabaseType enum lacks
             return "LITE-DESIGN-lakehouse";
         }
+        if (msg.contains("Unknown database type 'Iceberg'")) {
+            // a catalog of Iceberg tables, which a Deployment's history names
+            // (2026-12-28, step 2 of docs/designs/2026-12-27-iceberg-tables.md,
+            // signed by the user that day) -- declared with the ingests it
+            // keeps (OWN_CORPUS_DECISIONS §16), a connection type the engine's
+            // DatabaseType enum lacks
+            return "LITE-DESIGN-lakehouse";
+        }
         if (msg.contains("Unknown database type 'Deephaven'")) {
             // a Deephaven server as a database of lite's (2026-10-22 on
             // claude/deephaven-3-browser; on main 2026-12-18, phase 2 of
@@ -410,7 +418,13 @@ class OwnCorpusConformanceTest {
                 // signed by the user on 2026-12-26): OnlyLoadedTablesTest's
                 // model, a view and a data product that come to a table in
                 // every way there is (OWN_CORPUS_DECISIONS §16)
-                Map.entry("LITE-DESIGN-lakehouse", 23),
+                // 23 -> 24 (2026-12-28, step 2 of
+                // docs/designs/2026-12-27-iceberg-tables.md, signed by the
+                // user that day; the user's standing word of 2026-11-24,
+                // "parser bumps are always okay"): HistoryPlannerTest's
+                // connection to a catalog of Iceberg tables
+                // (OWN_CORPUS_DECISIONS §16)
+                Map.entry("LITE-DESIGN-lakehouse", 24),
                 // 0 -> 1 (2026-12-18, phase 2 of
                 // docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit;
                 // REVIEWED on claude/deephaven-3-browser 2026-10-29):

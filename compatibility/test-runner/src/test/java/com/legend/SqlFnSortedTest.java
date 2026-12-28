@@ -74,6 +74,10 @@ class SqlFnSortedTest {
             // guard, written by lowering.Scalars -- product code alone writes them: PRODUCT, by the standing rule
             "ACOS_IN_DOMAIN",
             "ADD_INTERVAL", "ADD_INTERVAL_TEMPORAL", "ALL_DISTINCT", "AND", "ASCII_CODE", "ASIN", "ASIN_IN_DOMAIN",
+            // ASKED_BEFORE (2026-12-28, Iceberg tables with DuckDB, docs/designs/2026-12-27-iceberg-tables.md, point 5): the
+            // last batch asked ahead of a question, written by planner.HistoryPlanner -- product code alone writes it:
+            // PRODUCT, by the user's standing rule of 2026-11-23 (dated here and reported)
+            "ASKED_BEFORE",
             "ATAN", "ATAN2", "BINARY_COLLATE", "BIT_AND", "BIT_NOT", "BIT_OR", "BIT_SHIFT_LEFT", "BIT_SHIFT_RIGHT",
             "BIT_XOR", "BOOL_TO_TEXT",
             // CAST_INT, CAST_FLOAT (2026-11-26, the edition program's step 5): the database's own cast of a text, written

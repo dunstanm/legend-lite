@@ -70,7 +70,8 @@ public final class PlanRoundTrip {
     }
 
     private static ExecutionPlan.Sql withoutTree(ExecutionPlan.Sql sql) {
-        return new ExecutionPlan.Sql(sql.statement(), sql.slots(), sql.target(), null, sql.regions()).raising(sql.sites());
+        return new ExecutionPlan.Sql(sql.statement(), sql.slots(), sql.target(), null, sql.regions()).raising(sql.sites())
+                .after(sql.before());
     }
 
     private static long statementChars(ExecutionPlan.Node node) {

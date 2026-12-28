@@ -1210,6 +1210,7 @@ public class MongoDb extends AnsiSqlRenderer {
             case FORMAT -> format(writer, a);
             case MD5, SHA1, SHA256 -> throw new DialectCapability(c.fn() + " reached MongoDb, which has no digest"
                     + " operator");
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> throw new DialectCapability("currentUserId reached MongoDb, whose pipeline"
                     + " names no user");
             // ---- dates
@@ -1284,8 +1285,7 @@ public class MongoDb extends AnsiSqlRenderer {
             // a Float's full-precision text: the pipeline's own $toString (1e+20, 2: numberText's javadoc), never
             // laid out
             case FLOAT_FULL_TEXT -> MongoJson.op1(writer, "$toString", a.get(0));
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
-                    throw expandedFirst(c);
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF -> throw expandedFirst(c);
             // ---- raising
             case ERROR -> raise(writer, a);
         };

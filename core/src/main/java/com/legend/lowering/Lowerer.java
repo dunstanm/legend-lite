@@ -4231,7 +4231,10 @@ public final class Lowerer {
             // an expected present null cell (C5 step C): lite's null-cell marker, which the judges' canon reads as null
             case TypedCBoolean c -> new SqlExpr.BoolLit(c.value());
             // a value a planned statement answers (B2d.2, 2026-11-11): its statement, read where the value stands
-            case com.legend.compiler.spec.typed.TypedPlannedValue v -> new SqlExpr.ScalarSubquery(v.statement());
+            // (what was asked before the statement stands as itself: a database skips files by a value, not by a subquery)
+            case com.legend.compiler.spec.typed.TypedPlannedValue v -> v.statement() instanceof SqlSelect s
+                    && s.projections().size() == 1 && s.projections().getFirst().expr() instanceof SqlExpr.Call c
+                    && c.fn() == SqlFn.ASKED_BEFORE ? c : new SqlExpr.ScalarSubquery(v.statement());
             // B8: exact digits emit as DecimalLit under the Float label (see CFloat)
             case TypedCFloat c -> c.exact() != null
                     ? new SqlExpr.DecimalLit(c.exact())

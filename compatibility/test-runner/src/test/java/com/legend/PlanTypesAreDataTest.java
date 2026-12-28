@@ -226,6 +226,9 @@ class PlanTypesAreDataTest {
                     // a statement with each value it takes named once, for a host that hands them over so (2026-12-26, plan
                     // JSON v72 -- new components, the same page, its last piece: a query's values)
                     "ExecutionPlan$Named.statement",
+                    // the statements sent just before one, each asking for a value it reads (2026-12-28, plan JSON v74 -- a new
+                    // component, docs/designs/2026-12-27-iceberg-tables.md, point 5, signed by the user that day)
+                    "ExecutionPlan$Sql.before",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",
@@ -322,7 +325,12 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session",
                     // the settings a request gives beside a statement that goes alone, by name (2026-12-26, v70, step 1 of
                     // docs/designs/2026-12-26-query-from-anywhere.md): a session's settings, as the target's are
-                    "ExecutionPlan$Sql.alone")),
+                    "ExecutionPlan$Sql.alone",
+                    // a catalog a connection's tables are in, by its address and its names, and the one a table is in
+                    // (2026-12-28, plan JSON v74 -- new components, docs/designs/2026-12-27-iceberg-tables.md, points 3 and 8,
+                    // signed by the user that day): a connection's settings, what signs in there by its names alone
+                    "Connection$Catalog.connection", "Connection$Catalog.name", "Connection$Catalog.uri",
+                    "Connection$Catalog.warehouse", "NameQuoting$Catalog.name", "NameQuoting$Catalog.schema")),
             Map.entry("a code: a kind, a form, a type's spelling, a slot, a style's name", Set.of(
                     // (Appeal$Rows.planBindings and .sortKeys: the door's record's since 2026-12-04, build 1, a move;
                     // its contract the dialect a reference cannot replay, by name -- a new row as a code, RULED by the user

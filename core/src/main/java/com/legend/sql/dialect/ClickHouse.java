@@ -2139,6 +2139,7 @@ public class ClickHouse extends AnsiSqlRenderer {
             // printf takes native numbers and strings (a Decimal is refused, measured)
             // printf takes a Float64 for %f and only a String for %s: a Float under %s is its Pure text
             case FORMAT -> formatCall(writer, c);
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append("currentUser()");
 
             // ---- temporal (temporal(): call is held to 250 lines)

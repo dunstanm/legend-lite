@@ -84,7 +84,7 @@ public final class ConnectionPlans {
         if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
             return "says more in its uri than a catalog's address: who signs in is its auth's";
         }
-        if (lake.warehouse().isBlank()) {
+        if (lake.warehouse().strip().isEmpty()) {
             return "names no warehouse (warehouse: 'desk')";
         }
         if (!(auth instanceof com.legend.model.AuthenticationSpec.VaultUserNamePassword)) {

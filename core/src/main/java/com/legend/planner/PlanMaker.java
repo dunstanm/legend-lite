@@ -92,7 +92,26 @@ public final class PlanMaker {
      *  Data fill, and a model whose fill could not be written was refused on every road). */
     public static ExecutionPlan plan(TypedQuery query, @Nullable String given, Set<Feature> features,
             boolean projectDatabase) {
-        return read(query, given, features, projectDatabase).plan();
+        HistoryPlanner.LastBatches last = new HistoryPlanner.LastBatches(query.context(), () -> runtimeOf(query, given));
+        ExecutionPlan plan = read(query, given, features, projectDatabase, last).plan();
+        if (last.before().isEmpty()) {
+            return plan;
+        }
+        return ExecutionPlan.reading(plan.parameters(), switch (plan.root()) {
+            case ExecutionPlan.TdsResult t -> new ExecutionPlan.TdsResult(t.shape(), t.columns(), t.sql().after(last.before()));
+            case ExecutionPlan.Keyed k -> new ExecutionPlan.Keyed(k.keys().after(last.before()), k.keysOf(), k.admitted(),
+                    k.keyFields(), k.outputs(), k.perKeyAt(), k.body(), k.snapshot(), k.maxColumns(), k.shape());
+            case ExecutionPlan.Constant c -> c;
+            case ExecutionPlan.Sequence s -> throw severalSteps();
+            case ExecutionPlan.Update u -> throw severalSteps();
+            case ExecutionPlan.Check c -> throw severalSteps();
+            case ExecutionPlan.Effect e -> throw severalSteps();
+            case ExecutionPlan.Load l -> throw severalSteps();
+        });
+    }
+
+    private static IllegalStateException severalSteps() {
+        return new IllegalStateException("a question whose tables' last batches are asked first is one statement");
     }
 
     /** A query's plan and, where the plan is one statement that answers a relation's rows or a value, that
@@ -1286,7 +1305,7 @@ public final class PlanMaker {
         // the raise sites its render wrote, planned: each token's kind, where and operands, no words (phase D's Phase 2,
         // 2026-11-16; stage B's B1, 2026-11-20)
         return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content,
-                sites(rendered.sites()), request, rendered.alone(), null);
+                sites(rendered.sites()), request, rendered.alone(), null, List.of());
     }
 
     /** The per-key regions a dialect's render wrote, as the plan's. */

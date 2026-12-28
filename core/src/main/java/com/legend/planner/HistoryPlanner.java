@@ -53,6 +53,7 @@ import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
@@ -1123,6 +1124,93 @@ public final class HistoryPlanner {
             table = table.substring(0, table.lastIndexOf('.') + 1) + Own.of(on, ingest).records();
         }
         return t.keptIn(in, table);
+    }
+
+    /**
+     * A QUESTION'S TABLES EACH AS OF THE LAST BATCH OF ITS INGEST, asked ahead of it, where a statement looks its tables up
+     * one by one ({@link BatchLanding#asking}): a load that lands meanwhile would show in one of them and not in another. A
+     * question of one table is asked nothing first, since a statement reads one table whole. {@code on}: what the question is
+     * asked on.
+     */
+    static final class LastBatches implements java.util.function.UnaryOperator<List<TypedSpec>> {
+
+        private final ModelContext ctx;
+        private final java.util.function.Supplier<@Nullable String> on;
+        private final List<String> before = new ArrayList<>();
+
+        LastBatches(ModelContext ctx, java.util.function.Supplier<@Nullable String> on) {
+            this.ctx = ctx;
+            this.on = on;
+        }
+
+        /** The statements that ask them, in the order they are sent; none before a question is read, nor where it needs none. */
+        List<String> before() {
+            return before;
+        }
+
+        @Override
+        public List<TypedSpec> apply(List<TypedSpec> question) {
+            String asked = on.get();
+            Protocol.PDeployment deployment = asked == null ? null : ctx.findDeployment(asked).map(d -> d.deployment()).orElse(
+                    null);
+            if (deployment == null || deployment.live() != null || deployment.history() == null) {
+                return question;
+            }
+            BatchLanding landing = HistoryPlanner.landing(ctx, deployment.history());
+            if (landing.catalog() == null) {
+                return question;
+            }
+            Map<String, TypedTableReference> tables = new LinkedHashMap<>();
+            Map<String, TypedTableReference> ingests = new LinkedHashMap<>();
+            for (TypedTableReference t : CrossStoreGuard.tables(question)) {
+                DataProducts.Dataset of = DataProducts.datasetOf(ctx, t);
+                if (of == null || t.incoming() != null) {
+                    // refused by name once the question is held to what the deployment keeps
+                    return question;
+                }
+                tables.put(named(ctx, landing, t).table().toLowerCase(Locale.ROOT), t);
+                ingests.putIfAbsent(of.ingest(), t);
+            }
+            if (tables.size() < 2) {
+                return question;
+            }
+            List<String> order = viewsFirst(ingests.keySet());
+            for (String ingest : order) {
+                before.add(landing.asking(before.size() + 1, last(landing, ingest)));
+            }
+            return question.stream().map(q -> ViewReads.asOf(ctx, q, of -> Batch.select(new SqlSource.Dual(), null, List.of(
+                    Batch.value("batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(SqlFn.ASKED_BEFORE, new SqlExpr.IntLit(
+                            order.indexOf(of) + 1))))))).toList();
+        }
+
+        /** The last batch of {@code ingest}, as its lock says it: its number and its rows land in one commit. */
+        private SqlQuery last(BatchLanding landing, String ingest) {
+            IngestDefinition of = ctx.findIngest(ingest).orElseThrow();
+            SqlDdl.CreateTable beside = landing.keeping(new SqlDdl.CreateTable(of.ingest().datasetGroup(), LOCK,
+                    NameQuoting.BARE, List.of(), false, true), Set.of());
+            SqlDdl.CreateTable lock = InSteps.places(landing).lock(beside, ingest);
+            return Batch.select(Batch.read(lock, "l"), EqSame.ofThePlansOwn(Batch.column("l", "ingest"), Batch.text(ingest)),
+                    List.of(Batch.value("batch_id", SqlType.Scalar.BIGINT, Batch.column("l", "batch_id"))));
+        }
+
+        /** {@code read}, each ingest whose views are worked out from another's tables before that other: a view then holds
+         *  no batch later than the one its source is read as of. */
+        private List<String> viewsFirst(Set<String> read) {
+            Set<String> sourcesFirst = new LinkedHashSet<>();
+            Set<String> begun = new HashSet<>();
+            read.forEach(ingest -> sources(ingest, begun, sourcesFirst));
+            return sourcesFirst.stream().filter(read::contains).toList().reversed();
+        }
+
+        private void sources(String ingest, Set<String> begun, Set<String> sourcesFirst) {
+            if (begun.add(ingest)) {
+                IngestDefinition of = ctx.findIngest(ingest).orElseThrow();
+                of.ingest().datasets().stream().filter(ctx::isView).flatMap(d -> DataProducts.whole(ctx,
+                        new IngestDefinition.View(of, d)).datasets().stream()).forEach(source -> sources(source.ingest(), begun,
+                                sourcesFirst));
+                sourcesFirst.add(ingest);
+            }
+        }
     }
 
     static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
@@ -2416,7 +2504,7 @@ public final class HistoryPlanner {
         /** What raises where the last batch {@code records} has of the table {@code name} was landed by another key than
          *  {@code kept}'s: a table in a catalog keeps none, and so its record says it. */
         private SqlSelect keyedOtherwise(SqlDdl.CreateTable kept, String name, SqlDdl.CreateTable records) {
-            Set<SqlDdl.Column> key = Set.copyOf(keyOf(kept));
+            List<SqlDdl.Column> key = keyOf(kept);
             String table = kept.schema() == null ? kept.table() : kept.schema() + "." + kept.table();
             SqlSource last = new SqlSource.Subselect(select(read(records, "m"), is("table_name", name), List.of(value(KEY,
                     SqlType.Scalar.JSON, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", "additional_metadata",

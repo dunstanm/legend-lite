@@ -6,6 +6,7 @@ package com.legend.sql.dialect;
 import com.legend.base.Nullable;
 import com.legend.sql.NameQuoting;
 import com.legend.sql.SqlDdl;
+import com.legend.sql.SqlQuery;
 
 import java.util.List;
 import java.util.Set;
@@ -22,23 +23,25 @@ final class DuckDbIcebergLanding extends DuckDbBatchLanding {
         this.catalog = catalog;
     }
 
-    /** An Iceberg table has whole numbers of 32 and of 64 bits, and a document as its text: DuckDB writes no column of the
-     *  third version of the format, which has one. */
-    private final DuckDb iceberg = new DuckDb() {
-        @Override
-        protected String ddlType(SqlDdl.ColumnType t) {
-            return super.ddlType(t instanceof SqlDdl.ColumnType.Plain p ? switch (p.kind()) {
-                case SMALLINT, TINYINT -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.INTEGER);
-                case JSON -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR);
-                case BIGINT, INTEGER, FLOAT, DOUBLE, REAL, BIT, DATE, TIME, TIMESTAMP, TIMESTAMP_NS, TIMESTAMP_FINEST,
-                        VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> t;
-            } : t);
-        }
-    };
+    /** The type a table keeps a column of {@code t} in. An Iceberg table has whole numbers of 32 and of 64 bits, and a
+     *  document as its text: DuckDB writes no column of the third version of the format, which has one. */
+    private static SqlDdl.ColumnType kept(SqlDdl.ColumnType t) {
+        return t instanceof SqlDdl.ColumnType.Plain p ? switch (p.kind()) {
+            case SMALLINT, TINYINT -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.INTEGER);
+            case JSON -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR);
+            case BIGINT, INTEGER, FLOAT, DOUBLE, REAL, BIT, DATE, TIME, TIMESTAMP, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                    VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> t;
+        } : t;
+    }
 
     @Override
     public NameQuoting.Catalog catalog() {
         return catalog;
+    }
+
+    @Override
+    public String asking(int n, SqlQuery number) {
+        return "SET VARIABLE " + DuckDb.asked(n) + " = (" + dialect.renderStatement(number).sql() + ")";
     }
 
     @Override
@@ -67,8 +70,8 @@ final class DuckDbIcebergLanding extends DuckDbBatchLanding {
     }
 
     private String columns(SqlDdl.CreateTable table) {
-        return table.columns().stream().map(c -> iceberg.ddlIdentifier(c.name(), c.declaredQuoted()) + " "
-                + iceberg.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL" : "")).collect(
+        return table.columns().stream().map(c -> dialect.ddlIdentifier(c.name(), c.declaredQuoted()) + " "
+                + dialect.ddlType(kept(c.type())) + (c.primaryKey() || c.notNull() ? " NOT NULL" : "")).collect(
                         Collectors.joining(", "));
     }
 

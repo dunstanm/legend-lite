@@ -1253,6 +1253,7 @@ public class Databricks extends AnsiSqlRenderer {
                 }
             }).append(")");
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append("current_user()");
 
             // ---- temporal

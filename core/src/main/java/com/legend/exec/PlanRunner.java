@@ -799,6 +799,7 @@ public final class PlanRunner {
     static void result(ExecutionPlan.TdsResult t, Map<String, PlanParameters.Checked> values, Statements st,
             Held held) throws IOException {
         PlannedSql statement = t.sql().planned();
+        before(t.sql(), st);
         StatementOrigin.sent(st.mark(), statement.text());
         KeyedSink into = heldSink(held);
         if (reported(t)) {
@@ -914,6 +915,7 @@ public final class PlanRunner {
         unstamped(keyed.keys());
         unstamped(keyed.body());
         ExecutionPlan.Sql probe = keyed.keys();
+        before(probe, st);
         if (keyed.keysOf() == ExecutionPlan.Keyed.KeysOf.COLUMNS) {
             // a raw grid's: each column its result reports a key, its label the key's one cell (the seam program's
             // S3c, 2026-10-30) -- read when the plan runs, never at planning
@@ -1106,10 +1108,19 @@ public final class PlanRunner {
                 values.add(value(checked, sql, sql.slots().get(i), i + 1));
             }
             PlannedSql statement = sql.planned();
+            before(sql, st);
             // counted here alone, for every session kind (a session sends, the runner counts: JdbcStatements counted
             // each statement a second time, 2026-10-21)
             StatementOrigin.sent(st.mark(), statement.text());
             ask.of(st, statement, values);
+        }
+    }
+
+    /** The statements that {@code sql} has sent just before it, on its own session: their answers stay with the connection. */
+    private static void before(ExecutionPlan.Sql sql, Statements st) {
+        for (PlannedSql asked : sql.plannedBefore()) {
+            StatementOrigin.sent(st.mark(), asked.text());
+            st.execute(asked);
         }
     }
 

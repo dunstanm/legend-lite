@@ -34,16 +34,10 @@ public final class ProgramRunner {
     private ProgramRunner() {
     }
 
-    /** A program: its declared parameters and its steps, in order; {@code first}: what is sent before the transaction of
-     *  its steps, each committed by itself ({@link ExecutionPlan.Sequence#first}). */
-    public record Program(List<ExecutionPlan.Parameter> parameters, List<ExecutionPlan.Effect> first, List<Step> steps) {
-        public Program(List<ExecutionPlan.Parameter> parameters, List<Step> steps) {
-            this(parameters, List.of(), steps);
-        }
-
+    /** A program: its declared parameters and its steps, in order. */
+    public record Program(List<ExecutionPlan.Parameter> parameters, List<Step> steps) {
         public Program {
             parameters = List.copyOf(parameters);
-            first = List.copyOf(first);
             steps = List.copyOf(steps);
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("a program has at least one step");
@@ -171,8 +165,8 @@ public final class ProgramRunner {
             PlanRunner.bound(nodes(program), control);
             // (the execution's id told to the sink here: gone 2026-12-03, census C35 -- a fact of the answer, told where its
             // writer is made, result.Output#writerFor)
-            programRun(program, values, sessions, stores, callbacks, sink, com.legend.result.Batcher.DEFAULT_CAPACITY,
-                    0);
+            programRun(List.of(), program, values, sessions, stores, callbacks, sink,
+                    com.legend.result.Batcher.DEFAULT_CAPACITY, 0);
         }
     }
 
@@ -203,7 +197,7 @@ public final class ProgramRunner {
         for (ExecutionPlan.Node n : sequence.steps()) {
             steps.add(new Node(n, null));
         }
-        programRun(new Program(parameters, sequence.first(), steps), values, sessions, stores,
+        programRun(sequence.first(), new Program(parameters, steps), values, sessions, stores,
                 (id, open) -> {
                     throw new IllegalStateException("a product plan's sequence holds no callback (step " + id + ")");
                 }, new Through(sink), capacity, RERUNS);
@@ -233,7 +227,10 @@ public final class ProgramRunner {
         }
     }
 
-    private static void programRun(Program program, Map<String, ?> values, PlanSessions.Source sessions,
+    /** {@code first}: what is sent before the transaction of {@code program}'s steps, each committed by itself ({@link
+     *  ExecutionPlan.Sequence#first}). */
+    private static void programRun(List<ExecutionPlan.Effect> first, Program program, Map<String, ?> values,
+            PlanSessions.Source sessions,
             com.legend.executionplan.DataStores stores, Callbacks callbacks, ProgramSink sink, int capacity,
             int reruns) throws IOException {
         // every live source the program's statements read, admitted once at its entry (A5): each step's path finds it
@@ -301,7 +298,7 @@ public final class ProgramRunner {
                         Routes rt = new Routes(st, homeIsSystem, null, null, user);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runFirst(program, live, session, st),
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(first, live, session, st),
                                     () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
                         } finally {
                             open.close();
@@ -321,7 +318,7 @@ public final class ProgramRunner {
                                 null);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runFirst(program, live, session, st),
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(first, live, session, st),
                                     () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
                         } finally {
                             open.close();
@@ -605,13 +602,13 @@ public final class ProgramRunner {
 
     /** What the program sends before its transaction, each statement committed by itself: none where its caller holds
      *  one, which they would join. */
-    private static void runFirst(Program program, Map<String, PlanParameters.Checked> live, Sessions.Session session,
-            Statements st) {
-        if (!program.first().isEmpty() && !st.ownsTransaction()) {
+    private static void runFirst(List<ExecutionPlan.Effect> first, Map<String, PlanParameters.Checked> live,
+            Sessions.Session session, Statements st) {
+        if (!first.isEmpty() && !st.ownsTransaction()) {
             throw new IllegalStateException("a plan that makes its tables before its transaction is run in no transaction"
                     + " of its caller's");
         }
-        for (ExecutionPlan.Effect e : program.first()) {
+        for (ExecutionPlan.Effect e : first) {
             session.state().markWriting();
             PlanRunner.script(e, live, st, false);
         }

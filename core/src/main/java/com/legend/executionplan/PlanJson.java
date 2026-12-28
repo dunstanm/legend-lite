@@ -221,7 +221,8 @@ public final class PlanJson {
      *  74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): a sequence may have
      *  statements sent {@code first}, each committed before its transaction begins; a connection may name the
      *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
-     *  a secret; and a table in the typed SQL tree the catalog it is {@code in}. */
+     *  a secret; a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
+     *  it, whose answers its connection keeps. */
     public static final int VERSION = 74;
 
     private PlanJson() {
@@ -364,6 +365,8 @@ public final class PlanJson {
 
     /** The field of a statement that goes alone, holding what a request gives beside it. */
     private static final String ALONE = "alone";
+    /** The field of a statement that reads what others asked, holding those sent just before it. */
+    private static final String BEFORE = "before";
 
     /** The field of a statement that takes values, holding it with each named once. */
     private static final String NAMED = "named";
@@ -832,6 +835,9 @@ public final class PlanJson {
         if (s.named() != null) {
             // the same with each value named once, for a host that hands them over so (v72)
             o.put(NAMED, namedJson(s.named()));
+        }
+        if (!s.before().isEmpty()) {
+            o.put(BEFORE, new ArrayList<Object>(s.before()));
         }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
@@ -1613,7 +1619,8 @@ public final class PlanJson {
                 tree == null ? null : MirJson.readQuery((Json.Obj) tree), readRegions(o), o.getStringOr("stamp", null),
                 contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
                 o.has("request") ? readRequest(o.getObj("request")) : null,
-                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null, o.has(NAMED) ? readNamed(o.getObj(NAMED)) : null);
+                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null, o.has(NAMED) ? readNamed(o.getObj(NAMED)) : null,
+                o.has(BEFORE) ? o.getArr(BEFORE).items().stream().map(text -> ((Json.Str) text).value()).toList() : List.of());
     }
 
     private static List<ExecutionPlan.Region> readRegions(Json.Obj o) {

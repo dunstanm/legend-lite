@@ -393,15 +393,16 @@ final class IngestReads {
      * own or a class's, is of the rows current at the batch, and so is a class's read of what is known now; a class's
      * read at a date looks its batch up among those up to the held one; any other read of a dataset's history is of the
      * table as it stood; and the record of batches is of those up to it, or, of the view's {@code own} ingest, of those
-     * before it: its own is recorded after its rows. A read of the batches the view has not read yet ({@code |incoming})
+     * before it: its own is recorded after its rows. (A question's is read so too, where it is told its batches first; it is
+     * no view, and has no {@code own}.) A read of the batches the view has not read yet ({@code |incoming})
      * is of those after the batch that {@code after} gives the ingest.
      */
-    static TypedSpec held(ModelContext model, TypedSpec resolved, String own, BatchOf batch, BatchOf after) {
+    static TypedSpec held(ModelContext model, TypedSpec resolved, @Nullable String own, BatchOf batch, BatchOf after) {
         return resolved.rewriteNodes(n -> true, n -> n instanceof TypedTableReference table
                 ? held(model, table, own, batch, after) : n);
     }
 
-    private static TypedSpec held(ModelContext model, TypedTableReference table, String own, BatchOf batch,
+    private static TypedSpec held(ModelContext model, TypedTableReference table, @Nullable String own, BatchOf batch,
             BatchOf after) {
         TypedTableReference.Versions asked = table.versions();
         if (table.historyOf() == null && asked == null) {

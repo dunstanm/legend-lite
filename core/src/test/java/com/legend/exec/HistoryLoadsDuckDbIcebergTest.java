@@ -103,8 +103,9 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
             return its.stream().map(r -> sql.replaceFirst("batch_metadata", r)).collect(Collectors.joining("; "));
         }
         return TABLES.matcher(sql).replaceAll(m -> m.group(1) + " " + (!m.group(2).equalsIgnoreCase("batch_metadata")
-                ? (m.group(2).startsWith("plain_") ? "\"" + file.get() + "\".main." : "") + m.group(2).toLowerCase(Locale.ROOT) : its.size() == 1 ? its.getFirst() : its.stream().map(r -> "SELECT * FROM " + r)
-                        .collect(Collectors.joining(" UNION ALL ", "(", ")"))));
+                ? (m.group(2).startsWith("plain_") ? "\"" + file.get() + "\".main." : "") + m.group(2).toLowerCase(Locale.ROOT)
+                : its.size() == 1 ? its.getFirst()
+                        : its.stream().map(r -> "SELECT * FROM " + r).collect(Collectors.joining(" UNION ALL ", "(", ")"))));
     }
 
     /** {@inheritDoc} A table once made stays, so a batch refused after leaves those it made, with no rows. */
@@ -154,6 +155,36 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
             return null;
         });
         assertTrue(asked.contains("the catalog t::InCatalog") && asked.contains("lite's server does not yet"), asked);
+    }
+
+    /** A question's tables are read as of the batches it asked for first: a load that lands between the two is in none. */
+    @Test
+    void aLoadThatLandsWhileAQuestionIsAskedIsInNoneOfItsTables() throws Exception {
+        Project p = new Project(database(), "t::Two", "Snapshot<" + HEADED + "> writeMode=BatchMilestoned", "[ A( ID: BigInt[1], N: BigInt )"
+                + " pk=[ ID ]; B( ID: BigInt[1], N: BigInt ) pk=[ ID ]; ]", "");
+        p.load(null, "A", "ID,N\n1,1\n", "B", "ID,N\n1,1\n2,1\n");
+        String question = "|#I{t::Two.A}#->concatenate(#I{t::Two.B}#)->select(~[ID, N])->sort([ascending(~N), ascending(~ID)])";
+        ExecutionPlan.Sql sent = ((ExecutionPlan.TdsResult) Compiler.query(p.ctx, question).executionPlan("t::Deployed").root())
+                .sql();
+        try (Sessions.Session asks = session(p, false)) {
+            Fixture its = asking.get();
+            sent.before().forEach(its::execute);
+            p.load(null, "A", "ID,N\n1,2\n", "B", "ID,N\n1,2\n");
+            assertEquals(List.of(List.of("1", "1"), List.of("1", "1"), List.of("2", "1")), texts(asks, sent.statement()));
+        }
+        assertEquals(List.of("ID,N", "1,2", "1,2"), p.query(question));
+    }
+
+    /** A whole number past its column's range is refused, though an Iceberg table's column holds a wider one. */
+    @Test
+    void aWholeNumberPastItsColumnsRangeIsRefused() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt, S: SmallInt, B: TinyInt ); ]");
+        for (String past : List.of("1,32768,1", "1,1,128")) {
+            String why = refused(past, () -> p.load(null, "T", "ID,S,B\n" + past + "\n"));
+            assertTrue(why.contains("128") || why.contains("32768"), why);
+        }
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,S,B\n1,32767,-128\n"));
+        assertEquals(List.of("ID,S,B", "1,32767,-128"), p.query("|#I{t::One.T}#"));
     }
 
     @Override

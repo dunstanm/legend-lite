@@ -26,7 +26,7 @@ final class Polaris {
     }
 
     private static String at() {
-        return System.getProperty("lite.polaris", "http://127.0.0.1:8181") + "/api";
+        return "http://127.0.0.1:8181/api";
     }
 
     /** The address of its catalogs. */

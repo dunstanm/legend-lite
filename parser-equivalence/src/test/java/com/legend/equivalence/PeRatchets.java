@@ -363,7 +363,14 @@ public final class PeRatchets {
                     + " (2026-12-27, step 1 of docs/designs/2026-12-26-any-query-as-a-view-or-a-product.md, signed by the user"
                     + " 2026-12-26): its one model holds ###Lakehouse ingests, a view, data products over their tables and"
                     + " Deployments, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
-                    + " LITE-DESIGN-lakehouse)");
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/HistoryPlannerTest.java 0 -> 1 (2026-12-28, step 2 of"
+                    + " docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): its connection to a catalog"
+                    + " of Iceberg tables, lite's own declared words, which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoadsDuckDbIcebergTest.java 0 -> 1, a new test file"
+                    + " (2026-12-28, the same step): the start of its connection to the catalog a test makes, put together"
+                    + " from pieces, so no program the reference parser reads alone; the same declared words");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

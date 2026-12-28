@@ -75,15 +75,20 @@ class HistoryPlannerTest {
               specification: Databricks { hostname: 'bricks.test'; port: '443'; protocol: 'https'; httpPath: 'w'; };
               auth: ApiToken { apiToken: 'K'; };
             }
+            RelationalDatabaseConnection t::H2
+            {
+              store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
+            }
+            """;
+
+    /** A catalog of Iceberg tables: lite's own words, which legend-engine's grammar has none of. */
+    private static final String LAKE = """
+            ###Connection
             RelationalDatabaseConnection t::Lake
             {
               store: t::DB; type: Iceberg;
               specification: Iceberg { uri: 'https://catalog.test:8181/api/catalog/'; warehouse: 'desk\\'s'; };
               auth: UserNamePassword { userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; };
-            }
-            RelationalDatabaseConnection t::H2
-            {
-              store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
             }
             """;
 
@@ -92,7 +97,7 @@ class HistoryPlannerTest {
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
     private static ModelContext model(String ingests, String deploys, String history) {
-        return Compiler.compileModel(CONNECTIONS + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
+        return Compiler.compileModel(CONNECTIONS + LAKE + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
                 + " ]; history: " + history + "; }");
     }
 
@@ -197,6 +202,41 @@ class HistoryPlannerTest {
         assertTrue(json.contains("\"catalogs\":[{\"name\":\"desk's at catalog.test:8181\"") && json.contains("LAKE_SECRET"), json);
         assertTrue(!sent.contains("LAKE_SECRET") && steps.first().stream().noneMatch(e -> e.sql().statement().contains(
                 "LAKE_SECRET")), "a statement signs in");
+    }
+
+    /** A question over several tables of a catalog asks for the last batch of each ingest first, a view's before those of
+     *  what the view reads, and reads each table as of it; one of a single table, or of a database's own, asks for none. */
+    @Test
+    void aQuestionOfACatalogsTablesAsksForTheirLastBatchesFirst() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]\nIngest t::Views [ NEWEST( |#I{t::Trades.TRADES}#->latest()->select(~[ID]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]";
+        String deploys = "t::Trades, t::Prices, t::Views";
+        ModelContext lake = model(ingests, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String joined = "->latest()->select(~[ID])->join(#I{%s}#->latest()->select(~[ID])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})";
+        String both = "|#I{t::Trades.TRADES}#" + joined.formatted("t::Views.NEWEST");
+        ExecutionPlan plan = Compiler.query(lake, both).executionPlan("t::D");
+        ExecutionPlan.Sql sent = ((ExecutionPlan.TdsResult) plan.root()).sql();
+        String of = "SET VARIABLE lite_asked_%d = (SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\"."
+                + "\"batch_lock_t__%s\" AS l WHERE l.ingest = 't::%s')";
+        assertEquals(List.of(of.formatted(1, "views", "Views"), of.formatted(2, "trades", "Trades")), sent.before().stream().map(
+                s -> s.replaceAll("\\s+", " ")).toList());
+        assertTrue(sent.statement().contains("getvariable('lite_asked_1')") && sent.statement().contains(
+                "getvariable('lite_asked_2')"), sent.statement());
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(com.legend.executionplan.PlanJson.write(plan)));
+
+        String twoSources = "|#I{t::Prices.PRICES}#->select(~[ID])->join(#I{t::Trades.TRADES}#->latest()->select(~[ID])"
+                + "->rename(~ID, ~ON), JoinKind.INNER, {a, b|$a.ID == $b.ON})";
+        assertEquals(2, before(lake, twoSources));
+        assertEquals(1, before(lake, "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Trades.TRADES|metadata}#"
+                + "->select(~[batch_status]), JoinKind.INNER, {a, b|true})"));
+        assertEquals(0, before(lake, "|#I{t::Trades.TRADES}#" + joined.formatted("t::Trades.TRADES")));
+        assertEquals(0, before(model(ingests, deploys, "t::File"), both));
+    }
+
+    private static int before(ModelContext ctx, String question) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(ctx, question).executionPlan("t::D").root()).sql().before().size();
     }
 
     /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another

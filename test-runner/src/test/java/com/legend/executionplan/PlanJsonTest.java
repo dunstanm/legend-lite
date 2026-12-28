@@ -194,7 +194,7 @@ class PlanJsonTest {
     void aStatementThatGoesAloneSaysWhatItIsSentBeside() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         Sql alone = new Sql("select 1", List.of(), t, null, List.of(), null, Map.of(), List.of(), null,
-                Map.of("TIMEZONE", "UTC"), null);
+                Map.of("TIMEZONE", "UTC"), null, List.of());
         ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(), alone));
         String json = PlanJson.write(plan);
         assertTrue(json.contains(",\"alone\":{\"TIMEZONE\":\"UTC\"}"), json);
@@ -203,7 +203,21 @@ class PlanJsonTest {
                 new Sql("select 1", List.of(), t, null)))).contains("alone"));
         List<Slot> bound = List.of(new Slot("n", new ExecutionPlan.Binding.One("BIGINT", null)));
         assertThrows(IllegalArgumentException.class, () -> new Sql("select ?", bound, t, null, List.of(), null, Map.of(),
-                List.of(), null, Map.of(), null));
+                List.of(), null, Map.of(), null, List.of()));
+    }
+
+    /** A statement asked after others reads back with them, in their order, and one that is not says nothing of them. */
+    @Test
+    void aStatementReadsBackWithThoseSentBeforeIt() {
+        Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
+        Sql asked = new Sql("select getvariable('a') + getvariable('b')", List.of(), t, null)
+                .after(List.of("SET VARIABLE a = 1", "SET VARIABLE b = 2"));
+        ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(), asked));
+        String json = PlanJson.write(plan);
+        assertTrue(json.contains(",\"before\":[\"SET VARIABLE a = 1\",\"SET VARIABLE b = 2\"]"), json);
+        assertEquals(asked.before(), ((TdsResult) PlanJson.read(json).root()).sql().before());
+        assertTrue(!PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
+                new Sql("select 1", List.of(), t, null)))).contains("before"));
     }
 
     /** A statement that takes values reads back with each named once, of each kind; one that takes none names none. */
@@ -216,7 +230,8 @@ class PlanJsonTest {
                 List.of(new ExecutionPlan.Named.Value.Parameter("n", false, true), new ExecutionPlan.Named.Value.Parameter("s", true, false),
                         new ExecutionPlan.Named.Value.Keys(1), new ExecutionPlan.Named.Value.Payload("d1")),
                 List.of(new ExecutionPlan.Region(7, 21, "", ", ", null, 0, 0, List.of(16))));
-        Sql body = new Sql("select ? = c, ?", slots, t, null, regions, null, Map.of(), List.of(), null, null, named);
+        Sql body = new Sql("select ? = c, ?", slots, t, null, regions, null, Map.of(), List.of(), null, null, named,
+                List.of());
         ExecutionPlan plan = ExecutionPlan.reading(List.of(), new ExecutionPlan.Keyed(new Sql("select k, k", List.of(), t, null),
                 List.of("key", "name"), List.of(new ExecutionPlan.Keyed.PerKey(new Column("n", "Integer", new Multiplicity(1, 1), "BIGINT",
                         null, null), 1, "n")), 0, body, ExecutionPlan.Keyed.Snapshot.NONE, null));
@@ -224,7 +239,7 @@ class PlanJsonTest {
         assertTrue(!PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select ?", List.of(slots.get(1)), t, null)))).contains("named"));
         assertThrows(IllegalArgumentException.class, () -> new Sql("select 1", List.of(), t, null, List.of(), null, Map.of(),
-                List.of(), null, null, named));
+                List.of(), null, null, named, List.of()));
     }
 
     /** The settings a target's database must have (the C checkpoint's SHOULD-FIX 3, 2026-11-12: H2's MODE and null

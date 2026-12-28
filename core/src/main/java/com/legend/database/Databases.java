@@ -143,7 +143,8 @@ public final class Databases {
                 aSources != null
                         ? "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType() + "' with a "
                                 + aSources + " specification: a " + aSources + " specification is a 'type: "
-                                + aSources + "' connection's (" + (aSources.equals("Iceberg") ? "a catalog of tables"
+                                + aSources + "' connection's ("
+                                + (s instanceof com.legend.model.ConnectionSpecification.Iceberg ? "a catalog of tables"
                                         : "where an ingest's rows come from") + "; no query runs on it)"
                         : "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType()
                                 + "' with another kind's specification: a 'type: " + c.databaseType()

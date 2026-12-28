@@ -2418,7 +2418,7 @@ junit_test(
 )
 
 # The same loading tests with their tables in a catalog of Iceberg tables. By hand until the build starts the catalog
-# itself: a Polaris at http://127.0.0.1:8181 (or -Dlite.polaris), and DuckDB's iceberg, avro and httpfs extensions in HOME.
+# itself: a Polaris at http://127.0.0.1:8181, and DuckDB's iceberg, avro and httpfs extensions in HOME.
 junit_test(
     name = "history_loads_iceberg_test",
     tags = ["manual"],

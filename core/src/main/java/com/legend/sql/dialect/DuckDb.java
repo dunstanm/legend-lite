@@ -29,6 +29,11 @@ public class DuckDb extends AnsiSqlRenderer {
         return "DuckDB";
     }
 
+    /** The variable of a connection that keeps the {@code n}th answer asked before a statement. */
+    static String asked(long n) {
+        return "lite_asked_" + n;
+    }
+
     /**
      * An outer join's ON without the IS NOT NULL tests a comparison beside them already makes (2026-10-17, the IQ
      * island's TPC-H corpus lane): DuckDB plans a LEFT JOIN whose ON tests a preserved column IS NOT NULL as a nested
@@ -729,6 +734,8 @@ public class DuckDb extends AnsiSqlRenderer {
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
             case CURRENT_USER_FN -> writer.append("current_user");
+            case ASKED_BEFORE -> writer.append("CAST(getvariable('" + asked(((SqlExpr.IntLit) c.args().getFirst()).value())
+                    + "') AS BIGINT)");
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL -> nullSafe(writer, c);
             // its own list equality (item 3's S4: probed on 1.5.6 to agree with the portable form)
             case SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameLists(writer, c, "list_sort");

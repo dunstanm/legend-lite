@@ -48,6 +48,13 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return null;
     }
 
+    /** The statement that asks {@code number} ahead of a question, whose statement reads the answer as the {@code n}th it
+     *  asked ({@link com.legend.sql.SqlFn#ASKED_BEFORE}). Only for tables in a {@link #catalog}, which a statement looks up
+     *  one by one as it comes to each: elsewhere one statement reads them all as they are at one moment. */
+    public String asking(int n, com.legend.sql.SqlQuery number) {
+        throw new IllegalStateException("one statement reads every table as it is at one moment here");
+    }
+
     /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
      *  stands after its last. */
     public record Trim(boolean leading, boolean trailing) {
