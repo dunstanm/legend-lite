@@ -1165,7 +1165,8 @@ copy_to_directory(
     replace_prefixes = _DUCKDB_FOLDER,
     root_paths = ["python"],
     target_compatible_with = _DUCKDB_CARRIED_COMPATIBLE,
-    visibility = ["//datacube:__pkg__"],
+    # and core's loading tests on Iceberg tables
+    visibility = ["//core:__pkg__", "//datacube:__pkg__"],
 )
 
 # DataCube's headless bundle (docs/DATACUBE_HEADLESS_PYTHON_DESIGN_2026_10_11.md, step 4), beside the package where

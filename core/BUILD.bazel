@@ -2419,15 +2419,17 @@ junit_test(
     visibility = ["//gates:__pkg__"],
 )
 
-# The same loading tests with their tables in a catalog of Iceberg tables. By hand until the build starts the catalog
-# itself: a Polaris at http://127.0.0.1:8181, and DuckDB's iceberg, avro and httpfs extensions in HOME.
+# The same loading tests with their tables in a catalog of Iceberg tables, a Polaris each part starts for itself
+# (//testing EmbeddedPolaris). On Linux x86-64 alone: they have been run on no other platform. Manual, since Polaris is a
+# download of 425 MB, in the PR lane //gates:servers with the other embedded servers.
 junit_test(
     name = "history_loads_iceberg_test",
-    tags = ["manual"],
-    memory_mb = 768,
-    # five parts, each a program of its own: in three, the slowest comes near a medium test's 300 s on a slow machine
-    shard_count = 5,
-    size = "medium",
+    # no network but its own: DuckDB downloads an extension it is not given, and no test would say so
+    tags = ["block-network", "manual"],
+    # the catalog's server has 512 MB of its own
+    memory_mb = 1536,
+    # each part a program of its own; a load is a dozen questions to the catalog, so a hundred of them take a minute or two
+    shard_count = 8,
     srcs = [
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
@@ -2441,8 +2443,19 @@ junit_test(
         "src/test/java/com/legend/exec/Polaris.java",
         "src/test/java/com/legend/server/LoadIntoACatalogTest.java",
     ],
-    data = _HISTORY_LOADS_DATA,
+    data = _HISTORY_LOADS_DATA + [
+        # DuckDB's own extensions for such tables, as Python's package carries them
+        "//python:wheel_duckdb",
+        "@embedded_polaris//:polaris",
+        "@embedded_polaris//:polaris/POLARIS_ROOT",
+    ],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
     jvm_flags = [
+        # most of a case is a program starting: compiled quickly, not well
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
+        "-Dduckdb.extensions.root=$(rlocationpath //python:wheel_duckdb)",
+        "-Dembedded.polaris.root=$(rlocationpath @embedded_polaris//:polaris/POLARIS_ROOT)",
         "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
         "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,

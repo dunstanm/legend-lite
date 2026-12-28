@@ -167,6 +167,11 @@ use_repo(embedded_mysql, "embedded_mysql")
 embedded_trino = use_extension("//tools/trino:extensions.bzl", "embedded_trino")
 use_repo(embedded_trino, "embedded_trino")
 
+# THE CATALOG the Iceberg loading tests keep their tables in (tools/polaris/polaris.bzl): Apache Polaris's pinned server
+# tarball, trimmed by Bazel to the server -- no Docker -- in @embedded_polaris (every platform: the server is Java).
+embedded_polaris = use_extension("//tools/polaris:extensions.bzl", "embedded_polaris")
+use_repo(embedded_polaris, "embedded_polaris")
+
 # THE DEEPHAVEN the Deephaven tests run on (tools/deephaven/deephaven.bzl): Deephaven Community's pinned server tarball,
 # trimmed by Bazel to its jars and JVM options -- no Docker -- in @embedded_deephaven (every platform: the server is
 # Java). A test input only, under the Deephaven Community License: nothing the build ships carries it.

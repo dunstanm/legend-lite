@@ -4,29 +4,43 @@
 package com.legend.exec;
 
 import com.legend.json.Json;
+import com.legend.testing.EmbeddedPolaris;
+import com.legend.testing.Runfile;
 
 import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
-/** A Polaris of this machine's own, whose catalogs keep their tables in folders of it. */
+/** This test program's own Polaris, whose catalogs keep their tables in folders of the test's. */
 public final class Polaris {
 
-    /** Who signs in to it: a server of this test's own, gone when it ends. */
-    public static final String ID = "root";
-    public static final String SECRET = "localonly";
+    /** Who signs in to it. */
+    public static final String ID = EmbeddedPolaris.ID;
+    public static final String SECRET = EmbeddedPolaris.SECRET;
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
+
+    static {
+        // DuckDB looks for its extensions in the home of whoever runs it, which is a test's own folder
+        try {
+            Path duckDb = Files.createDirectories(Path.of(System.getenv("TEST_TMPDIR"), ".duckdb"));
+            Files.createSymbolicLink(duckDb.resolve("extensions"), Runfile.property("duckdb.extensions.root"));
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+    }
 
     private Polaris() {
     }
 
     private static String at() {
-        return "http://127.0.0.1:8181/api";
+        return EmbeddedPolaris.shared().api();
     }
 
     /** The address of its catalogs. */
