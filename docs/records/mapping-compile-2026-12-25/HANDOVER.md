@@ -4,13 +4,43 @@ For a session that takes this work over with none of its conversation. The plan 
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 2 has
 landed and nothing here is news any more.
 
-## The latest: the switch landed; model joins next (2026-12-28)
+## The latest: a model join is to be written as any other Pure is (2026-12-28)
 
-**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741 and **742, the
-switch** (items 2.2 to 2.7), are on `main` (`823b55c04e`, its CI green). A mapping's functions are written and typed in
-one walk, through the compiler's own type-checker.
+**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741, **742, the switch**
+(items 2.2 to 2.7) and **743, model joins** (item 2.9) are on `main` (`8cea8549f7`).
 
-**Model joins: pull request 743** (item 2.9, branch `claude/model-join-sets-by-class-17984820034400`, this page with it).
+**The user asked why a model join is any different** from a constraint, a derived property, a user's function or any other
+Pure. In Pure it is not. A constraint is typed once, over its class, and the query side swaps each property for the
+column its set maps it to (`Substitution`). Lite alone writes a model join in the form of a table join: a function over
+two *rows*, its properties swapped for columns while the model compiles. That is why it was typed twice, and the columns
+come from one set of each class, whichever set a query then joins.
+
+**So `main` answers wrongly, and did before 743** (the models are in the kit, `mj/class-form`):
+
+| The mapping | What `main` does |
+|---|---|
+| A class mapped as a union of tables whose key columns have different names, at either end | the key of every set but the first is `CAST(NULL AS ...)`: their rows never join, and nothing says so. Table joins are right |
+| A class mapped twice, its root set second | refused: "relation has no column" |
+| A class mapped by its root set and by a relation function | the join names a column its table does not have |
+
+**Tried, not built:** the condition written over the two classes, by the form a cross-store association of Pure sets
+takes already (`XStorePureEnds.linked`; the query side's half is `AssociationJoins.propertyCondToColumns`). 13 of the 14
+usual forms give the same SQL. Of 1,049 queries over 900 random mappings 779 are the same; the other 270 name a wrong
+column on `main` and are right, and 81 that `main` refuses work. The time of an edit is level with 743's.
+
+**What building it takes, on the user's word:**
+
+1. `MappingNormalizer.synthModelJoin` writes that form (the kit's patch is ten lines). It is typed once, over the classes.
+2. A property of the mapping's own (`+key`) gets its declared type there. `legacyLocalProperty` is typed `Any`, so `<`
+   over one is refused (the kit's form `g1`).
+3. What then goes: the typing in `ModelJoinChecks` (the pairing of its parameters stays), `ConditionReads`,
+   `BodyBuilder.condition`, the programs of `M2mTypings.modelJoins`, and the refusal of a model join to a Pure set.
+4. A condition that reads through another association (`ModelJoinNesting`): not compared yet.
+5. Two places of the query side do less for this form: `associationParentSide` answers nothing, and an association that
+   maps some of a union's sets alone is refused.
+6. A cross-store line between sets of rows (`synthXStore`) has the form model joins have now. Not checked for the fault.
+
+**What 743 did** (item 2.9).
 The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it
 correctly without the double pass". The two large models hold two between them, so stress models were made (the kit's
 `joins`). Three faults, all fixed there:
@@ -25,7 +55,7 @@ correctly without the double pass". The two large models hold two between them, 
    answer for: a comparison by order, or a call, over a column of another type or multiplicity than its property's; a
    property of a property; a lambda; an enumeration's value.
 
-Its numbers are in its description. **Its merge needs the user's own go**: no earlier go covers it.
+Its numbers are in its description.
 
 **Next to it, found and not started:**
 
