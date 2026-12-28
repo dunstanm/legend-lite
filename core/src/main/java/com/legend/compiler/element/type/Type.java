@@ -740,6 +740,11 @@ public sealed interface Type permits
             return ((Columns) columns).named(name);
         }
 
+        /** This row with {@code added} after its columns, whose name none of them may have. */
+        public RelationType with(Column added) {
+            return new RelationType(((Columns) columns).and(added), dynamicColumns);
+        }
+
         @Override
         public String typeName() {
             return "("

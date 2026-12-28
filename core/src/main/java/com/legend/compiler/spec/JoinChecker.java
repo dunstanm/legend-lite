@@ -417,55 +417,28 @@ final class JoinChecker {
                     "join expects (rel1, rel2, JoinKind, {t,v|cond} [, 'prefix']) — or"
                             + " the pipeline slot form (rel, ~alias: <table>, {s,t|cond})");
         }
-        LambdaFunction target = cs.function1();
-        return slotOf(t, cs.name(), cs.alias(),
-                () -> t.synth(af.parameters().get(0), env),
-                (against, b) -> t.typeLambda(target, against, b, env),
-                (against, b) -> t.typeLambda(condLam, against, b, env));
+        TypedSpec rows = t.synth(af.parameters().get(0), env);
+        return beside(rows, cs.name(), cs.alias(), t.answerOf(cs.function1(), env),
+                (left, right) -> t.condition(condLam, env, left, right));
     }
 
     /**
-     * The slot join over its parts: the rows joined from, the slot {@code slot} that holds one row of
-     * {@code targetOf}, and the condition over a row of each. {@code frame}: the name of the derived table a
-     * view-backed step reads.
+     * {@code rows} with the row of {@code joined} each meets beside them, under the name {@code slot}: both rows' types
+     * are known, so the condition's and the answer's are. {@code frame}: the name of the derived table a view-backed
+     * step reads.
      */
-    static TypedSpec slotOf(Typer t, String slot, @com.legend.base.Nullable String frame,
-            Part.Value rows, Part.Function targetOf, Part.Function condition) {
-        // the slot overload is lite-INTERNAL vocabulary (not in the
-        // user bare-name namespace) — resolve by exact identity
-        TypedFunction sig = t.model().findFunction(com.legend.builtin.Pure.Lite.JOIN_SLOT).stream()
-                .filter(c -> c.parameters().size() == 3)
-                .findFirst()
-                .orElseThrow(() -> new TypeInferenceException(
-                        "no 3-argument (slot) join overload is registered"));
-        Bindings b = new Bindings();
-        TypedSpec source = rows.typed();
-        t.kernel().unify(sig.parameters().get(0).type(), source.info().type(), b);
-        t.kernel().unifyMult(sig.parameters().get(0).multiplicity(),
-                source.info().multiplicity(), source.info().type(), b);
+    static TypedSpec beside(TypedSpec rows, String slot, @com.legend.base.Nullable String frame, TypedSpec joined,
+            Overloads.On on) {
+        Type.RelationType row = InferenceKernel.rowOf(rows);
+        Type.RelationType other = InferenceKernel.rowOf(joined);
+        TypedLambda condition = on.over(row, other);
+        return new TypedJoinSlot(rows, slot, joined, condition, frame, slotted(row, slot, other));
+    }
 
-        // The slot thunk {->Relation<T>[1]} — typing it binds T to the target row.
-        Type.GenericType slotParam = (Type.GenericType) sig.parameters().get(1).type();
-        TypedLambda thunk = (TypedLambda) targetOf.typed(slotParam.arguments().get(0), b);
-        Type targetRow = thunk.functionType().result().type();
-        Type.RelationType targetSchema = Type.relationSchema(targetRow);
-        if (targetSchema == null) {
-            throw new TypeInferenceException(
-                    "join slot target must be a relation (a table reference), got "
-                            + targetRow.typeName());
-        }
-        // Z = (alias : TargetROW[1]) — the joined sub-row column IS one
-        // row of the target: the bare schema struct (Row-vs-Relation —
-        // the navigate slot's reads are per-row BY TYPE).
-        String zVar = ((Type.TypeVar) slotParam.arguments().get(1)).name();
-        b.bindType(zVar, new Type.RelationType(List.of(
-                new Type.Column(slot, targetSchema,
-                        Multiplicity.Bounded.ONE))));
-        TypedLambda cond = (TypedLambda) condition.typed(sig.parameters().get(2).type(), b);
-
-        ExprType out = t.kernel().resolveOutput(sig.returnType(), sig.returnMultiplicity(), b);
-        return new TypedJoinSlot(source, slot, thunk.body().get(0), cond,
-                frame, out);
+    /** The rows of {@code row} with the slot {@code slot}, which holds one {@code held}. */
+    static ExprType slotted(Type.RelationType row, String slot, Type held) {
+        return new ExprType(Type.relation(InferenceKernel.beside(row,
+                new Type.Column(slot, held, Multiplicity.Bounded.ONE))), Multiplicity.Bounded.ONE);
     }
 
     private static TypedSpec withPrefix(Typer t, AppliedFunction af, Env env) {

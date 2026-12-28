@@ -737,7 +737,27 @@ final class Overloads {
 
     /** The generic check of a call a set's node makes of {@code function}, over arguments typed already. */
     Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
-        return checkGenericTyped(function, false, candidatesOf(function, referents), args, null);
+        List<TypedFunction> candidates = candidatesOf(function, referents);
+        return candidates.size() == 1 && takesAnything(candidates.get(0), args.size())
+                ? application(new InferenceKernel.Resolution(candidates.get(0),
+                        new ExprType(candidates.get(0).returnType(), candidates.get(0).returnMultiplicity())), args)
+                : checkGenericTyped(function, false, candidates, args, null);
+    }
+
+    /** Whether {@code function} takes any {@code arity} arguments and answers one type whatever they are: a comparison,
+     *  a count. No argument chooses it or solves anything of it. */
+    private static boolean takesAnything(TypedFunction function, int arity) {
+        if (function.parameters().size() != arity || !(function.returnType() instanceof Type.Primitive)
+                || !(function.returnMultiplicity() instanceof Multiplicity.Bounded)) {
+            return false;
+        }
+        for (var parameter : function.parameters()) {
+            if (!Multiplicity.Bounded.ZERO_MANY.equals(parameter.multiplicity())
+                    || !com.legend.compiler.element.type.PlatformTypes.isAny(parameter.type())) {
+                return false;
+            }
+        }
+        return true;
     }
 
     /** The generic check of a call of {@code function}, one of {@code candidates}, over arguments typed already:
@@ -795,12 +815,19 @@ final class Overloads {
     /** {@link #checkWithDeferred} of a call of {@code function} over a set's nodes ({@code raw}). */
     Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
             Env env) {
+        return checkDeferredNodes(function, referents, raw, null, env);
+    }
+
+    /** The same, the first argument typed already where {@code first} is given. */
+    Application checkDeferredNodes(String function, List<String> referents, List<com.legend.model.SetNode> raw,
+            @com.legend.base.Nullable TypedSpec first, Env env) {
         List<Part.@com.legend.base.Nullable Slot> slots = new ArrayList<>(raw.size());
         for (com.legend.model.SetNode node : raw) {
             slots.add(slotOf(node, env));
         }
         return checkSlots(function, false, candidatesOf(function, referents), slots,
-                i -> SetTyper.direct(t, raw.get(i), env), (chosen, typed, out) -> out);
+                i -> i == 0 && first != null ? first : SetTyper.direct(t, raw.get(i), env),
+                (chosen, typed, out) -> out);
     }
 
     /** Whether {@code node}, an argument of a call, is typed after the call's overload is chosen
@@ -846,7 +873,7 @@ final class Overloads {
 
     /** {@link #typeLambda} of a set's function, whose parameters state no type and whose body is one expression:
      *  typed against the function type its parameter declares. */
-    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType, Bindings b, Env env) {
+    private TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lam, Type functionParamType, Bindings b, Env env) {
         Type.FunctionType ftype = extractFunctionType(functionParamType);
         if (ftype.params().size() != lam.parameters().size()) {
             throw new TypeInferenceException("lambda has " + lam.parameters().size()
@@ -867,6 +894,52 @@ final class Overloads {
         }
         return closeLambda(ftype, names, scopeParams, new ArrayList<>(),
                 SetTyper.direct(t, lam.body().get(0), lambdaScope), b);
+    }
+
+    /** What a function may answer: anything, at most one of anything, and whether something holds. */
+    static final Type.Param VALUES = new Type.Param(new Type.TypeVar("V"), Multiplicity.Bounded.ZERO_MANY);
+    static final Type.Param AT_MOST_ONE = new Type.Param(new Type.TypeVar("V"), Multiplicity.Bounded.ZERO_ONE);
+    static final Type.Param HOLDS = one(Type.Primitive.BOOLEAN);
+
+    static Type.Param one(Type type) {
+        return new Type.Param(type, Multiplicity.Bounded.ONE);
+    }
+
+    /** A condition over a row of each of two tables, typed once both rows' types are known. */
+    interface On {
+        TypedLambda over(Type.RelationType left, Type.RelationType right);
+    }
+
+    /** {@code lam}, a condition over a row of each of {@code rows}, in their order. */
+    TypedLambda condition(LambdaFunction lam, Env env, Type.RelationType... rows) {
+        return (TypedLambda) typeLambda(lam, new Type.FunctionType(
+                java.util.Arrays.stream(rows).map(Overloads::one).toList(), HOLDS), new Bindings(), env);
+    }
+
+    /** What {@code thunk}, a function of nothing, answers. */
+    TypedSpec answerOf(LambdaFunction thunk, Env env) {
+        TypedLambda typed = (TypedLambda) typeLambda(thunk, new Type.FunctionType(List.of(), VALUES), new Bindings(),
+                env);
+        return typed.body().get(typed.body().size() - 1);
+    }
+
+    /** {@code lam}, a set's function whose {@code parameters}' types are known, so that there is nothing to solve: its
+     *  value is held to {@code answer}. */
+    TypedLambda functionNode(com.legend.model.SetNode.Lambda lam, Env env, Type.Param answer,
+            Type.Param... parameters) {
+        if (lam.parameters().size() != parameters.length || lam.body().size() != 1) {
+            throw new IllegalStateException("a function of a set over " + parameters.length + " value(s) states "
+                    + lam.parameters().size() + " parameter(s) and " + lam.body().size() + " expression(s)");
+        }
+        Env scope = env;
+        List<String> names = new ArrayList<>(parameters.length);
+        for (int i = 0; i < parameters.length; i++) {
+            String name = lam.parameters().get(i).name();
+            names.add(name);
+            scope = scope.with(name, new ExprType(parameters[i].type(), parameters[i].multiplicity()));
+        }
+        return closeLambda(new Type.FunctionType(List.of(), answer), names, List.of(parameters), new ArrayList<>(1),
+                SetTyper.direct(t, lam.body().get(0), scope), new Bindings());
     }
 
     /** Parameter {@code i} of a function typed against {@code ftype}, as {@code b} has solved it. */
@@ -1553,8 +1626,6 @@ final class Overloads {
 
         List<TypedFuncCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
-        // the names so far, looked up rather than scanned (2026-10-15, the IQ island's census scale suite: a
-        // 4 MB report's ~[…] of thousands of columns spent most of its compile in the scan, quadratic in its width)
         java.util.Set<String> seen = new java.util.HashSet<>();
         for (Part.Column cs : specs) {
             Part.Function first = cs.first();
@@ -1562,9 +1633,7 @@ final class Overloads {
                 throw new TypeInferenceException(
                         "~" + cs.name() + " needs a mapping expression (alias:x|…) here");
             }
-            if (!seen.add(cs.name())) {
-                throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
-            }
+            requireOnce(seen, cs.name());
             TypedLambda lam = (TypedLambda) first.typed(f, b);
             Type.Param result = lam.functionType().result();
             cols.add(new TypedFuncCol(cs.name(), lam));
@@ -1580,6 +1649,14 @@ final class Overloads {
         return array
                 ? new TypedFuncColSpecArray(cols, ExprType.one(solved))
                 : new TypedFuncColSpec(cols.get(0), ExprType.one(solved));
+    }
+
+    /** The column {@code name} of a list of columns, {@code seen} those before it: a list names each once. A lookup,
+     *  since a list can be thousands of columns wide. */
+    static void requireOnce(java.util.Set<String> seen, String name) {
+        if (!seen.add(name)) {
+            throw new SchemaInvariantException("duplicate column '" + name + "' in ~[…]");
+        }
     }
 
     /** The columns of a column specification written as Pure, each function typed as the Pure it is. */
@@ -1615,6 +1692,7 @@ final class Overloads {
 
         List<TypedAggCol> cols = new ArrayList<>(specs.size());
         List<Type.Column> schema = new ArrayList<>(specs.size());
+        java.util.Set<String> seen = new java.util.HashSet<>();
         for (Part.Column cs : specs) {
             Part.Function first = cs.first();
             Part.Function second = cs.second();
@@ -1622,9 +1700,7 @@ final class Overloads {
                 throw new TypeInferenceException("~" + cs.name()
                         + " needs a map and a reduce expression (alias:x|…:y|…) here");
             }
-            if (schema.stream().anyMatch(c -> c.name().equals(cs.name()))) {
-                throw new SchemaInvariantException("duplicate column '" + cs.name() + "' in ~[…]");
-            }
+            requireOnce(seen, cs.name());
             Bindings local = b.copy();   // K/V are per-column (see javadoc)
             TypedLambda map = (TypedLambda) first.typed(mapF, local);
             TypedLambda reduce = (TypedLambda) second.typed(reduceF, local);

@@ -1460,7 +1460,6 @@
     "//datacube:deephaven_feed_test",
     "//datacube:deephaven_flat_test",
     "//datacube:deephaven_market_test",
-    "//datacube:deephaven_test",
     "//datacube:deephaven_views_test"
    ],
    "est_s": null,
@@ -1486,7 +1485,8 @@
    "noc": false,
    "targets": [
     "//datacube:deephaven_board_test",
-    "//datacube:deephaven_cube_test"
+    "//datacube:deephaven_cube_test",
+    "//datacube:deephaven_test"
    ],
    "est_s": null,
    "waits_for": [

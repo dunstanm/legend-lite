@@ -104,8 +104,8 @@ final class Typer {
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
      *  sources of the legacy TDS calls being typed, as their forms typed them first ({@link #typingOnce}). */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
-    private final java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> pretypedNodes =
-            new java.util.IdentityHashMap<>();
+    /** What the sets being typed take of their parents' functions, the one being typed last on top. */
+    private final java.util.ArrayDeque<ExtendedSet.Parts> parts = new java.util.ArrayDeque<>();
     /** The sources of the legacy TDS calls being typed that their forms have not met yet ({@link #typingOnce}), each to
      *  the call's table of them. */
     private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
@@ -2381,15 +2381,31 @@ final class Typer {
                 List.of(ta.args().get(0)), out);
     }
 
-    /** {@link Overloads#typeLambdaNode}. */
-    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lambda, Type functionParamType, Bindings b, Env env) {
-        return overloads.typeLambdaNode(lambda, functionParamType, b, env);
+    /** {@link Overloads#condition}. */
+    TypedLambda condition(LambdaFunction lambda, Env env, Type.RelationType... rows) {
+        return overloads.condition(lambda, env, rows);
+    }
+
+    /** {@link Overloads#answerOf}. */
+    TypedSpec answerOf(LambdaFunction thunk, Env env) {
+        return overloads.answerOf(thunk, env);
+    }
+
+    /** {@link Overloads#functionNode}. */
+    TypedLambda functionNode(com.legend.model.SetNode.Lambda lambda, Env env, Type.Param answer,
+            Type.Param... parameters) {
+        return overloads.functionNode(lambda, env, answer, parameters);
     }
 
     /** {@link Overloads#checkDeferredNodes}. */
     Application checkDeferredNodes(String function, List<String> referents,
             List<com.legend.model.SetNode> parameters, Env env) {
         return overloads.checkDeferredNodes(function, referents, parameters, env);
+    }
+
+    Application checkDeferredNodes(String function, List<String> referents,
+            List<com.legend.model.SetNode> parameters, TypedSpec first, Env env) {
+        return overloads.checkDeferredNodes(function, referents, parameters, first, env);
     }
 
     /** {@link Overloads#applied(Application, Env)}. */
@@ -2407,27 +2423,26 @@ final class Typer {
         return overloads.checkGenericTyped(function, referents, args);
     }
 
-    /** The typing a set's node stands typed with ({@link #withPretypedNodes}); null for a node typed here. */
+    /** The typing a set's node stands typed with ({@link #withParts}); null for a node typed here. */
     @com.legend.base.Nullable TypedSpec pretypedNode(com.legend.model.SetNode node) {
-        return pretypedNodes.isEmpty() ? null : pretypedNodes.get(node);
+        ExtendedSet.Parts taken = parts.peek();
+        return taken == null ? null : taken.nodes().get(node);
     }
 
-    /** While {@code body} runs, each of {@code typed}'s set nodes types as it was typed: a set's parts that are its
-     *  parent's ({@link ExtendedSet}). */
-    <R> R withPretypedNodes(java.util.Map<com.legend.model.SetNode, TypedSpec> typed,
-            java.util.function.Supplier<R> body) {
-        java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> before = new java.util.IdentityHashMap<>();
-        typed.forEach((node, typing) -> before.put(node, pretypedNodes.put(node, typing)));
+    /** What {@code set} takes of its parent's function ({@link #withParts}); null where it takes nothing. */
+    ExtendedSet.@com.legend.base.Nullable Parts partsOf(com.legend.model.SetBody set) {
+        ExtendedSet.Parts taken = parts.peek();
+        return taken != null && taken.child() == set ? taken : null;
+    }
+
+    /** While {@code body} runs, which types a set's function, what the set takes of its parent's stands as the parent's
+     *  function typed it ({@link ExtendedSet}). */
+    <R> R withParts(ExtendedSet.Parts taken, java.util.function.Supplier<R> body) {
+        parts.push(taken);
         try {
             return body.get();
         } finally {
-            before.forEach((node, was) -> {
-                if (was == null) {
-                    pretypedNodes.remove(node);
-                } else {
-                    pretypedNodes.put(node, was);
-                }
-            });
+            parts.pop();
         }
     }
 

@@ -763,11 +763,11 @@ test_suite(
 # (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit) the cube's and the board's tests,
 # their base checks passing on the session's counts (phase 5's second unit), out of //gates:heavy, which keeps the
 # benches and hand tools. Every pull request runs them, in a job of their own beside the others (tools/ci/shards.py
-# WHOLE_LANES), the desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test), and the cube and the
-# board in a third, a part of their own, where each runs alone, one after the other (Bazel's "exclusive", as datacube's
-# timed browser test does: each judges budgets of time on screen): the user, 2026-12-18, of the trial nights first
-# planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no
-# piece of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS,
+# WHOLE_LANES), the desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test), and the cube, the
+# board and the browser's own test in a third, a part of their own, where each runs alone, one after the other (Bazel's
+# "exclusive", as datacube's timed browser test does: each judges budgets of time on screen): the user, 2026-12-18, of
+# the trial nights first planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads
+# no piece of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS,
 # which says why) and its jobs are analysed as the product is, with the C toolchain, so their tests read core from the
 # cache, and the browser's tests the WebAssembly planner, a piece of the stage they need the product job for (with
 # --config=no-c the job compiled the planner again: two of its five minutes, measured 2026-12-18). The tests' own code

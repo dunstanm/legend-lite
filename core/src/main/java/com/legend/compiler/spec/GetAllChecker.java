@@ -26,6 +26,15 @@ final class GetAllChecker {
         return of(t.checkGeneric(resolveClassRef(af, env), env));
     }
 
+    /** Every instance of the class {@code path}; null where it names no class. */
+    static @com.legend.base.Nullable TypedSpec extent(Typer t, String path) {
+        var named = t.model().findClass(path).orElse(null);
+        return named == null ? null : new TypedGetAll(named.qualifiedName(), java.util.List.of(), false, false,
+                new com.legend.compiler.element.type.ExprType(
+                        new com.legend.compiler.element.type.Type.ClassType(named.qualifiedName()),
+                        com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY), null);
+    }
+
     /** The instances of a class, {@code getAll} applied as {@code a}. */
     static TypedSpec of(Application a) {
         if (a.args().isEmpty() || !(a.args().get(0) instanceof TypedPackageableRef ref)) {

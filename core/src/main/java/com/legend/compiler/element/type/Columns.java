@@ -3,6 +3,7 @@
 package com.legend.compiler.element.type;
 
 import java.util.AbstractList;
+import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,14 +21,17 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
     private static final int FEW = 16;
 
     private final Type.Column[] columns;
+    /** The first {@link #indexed} columns by their names; null where none are. The others, few, are compared. */
     private final @com.legend.base.Nullable Map<String, Type.Column> byName;
+    private final int indexed;
     private final @com.legend.base.Nullable String repeated;
     private final boolean namesVariable;
 
-    private Columns(Type.Column[] columns, @com.legend.base.Nullable Map<String, Type.Column> byName,
+    private Columns(Type.Column[] columns, @com.legend.base.Nullable Map<String, Type.Column> byName, int indexed,
             @com.legend.base.Nullable String repeated, boolean namesVariable) {
         this.columns = columns;
         this.byName = byName;
+        this.indexed = indexed;
         this.repeated = repeated;
         this.namesVariable = namesVariable;
     }
@@ -54,7 +58,7 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
                     }
                 }
             }
-            return new Columns(own, null, repeated, namesVariable);
+            return new Columns(own, null, 0, repeated, namesVariable);
         }
         Map<String, Type.Column> byName = new HashMap<>(n * 4 / 3 + 1);
         for (Type.Column c : own) {
@@ -62,7 +66,20 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
                 repeated = c.name();
             }
         }
-        return new Columns(own, byName, repeated, namesVariable);
+        return new Columns(own, byName, n, repeated, namesVariable);
+    }
+
+    /** These and {@code added} after them: what is known of these is kept, not found again. */
+    Columns and(Type.Column added) {
+        int n = columns.length;
+        Type.Column[] own = Arrays.copyOf(columns, n + 1);
+        own[n] = added;
+        if (n + 1 - indexed > FEW) {
+            return of(Arrays.asList(own));
+        }
+        return new Columns(own, byName, indexed,
+                repeated != null ? repeated : named(added.name()) != null ? added.name() : null,
+                namesVariable || added.type().namesVariable());
     }
 
     /** The name of the first column, in order, that an earlier column already has; null when every name differs. */
@@ -77,15 +94,13 @@ final class Columns extends AbstractList<Type.Column> implements RandomAccess {
 
     /** The column of exactly this name, or null. */
     Type.@com.legend.base.Nullable Column named(String name) {
-        if (byName != null) {
-            return byName.get(name);
-        }
-        for (Type.Column c : columns) {
-            if (c.name().equals(name)) {
-                return c;
+        Type.Column found = byName == null ? null : byName.get(name);
+        for (int i = indexed; found == null && i < columns.length; i++) {
+            if (columns[i].name().equals(name)) {
+                found = columns[i];
             }
         }
-        return null;
+        return found;
     }
 
     @Override

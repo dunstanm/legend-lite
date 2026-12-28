@@ -20,7 +20,6 @@ import com.legend.model.SetBody;
 import com.legend.model.SetNode;
 import com.legend.model.SynthHat;
 
-import java.util.HashMap;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
@@ -34,7 +33,7 @@ import java.util.Map;
  * the same value for each inherited property. Those parts type the same in both functions, since a part's typing
  * follows from its code and the type of the row it reads. {@link #shared} finds them by comparing the two sets'
  * records ({@link SetBody}), and the type-checker types the child's function with each standing as the parent's function
- * typed it ({@code Typer.withPretyped}). Everything else of the child's function is typed as any function's is: its
+ * typed it ({@code Typer.withParts}). Everything else of the child's function is typed as any function's is: its
  * filter, its own lines, and its construction against its own class. A child that maps rows of another type than
  * its parent's (a grouping of its own) takes nothing: it is typed whole.
  *
@@ -78,44 +77,94 @@ final class ExtendedSet {
     }
 
     /**
-     * The nodes of {@code c}, the child's record, that its parent's holds too, each to the parent's typing of it
-     * ({@code typedParent}) with identities of the child's own: the parent's rows, where the child reads them, or
-     * reads rows it makes of them; and the value of each property both write alike. A value is the child's only where
-     * the child maps rows of the parent's type, which {@link #sameRows} tells once the child is typed. Empty where
-     * the parent's function is not held as a set's record.
+     * What a child takes of its parent's typed function, with identities of its own.
+     *
+     * @param child the child's record
+     * @param nodes the child's nodes that the parent's record holds too, each to the parent's typing of it: the
+     *              parent's rows, where the child reads them or reads rows it makes of them; and the value of a
+     *              property both write alike, where the two classes declare the property apart
+     * @param lines at the place of each of the child's lines, the parent's value where both write the line alike and
+     *              it sets the same property: the parent's construction holds the value to it already. Null elsewhere
      */
-    static Map<SetNode, TypedSpec> shared(SetBody c, TypedFunction parent,
-            CompiledFunction typedParent) {
+    record Parts(SetBody child, Map<SetNode, TypedSpec> nodes, TypedSpec[] lines) {
+
+        /** The parent's value that stands at line {@code at} of the child's; null for a line typed here. */
+        @com.legend.base.Nullable TypedSpec line(int at) {
+            return lines[at];
+        }
+    }
+
+    /**
+     * What {@code c}, the child's record, takes of its parent's typed function ({@code typedParent}). A value is the
+     * child's only where the child maps rows of the parent's type, which {@link #sameRows} tells once the child is
+     * typed. Null where the parent's function is not held as a set's record, or nothing of it is the child's.
+     */
+    static @com.legend.base.Nullable Parts shared(SetBody c, TypedFunction parent, CompiledFunction typedParent,
+            ModelContext ctx) {
         if (!(parent.body().orElse(null) instanceof SetBody p) || !c.row().equals(p.row())
                 || typedParent.body().size() != 1 || !(typedParent.body().get(0) instanceof TypedMap map)
                 || map.mapper().body().size() != 1
                 || !(map.mapper().body().get(0) instanceof TypedNewInstance made)) {
-            return Map.of();
+            return null;
         }
         Own own = new Own();
-        Map<SetNode, TypedSpec> shared = new IdentityHashMap<>();
+        Map<SetNode, TypedSpec> nodes = new IdentityHashMap<>();
         // the child's rows are its parent's, or steps of its own over them: each step's source is its first argument
         SetNode rows = c.rows();
         while (rows != null && !rows.equals(p.rows())) {
             rows = rows instanceof SetNode.Call step && !step.parameters().isEmpty()
                     ? step.parameters().get(0) : null;
         }
-        if (rows != null) {
-            own.to(shared, rows, map.source());
+        TypedSpec taken = rows == null ? null : own.taken(rows, map.source());
+        if (taken != null) {
+            nodes.put(rows, taken);
         }
-        Map<String, SetBody.Line> parentLines = new HashMap<>();
-        for (SetBody.Line line : p.lines()) {
-            parentLines.put(line.property(), line);
-        }
-        for (SetBody.Line line : c.lines()) {
-            SetBody.Line parentLine = parentLines.get(line.property());
-            TypedSpec value = made.properties().get(line.property());
-            if (parentLine != null && value != null && line.local() == parentLine.local()
-                    && line.value().equals(parentLine.value())) {
-                own.to(shared, line.value(), value);
+        boolean oneClass = c.classFqn().equals(p.classFqn());
+        TypedSpec[] lines = new TypedSpec[c.lines().size()];
+        boolean any = false;
+        int next = 0;
+        for (int i = 0; i < lines.length; i++) {
+            SetBody.Line line = c.lines().get(i);
+            int at = placeOf(p.lines(), line.property(), next);
+            if (at < 0) {
+                continue;
+            }
+            next = at + 1;
+            SetBody.Line parentLine = p.lines().get(at);
+            // a property the parent sets twice is refused there, and a refusal is not taken
+            TypedSpec value = line.local() != parentLine.local() || !line.value().equals(parentLine.value()) ? null
+                    : made.properties().get(line.property());
+            taken = value == null ? null : own.taken(line.value(), value);
+            if (taken == null) {
+                continue;
+            }
+            if (oneClass || line.local() || sameProperty(ctx, line.property(), c.classFqn(), p.classFqn())) {
+                lines[i] = taken;
+                any = true;
+            } else {
+                nodes.put(line.value(), taken);
             }
         }
-        return shared;
+        return any || !nodes.isEmpty() ? new Parts(c, nodes, lines) : null;
+    }
+
+    /** Where {@code lines} has its line for {@code property}, looked for from {@code from} on and then before it: a
+     *  child writes its parent's lines in their order. -1 where there is none. */
+    private static int placeOf(List<SetBody.Line> lines, String property, int from) {
+        int n = lines.size();
+        for (int k = 0; k < n; k++) {
+            int at = from + k < n ? from + k : from + k - n;
+            if (lines.get(at).property().equals(property)) {
+                return at;
+            }
+        }
+        return -1;
+    }
+
+    /** Whether {@code name} is one property of both classes. */
+    private static boolean sameProperty(ModelContext ctx, String name, String child, String parent) {
+        com.legend.compiler.element.Property declared = ctx.findProperty(child, name).orElse(null);
+        return declared != null && declared == ctx.findProperty(parent, name).orElse(null);
     }
 
     /** Whether {@code typed}, the child's function typed with its parent's parts, maps rows of the type its parent's
@@ -141,11 +190,16 @@ final class ExtendedSet {
     private static final class Own {
         private final Map<Object, Object> identities = new IdentityHashMap<>();
 
-        /** {@code shared} with {@code written} standing as {@code typed}, where the part can be the child's. */
-        void to(Map<SetNode, TypedSpec> shared, SetNode written, TypedSpec typed) {
-            if (!refused(typed)) {
-                shared.put(written, of(typed));
-            }
+        /** {@code typed}, the parent's typing of {@code written}, as the child's; null where it cannot be. */
+        @com.legend.base.Nullable TypedSpec taken(SetNode written, TypedSpec typed) {
+            return typed instanceof TypedRefusal ? null : readsAColumn(written) ? typed
+                    : refused(typed) ? null : of(typed);
+        }
+
+        /** Whether {@code written} is a column of the set's row: what it types as holds no identity and no refusal. */
+        private static boolean readsAColumn(SetNode written) {
+            return written instanceof SetNode.Read read && read.receiver() instanceof SetNode.Row
+                    || written instanceof SetNode.Trusted one && readsAColumn(one.value());
         }
 
         private TypedSpec of(TypedSpec typed) {
