@@ -15,7 +15,7 @@ lite edit takes 9.4% less time on projects and 11.3% less on trading in Chromium
 legend-engine's door is level or a little faster. Model joins came after it (item 2.9, pull request 743,
 `8cea8549f7`). They are still written unlike any other Pure, and `main` answers some of them wrongly: item 2.11.
 
-**Counts: 34 done, 2 not started, 2 waiting on the user, 5 parked** (and 4.6, which comes at
+**Counts: 34 done, 1 in progress, 3 not started, 5 parked** (and 4.6, which comes at
 the end).
 
 **Part 1 is closed.** Its 17 items are done and on `main`: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633
@@ -162,8 +162,8 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | **done** `823b55c0`, pull request 742 |
 | 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **your word** (rule text) |
 | 2.9 | A model join is checked where it is typed. The user, 2026-12-28: "We want everyone to move to model joins going forward", "keep fixing it correctly without the double pass" | the search of every set for each join; the condition typed again over the classes, where the rows answer | none: the two large models hold two model joins between them | done, `8cea8549f7` |
-| 2.10 | A relation-function set's line is checked where it is typed (found 2026-12-28) | `RelationFunctionChecks.property`'s typing of each line apart from the set's function | 6 to 7% at 600 such classes | not started: **your word** |
-| 2.11 | A model join and a cross-store line are written over their two classes, as any other Pure is (found 2026-12-28; HANDOVER.md, "The latest") | the condition over rows; the check's own typing; three wrong answers of `main`'s | level in time; right answers | tried, not started: **your word** |
+| 2.10 | A relation-function set's line is checked where it is typed (found 2026-12-28) | `RelationFunctionChecks.property`'s typing of each line apart from the set's function | 6 to 7% at 600 such classes | after 2.11 (the user's yes, 2026-12-28) |
+| 2.11 | A model join and a cross-store line are written over their two classes, as any other Pure is (found 2026-12-28; HANDOVER.md, "The latest") | the condition over rows; the check's own typing; three wrong answers of `main`'s | level in time; right answers | in progress (the user's yes, 2026-12-28) |
 
 Items 2.2 to 2.7 are one switch, in one pull request: a relational expression is a line's, a filter's, a view's or an
 association's alike, so what it is built as changes everywhere at once; and what a set shares with its parent is found by

@@ -28,7 +28,19 @@ takes already (`XStorePureEnds.linked`; the query side's half is `AssociationJoi
 usual forms give the same SQL. Of 1,049 queries over 900 random mappings 779 are the same; the other 270 name a wrong
 column on `main` and are right, and 81 that `main` refuses work. The time of an edit is level with 743's.
 
-**What building it takes, on the user's word:**
+**The user said yes (2026-12-28)** to "rewrite model joins and cross-store associations together, and then fix the
+relation function lines". Two pull requests, in that order; each merge needs a go of its own. The first is on branch
+`claude/model-join-over-classes-17985006555743`, this page with it. If it holds only this page, nothing is built yet.
+
+| Step | State |
+|---|---|
+| A. Both kinds of association written over their two classes; the form over rows gone from them | started 2026-12-28 |
+| B. The faults above held by tests that run on data, a union at either end and a cross-store line among them | not started |
+| C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | not started |
+| D. An edit timed against `main`, JVM and Chromium, both modes: level or better | not started |
+| E. The second pull request: a relation function's line checked where it is typed (item 2.10) | not started |
+
+**What A takes:**
 
 1. `MappingNormalizer.synthModelJoin` writes that form (the kit's patch is ten lines). It is typed once, over the classes.
 2. A property of the mapping's own (`+key`) gets its declared type there. `legacyLocalProperty` is typed `Any`, so `<`
