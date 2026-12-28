@@ -1131,17 +1131,30 @@ public final class HistoryPlanner {
      * A QUESTION'S TABLES EACH AS OF THE LAST BATCH OF ITS INGEST, asked ahead of it, where a statement looks its tables up
      * one by one ({@link BatchLanding#asking}): a load that lands meanwhile would show in one of them and not in another. A
      * question of one table is asked nothing first, since a statement reads one table whole. {@code on}: what the question is
-     * asked on.
+     * asked on. A view or a function, which whoever reads it asks nothing first, looks them up in its own text
+     * ({@link #inItsText}).
      */
     static final class LastBatches implements java.util.function.UnaryOperator<List<TypedSpec>> {
 
         private final ModelContext ctx;
         private final java.util.function.Supplier<@Nullable String> on;
+        private final boolean ahead;
         private final List<String> before = new ArrayList<>();
 
         LastBatches(ModelContext ctx, java.util.function.Supplier<@Nullable String> on) {
+            this(ctx, on, true);
+        }
+
+        private LastBatches(ModelContext ctx, java.util.function.Supplier<@Nullable String> on, boolean ahead) {
             this.ctx = ctx;
             this.on = on;
+            this.ahead = ahead;
+        }
+
+        /** The same of what {@code deployment} makes of a query, a text that every session reads: each last batch is looked up
+         *  where it is read, so a load that lands at that moment can show in one table and not in another. */
+        static LastBatches inItsText(ModelContext ctx, String deployment) {
+            return new LastBatches(ctx, () -> deployment, false);
         }
 
         /** The statements that ask them, in the order they are sent; none before a question is read, nor where it needs none. */
@@ -1174,6 +1187,9 @@ public final class HistoryPlanner {
             }
             if (tables.size() < 2) {
                 return question;
+            }
+            if (!ahead) {
+                return question.stream().map(q -> ViewReads.asOf(ctx, q, of -> last(landing, of))).toList();
             }
             List<String> order = viewsFirst(ingests.keySet());
             for (String ingest : order) {

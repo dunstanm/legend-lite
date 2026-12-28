@@ -130,9 +130,11 @@ public final class PlanMaker {
     }
 
     /** {@link #read(TypedQuery, String, Set, boolean)} of a function's body, whose parameters are the function's: its
-     *  statement is no run's, and is written by its dialect's {@link SqlDialect#ofAFunction}. */
+     *  statement is no run's, and is written by its dialect's {@link SqlDialect#ofAFunction}. Nothing is asked before it,
+     *  so it looks the last batches of its tables up itself, where {@link #plan} asks them first. */
     static Read readOfAFunction(TypedQuery query, String given) {
-        return read(query, given, Set.of(), false, java.util.function.UnaryOperator.identity(), SqlDialect::ofAFunction);
+        return read(query, given, Set.of(), false, HistoryPlanner.LastBatches.inItsText(query.context(), given),
+                SqlDialect::ofAFunction);
     }
 
     /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once it stands on the tables it reads, is

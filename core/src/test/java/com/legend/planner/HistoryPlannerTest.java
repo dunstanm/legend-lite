@@ -235,6 +235,36 @@ class HistoryPlannerTest {
         assertEquals(0, before(model(ingests, deploys, "t::File"), both));
     }
 
+    /** A deployed view of several tables of a catalog has the same lookups in its own text, and nothing a session has set;
+     *  one of a single table, or of a database's own, has none. */
+    @Test
+    void aDeployedViewOfACatalogsTablesLooksTheirLastBatchesUp() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]";
+        String points = "\n###DataProduct\nDataProduct t::Desk { title: 'Desk' accessPoints: [ tables ('Tables') ["
+                + " one: LH(|#I{t::Trades.TRADES}#->latest()->select(~[ID])), several: LH("
+                + "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Prices.PRICES}#->select(~[ID, AT])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})) ] ] }\n###Lakehouse\n";
+        String deploys = "t::Trades, t::Prices, t::Desk";
+        ModelContext lake = model(ingests + points, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String several = view(lake, "several");
+        for (String ingest : List.of("Trades", "Prices")) {
+            String lookup = "(SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\".\"batch_lock_t__"
+                    + ingest.toLowerCase(java.util.Locale.ROOT) + "\" AS l WHERE l.ingest = 't::" + ingest + "')";
+            assertTrue(several.contains(lookup), lookup + " in: " + several);
+        }
+        assertTrue(!several.contains("getvariable"), several);
+        assertTrue(!view(lake, "one").contains("batch_lock"), view(lake, "one"));
+        assertTrue(!view(model(ingests + points, deploys, "t::File"), "several").contains("batch_lock"));
+    }
+
+    /** The text of the view that the deployment t::D makes of the access point {@code point}. */
+    private static String view(ModelContext ctx, String point) {
+        return ((ExecutionPlan.Sequence) AccessPointPlanner.deploy(ctx, "t::D").root()).steps().stream().map(step ->
+                step instanceof ExecutionPlan.Effect e ? e.sql().statement().replaceAll("\\s+", " ") : "").filter(s -> s.startsWith(
+                        "CREATE OR REPLACE VIEW t__Desk." + point)).findFirst().orElseThrow();
+    }
+
     private static int before(ModelContext ctx, String question) {
         return ((ExecutionPlan.TdsResult) Compiler.query(ctx, question).executionPlan("t::D").root()).sql().before().size();
     }
