@@ -466,6 +466,12 @@ public interface SqlDialect {
         return null;
     }
 
+    /** {@link #icebergLanding}, in the tables of a catalog this database is told of; null where it lands in none. */
+    default java.util.function.@com.legend.base.Nullable Function<com.legend.sql.NameQuoting.Catalog, BatchLanding>
+            landingInACatalog() {
+        return null;
+    }
+
     /** How this database keeps the views and functions lite deploys on it, written beside its dialect; null where it
      *  is not written yet. */
     default @com.legend.base.Nullable DeployedViews deployedViews() {

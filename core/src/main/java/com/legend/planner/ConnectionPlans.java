@@ -28,12 +28,12 @@ public final class ConnectionPlans {
     }
 
     /** The plan's name of the model's database type (the same constant). A topic store's brokers (Kafka), a drop
-     *  location (Files) and a simulated source (Simulated) are no database a plan runs on
+     *  location (Files), a simulated source (Simulated) and a catalog of tables (Iceberg) are no database a plan runs on
      *  ({@code Databases.answersQueries}): refused by name. */
     public static DatabaseType type(ConnectionDefinition.DatabaseType t) {
         if (!com.legend.database.Databases.answersQueries(t)) {
             throw new IllegalArgumentException("a " + t + " connection is no database a plan runs on: it is where"
-                    + " an ingest's rows come from (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8)");
+                    + " an ingest's rows come from, or a catalog its tables are in (docs/DEPLOYMENT_DESIGN_2026_11_14.md §8)");
         }
         return DatabaseType.valueOf(t.name());
     }
@@ -41,6 +41,32 @@ public final class ConnectionPlans {
     /** The model's name of the plan's database type (the same constant). */
     public static ConnectionDefinition.DatabaseType model(DatabaseType t) {
         return ConnectionDefinition.DatabaseType.valueOf(t.name());
+    }
+
+    /** What keeps {@code lake}, signed in to by {@code auth}, from being the catalog a deployment's tables are in, its
+     *  {@code namespace} a schema of it; null where nothing does. */
+    static @com.legend.base.Nullable String noCatalog(com.legend.model.ConnectionSpecification.Iceberg lake,
+            com.legend.model.AuthenticationSpec auth, String namespace) {
+        java.net.URI uri;
+        try {
+            uri = new java.net.URI(lake.uri());
+        } catch (java.net.URISyntaxException e) {
+            uri = java.net.URI.create("");
+        }
+        if (!("https".equals(uri.getScheme()) || "http".equals(uri.getScheme())) || uri.getHost() == null) {
+            return "has no address of a catalog: uri is '" + lake.uri() + "' (https://catalog.example.com/api/catalog)";
+        }
+        if (uri.getRawUserInfo() != null || uri.getRawQuery() != null || uri.getRawFragment() != null) {
+            return "says more in its uri than a catalog's address: who signs in is its auth's";
+        }
+        if (lake.warehouse().isBlank()) {
+            return "names no warehouse (warehouse: 'desk')";
+        }
+        if (!(auth instanceof com.legend.model.AuthenticationSpec.VaultUserNamePassword)) {
+            return "signs in with no id and secret it names (auth: UserNamePassword { userNameVaultReference: '...';"
+                    + " passwordVaultReference: '...'; })";
+        }
+        return namespace.indexOf('.') < 0 ? null : "has namespaces of one level, and '" + namespace + "' is of more";
     }
 
     private static ConnectionSpecification specification(com.legend.model.ConnectionSpecification s) {
@@ -72,6 +98,8 @@ public final class ConnectionPlans {
                     + " connection (" + x.location() + ") is a drop location: no plan runs on it");
             case com.legend.model.ConnectionSpecification.Simulated x -> throw new IllegalArgumentException("a Simulated"
                     + " connection (the world " + x.world() + ") is a source: no plan runs on it");
+            case com.legend.model.ConnectionSpecification.Iceberg x -> throw new IllegalArgumentException("an Iceberg"
+                    + " connection (" + x.warehouse() + " at " + x.uri() + ") is a catalog of tables: no plan runs on it");
         };
     }
 

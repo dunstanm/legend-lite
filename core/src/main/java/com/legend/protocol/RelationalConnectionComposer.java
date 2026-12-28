@@ -173,6 +173,8 @@ final class RelationalConnectionComposer {
                     + " specification (lite's own)");
             case Protocol.PSimulatedSpec s -> throw Composing.refused("no composer rule for the Simulated datasource"
                     + " specification (lite's own)");
+            case Protocol.PIcebergSpec s -> throw Composing.refused("no composer rule for the Iceberg datasource"
+                    + " specification (lite's own)");
         };
     }
 

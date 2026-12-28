@@ -639,9 +639,11 @@ final class TailReader {
     private static Protocol.PDeploymentTarget deploymentTarget(Fields t) {
         String connection = null;
         Protocol.PTableFormat format = null;
+        Protocol.PTableCatalog catalog = null;
         List<Protocol.PKeep> keep = null;
         for (String k; (k = t.next()) != null; ) {
             switch (k) {
+                case "catalog" -> catalog = t.obj(TailReader::tableCatalog);
                 case "connection" -> connection = t.str();
                 case "format" -> {
                     String word = t.str();
@@ -654,7 +656,23 @@ final class TailReader {
                 default -> throw t.unknown();
             }
         }
-        return new Protocol.PDeploymentTarget(t.need(connection, "connection"), format, t.need(keep, "keep"));
+        if (catalog != null && format == null) {
+            throw Fields.refuse("a target's catalog without the format of its tables");
+        }
+        return new Protocol.PDeploymentTarget(t.need(connection, "connection"), format, catalog, t.need(keep, "keep"));
+    }
+
+    private static Protocol.PTableCatalog tableCatalog(Fields c) {
+        String connection = null;
+        String namespace = null;
+        for (String k; (k = c.next()) != null; ) {
+            switch (k) {
+                case "connection" -> connection = c.str();
+                case "namespace" -> namespace = c.str();
+                default -> throw c.unknown();
+            }
+        }
+        return new Protocol.PTableCatalog(c.need(connection, "connection"), c.need(namespace, "namespace"));
     }
 
     private static Protocol.PKeep keep(Fields k) {

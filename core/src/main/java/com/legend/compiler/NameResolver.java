@@ -1790,7 +1790,8 @@ public final class NameResolver {
 
     private static com.legend.protocol.Protocol.@com.legend.base.Nullable PDeploymentTarget resolveTarget(
             com.legend.protocol.Protocol.@com.legend.base.Nullable PDeploymentTarget t, Scope scope) {
-        return t == null ? null : t.withConnection(resolveName(t.connection(), scope));
+        return t == null ? null : t.withNames(resolveName(t.connection(), scope), t.catalog() == null ? null
+                : resolveName(t.catalog().connection(), scope));
     }
 
     private static com.legend.model.DataSpaceDefinition resolveDataSpace(

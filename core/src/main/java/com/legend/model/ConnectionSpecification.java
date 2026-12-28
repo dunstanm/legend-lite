@@ -21,7 +21,8 @@ public sealed interface ConnectionSpecification
                 ConnectionSpecification.Deephaven,
                 ConnectionSpecification.Kafka,
                 ConnectionSpecification.Files,
-                ConnectionSpecification.Simulated {
+                ConnectionSpecification.Simulated,
+                ConnectionSpecification.Iceberg {
 
     /** The Pure class of the datasource specification that carries a connection's test data ({@link #testData}) where a
      *  Pure body builds the connection ({@code ^RelationalDatabaseConnection(datasourceSpecification = ^...)}):
@@ -191,4 +192,8 @@ public sealed interface ConnectionSpecification
     /** A world simulated where its rows land (lite's own, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9): a browser tab's,
      *  publishing its topics and dropping its files there. No query runs on it; a deployment lands from it. */
     record Simulated(String world) implements ConnectionSpecification {}
+
+    /** A catalog of Iceberg tables (lite's own): the address of its REST interface, and the name it calls itself by
+     *  there. No query runs on it; a deployment's history target is told that its tables are there. */
+    record Iceberg(String uri, String warehouse) implements ConnectionSpecification {}
 }

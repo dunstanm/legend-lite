@@ -969,10 +969,8 @@ public final class DeploymentPlanner {
                         + " keeps no history yet");
                 return null;
             }
-            if (history.format() == Protocol.PTableFormat.ICEBERG
-                    && com.legend.database.Databases.dialect(c.get().databaseType()).icebergLanding() == null) {
-                problems.add(where + "'s " + target + " says as " + history.format().word() + ", and is a "
-                        + c.get().databaseType() + " connection: lite keeps Iceberg tables on Snowflake alone so far");
+            if (history.format() != null && !keepsSo(history, target + " says as " + history.format().word(),
+                    c.get().databaseType())) {
                 return null;
             }
             if (inMemory(ConnectionPlans.of(c.get()).specification(), c.get().databaseType())) {
@@ -981,6 +979,55 @@ public final class DeploymentPlanner {
                 return null;
             }
             return d.live() != null || queried("history target") ? c.get() : null;
+        }
+
+        /** Whether lite keeps the tables of {@code history}, a {@code type} database, in the format and the catalog it says:
+         *  Snowflake in its own, DuckDB in one that takes several tables in one commit, as a load of it changes its
+         *  tables, its record and its lock together. Where it does not, a problem named. */
+        private boolean keepsSo(Protocol.PDeploymentTarget history, String says, ConnectionDefinition.DatabaseType type) {
+            com.legend.sql.dialect.SqlDialect dialect = com.legend.database.Databases.dialect(type);
+            Protocol.PTableCatalog in = history.catalog();
+            String its = where + "'s " + says + (in == null ? "" : "(catalog=" + in.connection() + ")") + ", and is a " + type
+                    + " connection";
+            if (in == null) {
+                if (dialect.icebergLanding() != null) {
+                    return true;
+                }
+                problems.add(its + (dialect.landingInACatalog() != null ? ", whose Iceberg tables are in a catalog it names (as"
+                        + " Iceberg(catalog=a::Lake, namespace='desk'))" + ": with none named, " : ": ")
+                        + "lite keeps Iceberg tables on Snowflake alone so far");
+                return false;
+            }
+            if (dialect.landingInACatalog() == null) {
+                problems.add(its + ": " + (dialect.icebergLanding() != null ? "it keeps Iceberg tables in its own catalog (as"
+                        + " Iceberg, with no catalog named)" : "lite keeps no tables of it in a catalog"));
+                return false;
+            }
+            String named = where + "'s catalog " + in.connection();
+            Optional<ConnectionDefinition> c = ctx.findConnection(in.connection());
+            if (c.isEmpty()) {
+                problems.add(named + " is no connection the model declares");
+                return false;
+            }
+            if (!paired(c.get(), "catalog")) {
+                return false;
+            }
+            if (!(c.get().specification() instanceof com.legend.model.ConnectionSpecification.Iceberg lake)) {
+                problems.add(named + " is a " + c.get().databaseType() + " connection"
+                        + (com.legend.database.Databases.answersQueries(c.get().databaseType())
+                                && com.legend.database.Databases.dialect(c.get().databaseType()).icebergLanding() != null
+                        ? ": its catalog takes one table in a commit from a program outside it, and a load lands all of its"
+                                + " tables in one, so " + type + " loads nothing there (it loads its own: history: "
+                                + in.connection() + " as Iceberg)"
+                        : ", and no catalog of tables (type: Iceberg)"));
+                return false;
+            }
+            String wrong = ConnectionPlans.noCatalog(lake, c.get().authentication(), in.namespace());
+            if (wrong != null) {
+                problems.add(named + " " + wrong);
+                return false;
+            }
+            return true;
         }
 
         /** Whether {@code on} is a database in the memory of the program that opens it: one that names no file, or a

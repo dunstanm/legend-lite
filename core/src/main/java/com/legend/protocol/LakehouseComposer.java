@@ -51,7 +51,8 @@ final class LakehouseComposer {
     }
 
     private static String target(Protocol.PDeploymentTarget t) {
-        String on = t.connection() + (t.format() == null ? "" : " as " + t.format().word());
+        String on = t.connection() + (t.format() == null ? "" : " as " + t.format().word()) + (t.catalog() == null ? ""
+                : "(catalog=" + t.catalog().connection() + ", namespace=" + quoted(t.catalog().namespace()) + ")");
         if (t.keep().isEmpty()) {
             return on;
         }
