@@ -14,7 +14,7 @@ import com.legend.model.FunctionDefinition;
 import com.legend.model.MappingDefinition.AssociationBinding.Ends;
 import com.legend.protocol.Multiplicity;
 import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SynthHat;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.AppliedFunction;
@@ -148,39 +148,33 @@ final class XStorePureEnds {
      * direction-agreement rules as the column-space emission, condition
      * kept over the end classes with set-local reads marked.
      */
-    static FunctionDefinition synthesize(ResolvedMapping md,
+    static FunctionDefinition synthesize(BodyBuilder b, ResolvedMapping md,
             AssociationMapping.Cross xs, ResolvedAssociation.Cross resolved,
             String classA, String classB, ResolvedEnd endA, ResolvedEnd endB) {
-        SetNode.Row srcRow = SetNode.Row.own("srcRow");
-        SetNode.Row tgtRow = SetNode.Row.own("tgtRow");
         boolean selfAssoc = classA.equals(classB);
-        List<SetNode.Pure> conds = new ArrayList<>();
-        for (int at = 0; at < xs.propertyMappings2().size(); at++) {
-            AssociationMapping.Cross.XStoreProperty cand = xs.propertyMappings2().get(at);
-            boolean isProp1 = resolved.first()[at];
+        List<AssociationMapping.Cross.XStoreProperty> lines = xs.propertyMappings2();
+        List<Stated> stated = new ArrayList<>(lines.size());
+        for (int at = 0; at < lines.size(); at++) {
             // orientation mirrors synthesizeXStoreMapping (audit 8 S1)
-            SetNode.Row thatRow;
-            if (selfAssoc) {
-                thatRow = isProp1 ? tgtRow : srcRow;
-            } else {
-                thatRow = isProp1 ? srcRow : tgtRow;
-            }
-            SetNode.Row thisRow = thatRow == srcRow ? tgtRow : srcRow;
-            ResolvedEnd thatEnd = isProp1 ? endA : endB;
-            ResolvedEnd thisEnd = isProp1 ? endB : endA;
-            // the condition stays as it was written, its AUTHORED operand order with it (the engine spells
-            // `$this.entityIdFk == $that.entityId` verbatim — the modelJoins goldens, and
-            // testPersonToFirmUsingFromProject's XStore plan equals its single-store plan): $this and $that are
-            // the oriented rows, a property an end's SET declares as a local (+p) its marker
-            conds.add(SetNode.Pure.over(cand.expression(), "this", view(thisRow, thisEnd),
-                    "that", view(thatRow, thatEnd)));
+            boolean thatFirst = resolved.first()[at] != selfAssoc;
+            stated.add(new Stated(lines.get(at).expression(), Map.of(
+                    "this", new Side(!thatFirst, true, locals(resolved.first()[at] ? endB : endA)),
+                    "that", new Side(thatFirst, true, locals(resolved.first()[at] ? endA : endB)))));
         }
-        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE,
-                List.of(new SetNode.Row("a"), new SetNode.Row("b"),
-                        new SetNode.Text(endA.setId()),
-                        new SetNode.Text(endB.setId()),
-                        new SetNode.Lambda(List.of(srcRow, tgtRow),
-                                List.of(agreed(conds, xs.associationName(), md.qualifiedName())))));
+        requireOne(stated, xs.associationName(), md.qualifiedName());
+        boolean thatFirst = resolved.first()[0] != selfAssoc;
+        ResolvedEnd thisEnd = resolved.first()[0] ? endB : endA;
+        ResolvedEnd thatEnd = resolved.first()[0] ? endA : endB;
+        // the condition stays as it was written, its AUTHORED operand order with it (the engine spells
+        // `$this.entityIdFk == $that.entityId` verbatim — the modelJoins goldens, and
+        // testPersonToFirmUsingFromProject's XStore plan equals its single-store plan): $this and $that are
+        // the oriented rows, a property an end's SET declares as a local (+p) its marker
+        SetNode body = b.linkedAsWritten(endA.setId(), endB.setId(), (src, tgt) -> {
+            Map<String, BodyBuilder.View> views = new LinkedHashMap<>();
+            views.put("this", view(b, thatFirst ? tgt : src, thisEnd));
+            views.put("that", view(b, thatFirst ? src : tgt, thatEnd));
+            return b.written(lines.get(0).expression(), views);
+        });
         FunctionDefinition.ParameterDefinition pA =
                 new FunctionDefinition.ParameterDefinition("a",
                         new TypeExpression.NameRef(classA),
@@ -204,24 +198,38 @@ final class XStorePureEnds {
 
     /** The view of an end's row in the property-space condition: the row itself, a property the end's SET declares
      *  as a local ({@code +p}) the {@code legacyLocalProperty} marker over it. */
-    private static SetNode.View view(SetNode.Row row, ResolvedEnd end) {
+    private static BodyBuilder.View view(BodyBuilder b, SetNode row, ResolvedEnd end) {
         // NOTE (batch 110 probe): the marker is Any-typed, so an ORDERING comparison over a +prop on this route
         // does not type (lessThan(Any, Integer)); a cast to the declared local type was tried and regressed six
         // XStore Pure-end tests — the typed-local read is an open leg of route A
         Map<String, SetNode> locals = new LinkedHashMap<>();
         for (String local : end.locals()) {
-            locals.put(local, SetNodes.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY,
-                    List.of(row, new SetNode.Text(local))));
+            locals.put(local, b.exact(Pure.Lite.LEGACY_LOCAL_PROPERTY, row, b.text(local)));
         }
-        return new SetNode.View(row, true, locals, Map.of());
+        return b.whole(row, locals);
     }
 
-    /** The one condition the lines of a cross-store association state: the first's, in its AUTHORED operand order.
-     *  The two directions must AGREE (audit S6): a single shared predicate is required for now. */
-    static SetNode.Pure agreed(List<SetNode.Pure> conds, String assocName, String mappingName) {
-        SetNode.Pure first = conds.get(0);
-        for (SetNode.Pure c : conds) {
-            if (!sameCondition(c.written(), c.views(), first.written(), first.views())) {
+    private static Map<String, String> locals(ResolvedEnd end) {
+        Map<String, String> locals = new LinkedHashMap<>();
+        end.locals().forEach(local -> locals.put(local, local));
+        return locals;
+    }
+
+    /** What a line of a cross-store association states: its condition, and what each variable of that is. */
+    record Stated(ValueSpecification written, Map<String, Side> of) {
+    }
+
+    /** What a variable of a line's condition is: the row of the association's first end or of its second, read as a row
+     *  itself ({@code whole}) or by its properties alone, {@code reads} what each of these is read as. */
+    record Side(boolean first, boolean whole, Map<String, ?> reads) {
+    }
+
+    /** That the lines of a cross-store association state one condition, which is then the first's, in its AUTHORED
+     *  operand order. The two directions must AGREE (audit S6): a single shared predicate is required for now. */
+    static void requireOne(List<Stated> lines, String assocName, String mappingName) {
+        Stated first = lines.get(0);
+        for (Stated line : lines) {
+            if (!sameCondition(line.written(), line.of(), first.written(), first.of())) {
                 throw new NotImplementedException(
                         "XStore association '" + assocName
                         + "' has direction-specific conditions; a single"
@@ -229,39 +237,39 @@ final class XStorePureEnds {
                         + mappingName + ")");
             }
         }
-        return first;
     }
 
-    /** The row {@code view}'s variable is; null where it is none, or no row whole. */
-    private static @com.legend.base.Nullable SetNode whole(SetNode.@com.legend.base.Nullable View view) {
-        return view != null && view.whole() ? view.row() : null;
+    private static @com.legend.base.Nullable Side side(ValueSpecification of, Map<String, Side> sides) {
+        return of instanceof Variable v ? sides.get(v.name()) : null;
     }
 
-    /** Whether {@code a} and {@code b}, each read through its own views, are one condition: the same expression
+    /** Whether {@code a} and {@code b}, each over its own variables, are one condition: the same expression
      *  over the same rows' reads, but for the order of the operands of an equality, a conjunction or a
      *  disjunction, which commute (the two direction lines write one predicate with {@code $this} and
      *  {@code $that} exchanged, {@code $this.id == $that.firmId} and {@code $this.firmId == $that.id}, and may
      *  order its conjuncts differently). */
-    private static boolean sameCondition(ValueSpecification a, Map<String, SetNode.View> viewsA,
-            ValueSpecification b, Map<String, SetNode.View> viewsB) {
+    private static boolean sameCondition(ValueSpecification a, Map<String, Side> ofA,
+            ValueSpecification b, Map<String, Side> ofB) {
         if (a instanceof Variable va && b instanceof Variable vb) {
-            // (a variable that is not its row whole is itself alone)
-            SetNode rowA = whole(viewsA.get(va.name()));
-            SetNode rowB = whole(viewsB.get(vb.name()));
-            return rowA == null || rowB == null ? rowA == rowB && va.name().equals(vb.name()) : rowA.equals(rowB);
+            Side rowA = side(va, ofA);
+            Side rowB = side(vb, ofB);
+            if (rowA != null && rowB != null && rowA.whole() && rowB.whole()) {
+                return rowA.first() == rowB.first();
+            }
+            // a variable that is not its row whole is itself alone
+            return (rowA != null && rowA.whole()) == (rowB != null && rowB.whole()) && va.name().equals(vb.name());
         }
         if (a instanceof AppliedProperty pa && b instanceof AppliedProperty pb) {
-            SetNode.View viewA = SetNode.View.of(pa.receiver(), viewsA::get);
-            SetNode.View viewB = SetNode.View.of(pb.receiver(), viewsB::get);
-            if (viewA == null || viewB == null) {
-                return viewA == viewB && pa.property().equals(pb.property())
-                        && sameCondition(pa.receiver(), viewsA, pb.receiver(), viewsB);
+            Side rowA = side(pa.receiver(), ofA);
+            Side rowB = side(pb.receiver(), ofB);
+            if (rowA == null || rowB == null) {
+                return rowA == rowB && pa.property().equals(pb.property())
+                        && sameCondition(pa.receiver(), ofA, pb.receiver(), ofB);
             }
-            SetNode readA = viewA.reads().get(pa.property());
-            SetNode readB = viewB.reads().get(pb.property());
-            return readA == null || readB == null
-                    ? readA == readB && pa.property().equals(pb.property()) && viewA.row().equals(viewB.row())
-                    : readA.equals(readB);
+            Object readA = rowA.reads().get(pa.property());
+            Object readB = rowB.reads().get(pb.property());
+            return rowA.first() == rowB.first() && (readA == null || readB == null
+                    ? readA == readB && pa.property().equals(pb.property()) : readA.equals(readB));
         }
         if (a instanceof AppliedFunction fa && b instanceof AppliedFunction fb) {
             List<ValueSpecification> pa = fa.parameters();
@@ -269,15 +277,15 @@ final class XStorePureEnds {
             if (!fa.function().equals(fb.function()) || pa.size() != pb.size()) {
                 return false;
             }
-            return sameConditions(pa, viewsA, pb, viewsB) || pa.size() == 2 && commutes(fa)
-                    && sameCondition(pa.get(0), viewsA, pb.get(1), viewsB)
-                    && sameCondition(pa.get(1), viewsA, pb.get(0), viewsB);
+            return sameConditions(pa, ofA, pb, ofB) || pa.size() == 2 && commutes(fa)
+                    && sameCondition(pa.get(0), ofA, pb.get(1), ofB)
+                    && sameCondition(pa.get(1), ofA, pb.get(0), ofB);
         }
         if (a instanceof PureCollection ca && b instanceof PureCollection cb) {
-            return sameConditions(ca.values(), viewsA, cb.values(), viewsB);
+            return sameConditions(ca.values(), ofA, cb.values(), ofB);
         }
         if (a instanceof LambdaFunction la && b instanceof LambdaFunction lb) {
-            return la.parameters().equals(lb.parameters()) && sameConditions(la.body(), viewsA, lb.body(), viewsB);
+            return la.parameters().equals(lb.parameters()) && sameConditions(la.body(), ofA, lb.body(), ofB);
         }
         return a.equals(b);
     }
@@ -288,13 +296,13 @@ final class XStorePureEnds {
                 || com.legend.compiler.ResolvedNames.names(call, Pure.OR__BOOLEAN_1__BOOLEAN_1.qualifiedName());
     }
 
-    private static boolean sameConditions(List<ValueSpecification> a, Map<String, SetNode.View> viewsA,
-            List<ValueSpecification> b, Map<String, SetNode.View> viewsB) {
+    private static boolean sameConditions(List<ValueSpecification> a, Map<String, Side> ofA,
+            List<ValueSpecification> b, Map<String, Side> ofB) {
         if (a.size() != b.size()) {
             return false;
         }
         for (int i = 0; i < a.size(); i++) {
-            if (!sameCondition(a.get(i), viewsA, b.get(i), viewsB)) {
+            if (!sameCondition(a.get(i), ofA, b.get(i), ofB)) {
                 return false;
             }
         }

@@ -109,7 +109,10 @@ class FallbackLedgerTest {
             // 2026-12-27, the same design, item 1.16: whether a set's main table is a view is found where its record
             // is written (ResolvedSet.view), so the build no longer asks by the table's name and takes the miss as
             // "a table" (5 -> 4). The package's total goes from 28 to 27
-            Map.entry("MappingNormalizer.java", 4),
+            // 2026-12-27, the same design, item 2.1b: whether a call is a navigation is asked where a set's lines are
+            // built (compiler.spec.BodyBuilder), as a yes or no, and no longer takes a name that is no form's for an
+            // answer (4 -> 3). The package's total goes from 27 to 26
+            Map.entry("MappingNormalizer.java", 3),
             // 2026-12-16, PR #323, the normalizer on demand: the mapping's record walks the sets as the expansion does
             // (MappingReferences), and where the expansion's walk takes a miss as its answer -- a class the target or
             // owner is not, so nothing to walk beneath it; a direct ~filter the database lacks, refused by name just

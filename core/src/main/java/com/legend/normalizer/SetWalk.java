@@ -4,11 +4,12 @@ package com.legend.normalizer;
 
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
+import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.EnumerationMapping;
@@ -16,6 +17,7 @@ import com.legend.model.FilterMapping;
 import com.legend.model.PoisonKey;
 import com.legend.model.PropertyMapping;
 import com.legend.model.RelationalOperation;
+import com.legend.model.SetBody;
 import com.legend.model.SetNode;
 import com.legend.normalizer.JoinChainEmission.FromTable;
 import com.legend.protocol.TypeExpression;
@@ -91,8 +93,8 @@ final class SetWalk {
     /** A walk that decides and builds the set's function as it goes. {@code resolved}: the set as the mapping's
      *  record resolved it, its main table written, and read through its frame where that is a view.
      *  {@code sourceOverride}: a source the pipeline starts from that is no table, a view's frame. */
-    SetWalk(ResolvedSet resolved, ResolvedMapping md, MappingLedger ledger,
-            com.legend.model.@com.legend.base.Nullable SetNode sourceOverride) {
+    SetWalk(BodyBuilder b, ResolvedSet resolved, ResolvedMapping md, MappingLedger ledger,
+            @com.legend.base.Nullable SetNode sourceOverride) {
         this.tree = resolved.read();
         this.rcm = tree.set();
         this.main = java.util.Objects.requireNonNull(tree.main(), "relational set without ~mainTable");
@@ -102,8 +104,9 @@ final class SetWalk {
         this.mainDb = main.db();
         this.ledger = ledger;
         // the database is an element and the table a string, the shapes #>{db.TABLE}# produces
-        this.p = new Pipeline(sourceOverride != null ? sourceOverride
-                : com.legend.compiler.spec.SetNodes.tableRead(mainDb, mainTable), ledger, md.views(), md.names(), main);
+        this.p = new Pipeline(b, sourceOverride != null ? sourceOverride : b.table(mainDb, mainTable), ledger,
+                md.views(), md.names(), main,
+                rcm.groupBy().isEmpty() ? null : GroupBySynthesis.groupedKeyColumnNames(rcm, mainTable));
     }
 
     /** {@code chain}, of a set whose main table is {@code main}, each hop held to read the table the chain has reached,
@@ -119,11 +122,16 @@ final class SetWalk {
      * The walk, in the order the set's function is written: an (INNER) filter's source, the routes, the lines'
      * own chains, the navigations inside expressions, the filter, the grouping, each line's value. Every step
      * decides first (a name found, a rule held, a refusal raised) and then, with a ledger, writes its part of the
-     * pipeline. The set's parts.
+     * pipeline. The set.
      */
-    MappingNormalizer.RelationalParts run() {
+    SetBody run() {
         innerSource();
         return java.util.Objects.requireNonNull(passes(routes()));
+    }
+
+    /** What the set's rows were written by. */
+    Pipeline pipeline() {
+        return java.util.Objects.requireNonNull(p, "a walk that only decides writes nothing");
     }
 
     /** The walk where it only decides. */
@@ -135,7 +143,7 @@ final class SetWalk {
     /** The filter's steps alone, deciding: of a set that reads, but for its filter, as a set held to every rule. */
     void decideFilter() {
         innerSource();
-        filter(new com.legend.model.SetNode.Row("row"));
+        filter();
     }
 
     private void innerSource() {
@@ -153,15 +161,14 @@ final class SetWalk {
             if (p != null) {
                 // the main relation: a table, or a VIEW's frame (the engine's
                 // ViewSelectSQLQuery — the filter chain departs from the view's row)
-                p.expr = JoinChainEmission.rowsKept(new Pipeline(p.main.rows(p.views), p.ledger(), p.views, p.names,
-                        p.main), inner, through, tree.kept(), md);
+                p.expr = JoinChainEmission.rowsKept(new Pipeline(p.b, p.main.rows(p.b, p.views), p.ledger(), p.views,
+                        p.names, p.main, null), inner, through, tree.kept(), md);
             }
         }
     }
 
-    /** The passes after the routes; the set's parts where the walk builds, null where it only decides. */
-    private MappingNormalizer.@com.legend.base.Nullable RelationalParts passes(ResolvedSet.Routed routes) {
-        com.legend.model.SetNode.Row rowBind = new com.legend.model.SetNode.Row("row");
+    /** The passes after the routes; the set where the walk builds, null where it only decides. */
+    private @com.legend.base.Nullable SetBody passes(ResolvedSet.Routed routes) {
         // pass 1: the lines' own chains. On a ~groupBy set only a value's are joined under the grouping: a class's
         // line navigates the grouped rows, on the group's key columns, and lite writes no other kind
         boolean grouped = !rcm.groupBy().isEmpty();
@@ -192,13 +199,13 @@ final class SetWalk {
         for (ResolvedSet.Chain key : tree.inKeys()) {
             navigation(key, FromTable.NO);
         }
-        filter(rowBind);
-        return grouped(rowBind, routes, joinKeys, lineSlots);
+        filter();
+        return grouped(routes, joinKeys, lineSlots);
     }
 
     /** The ~filter: the navigations inside a direct one's condition, a join-mediated one's chain, then the filter
      *  itself, found and, with a pipeline, applied. */
-    private void filter(com.legend.model.SetNode.Row rowBind) {
+    private void filter() {
         ResolvedSet.Condition condition = tree.condition();
         if (condition != null) {
             for (ResolvedSet.Chain chain : condition.joins()) {
@@ -222,24 +229,22 @@ final class SetWalk {
                 noTarget(read);
             }
             if (p != null) {
-                p.expr = MappingNormalizer.applyDirectFilter(p.expr, rowBind,
-                        java.util.Objects.requireNonNull(mainTable), p, condition.read().found());
+                p.expr = MappingNormalizer.applyDirectFilter(p.expr, p, condition.read().found());
             }
         }
         if (rcm.filter() instanceof FilterMapping.JoinMediated jm && !jm.inner()) {
             filterFound(jm);
             if (p != null) {
-                com.legend.model.SetNode keeps = JoinChainEmission.filterThroughJoins(p, jm,
-                        java.util.Objects.requireNonNull(tree.throughFilter()), tree.kept(), rowBind);
-                p.expr = com.legend.compiler.spec.SetNodes.platform("filter", List.of(p.expr,
-                        new com.legend.model.SetNode.Lambda(List.of(rowBind), List.of(keeps))));
+                ResolvedSet.Chain through = java.util.Objects.requireNonNull(tree.throughFilter());
+                p.expr = p.b.filter(p.expr, "row", row -> JoinChainEmission.filterThroughJoins(p, jm, through,
+                        tree.kept(), row));
             }
         }
     }
 
     /** The grouping, then each line's value. */
-    private MappingNormalizer.@com.legend.base.Nullable RelationalParts grouped(com.legend.model.SetNode.Row rowBind,
-            ResolvedSet.Routed routes, Set<String> joinKeys, Set<String> lineSlots) {
+    private @com.legend.base.Nullable SetBody grouped(ResolvedSet.Routed routes, Set<String> joinKeys,
+            Set<String> lineSlots) {
         boolean grouped = !rcm.groupBy().isEmpty();
         List<PropertyMapping> pms = rcm.propertyMappings();
         if (grouped) {
@@ -256,17 +261,15 @@ final class SetWalk {
                     noTarget(fc.args().get(0));
                 }
                 if (enumerated(pm)) {
-                    field(pm, tree.lines().get(i), tree.stored(i), rcm.className(), tree.declared(), i,
+                    value(pm, tree.lines().get(i), tree.stored(i), rcm.className(), tree.declared(), i,
                             null);
                 }
             }
             if (p != null) {
-                String table = java.util.Objects.requireNonNull(mainTable);
-                p.expr = GroupBySynthesis.applyGroupBy(p.expr, rcm, rowBind, table, p, md, this::unwritten);
-                // the class's lines that waited navigate the grouped relation: the join condition's reads of the
-                // set's row go to the grouped columns (one that is no group's key is a gap: a grouped set
-                // cannot be navigated on what is not a key)
-                Map<String, String> groupedNames = GroupBySynthesis.groupedKeyColumnNames(rcm, table);
+                p.expr = GroupBySynthesis.applyGroupBy(p, rcm, md, this::unwritten);
+                // the class's lines that waited navigate the grouped relation: a join's condition reads the set's
+                // columns by the names they have there (one that is no group's key is a gap: a grouped set cannot be
+                // navigated on what is not a key)
                 for (int i = 0; i < pms.size(); i++) {
                     if (!(pms.get(i) instanceof PropertyMapping.Join j)) {
                         continue;
@@ -279,7 +282,6 @@ final class SetWalk {
                                     + "' on a ~groupBy class is not supported yet; mapping=" + md.qualifiedName());
                         }
                         chains(j, tree.lines().get(i), rcm.className(), tree.declared(), i, p, routes);
-                        p.expr = GroupBySynthesis.renameGroupedNavCond(p.expr, groupedNames, j.propertyName(), md);
                     } catch (NotImplementedException gap) {
                         p.withdraw(groups, slots);
                         unwritten(j, gap);
@@ -287,40 +289,41 @@ final class SetWalk {
                 }
             }
         }
-        Writing w = null;
-        if (p != null) {
-            String table = java.util.Objects.requireNonNull(mainTable);
-            // an association's line from this set is its line too, written in the association's mapping
-            for (ModelBuilder.IndexedJoin join : tree.associated()) {
-                JoinChainEmission.collectColumnsOf(table, join.on(), joinKeys);
-            }
-            MappingNormalizer.applyDistinct(p, rcm, rowBind, table, joinKeys, lineSlots, grouped, tree.lines(), md);
-            Map<String, SetNode> scope = new LinkedHashMap<>();
-            scope.put(table, rowBind);
-            MappingNormalizer.seedAliasScope(scope, p, rowBind, table);
-            w = new Writing(rowBind, scope, table, p);
+        if (p == null) {
+            lines(null, grouped);
+            return null;
         }
-        // each line's value, decided and, with a pipeline, written as the field the instance holds. A dropped
-        // route has no field, and a line lite does not read through its Binding is left out of the instance: a
-        // query that reads either is refused. Either has one where lite cannot write its part of the pipeline: the
-        // refusal, with the reason
-        Map<String, SetNode.Bound> fields = new LinkedHashMap<>();
-        Map<String, SetNode.Bound> again = Map.of();
+        String table = java.util.Objects.requireNonNull(mainTable);
+        // an association's line from this set is its line too, written in the association's mapping
+        for (ModelBuilder.IndexedJoin join : tree.associated()) {
+            JoinChainEmission.collectColumnsOf(table, join.on(), joinKeys);
+        }
+        MappingNormalizer.applyDistinct(p, rcm, joinKeys, lineSlots, tree.lines(), md);
+        return p.b.set(rcm.className(), p.expr, "row",
+                row -> lines(new Writing(row, p.over(row), table, p), grouped));
+    }
+
+    /** Each line's value, decided and, with {@code w}, written as the field the instance holds. A dropped route has no
+     *  field, and a line lite does not read through its Binding is left out of the instance: a query that reads either
+     *  is refused. Either has one where lite cannot write its part of the pipeline: the refusal, with the reason. */
+    private BodyBuilder.Lines lines(@com.legend.base.Nullable Writing w, boolean grouped) {
+        List<PropertyMapping> pms = rcm.propertyMappings();
+        Map<String, BodyBuilder.Field> fields = new LinkedHashMap<>();
+        Map<String, BodyBuilder.Field> again = Map.of();
         Declared declared = tree.declared();
         for (int i = 0; i < pms.size(); i++) {
             PropertyMapping pm = pms.get(i);
-            boolean leftOut = tree.routes().dropped().containsKey(pm.propertyName())
+            boolean leftOut = w != null && (tree.routes().dropped().containsKey(pm.propertyName())
                     || MappingNormalizer.notReadThroughItsBinding(pm, tree.lines().get(i), rcm.className(),
-                            declared, grouped);
+                            declared, grouped));
             Writing into = w != null && (!leftOut || w.pipeline().gapOf(pm) != null) ? w : null;
-            MappingNormalizer.CtorField cf = grouped && into == null ? null
+            BodyBuilder.Field field = grouped && into == null ? null
                     : bound(pm, tree.lines().get(i), tree.stored(i), rcm.className(), declared, i, into, grouped);
-            if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, pms, pm, cf, declared, i);
+            if (field != null) {
+                again = MappingNormalizer.putField(fields, again, pms, pm, field, declared, i);
             }
         }
-        return p == null ? null
-                : new MappingNormalizer.RelationalParts(p.expr, rowBind, fields, again, p, declared);
+        return new BodyBuilder.Lines(fields.values(), again.values());
     }
 
     /** The filter a ~filter through joins names is one of its database; one that names no database to look in (the
@@ -539,9 +542,9 @@ final class SetWalk {
         }
     }
 
-    /** What a line's value is written with: the row the instance is made from, the tables in its scope, the table a
-     *  column that names none reads, the pipeline. */
-    private record Writing(SetNode.Row row, Map<String, SetNode> scope, String defaultTable, Pipeline pipeline) {
+    /** What a line's value is written with: the row the instance is made from, what an expression over it is written by,
+     *  the table a column that names none reads, the pipeline. */
+    private record Writing(SetNode row, RelOpTranslator over, String defaultTable, Pipeline pipeline) {
     }
 
     private static boolean enumerated(PropertyMapping pm) {
@@ -549,22 +552,20 @@ final class SetWalk {
                 || pm instanceof PropertyMapping.JoinTerminalColumn jtc && jtc.enumMapped();
     }
 
-    /** A line's field ({@link #field}, or a {@code ~groupBy} set's, {@link #groupedField}): its property's refusal
-     *  where lite cannot write its value. */
-    private MappingNormalizer.@com.legend.base.Nullable CtorField bound(PropertyMapping pm, ResolvedSet.Line line,
+    /** A line's field: its value ({@link #value}, or a {@code ~groupBy} set's, {@link #groupedValue}), or its
+     *  property's refusal where lite cannot write that. Null where the walk only decides this line. */
+    private BodyBuilder.@com.legend.base.Nullable Field bound(PropertyMapping pm, ResolvedSet.Line line,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
             @com.legend.base.Nullable Declared declared, int at, @com.legend.base.Nullable Writing w,
             boolean grouped) {
-        try {
-            return grouped && w != null ? groupedField(pm, line, owner, declared, at, w)
-                    : field(pm, line, stored, owner, declared, at, w);
-        } catch (NotImplementedException gap) {
-            if (w == null) {
-                throw gap;
-            }
-            return new MappingNormalizer.CtorField(pm.propertyName(), new SetNode.Unsupported(gap),
-                    pm instanceof PropertyMapping.LocalProperty);
+        if (w == null) {
+            value(pm, line, stored, owner, declared, at, null);
+            return null;
         }
+        return w.pipeline().b.field(pm.propertyName(), pm instanceof PropertyMapping.LocalProperty,
+                declared == null ? null : declared.stored(at), () -> java.util.Objects.requireNonNull(
+                        grouped ? groupedValue(pm, line, owner, declared, at, w)
+                                : value(pm, line, stored, owner, declared, at, w), "a line that is written"));
     }
 
     /** What lite could not write of {@code pm}'s part of the pipeline, raised where its value is written. */
@@ -577,39 +578,47 @@ final class SetWalk {
 
     /**
      * One line's value: what it reads is decided (no {@code {target}} outside a join, an enumeration's mapping
-     * found, an embedded block's class, a spliced set) and, with {@code w}, written as the field the instance
-     * holds, read through its Binding where it has one. Null where the walk only decides this line.
+     * found, an embedded block's class, a spliced set) and, with {@code w}, written, read through its Binding where it
+     * has one. Null where the walk only decides this line.
      * {@code pm} is line {@code at} of a run of lines of {@code owner}, {@code line} what is resolved of it and
      * {@code stored} the column it reads; {@code declared}: what {@code owner} declares of the lines, null where
      * the model has no such class.
      */
-    private MappingNormalizer.@com.legend.base.Nullable CtorField field(PropertyMapping pm, ResolvedSet.Line line,
+    private @com.legend.base.Nullable SetNode value(PropertyMapping pm, ResolvedSet.Line line,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
             @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
         requireWritten(pm, w);
-        MappingNormalizer.CtorField read = read(pm, line, stored, owner, declared, at, w);
-        return read == null ? null : throughBinding(read, line, owner, declared);
+        SetNode read = read(pm, line, stored, owner, declared, at, w);
+        return read == null || w == null ? null : throughBinding(read, line, owner, declared, w);
     }
 
-    private static MappingNormalizer.CtorField throughBinding(MappingNormalizer.CtorField read,
-            ResolvedSet.Line line, String owner, @com.legend.base.Nullable Declared declared) {
+    private static SetNode throughBinding(SetNode read, ResolvedSet.Line line, String owner,
+            @com.legend.base.Nullable Declared declared, Writing w) {
         BoundDocument.Shape document = MappingNormalizer.document(line, owner, declared);
-        return document == null ? read : new MappingNormalizer.CtorField(read.name(),
-                BoundDocument.instance(document, read.value()), read.isLocal());
+        return document == null ? read : BoundDocument.instance(w.pipeline().b, document, read);
     }
 
     /** A line of a {@code ~groupBy} set: the grouped row's column of its name (a navigation's slot), which holds
      *  an enumeration's code, decoded here. A line that is neither a key nor an aggregate has no column: it reads
      *  one of its own name, which the typer refuses on it. */
-    private MappingNormalizer.CtorField groupedField(PropertyMapping pm, ResolvedSet.Line line, String owner,
+    private SetNode groupedValue(PropertyMapping pm, ResolvedSet.Line line, String owner,
             @com.legend.base.Nullable Declared declared, int at, Writing w) {
         requireWritten(pm, w);
-        SetNode read = new SetNode.Read(w.row(),
+        SetNode read = w.pipeline().b.read(w.row(),
                 w.pipeline().groupedColumns.getOrDefault(pm.propertyName(), pm.propertyName()));
-        return throughBinding(new MappingNormalizer.CtorField(pm.propertyName(), !enumerated(pm) ? read
-                : MappingNormalizer.decode(found(enumeration(line), pm.propertyName(), owner), read), false),
-                line, owner, declared);
+        return throughBinding(!enumerated(pm) ? read : decoded(enumeration(line), pm, owner, read, w), line, owner,
+                declared, w);
+    }
+
+    /** {@code read}, a store's code, as the enumeration mapping {@code em} of line {@code pm} gives it. */
+    private SetNode decoded(@com.legend.base.Nullable EnumerationMapping em, PropertyMapping pm, String owner,
+            SetNode read, Writing w) {
+        if (em == null) {
+            throw new IllegalStateException("an enum-mapped property '" + pm.propertyName() + "' of a class the model"
+                    + " lacks, '" + owner + "'; mapping=" + md.qualifiedName());
+        }
+        return MappingNormalizer.decode(w.pipeline().b, em, read, null);
     }
 
     /** The enumeration mapping an enumerated line is read through, as the set's resolution found it: the one of
@@ -627,17 +636,13 @@ final class SetWalk {
         return decode.mapping();
     }
 
-    /** The mapping a line the walk builds is decoded through. */
-    private EnumerationMapping found(@com.legend.base.Nullable EnumerationMapping em, String property,
-            String owner) {
-        if (em == null) {
-            throw new IllegalStateException("an enum-mapped property '" + property + "' of a class the model"
-                    + " lacks, '" + owner + "'; mapping=" + md.qualifiedName());
-        }
-        return em;
+    /** Whether line {@code at}'s property is declared a Boolean. */
+    private static boolean truth(@com.legend.base.Nullable Declared declared, int at) {
+        ClassDefinition.PropertyDefinition stored = declared == null ? null : declared.stored(at);
+        return MappingNormalizer.truth(stored);
     }
 
-    private MappingNormalizer.@com.legend.base.Nullable CtorField read(PropertyMapping pm, ResolvedSet.Line line,
+    private @com.legend.base.Nullable SetNode read(PropertyMapping pm, ResolvedSet.Line line,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, String owner,
             @com.legend.base.Nullable Declared declared, int at,
             @com.legend.base.Nullable Writing w) {
@@ -645,34 +650,22 @@ final class SetWalk {
             case PropertyMapping.EnumeratedExpression ee -> {
                 noTarget(ee.expression());
                 EnumerationMapping em = enumeration(line);
-                if (w == null) {
-                    yield null;
-                }
-                yield new MappingNormalizer.CtorField(ee.propertyName(), MappingNormalizer.decode(
-                        found(em, ee.propertyName(), owner),
-                        MappingNormalizer.storeValue(pm, w.row(), w.pipeline(), () -> RelOpTranslator.value(
-                                ee.expression(), w.scope(), null, w.row(), w.pipeline().view()))), false);
+                yield w == null ? null : decoded(em, pm, owner, MappingNormalizer.storeValue(pm, w.row(), w.pipeline(),
+                        () -> w.over().value(ee.expression())), w);
             }
-            case PropertyMapping.Column col -> w == null ? null : new MappingNormalizer.CtorField(col.propertyName(),
-                    DeclaredCoercions.coerceColumnToDeclared(RelOpTranslator.columnRead(col.table(), col.column(),
-                            w.scope(), w.defaultTable(), w.pipeline().view()), held(declared, at), stored,
-                            md.views()), false);
+            case PropertyMapping.Column col -> w == null ? null : DeclaredCoercions.coerceColumnToDeclared(
+                    w.pipeline().b, w.over().columnRead(col.table(), col.column(), w.defaultTable()),
+                    held(declared, at), stored, md.views());
             case PropertyMapping.EnumeratedColumn ec -> {
                 EnumerationMapping em = enumeration(line);
-                if (w == null) {
-                    yield null;
-                }
-                yield new MappingNormalizer.CtorField(ec.propertyName(), MappingNormalizer.decode(
-                        found(em, ec.propertyName(), owner),
-                        RelOpTranslator.columnRead(ec.table(), ec.column(), w.scope(), w.defaultTable(),
-                                w.pipeline().view())), false);
+                yield w == null ? null : decoded(em, pm, owner,
+                        w.over().columnRead(ec.table(), ec.column(), w.defaultTable()), w);
             }
             case PropertyMapping.Expression e -> {
                 noTarget(e.expression());
-                yield w == null ? null : new MappingNormalizer.CtorField(e.propertyName(),
-                        DeclaredCoercions.coerceToDeclaredNumeric(MappingNormalizer.storeValue(pm, w.row(),
-                                w.pipeline(), () -> RelOpTranslator.value(e.expression(), w.scope(), null, w.row(),
-                                        w.pipeline().view())), held(declared, at)), false);
+                yield w == null ? null : DeclaredCoercions.coerceToDeclaredNumeric(w.pipeline().b,
+                        MappingNormalizer.storeValue(pm, w.row(), w.pipeline(),
+                                () -> w.over().value(e.expression())), held(declared, at));
             }
             case PropertyMapping.Join j -> {
                 if (w == null) {
@@ -680,54 +673,40 @@ final class SetWalk {
                 }
                 // a class's line reads its navigation's slot, any other its last hop's sub-row
                 Held held = held(declared, at);
-                String slot = held != null && held.cls() != null
+                yield w.pipeline().b.read(w.row(), held != null && held.cls() != null
                         ? JoinChainEmission.navSlotFor(w.pipeline(), j.propertyName())
-                        : JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
-                yield new MappingNormalizer.CtorField(j.propertyName(), new SetNode.Read(w.row(), slot), false);
+                        : JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain())));
             }
             case PropertyMapping.JoinTerminalColumn jtc -> {
-                noTarget(jtc.terminalColumn());
+                RelationalOperation terminal = jtc.terminalColumn();
+                noTarget(terminal);
                 EnumerationMapping em = jtc.enumMapped() ? enumeration(line) : null;
                 if (w == null) {
                     yield null;
                 }
+                BodyBuilder b = w.pipeline().b;
                 String alias = JoinChainEmission.slotFor(w.pipeline(), java.util.Objects.requireNonNull(line.chain()));
-                Map<String, SetNode> scope = new LinkedHashMap<>(w.scope());
-                scope.put(java.util.Objects.requireNonNull(w.pipeline().aliasToTargetTable.get(alias)),
-                        new SetNode.Read(w.row(), alias));
-                SetNode read = RelOpTranslator.value(jtc.terminalColumn(), scope, null, w.row(),
-                        w.pipeline().view());
+                SetNode read = w.over().with(java.util.Objects.requireNonNull(
+                        w.pipeline().aliasToTargetTable.get(alias)), b.read(w.row(), alias))
+                        .value(truth(declared, at) ? RelOpTranslator.truths(terminal) : terminal);
                 // read as the declared property with no cast (an Integer property over a DOUBLE column gives
                 // the engine's rows, the raw doubles); wrapped only where the kinds truly differ
-                yield new MappingNormalizer.CtorField(jtc.propertyName(), jtc.enumMapped()
-                        ? MappingNormalizer.decode(found(em, jtc.propertyName(), owner), read)
-                        : jtc.terminalColumn() instanceof RelationalOperation.ColumnRef
-                                ? DeclaredCoercions.declaredAssertion(read, held(declared, at), stored) : read,
-                        false);
+                yield jtc.enumMapped() ? decoded(em, pm, owner, read, w)
+                        : terminal instanceof RelationalOperation.ColumnRef
+                                ? DeclaredCoercions.declaredAssertion(b, read, held(declared, at), stored) : read;
             }
-            case PropertyMapping.LocalProperty lp -> {
-                MappingNormalizer.CtorField inner = field(lp.body(), line.subs().get(0), line.stored(0), owner,
-                        declared == null ? null : declared.block(at), 0, w);
-                yield inner == null ? null : new MappingNormalizer.CtorField(lp.propertyName(), inner.value(), true);
-            }
-            case PropertyMapping.Embedded emb -> {
-                SetNode instance = embedded(emb.propertyName(), emb.propertyMappings(), line, owner,
-                        declared, at, null, null, w);
-                yield instance == null ? null
-                        : new MappingNormalizer.CtorField(emb.propertyName(), instance, false);
-            }
-            case PropertyMapping.InlineEmbedded ie -> {
-                SetNode instance = inline(ie, line, owner, declared, at, w);
-                yield instance == null ? null : new MappingNormalizer.CtorField(ie.propertyName(), instance, false);
-            }
+            case PropertyMapping.LocalProperty lp -> value(lp.body(), line.subs().get(0), line.stored(0), owner,
+                    declared == null ? null : declared.block(at), 0, w);
+            case PropertyMapping.Embedded emb -> embedded(emb.propertyName(), emb.propertyMappings(), line, owner,
+                    declared, at, null, null, w);
+            case PropertyMapping.InlineEmbedded ie -> inline(ie, line, owner, declared, at, w);
             case PropertyMapping.OtherwiseEmbedded oe -> {
                 // the partial instance beside the fallback's navigation, which pass 1 wrote under the property's
                 // name
                 SetNode partial = embedded(oe.propertyName(), oe.embedded(), line, owner, declared, at,
                         null, null, w);
-                yield partial == null || w == null ? null : new MappingNormalizer.CtorField(oe.propertyName(),
-                        SetNodes.exact(Pure.Lite.OTHERWISE,
-                                List.of(partial, new SetNode.Read(w.row(), oe.propertyName()))), false);
+                yield partial == null || w == null ? null : w.pipeline().b.exact(Pure.Lite.OTHERWISE, partial,
+                        w.pipeline().b.read(w.row(), oe.propertyName()));
             }
         };
     }
@@ -750,8 +729,8 @@ final class SetWalk {
             throw refused(embeddedNonClass(property, owner, md.qualifiedName()));
         }
         Declared block = innerOverride != null ? spliced : declared.block(at);
-        Map<String, SetNode.Bound> fields = new LinkedHashMap<>();
-        Map<String, SetNode.Bound> again = Map.of();
+        Map<String, BodyBuilder.Field> fields = new LinkedHashMap<>();
+        Map<String, BodyBuilder.Field> again = Map.of();
         for (int i = 0; i < subs.size(); i++) {
             PropertyMapping sub = subs.get(i);
             Writing into = w != null && !MappingNormalizer.notReadThroughItsBinding(sub, holder.subs().get(i),
@@ -762,13 +741,12 @@ final class SetWalk {
                         + j.propertyName() + "' on '" + property + "' is a class-typed Join to an UNMAPPED target"
                         + " class \u2014 no instance to bind. Mapping=" + md.qualifiedName()));
             }
-            MappingNormalizer.CtorField cf = bound(sub, holder.subs().get(i), holder.stored(i), inner, block, i,
-                    into, false);
-            if (cf != null) {
-                again = MappingNormalizer.putField(fields, again, subs, sub, cf, block, i);
+            BodyBuilder.Field field = bound(sub, holder.subs().get(i), holder.stored(i), inner, block, i, into, false);
+            if (field != null) {
+                again = MappingNormalizer.putField(fields, again, subs, sub, field, block, i);
             }
         }
-        return w == null ? null : MappingNormalizer.buildNewInstanceToOne(inner, fields, again, block);
+        return w == null ? null : w.pipeline().b.instance(inner, fields.values(), again.values());
     }
 
     /** An Inline splice's instance: the set the line's resolution found, exactly one across the include closure

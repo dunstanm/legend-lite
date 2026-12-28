@@ -16,7 +16,8 @@ final class Families {
     static final List<String> NAMES = List.of("double.toString.edges", "double.toString.random", "double.append",
             "double.shortDecimals", "double.parse.forms", "double.parse.random", "double.parse.midpoints",
             "float.toString", "bigDecimal", "bigDecimal.hashCode", "bigInteger", "integers", "character", "string", "string.equals", "string.join",
-            "format", "regex", "codecs", "time.text", "time.zones", "ordering.hash", "ordering.codes");
+            "format", "regex", "codecs", "time.text", "time.zones", "ordering.hash", "ordering.codes",
+            "list.iterator");
 
     static String answers(String family) {
         return switch (family) {
@@ -43,6 +44,7 @@ final class Families {
             case "time.zones" -> Time.zones();
             case "ordering.hash" -> Ordering.hashOrders();
             case "ordering.codes" -> Ordering.hashCodes();
+            case "list.iterator" -> Ordering.listIterators();
             default -> throw new IllegalArgumentException("no conformance family " + family);
         };
     }

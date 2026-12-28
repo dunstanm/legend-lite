@@ -3,7 +3,7 @@
 package com.legend.normalizer;
 
 import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
@@ -451,8 +451,6 @@ final class AssociationSynthesis {
             return null;
         }
 
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         // A SELF-JOIN between two DIFFERENT classes over ONE table (the
         // store's single-table hierarchy: TableAlias -> Table, both rows of
         // relational_elements): the join's table-named side is the first
@@ -465,23 +463,18 @@ final class AssociationSynthesis {
             ClassMapping srcSet = md.set(firstAm.sourceSetId());
             targetIsA = srcSet != null && srcSet.className().equals(classB);
         }
-        SetNode predicateBody = predicate(java.util.Objects.requireNonNull(resolved.landed(),
-                "the join of an association's predicate").found(), anchors.a().table(), srcRow, tgtRow, targetIsA, md);
-
-        SetNode.Row a = new SetNode.Row("a");
-        SetNode.Row b = new SetNode.Row("b");
+        Landed landed = java.util.Objects.requireNonNull(resolved.landed(), "the join of an association's predicate")
+                .found();
+        boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(landed.on());
         // The adapter lambda speaks ROW scope; its row types are knowable
         // right here (the two ends' ~mainTable), so say them: the src/tgt
         // Relation args bind the signature's S,T and the lambda's columns
         // type through the ordinary kernel — no Any punt, no bespoke
         // checker. The resolver reads the tables from the CALL instead of
         // re-deriving them from the classes' mappings.
-        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
-                a, b,
-                anchors.a().rows(md.views()),
-                anchors.b().rows(md.views()),
-                new SetNode.Lambda(List.of(srcRow, tgtRow),
-                                         List.of(predicateBody))));
+        BodyBuilder b = new BodyBuilder();
+        SetNode body = b.linked(anchors.a().rows(b, md.views()), anchors.b().rows(b, md.views()),
+                (src, tgt) -> predicate(b, landed, anchors.a().table(), swap ? tgt : src, swap ? src : tgt, md));
 
         FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
                 "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
@@ -600,18 +593,17 @@ final class AssociationSynthesis {
         return new Landed(on, targetTable);
     }
 
-    /** The predicate over the two ends' rows, {@code sourceTable} the first end's. {@code targetIsA}: on a self-join,
-     *  {@code {target}} is classA's row (the table-named side classB's) — see synthesizeAssociationMapping. */
-    private static SetNode predicate(Landed landed, String sourceTable, SetNode.Row srcRow, SetNode.Row tgtRow,
-            boolean targetIsA, ResolvedMapping md) {
-        boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(landed.on());
-        SetNode.Row tableSide = swap ? tgtRow : srcRow;
-        SetNode.Row targetSide = swap ? srcRow : tgtRow;
-        Map<String, SetNode> condScope = new LinkedHashMap<>();
-        condScope.put(sourceTable, tableSide);
-        if (!landed.table().equals(sourceTable)) condScope.put(landed.table(), targetSide);
-        return RelOpTranslator.translate(landed.on(), condScope, targetSide, /*rowBind*/ null,
-                RelOpTranslator.PipelineView.outside(true, md.names()));
+    /** The condition an association's join {@code landed} makes: {@code named} the row of the table it names,
+     *  {@code sourceTable}, and {@code target} the row of its {@code {target}}. */
+    private static SetNode predicate(BodyBuilder b, Landed landed, String sourceTable, SetNode named, SetNode target,
+            ResolvedMapping md) {
+        Map<String, SetNode> tables = new LinkedHashMap<>();
+        tables.put(sourceTable, named);
+        if (!landed.table().equals(sourceTable)) {
+            tables.put(landed.table(), target);
+        }
+        return new RelOpTranslator(b, tables, target, null, RelOpTranslator.PipelineView.outside(true, md.names()))
+                .translate(landed.on());
     }
 
     /** The set whose table ANCHORS an association end in the predicate: the class's own

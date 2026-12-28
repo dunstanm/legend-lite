@@ -5,10 +5,13 @@ package com.legend.normalizer;
 import com.legend.base.Nullable;
 import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.MappingDefinition;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SetNode;
 import com.legend.protocol.spec.ValueSpecification;
 
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the load step resolved of one association mapping. Its function is written from this, and looks nothing
@@ -59,8 +62,11 @@ sealed interface ResolvedAssociation {
     record Condition(ValueSpecification written, String first, RelationReads ofFirst, String second,
             RelationReads ofSecond) {
 
-        SetNode.Pure over(SetNode firstRow, SetNode secondRow) {
-            return SetNode.Pure.over(written, first, ofFirst.over(firstRow), second, ofSecond.over(secondRow));
+        SetNode over(BodyBuilder b, SetNode firstRow, SetNode secondRow) {
+            Map<String, BodyBuilder.View> views = new LinkedHashMap<>();
+            views.put(first, ofFirst.over(b, firstRow));
+            views.put(second, ofSecond.over(b, secondRow));
+            return b.written(written, views);
         }
     }
 }

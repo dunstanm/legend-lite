@@ -69,6 +69,7 @@ import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
+import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -5148,10 +5149,8 @@ public final class Lowerer {
      * a static one. A name that is neither is refused.
      *
      * <p>The keys the cast names are the pivot's NAMED values ({@link SqlSource.Pivot#named}, the plan path program's
-     * step 9, 2026-10-19), each the ON key's typed literal: a dialect without a native dynamic PIVOT (H2, Postgres,
-     * SQLite, MariaDB, Trino, ClickHouse, Snowflake, Databricks, BigQuery, MongoDB) pivots on them as on a static
-     * IN, with no row pinned; DuckDB runs the dynamic form. A key whose slot has no literal spelling here is refused
-     * by name.
+     * step 9, 2026-10-19), each the ON key's typed literal: a dialect pivots on them as on a static IN, with no row
+     * pinned. A key whose slot has no literal spelling here is refused by name.
      */
     private SqlSelect castOverDynamicPivot(SqlSelect base, Map<String, Type.Column> src, Type.RelationType tgtRow) {
         List<SqlSource.Pivot> dynamic = KeyedPivot.pivots(base).stream().filter(p -> p.in().isEmpty()).toList();
@@ -5183,8 +5182,10 @@ public final class Lowerer {
                 return s == pivot ? withNamed : s;
             }
         }.rewrite(base);
-        SqlSelect isolated = isolate(renamed);
-        String alias = ((SqlSource.Subselect) isolated.from()).alias();
+        // a star over the pivot and nothing more gives way to the columns that the cast names
+        SqlSelect over = renamed.projections().isEmpty() && renamed.from() == withNamed && renamed.where() == null
+                && renamed.orderBy().isEmpty() && Fold.projectionFolds(renamed) ? renamed : isolate(renamed);
+        String alias = over.from().alias();
         List<SqlSelect.Projection> projs = new ArrayList<>();
         for (Type.Column tc : tgtRow.columns()) {
             Type.Column known = src.get(tc.name());
@@ -5196,12 +5197,7 @@ public final class Lowerer {
                     throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
                             + known.name() + "' has no typed slot in the pivot's source");
                 }
-                OutputCol.Origin origin = sc.origin();
-                if (origin == null) {
-                    throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
-                            + known.name() + "' carries no origin in the pivot's source");
-                }
-                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), origin);
+                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), OutputCol.Origin.DERIVED);
                 out = new OutputCol(tc.name(), typed.type(), typed.nullable());
             } else {
                 String physical = physicalPivotName(tc.name());
@@ -5219,7 +5215,7 @@ public final class Lowerer {
             }
             projs.add(new SqlSelect.Projection(read, tc.name(), out));
         }
-        return isolated.withProjections(projs);
+        return over.withProjections(projs);
     }
 
     /** A generated column's PHYSICAL name from the one a cast spells (the engine's label carries the quotes). */

@@ -280,7 +280,7 @@ public final class ModelReader {
     }
 
     /** A whole model nests far deeper than one request's default limit. */
-    private static final Json.Config DEEP = new Json.Config(4096);
+    private static final Json.Config DEEP = new Json.Config(4096, Json.Config.EVERY_NAME);
 
     /** The reader rule for each element {@code _type} the emitter writes. */
     private static final Map<String, Function<Fields, Element>> ELEMENTS = Map.ofEntries(

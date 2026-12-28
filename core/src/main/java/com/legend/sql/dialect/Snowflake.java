@@ -367,7 +367,7 @@ public class Snowflake extends AnsiSqlRenderer {
         // the fold (D8's shape, 2026-12-05): a star's exclusion expanded into its columns, each spelled as the store
         // declared it (as Postgres's, whose fold it mirrors), and a table read that names a CTE of its own statement read
         // as that CTE, whose name keeps its case
-        return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new StarExceptToColumns(), new PivotAsGroupBy(),
+        return List.of(new CteReadsAsCtes(), new CarrierStrategies(CAPS), new PivotAsGroupBy(), new StarExceptToColumns(),
                 new LateralRowsAsJoins(), new CheckedDefectsToLists(),
                 new SubstringClamp(), new ExplosionMarkers.LateralUnnestAsMarker(),
                 new ExplosionMarkers.SelectListUnnestAsLateral(), new ExplosionMarkers.StarOverExplosionUnwrapped(),
@@ -3844,12 +3844,10 @@ public class Snowflake extends AnsiSqlRenderer {
             }
             List<SqlSelect.Projection> ps = new ArrayList<>();
             List<SqlExpr> group = new ArrayList<>();
-            for (com.legend.sql.OutputCol oc : p.outputs()) {
-                if (!oc.name().contains("__|__")) {
-                    SqlExpr g = SqlExpr.Column.of(p.source().alias(), oc);
-                    group.add(g);
-                    ps.add(new SqlSelect.Projection(g, oc.name(), oc));
-                }
+            for (com.legend.sql.OutputCol oc : p.groups()) {
+                SqlExpr g = p.ofSource(oc);
+                group.add(g);
+                ps.add(new SqlSelect.Projection(g, oc.name(), oc));
             }
             for (SqlExpr v : p.values()) {
                 for (SqlSource.Pivot.Using u : p.usings()) {

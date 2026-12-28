@@ -29,8 +29,8 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
      *  none, where the model holds no such function as one of no parameter and one expression. */
     record Rows(@Nullable ValueSpecification written, @Nullable String gap) {
         /** The relation, as the set's function reads it. */
-        com.legend.model.SetNode read() {
-            return new com.legend.model.SetNode.Pure(java.util.Objects.requireNonNull(orGap().written));
+        com.legend.model.SetNode read(com.legend.compiler.spec.BodyBuilder b) {
+            return b.written(java.util.Objects.requireNonNull(orGap().written));
         }
 
         /** These rows, their gap raised. */

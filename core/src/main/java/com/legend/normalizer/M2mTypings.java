@@ -1,5 +1,6 @@
 package com.legend.normalizer;
 
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.ModelBuilder;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.ClassDefinition;
@@ -235,16 +236,15 @@ final class M2mTypings {
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
         parameters.addAll(locals.values());
-        java.util.Map<String, com.legend.model.SetNode.View> views = new java.util.LinkedHashMap<>();
+        java.util.Map<String, BodyBuilder.View> views = new java.util.LinkedHashMap<>();
+        BodyBuilder b = new BodyBuilder();
         // a local property of a parameter's set is the parameter that stands for it; any other is the class's own
         byParam.forEach((name, set) -> {
             java.util.Map<String, com.legend.model.SetNode> reads = new java.util.LinkedHashMap<>();
-            set.locals().keySet().forEach(local ->
-                    reads.put(local, new com.legend.model.SetNode.Row(localName(name, local))));
-            views.put(name, new com.legend.model.SetNode.View(new com.legend.model.SetNode.Row(name), true, reads,
-                    java.util.Map.of()));
+            set.locals().keySet().forEach(local -> reads.put(local, b.parameter(localName(name, local))));
+            views.put(name, b.whole(b.parameter(name), reads));
         });
-        return new com.legend.model.MappingExpansion.Program(parameters, List.of(), views, lambda.body());
+        return b.program(parameters, views, lambda.body());
     }
 
     /** The parameter a read of the local property {@code local} of the parameter {@code of} is. */
@@ -393,13 +393,12 @@ final class M2mTypings {
             if (!(mult instanceof Multiplicity.Concrete declared)) {
                 continue;
             }
-            com.legend.model.SetNode.Row row = MappingNormalizer.relationRow();
-            com.legend.model.SetNode read = c.expr() != null ? new com.legend.model.SetNode.Pure(c.expr())
-                    : c.column() == null ? null : new com.legend.model.SetNode.Read(row, c.column());
-            if (read != null) {
+            if (c.expr() != null || c.column() != null) {
+                BodyBuilder b = new BodyBuilder();
                 out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        MappingNormalizer.mapOver(new com.legend.model.SetNode.Pure(pipeline),
-                                new com.legend.model.SetNode.Lambda(List.of(row), List.of(read))), ownRead));
+                        b.map(b.written(pipeline), MappingNormalizer.RELATION_ROW, row -> c.expr() != null
+                                ? b.written(c.expr()) : b.read(row, java.util.Objects.requireNonNull(c.column()))),
+                        ownRead));
             }
         }
     }

@@ -28,7 +28,7 @@ import java.util.function.Supplier;
 final class EngineRequest {
 
     /** A request nests as deep as the model it carries: the protocol's limit ({@code LiteV1Api.request}'s). */
-    private static final Json.Config DEPTH = new Json.Config(4096);
+    private static final Json.Config DEPTH = new Json.Config(4096, Json.Config.EVERY_NAME);
 
     /** The field legend-engine's requests carry their model context in, read in the body's one pass. */
     private static final String MODEL = "model";

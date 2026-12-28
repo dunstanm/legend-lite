@@ -5,7 +5,7 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.error.ModelException;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.LegacyMappingDefinition;
@@ -150,7 +150,7 @@ record StoreRelation(LegacyMappingDefinition.TableReference named, String table,
     }
 
     /** Its rows: a view's as the view was lifted, else the table's. */
-    SetNode rows(LiftedViews views) {
-        return view != null ? views.body(view) : SetNodes.tableRead(db(), table);
+    SetNode rows(BodyBuilder b, LiftedViews views) {
+        return view != null ? views.body(view) : b.table(db(), table);
     }
 }

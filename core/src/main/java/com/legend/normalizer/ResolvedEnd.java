@@ -8,6 +8,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.model.ClassMapping;
 import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.model.SetNode;
 
 import java.util.ArrayList;
@@ -172,10 +173,10 @@ sealed interface ResolvedEnd {
     }
 
     /** The rows of {@code end}, null for one that has none of its own. */
-    static @Nullable SetNode rows(ResolvedEnd end, LiftedViews views) {
+    static @Nullable SetNode rows(BodyBuilder b, ResolvedEnd end, LiftedViews views) {
         return switch (end) {
-            case OfRelation relation -> relation.rows().read();
-            case OfTable of -> of.table().rows(views);
+            case OfRelation relation -> relation.rows().read(b);
+            case OfTable of -> of.table().rows(b, views);
             case OfPure ignored -> null;
         };
     }

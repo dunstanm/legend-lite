@@ -3,6 +3,7 @@
 
 package com.legend.normalizer;
 
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
@@ -95,20 +96,18 @@ final class M2mRouteGuards {
      * own value as a local binding, composed as an extra
      * binding column. One of a declared property's name is a gap of lite's: the binding table is keyed by name and
      * cannot hold both, so the name is refused, whichever of the two is read. */
-    static com.legend.model.SetNode.Bound localField(
+    static BodyBuilder.Field localField(BodyBuilder b,
             com.legend.model.ClassMapping.Pure.PropertyBinding pb,
             com.legend.model.@com.legend.base.Nullable ClassDefinition tgt,
             ResolvedMapping md, boolean collides) {
         if (tgt != null && collides) {
-            return new com.legend.model.SetNode.Bound(pb.propertyName(), new com.legend.model.SetNode.Unsupported(
-                    new com.legend.error.NotImplementedException(
+            return b.refused(pb.propertyName(), false, new com.legend.error.NotImplementedException(
                     "M2M local mapping property '+" + pb.propertyName()
                   + "' collides with a declared property of '"
                   + tgt.qualifiedName() + "' — locals are distinct (engine)"
                   + " and the shared binding table cannot hold both;"
-                  + " mapping=" + md.qualifiedName())), false);
+                  + " mapping=" + md.qualifiedName()));
         }
-        return new com.legend.model.SetNode.Bound(pb.propertyName(),
-                new com.legend.model.SetNode.Pure(pb.expression()), true);
+        return b.field(pb.propertyName(), true, null, () -> b.written(pb.expression()));
     }
 }

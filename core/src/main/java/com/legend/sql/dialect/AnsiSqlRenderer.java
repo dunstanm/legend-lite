@@ -911,11 +911,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlSource.Dual d -> throw new IllegalStateException(
                     "Dual renders as FROM-clause omission — caller bug");
             case SqlSource.Table t -> {
-                // a tabular function is CALLED (upstream: schema.fn())
-                String schema = !keptText() || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
-                        ? null : keptSchema();
-                writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
-                        .append(t.call() ? "()" : "");
+                table(writer, t);
                 if (t.alias() != null) {
                     writer.append(" AS ").append(aliasIdent(t.alias()));
                 }
@@ -963,6 +959,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 yield writer;
             }
         };
+    }
+
+    /** {@code t} by its own name, no alias after it. */
+    protected SqlWriter table(SqlWriter writer, SqlSource.Table t) {
+        // a tabular function is CALLED (upstream: schema.fn())
+        String schema = !keptText() || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
+                ? null : keptSchema();
+        return writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
+                .append(t.call() ? "()" : "");
     }
 
     /** A CTE's name, at its head and wherever a {@link SqlSource.Cte} reads it: as written. A dialect whose unquoted
