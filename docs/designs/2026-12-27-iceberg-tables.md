@@ -3,7 +3,8 @@
 **Signed off:** the user, 2026-12-27, for Snowflake (step 1 below, and what the points say of Snowflake): "Dude start the
 iceberg this is insane, stop everything else that is not important and do iceberg what are we waiting for", asked to sign
 off the Snowflake part with two downsides named: a text's length is no longer checked as a file loads, and a `Timestamp`
-ends in April 2262. **DuckDB (steps 2 and 3) is not signed off yet.**
+ends in April 2262. For DuckDB (steps 2 and 3): the user, 2026-12-28: "Merge and start building duckdb", asked after its
+downsides were named.
 
 Asked for by the user, 2026-12-26: "We should add writing iceberg tables in lakehouse through snowflake and duckdb"; and
 2026-12-27: "Let's start with snow and duckdb first", "For snowflake iceberg I think there is a way to get nanos", "for
@@ -164,6 +165,33 @@ out keys needs a role in AWS that we may not make. Handed-out keys were tried wi
 | A page by itself | all of it, by Snowflake's SQL API as today | all of it, where the catalog and the storage let the page's address in (CORS). Snowflake's catalog lets none in, so a page asks Snowflake itself for those |
 | Lite's server | all of it, as the person who asks | with the shared DuckDB, `2026-12-26-one-duckdb-many-people.md`; until then refused by name |
 
+## Three catalogs, and none above them
+
+The user, 2026-12-28: "The key thing to check is if we can do catalog federation across our hosted catalog and snowflake
+catalog, then also see if we can add UC catalog to for Databricks - and do we need a catalog of catalogs or just these
+three talking to each other". *Ours* here is a Polaris that a company runs for what DuckDB loads. UC is Databricks' Unity
+Catalog.
+
+**No catalog of catalogs.** Each table stands in one catalog, the one of the engine that loads it. An engine that reads
+several goes to each. The model's deployments already say which ingest stands where, so lite needs no other list.
+
+| Who reads | Ours | Snowflake's | Databricks' |
+|---|---|---|---|
+| DuckDB | yes, tried | yes, tried: joined to ours in one question, 1.9 s at first, then 0.5 and 0.2 s | it signs in; rows not shown, since the test workspace can make no such table |
+| Snowflake | by its page, writes too; not tried | its own | by its page, writes too; not tried |
+| Databricks | no way in its pages | by its page, read only, where the files are in a bucket it is let into; not tried | its own |
+
+- **A catalog in front of the others was tried, and does not carry the rows.** Our Polaris signed in to Snowflake's and
+  Databricks' and listed both. It opened a Snowflake table's description, but not its files: Snowflake hands out keys to
+  those, and Polaris does not pass them on. It could hand out keys of its own where the files are in a bucket of ours.
+- **Databricks' catalog names no commit of several tables** among its calls, so DuckDB does not load there either. By its
+  page Databricks itself changes several of its tables in one transaction, as Snowflake does.
+- **Who sets it up:** Snowflake and Databricks each want an administrator to name the other catalog once, and Snowflake
+  has to reach ours over the internet.
+- **One bucket of the company's own for all the files** is what lets everybody in, so that is what the guide will say.
+
+Databricks loading into its own catalog is a step of its own, not signed off.
+
 ## The downsides
 
 - **DuckDB needs a catalog server that somebody runs.** Snowflake does not. Snowflake hosts Polaris too, as Open Catalog,
@@ -190,7 +218,8 @@ out keys needs a role in AWS that we may not make. Handed-out keys were tried wi
 ## What it will not do
 
 - Postgres. It comes after these two, on the user's word.
-- Have Snowflake read what DuckDB wrote. It needs two objects that only an account's administrator makes.
+- Set up Snowflake to read what DuckDB wrote. It needs two objects that only an account's administrator makes. The guide
+  says which.
 - Turn a table that is loaded already into an Iceberg one. A deployment that asks for it is refused by name.
 - Views or data products over Iceberg tables that another program wrote.
 - Lite's warehouse, BigQuery, Databricks.
