@@ -4,10 +4,14 @@
 package com.legend.exec;
 
 import com.legend.base.RunControl;
+import com.legend.caller.SignIn;
 import com.legend.error.DataError;
+import com.legend.executionplan.DataStores;
+import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlannedSql;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
+import com.legend.result.Unjoined;
 import com.legend.testbackend.Fixture;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -22,6 +26,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.Stream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -189,6 +194,31 @@ class DuckDbClashedWritesTest {
         assertEquals(1, sent.size());
         Files.delete(log);
         assertEquals("[[1, 0], [2, 0]]", table("T"));
+    }
+
+    /** What a plan joins after its changes changes nothing of them: one that another transaction came before is left for the
+     *  next time, one that fails otherwise is told, and the rest are sent. */
+    @Test
+    void whatFollowsAWriteUndoesNothingOfIt() throws Exception {
+        ExecutionPlan write = plan("|#>{c::DB.S}#->write(#>{c::DB.LOG}#)");
+        List<ExecutionPlan.Node> steps = ((ExecutionPlan.Sequence) write.root()).steps();
+        ExecutionPlan.Target target = steps.stream().filter(ExecutionPlan.Update.class::isInstance).map(
+                ExecutionPlan.Update.class::cast).findFirst().orElseThrow().sql().target();
+        ExecutionPlan plan = ExecutionPlan.writing(write.parameters(), new ExecutionPlan.Sequence(List.of(), steps, Stream.of(
+                "UPDATE T SET N = 5 WHERE ID = 1", "SELECT * FROM nowhere", "UPDATE S SET N = 51").map(sql ->
+                        new ExecutionPlan.Sequence.Joining(sql, new ExecutionPlan.Effect(ExecutionPlan.Sql.of(sql, target), null)))
+                .toList()));
+        othersChange("UPDATE T SET N = N + 10 WHERE ID = 1");
+        StringWriter answer = new StringWriter();
+        List<Unjoined> unjoined = ProductRun.run(plan, DataStores.none(), new SignIn.Environment(
+                Map.of()), new Output.Csv(answer), UUID.randomUUID(), new RunControl());
+        DuckDbTestSessions.commit(other);
+        assertEquals(1, unjoined.size(), unjoined.toString());
+        assertTrue(unjoined.getFirst().table().equals("SELECT * FROM nowhere") && unjoined.getFirst().why().contains(
+                "nowhere does not exist"), unjoined.toString());
+        assertEquals("[[5, 50]]", table("LOG"));
+        assertEquals("[[1, 10], [2, 0]]", table("T"));
+        assertEquals("[[5, 51]]", table("S"));
     }
 
     /** Exec cannot run again what the caller did before it in the same transaction. */

@@ -9,8 +9,10 @@ import com.legend.exec.SessionSource;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.result.Batcher;
 import com.legend.result.Output;
+import com.legend.result.Unjoined;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Set;
 
 /**
@@ -104,8 +106,9 @@ public final class Execution {
 
     /** {@code command} done on {@code deployment}: planned ({@code planner.DeploymentCommand#plan}: a delivery's files
      *  landed, its access points deployed), then run where its plan says, the database opened as {@code signIn} says.
-     *  {@code stores}: where each file the command names is, by its digest. */
-    public static ExecutionPlan command(com.legend.compiler.element.ModelContext ctx, String deployment,
+     *  {@code stores}: where each file the command names is, by its digest. Answers what the plan's statements after its
+     *  changes, which stand, could not join. */
+    public static List<Unjoined> command(com.legend.compiler.element.ModelContext ctx, String deployment,
             com.legend.planner.DeploymentCommand command, com.legend.executionplan.DataStores stores,
             com.legend.caller.SignIn signIn, Output output, com.legend.base.RunControl control) throws IOException {
         return ProductRun.run(com.legend.planner.DeploymentCommand.plan(ctx, deployment, command), stores, signIn,

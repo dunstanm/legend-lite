@@ -6,8 +6,10 @@ package com.legend.exec;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.result.Output;
 import com.legend.result.ResultSink;
+import com.legend.result.Unjoined;
 
 import java.io.IOException;
+import java.util.List;
 import java.util.Map;
 
 /**
@@ -62,11 +64,13 @@ public final class ProductRun {
     public static ExecutionPlan run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
             Establish establish, Map<String, ?> values, Output output, int batchRows, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
-        return run(plan, sessions, planSessions, establish, values, null, output, batchRows, execution, control);
+        run(plan, sessions, planSessions, establish, values, null, output, batchRows, execution, control);
+        return plan;
     }
 
-    /** The one run: {@code files} those its own loads name, null where its caller handed it none. */
-    private static ExecutionPlan run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
+    /** The one run: {@code files} those its own loads name, null where its caller handed it none. Answers the
+     *  tables whose small files it did not join. */
+    private static List<Unjoined> run(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
             Establish establish, Map<String, ?> values,
             com.legend.executionplan.@com.legend.base.Nullable DataStores files, Output output, int batchRows,
             java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
@@ -79,9 +83,8 @@ public final class ProductRun {
         try (var serving = com.legend.base.RunScope.serving(control);
                 var callbacks = com.legend.base.RunScope.callingBack()) {
             ResultSink sink = output.writerFor(plan, execution);
-            runCalledBack(plan, sessions, planSessions, establish, values, files, sink, batchRows, execution, control);
+            return runCalledBack(plan, sessions, planSessions, establish, values, files, sink, batchRows, execution, control);
         }
-        return plan;
     }
 
     /** {@code plan} run as the server runs it (legend-engine's {@code pure/v1/execution/execute}): a read on its
@@ -118,8 +121,10 @@ public final class ProductRun {
     /** {@code plan}, a command's on a deployment ({@code planner.DeploymentCommand}), run on a session of its own, opened as
      *  {@code signIn} says: {@code files} the delivered files it names, each by its digest. Its answer is written in
      *  {@code output} once it has run. A database file that the program running it wrote is let go as it ends, so another
-     *  program may open it; for the person asking a server none is opened, and those it keeps for others stay. */
-    public static ExecutionPlan run(ExecutionPlan plan, com.legend.executionplan.DataStores files,
+     *  program may open it; for the person asking a server none is opened, and those it keeps for others stay. What it did
+     *  stands, and {@code output} says it: what is answered is each table whose small files it could not
+     *  join after that. */
+    public static List<Unjoined> run(ExecutionPlan plan, com.legend.executionplan.DataStores files,
             com.legend.caller.SignIn signIn, Output output, java.util.UUID execution,
             com.legend.base.RunControl control) throws IOException {
         if (!plan.writes()) {
@@ -137,7 +142,7 @@ public final class ProductRun {
     }
 
     /** {@link #run} inside the scope that refuses planning while the caller's sessions are opened. */
-    private static void runCalledBack(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
+    private static List<Unjoined> runCalledBack(ExecutionPlan plan, SessionSource sessions, PlanSessions.Source planSessions,
             Establish establish, Map<String, ?> values,
             com.legend.executionplan.@com.legend.base.Nullable DataStores files, ResultSink sink, int batchRows,
             java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
@@ -148,13 +153,12 @@ public final class ProductRun {
                 && sessions instanceof SessionSource.Given;
         if (!plan.writes() && !plan.sendsTheAnswer()) {
             PlanRunner.stream(plan, values, NOTHING_SENT, sink, batchRows, execution, control);
-            return;
+            return List.of();
         }
         ExecutionPlan.Target target = plan.writes() ? home(plan) : plan.answerSql().target();
         if (plan.writes() && !establishedOnTheCallers
                 && !(target.database() instanceof ExecutionPlan.Database.System)) {
-            PlanRunner.stream(plan, values, planSessions, files, sink, batchRows, execution, control);
-            return;
+            return PlanRunner.stream(plan, values, planSessions, files, sink, batchRows, execution, control);
         }
         if (target.database() instanceof ExecutionPlan.Database.System) {
             // a query reading the metamodel alone, answered on the process's catalog (L4's product half, 2026-11-10):
@@ -164,7 +168,7 @@ public final class ProductRun {
                 PlanRunner.stream(plan, values, PlanSessions.admitting(PlanSessions.system(leases),
                         planSessions.admitted()), sink, batchRows, execution, control);
             }
-            return;
+            return List.of();
         }
         try (Sessions.Session session = sessions.open(target)) {
             PlanSessions.Source on = switch (establish) {
@@ -186,6 +190,7 @@ public final class ProductRun {
             // the caller's admission of live sources holds on the answer's session too (L6, 2026-11-10)
             PlanRunner.stream(plan, values, PlanSessions.admitting(on, planSessions.admitted()), sink, batchRows,
                     execution, control);
+            return List.of();
         }
     }
 

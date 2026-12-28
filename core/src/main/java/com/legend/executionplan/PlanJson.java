@@ -219,7 +219,8 @@ public final class PlanJson {
      *  73 the same day (the same page): a named value may be the query's own rows ({@code payload}, by their digest), and a
      *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number.
      *  74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): a sequence may have
-     *  statements sent {@code first}, each committed before its transaction begins; a connection may name the
+     *  statements sent {@code first}, each committed before its transaction begins, and others {@code after} it has
+     *  committed, each the table whose small files it {@code joins}; a connection may name the
      *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
      *  a secret; a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
      *  it, whose answers its connection keeps. */
@@ -661,6 +662,13 @@ public final class PlanJson {
         return node(n);
     }
 
+    private static Map<String, Object> joining(Sequence.Joining j) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("joins", j.table());
+        o.put("effect", node(j.effect()));
+        return o;
+    }
+
     private static Map<String, Object> node(Node n) {
         Map<String, Object> o = new LinkedHashMap<>();
         switch (n) {
@@ -670,6 +678,9 @@ public final class PlanJson {
                     o.put("first", s.first().stream().map(PlanJson::node).toList());
                 }
                 o.put("steps", s.steps().stream().map(PlanJson::node).toList());
+                if (!s.after().isEmpty()) {
+                    o.put("after", s.after().stream().map(PlanJson::joining).toList());
+                }
             }
             case TdsResult t -> {
                 o.put("_type", NodeTag.tdsResult.name());
@@ -1455,7 +1466,15 @@ public final class PlanJson {
                 for (Json.Node n : o.getArr("steps").items()) {
                     steps.add(readNode((Json.Obj) n));
                 }
-                yield new Sequence(first, steps);
+                List<Sequence.Joining> after = new ArrayList<>();
+                if (o.has("after")) {
+                    for (Json.Node n : o.getArr("after").items()) {
+                        Json.Obj joining = (Json.Obj) n;
+                        after.add(new Sequence.Joining(joining.getString("joins"), (ExecutionPlan.Effect) readNode(
+                                joining.getObj("effect"))));
+                    }
+                }
+                yield new Sequence(first, steps, after);
             }
             case tdsResult -> new TdsResult(named(TdsResult.Shape.class, o.getString("shape"), "typed result shape"),
                     readRelationColumns(o.getArr("columns")), readSql(o.getObj("sql")));

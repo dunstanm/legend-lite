@@ -220,24 +220,35 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * <p>{@code first}: what is sent before that transaction, each statement committed by itself: the making of tables
      * in a catalog that takes none beside another change. Each asks for nothing where its table is there, so a run
      * again, or one that ends after them, leaves nothing to undo.
+     *
+     * <p>{@code after}: what is sent once that transaction has committed, each by itself: what it changed stands, whatever
+     * becomes of them.
      */
-    public record Sequence(List<Effect> first, List<Node> steps) implements Node {
+    public record Sequence(List<Effect> first, List<Node> steps, List<Joining> after) implements Node {
         public Sequence {
             first = List.copyOf(first);
             steps = List.copyOf(steps);
+            after = List.copyOf(after);
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("a sequence has at least one step");
             }
         }
 
         public Sequence(List<Node> steps) {
-            this(List.of(), steps);
+            this(List.of(), steps, List.of());
+        }
+
+        /** The statement that joins the small files of {@code table}, which the sequence has changed. Where another
+         *  transaction changed the table first it is left for the next time; where it fails for any other reason, whoever
+         *  ran the plan is told, beside its answer. */
+        public record Joining(String table, Effect effect) {
         }
 
         /** Every step, in the order they are sent. */
         public List<Node> all() {
             List<Node> all = new java.util.ArrayList<>(first);
             all.addAll(steps);
+            after.forEach(a -> all.add(a.effect()));
             return all;
         }
     }

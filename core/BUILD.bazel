@@ -830,6 +830,8 @@ legend_java_library(
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+            # a load into a catalog's tables is :history_loads_iceberg_test's alone: it reads the catalog
+            "src/test/java/com/legend/server/LoadIntoACatalogTest.java",
             # a query run as the person who sent it is :kerberos_postgres_test's alone
             "src/test/java/com/legend/server/Firefox.java",
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
@@ -2437,6 +2439,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryViews.java",
         "src/test/java/com/legend/exec/KeptQuestions.java",
         "src/test/java/com/legend/exec/Polaris.java",
+        "src/test/java/com/legend/server/LoadIntoACatalogTest.java",
     ],
     data = _HISTORY_LOADS_DATA,
     jvm_flags = [
@@ -2445,7 +2448,10 @@ junit_test(
         "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
-    select = ["--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest"],
+    select = [
+        "--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest",
+        "--select-class=com.legend.server.LoadIntoACatalogTest",
+    ],
     runtime_deps = [":drivers"],
     deps = [
         ":core",

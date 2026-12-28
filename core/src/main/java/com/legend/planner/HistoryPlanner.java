@@ -60,6 +60,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -1488,6 +1489,8 @@ public final class HistoryPlanner {
         final SqlDdl.CreateTable metadata;
         /** What is sent before the batch, each committed by itself. */
         final List<ExecutionPlan.Effect> first = new ArrayList<>();
+        /** What is sent once it has landed, each by itself. */
+        final List<ExecutionPlan.Sequence.Joining> after = new ArrayList<>();
 
         Batch(Asked asked, SqlDialect dialect, ExecutionPlan.Target target, List<SqlDdl.Column> locked) {
             this.ingest = asked.ingest();
@@ -1503,7 +1506,7 @@ public final class HistoryPlanner {
         /** Its plan. */
         final ExecutionPlan.Sequence sequence() {
             List<ExecutionPlan.Node> steps = steps();
-            return new ExecutionPlan.Sequence(first, steps);
+            return new ExecutionPlan.Sequence(first, steps, after);
         }
 
         /** Its steps, in order. */
@@ -2234,6 +2237,17 @@ public final class HistoryPlanner {
             return own(l.table(), l.beside().said(), Timeline.saidColumns());
         }
 
+        /** {@link #said(Landing)}, where one of its datasets has any such day. */
+        final Optional<SqlDdl.CreateTable> said() {
+            return landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull)
+                    .findFirst();
+        }
+
+        /** {@code table} as a person is told of it. */
+        static String written(SqlDdl.CreateTable table) {
+            return table.schema() == null ? table.table() : table.schema() + "." + table.table();
+        }
+
         /** A table of lite's own, in the schema of the ingest's tables, {@code beside} one of them: who may write there may
          *  load the ingest. */
         private static SqlDdl.CreateTable own(SqlDdl.CreateTable beside, String name, List<SqlDdl.Column> columns) {
@@ -2458,6 +2472,8 @@ public final class HistoryPlanner {
             if (barrier() != null) {
                 drop(BEHIND);
             }
+            Stream.of(Stream.of(lock, metadata), said().stream(), landings.stream().map(Batch::kept)).flatMap(s -> s)
+                    .forEach(this::joinAfter);
             return steps;
         }
 
@@ -2468,10 +2484,18 @@ public final class HistoryPlanner {
             }
             makeWhereMissing(lock);
             makeWhereMissing(metadata);
-            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull).findFirst()
-                    .ifPresent(this::makeWhereMissing);
+            said().ifPresent(this::makeWhereMissing);
             for (Landing l : landings) {
                 make(kept(l), l.name(), metadata, l.change() instanceof Change.Append ? null : l.open());
+            }
+        }
+
+        /** The small files of {@code changed} joined once the batch has landed, where its database leaves that to lite. */
+        private void joinAfter(SqlDdl.CreateTable changed) {
+            String joining = landing.joining(changed);
+            if (joining != null) {
+                after.add(new ExecutionPlan.Sequence.Joining(written(changed), new ExecutionPlan.Effect(PlanMaker.text(
+                        "small files joined", joining, target), null)));
             }
         }
 
@@ -2505,7 +2529,7 @@ public final class HistoryPlanner {
          *  {@code kept}'s: a table in a catalog keeps none, and so its record says it. */
         private SqlSelect keyedOtherwise(SqlDdl.CreateTable kept, String name, SqlDdl.CreateTable records) {
             List<SqlDdl.Column> key = keyOf(kept);
-            String table = kept.schema() == null ? kept.table() : kept.schema() + "." + kept.table();
+            String table = written(kept);
             SqlSource last = new SqlSource.Subselect(select(read(records, "m"), is("table_name", name), List.of(value(KEY,
                     SqlType.Scalar.JSON, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", "additional_metadata",
                             SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(KEY))))).withOrderBy(List.of(

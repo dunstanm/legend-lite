@@ -206,6 +206,21 @@ class PlanJsonTest {
                 List.of(), null, Map.of(), null, List.of()));
     }
 
+    /** What follows a sequence's changes reads back, each with the table whose files it joins; and a sequence with none says
+     *  nothing of it. */
+    @Test
+    void aSequenceReadsBackWithWhatItJoinsAfter() {
+        Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
+        List<ExecutionPlan.Node> steps = List.of(new ExecutionPlan.Update(new Sql("update T set ID = 1", List.of(), t, null), null),
+                new TdsResult(TdsResult.Shape.RELATION, List.of(), new Sql("select 1", List.of(), t, null)));
+        ExecutionPlan plan = ExecutionPlan.writing(List.of(), new Sequence(List.of(), steps, List.of(new Sequence.Joining("desk.T",
+                new ExecutionPlan.Effect(new Sql("select join_files('T')", List.of(), t, null))))));
+        String json = PlanJson.write(plan);
+        assertTrue(json.contains("\"after\":[{\"joins\":\"desk.T\","), json);
+        assertEquals(plan, PlanJson.read(json));
+        assertTrue(!PlanJson.write(ExecutionPlan.writing(List.of(), new Sequence(steps))).contains("after"));
+    }
+
     /** A statement asked after others reads back with them, in their order, and one that is not says nothing of them. */
     @Test
     void aStatementReadsBackWithThoseSentBeforeIt() {

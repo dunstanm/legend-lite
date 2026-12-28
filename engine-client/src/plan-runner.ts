@@ -348,8 +348,8 @@ type NamedValue =
 // 72 the same day (the same page): a statement that takes values may have each `named` once beside it (oneRequest)
 // 73 the same day (the same page): a named value may be the query's own rows, and one may be handed over with its type (handed)
 // 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent `first`, each committed
-// before its transaction begins, a statement others sent just `before` it, and a connection name the `catalogs` its tables are
-// in, which alone has either; refused by name here
+// before its transaction begins, and others `after` it has committed, a statement others sent just `before` it, and a connection
+// name the `catalogs` its tables are in, which alone has any of these; refused by name here
 const PLAN_VERSION = 74;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it

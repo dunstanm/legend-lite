@@ -14,11 +14,11 @@ import java.nio.file.Path;
 import java.util.UUID;
 
 /** A Polaris of this machine's own, whose catalogs keep their tables in folders of it. */
-final class Polaris {
+public final class Polaris {
 
     /** Who signs in to it: a server of this test's own, gone when it ends. */
-    static final String ID = "root";
-    static final String SECRET = "localonly";
+    public static final String ID = "root";
+    public static final String SECRET = "localonly";
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
 
@@ -30,12 +30,12 @@ final class Polaris {
     }
 
     /** The address of its catalogs. */
-    static String uri() {
+    public static String uri() {
         return at() + "/catalog";
     }
 
     /** A new, empty catalog of its own, its tables in {@code folder}: its name. */
-    static String warehouse(Path folder) throws Exception {
+    public static String warehouse(Path folder) throws Exception {
         String name = "w" + UUID.randomUUID().toString().substring(0, 8);
         String token = Json.parseObject(sent("POST", "/catalog/v1/oauth/tokens", "application/x-www-form-urlencoded",
                 "grant_type=client_credentials&client_id=" + ID + "&client_secret=" + SECRET + "&scope=PRINCIPAL_ROLE:ALL", null))

@@ -397,6 +397,7 @@ read modes and its `LatestByKey` write mode are retired, each refused by name wi
 | (per the census, 2026-12-18; phase 4's unit 1) | planner/BoundaryRequestsAreClosedTest | the model of the planner's `deephaven` door: a topic landed on a Deephaven server (§15) by a `Deployment`, lite's own `Kafka` connection beside it (deployment-element) |
 | (per the census, 2026-12-18) | planner/SourceConnectionsInARuntimeTest | a runtime that binds lite's own `Kafka` connection beside a database: which connection a query runs on, and the refusal of a query that reads the topic store |
 | (per the census, 2026-12-28) | planner/HistoryPlannerTest | lite's own `Iceberg` connection, the catalog a `Deployment`'s history keeps its tables in (history-target); the engine refuses it in its own words ("Unknown database type 'Iceberg'") |
+| (per the census, 2026-12-28) | server/LoadIntoACatalogTest | an ingest and the `Deployment` that lands it in such a catalog |
 | (per the census, 2026-12-22) | parser/IngestAccessorTest | two ingests whose datasets are read by name, `#I{ingest.DATASET}#` (ingest-accessor) |
 
 - **Surfaces:** LEGEND_LITE and LEGEND_PLATFORM read the section (the registry's `LakehouseSectionGrammar`);

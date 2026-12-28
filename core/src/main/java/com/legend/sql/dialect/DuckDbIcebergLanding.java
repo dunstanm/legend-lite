@@ -44,6 +44,13 @@ final class DuckDbIcebergLanding extends DuckDbBatchLanding {
         return "SET VARIABLE " + DuckDb.asked(n) + " = (" + dialect.renderStatement(number).sql() + ")";
     }
 
+    /** {@inheritDoc} A batch adds a file to each table it changes, and one more that says which rows it took out: DuckDB
+     *  leaves a table alone until twenty have gathered. */
+    @Override
+    public String joining(SqlDdl.CreateTable table) {
+        return "SELECT * FROM iceberg_rewrite_data_files(" + literal(named(table)) + ", min_input_files => 20)";
+    }
+
     @Override
     public SqlDdl.CreateTable keeping(SqlDdl.CreateTable table, Set<String> finest) {
         return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting().within(catalog), table.columns(),

@@ -55,6 +55,12 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         throw new IllegalStateException("one statement reads every table as it is at one moment here");
     }
 
+    /** The statement that joins the small files of {@code table}, which a batch has changed, where enough have gathered: sent
+     *  once the batch has landed. Null where its database keeps its tables in good order by itself. */
+    public @Nullable String joining(SqlDdl.CreateTable table) {
+        return null;
+    }
+
     /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
      *  stands after its last. */
     public record Trim(boolean leading, boolean trailing) {

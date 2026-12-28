@@ -175,6 +175,24 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
         assertEquals(List.of("ID,N", "1,2", "1,2"), p.query(question));
     }
 
+    /** A load adds a file or two to each table it changes. They are joined once twenty have gathered, so a table that takes a
+     *  hundred loads has few, and the rows it had. */
+    @Test
+    void aHundredLoadsLeaveEachTableWithFewFiles() throws Exception {
+        Project p = new Project(database(), "t::One", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ T( ID: BigInt[1],"
+                + " N: BigInt ) pk=[ ID ]; ]", "");
+        for (int i = 1; i <= 100; i++) {
+            assertEquals(List.of("T," + i + ",false,2," + (i == 1 ? "2,0,0" : "1,1,0")), p.load(null, "T", "ID,N\n0," + i + "\n"
+                    + i + ",0\n"));
+        }
+        assertEquals(List.of("101,100,0", "99,0,0"), p.rows("SELECT count(*), sum(n), min(id) FROM t WHERE lake_out_id = 999999999"
+                + " UNION ALL SELECT count(*), 0, min(id) FROM t WHERE lake_out_id <> 999999999 ORDER BY 1 DESC"));
+        for (String table : List.of("t", "batch_metadata_t__one", "batch_lock_t__one")) {
+            int files = Integer.parseInt(p.rows("SELECT count(*) FROM iceberg_files('" + table + "')").getFirst());
+            assertTrue(files <= 40, table + " has " + files);
+        }
+    }
+
     /** A whole number past its column's range is refused, though an Iceberg table's column holds a wider one. */
     @Test
     void aWholeNumberPastItsColumnsRangeIsRefused() throws Exception {

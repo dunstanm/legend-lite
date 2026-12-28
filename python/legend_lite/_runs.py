@@ -53,8 +53,8 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 72 the same day (the same page): a statement that takes values may have each ``named`` once beside it (``_params.Given``)
 # 73 the same day (the same page): a named value may be the query's own rows, and one may come with its type: a page's DuckDB's
 # 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent ``first``, each
-# committed before its transaction begins, a statement others sent just ``before`` it, and a connection name the ``catalogs`` its
-# tables are in, which alone has either; refused by name here
+# committed before its transaction begins, and others ``after`` it has committed, a statement others sent just ``before`` it, and
+# a connection name the ``catalogs`` its tables are in, which alone has any of these; refused by name here
 PLAN_VERSION = 74
 
 

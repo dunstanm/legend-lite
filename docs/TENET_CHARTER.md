@@ -297,6 +297,9 @@ wins.
       Not a read, not another failure, not a transaction its caller holds.
     - A plan's statements sent first (a catalog's tables, each made where it is missing by a commit of its own) are sent
       again with the rest: a table that is there already is left as it is.
+    - The statements it joins small files by, after its changes have committed, are never sent again: one refused for a
+      clash is left for the next plan, and one that fails otherwise is told beside the answer. What the plan changed
+      stands.
     - Nothing is applied twice or told twice: the refused transaction left nothing behind, and an answer is held until
       its commit. Exec writes no text for it: what is sent again is the plan's.
     - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending the file to one
