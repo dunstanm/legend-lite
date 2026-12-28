@@ -38,7 +38,15 @@ column on `main` and are right, and 81 that `main` refuses work. The time of an 
 4. A condition that reads through another association (`ModelJoinNesting`): not compared yet.
 5. Two places of the query side do less for this form: `associationParentSide` answers nothing, and an association that
    maps some of a union's sets alone is refused.
-6. A cross-store line between sets of rows (`synthXStore`) has the form model joins have now. Not checked for the fault.
+6. **Cross-store lines go with it.** Between sets of rows (`synthXStore`) they have the form model joins have, and lose the
+   same rows on a union; forced onto the form over classes they are right (tried). Then the form over rows has no user
+   left but table joins, and `RelationReads`, `Reading`'s conditions and `checkedOver` go too.
+
+**Every other Pure a mapping holds was looked at** (2026-12-28): model-to-model lines and filters are typed once, over the
+source class, with the set's function; an aggregate view's specification once, over the class. A relation function is
+typed once; a line of its set names a column, so typing it over the row is right, but `RelationFunctionChecks.property`
+types it a second time for its multiplicity (item 2.10). A derived property that a model join or a cross-store line reads
+has its body typed again over the row (`RelationReads.Derived`); that goes with the form over rows.
 
 **What 743 did** (item 2.9).
 The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it
