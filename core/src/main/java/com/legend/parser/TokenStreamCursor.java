@@ -581,7 +581,7 @@ public interface TokenStreamCursor {
                 last += 2;
             }
             if (last + 1 >= ts.count() || ts.type(last + 1) != TokenType.PATH_SEPARATOR) {
-                String name = ts.source().substring(ts.start(first), ts.end(last));
+                String name = ts.name(ts.start(first), ts.end(last));
                 setPos(last);
                 advance();
                 return name;

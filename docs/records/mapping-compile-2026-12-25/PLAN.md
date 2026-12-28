@@ -166,7 +166,7 @@ Each is its own small pull request, measured alone, after parts 1 and 2 so it is
 | # | Item | Where it is | Status |
 |---|---|---|---|
 | 3.1 | A table is resolved once for a set's column check | branch `claude/bind-once-1798210000`, tested | parked (1.10 may absorb it) |
-| 3.2 | One string a name in the tokenizer | same branch, tested | parked |
+| 3.2 | One string a name in the tokenizer, as the reader of a model's JSON has it | `lexer/Names`, one table a source | **done**, pull request 740: one edit in Chromium -5.2% (0.7) on projects and -3.4% (1.1) on trading at lite's door, -1.1% (0.5) and -1.2% (0.5) at legend-engine's |
 | 3.3 | Three name guards run only on calls a person wrote | same branch, not tested | parked (2.7 may make it moot) |
 | 3.4 | A set's class and main table found once for its lines | branch `claude/set-declared-once-1798160000` | parked (1.11 absorbs it) |
 | 3.5 | A condition of column equalities typed from the set's record | branch `claude/set-conditions-1798150000` | parked (2.2 absorbs it) |

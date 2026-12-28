@@ -555,6 +555,8 @@ own_corpus.matched:src/test/java/com/legend/leansql/QueryCaptureTest.java	5
 
 own_corpus.matched:src/test/java/com/legend/lexer/LexerTest.java	5
 
+own_corpus.matched:src/test/java/com/legend/lexer/NamesTest.java	2
+
 own_corpus.matched:src/test/java/com/legend/lexer/TokenStreamPositionsTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/lowering/AnyLiteralByteDecidabilityTest.java	5
