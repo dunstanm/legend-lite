@@ -455,6 +455,8 @@ own_corpus.matched:src/test/java/com/legend/integration/OrElseTest.java	4
 
 own_corpus.matched:src/test/java/com/legend/integration/PivotJoinColumnTest.java	3
 
+own_corpus.matched:src/test/java/com/legend/integration/PivotOfATableTest.java	4
+
 own_corpus.matched:src/test/java/com/legend/integration/ProductRelationTextTest.java	1
 
 own_corpus.matched:src/test/java/com/legend/integration/ProfileBuildCost.java	3
@@ -868,6 +870,8 @@ own_corpus.matched:src/test/java/com/legend/sql/dialect/PostgresCatalogTest.java
 own_corpus.matched:src/test/java/com/legend/sql/dialect/PostgresDialectTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/PreQuotedNamesTest.java	3
+
+own_corpus.matched:src/test/java/com/legend/sql/dialect/SnowflakeDialectTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/sql/dialect/SnowflakeLoneStatementsTest.java	5
 

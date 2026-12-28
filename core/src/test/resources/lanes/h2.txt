@@ -218,7 +218,7 @@ ToOneManyIntegrationTest#aCallAFunctionReadsStays[#1]	measured 2026-12-24 (a new
 ToOneManyIntegrationTest#aCallAFunctionReadsStays[#2]	measured 2026-12-24 (a new test): collection exists reached a dialect without a list-predicate encoding
 ToOneManyIntegrationTest#valuesAMapWritesAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
 ToOneManyIntegrationTest#writtenValuesChosenByAStoredOneAreChecked	measured 2026-12-24 (a new test; LIST_FILTER reached a dialect without a list encoding): Unexpected exception type thrown, expected: <com.legend.error.DataError> but was: <com.legend.sql.DialectCapability>
-TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29: Should contain PIVOT keyword: SELECT "t1"."city" AS "city", "t1"."2011__|__total" AS "2011__|__total", "t1"."2012__|__to
+TypeConversionCheckerTest$SqlGeneration#testPivotCastFilterSql	measured 2026-10-29, again 2026-12-27 (a cast over a pivot writes no level of its own): Should contain PIVOT keyword: SELECT "t0"."city" AS "city", "t0"."2011__|__total" AS "2011__|__total", "t0"."2012__|__to
 TypeInferenceIntegrationTest#anyAudit_T1_path5_classTypeParamWithClassDefs	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 TypeInferenceIntegrationTest#anyAudit_T2_path6_nestedStructProperty	measured 2026-10-29: LIST_GET reached a dialect without a list encoding
 TypeInferenceIntegrationTest#anyAudit_T2b_path6_nestedStructValAccess	measured 2026-10-29: LIST_GET reached a dialect without a list encoding

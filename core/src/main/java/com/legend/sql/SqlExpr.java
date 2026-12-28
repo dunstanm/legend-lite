@@ -596,6 +596,11 @@ public sealed interface SqlExpr
                     new TypeFact.Typed(t, nullable), origin);
         }
 
+        /** This column, no table named before it. */
+        public Column withoutTable() {
+            return new Column(null, name, type, origin);
+        }
+
         /** This column under the type {@code read}, as rows that hold it read it: a join may leave it without a value. */
         public Column readAs(TypeFact read) {
             return new Column(table, name, read, origin);

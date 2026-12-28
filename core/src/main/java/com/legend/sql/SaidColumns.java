@@ -1,14 +1,7 @@
 // Copyright 2026 Legend Contributors
 // SPDX-License-Identifier: Apache-2.0
 
-package com.legend.lowering;
-
-import com.legend.sql.SqlExpr;
-import com.legend.sql.SqlQuery;
-import com.legend.sql.SqlSelect;
-import com.legend.sql.SqlSource;
-import com.legend.sql.SqlUnion;
-import com.legend.sql.SqlWith;
+package com.legend.sql;
 
 import java.util.ArrayList;
 import java.util.HashSet;
@@ -24,14 +17,14 @@ import java.util.Set;
  *   SELECT t0.ID AS ID, t0.QTY AS QTY FROM TRADE AS t0 UNION ALL SELECT ...
  * </pre>
  */
-final class SaidColumns {
+public final class SaidColumns {
 
     private SaidColumns() {
     }
 
     /** The selects of a union, their columns said. Where the union keeps every row ({@code all}) and each of them is a star
      *  of one and the same table, they stay as they are: each column meets itself. */
-    static List<SqlQuery> ofUnion(List<SqlQuery> selects, boolean all, Set<String> said) {
+    public static List<SqlQuery> ofUnion(List<SqlQuery> selects, boolean all, Set<String> said) {
         return all && ofOneTable(selects) ? selects : selects.stream().map(q -> said(q, said)).toList();
     }
 
@@ -49,7 +42,7 @@ final class SaidColumns {
 
     /** {@code q}, its columns said. {@code said}: the common table expressions around it whose star gives the columns that
      *  the statement says. */
-    static SqlQuery said(SqlQuery q, Set<String> said) {
+    public static SqlQuery said(SqlQuery q, Set<String> said) {
         return switch (q) {
             case SqlSelect s -> said(s, said);
             case SqlUnion u -> {
@@ -63,7 +56,7 @@ final class SaidColumns {
         };
     }
 
-    static SqlSelect said(SqlSelect s, Set<String> said) {
+    public static SqlSelect said(SqlSelect s, Set<String> said) {
         if (!ofATable(s, said)) {
             return s;
         }
@@ -83,7 +76,7 @@ final class SaidColumns {
     }
 
     /** Whether the columns of {@code q} are a stored table's as the table has them: a star of it reads one. */
-    static boolean ofATable(SqlQuery q, Set<String> said) {
+    public static boolean ofATable(SqlQuery q, Set<String> said) {
         return switch (q) {
             case SqlSelect s -> (s.projections().isEmpty() || s.projections().stream().anyMatch(p ->
                     p.expr() instanceof SqlExpr.Star || p.expr() instanceof SqlExpr.StarExcept)) && ofATable(s.from(), said);
@@ -103,7 +96,8 @@ final class SaidColumns {
         return scope;
     }
 
-    private static boolean ofATable(SqlSource from, Set<String> said) {
+    /** Whether a star over {@code from} gives a stored table's columns as the table has them. */
+    public static boolean ofATable(SqlSource from, Set<String> said) {
         return switch (from) {
             case SqlSource.Table t -> true;
             case SqlSource.Cte c -> !said.contains(c.name());

@@ -3,6 +3,7 @@ package com.legend.sql.dialect;
 import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 
+import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlSelect;
@@ -1067,7 +1068,11 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         writer.append("(PIVOT ");
-        source(writer, p.source(), depth);
+        if (p.source() instanceof SqlSource.Table t) {
+            table(writer, t);   // nothing in a PIVOT names its source
+        } else {
+            source(writer, p.source(), depth);
+        }
         // ON columns quote UNCONDITIONALLY (the corpus pins "year" — the
         // usual pivot keys are date-part words DuckDB half-reserves).
         // args arrive pre-unqualified (the UnqualifyPivotArgs pass)
@@ -1078,13 +1083,17 @@ public class DuckDb extends AnsiSqlRenderer {
                 w.expr(e, 0);
             }
         });
-        if (!p.in().isEmpty()) {
-            writer.append(" IN (").list(p.in()).append(")");
+        if (!p.values().isEmpty()) {
+            writer.append(" IN (").list(p.values()).append(")");
         }
         // real pure names pivot columns value__|__agg; DuckDB joins value + '_' + alias, so the alias carries the
         // '_|__agg' tail.
         writer.append(" USING ").join(p.usings(), ", ", (w, u) -> reducer(w, u.agg()).append(" AS ")
                 .append(ident("_|__" + u.alias())));
+        // not told, it groups by every other column of its source, which a table may have more of than the statement says
+        if (!p.groups().isEmpty() && SaidColumns.ofATable(p.source(), Set.of())) {
+            writer.append(" GROUP BY ").join(p.groups(), ", ", (w, g) -> w.expr(p.ofSource(g).withoutTable(), 0));
+        }
         return writer.append(") AS ").append(ident(p.alias()));
     }
 
