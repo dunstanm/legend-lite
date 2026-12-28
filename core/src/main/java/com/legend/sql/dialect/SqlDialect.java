@@ -472,6 +472,12 @@ public interface SqlDialect {
         return null;
     }
 
+    /** What signs a session in to the catalog of Iceberg tables at {@code uri} that is its {@code warehouse}, whose tables
+     *  statements then find under {@code name}; null where this database is told of none. */
+    default @com.legend.base.Nullable CatalogSignIn signsIn(String name, String uri, String warehouse) {
+        return null;
+    }
+
     /** How this database keeps the views and functions lite deploys on it, written beside its dialect; null where it
      *  is not written yet. */
     default @com.legend.base.Nullable DeployedViews deployedViews() {

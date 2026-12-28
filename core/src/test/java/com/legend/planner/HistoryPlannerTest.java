@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.Connection;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
@@ -202,6 +203,17 @@ class HistoryPlannerTest {
         assertTrue(json.contains("\"catalogs\":[{\"name\":\"desk's at catalog.test:8181\"") && json.contains("LAKE_SECRET"), json);
         assertTrue(!sent.contains("LAKE_SECRET") && steps.first().stream().noneMatch(e -> e.sql().statement().contains(
                 "LAKE_SECRET")), "a statement signs in");
+
+        Connection.Catalog its = ((ExecutionPlan.Database.Declared) ((ExecutionPlan.Load) steps.steps().getFirst()).target()
+                .database()).connection().catalogs().getFirst();
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET \"desk's at catalog.test:8181\" (TYPE iceberg, ";
+        assertEquals(List.of(new Connection.SignIn(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI"
+                + " 'https://catalog.test:8181/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')", List.of(
+                        Connection.SignIn.Value.id, Connection.SignIn.Value.secret)), new Connection.SignIn(secret + "TOKEN ?)",
+                                List.of(Connection.SignIn.Value.token))), its.signsIn());
+        assertEquals("ATTACH OR REPLACE 'desk''s' AS \"desk's at catalog.test:8181\" (TYPE iceberg, SECRET"
+                + " \"desk's at catalog.test:8181\", ENDPOINT 'https://catalog.test:8181/api/catalog',"
+                + " REMOVE_FILES_ON_DELETE false)", its.attach());
     }
 
     /** A question over several tables of a catalog asks for the last batch of each ingest first, a view's before those of

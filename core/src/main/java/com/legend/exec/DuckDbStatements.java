@@ -141,6 +141,28 @@ final class DuckDbStatements implements Statements {
         }
     }
 
+    /** Signs the session in to {@code catalog} by the plan's statements, its values bound: in the run that opens it, or in one
+     *  of their own where none runs ({@link JdbcStatements#setUp}'s rule). */
+    void signsIn(DatabaseConnector.Catalog catalog) throws DuckException {
+        if (com.legend.base.RunScope.running()) {
+            signsInNow(catalog);
+        } else {
+            try (var run = com.legend.base.RunScope.enter()) {
+                signsInNow(catalog);
+            }
+        }
+    }
+
+    private void signsInNow(DatabaseConnector.Catalog catalog) throws DuckException {
+        act();
+        send(catalog.way().planned(), st -> {
+            for (int i = 0; i < catalog.values().size(); i++) {
+                st.bindText(i + 1, catalog.values().get(i));
+            }
+        }, Send.EXECUTE, DuckResult::answersRows);
+        send(catalog.at().attached(), Bind.NOTHING, Send.EXECUTE, DuckResult::answersRows);
+    }
+
     @Override
     public long update(PlannedSql statement, List<ExecutionPlan.Slot> slots, List<PlanParameters.Checked> values)
             throws IOException {

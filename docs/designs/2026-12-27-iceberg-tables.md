@@ -116,7 +116,8 @@ are called as today.
    other reason, the load's answer says so.
 8. **Signing in.** The model names the environment variables that hold the id and the secret, as for Postgres and
    Snowflake. Whoever opens the connection hands them to DuckDB. A page is handed a token instead, as for Snowflake. The
-   plan holds the catalog's address and the variables' names. Snowflake's catalog takes no key like ours, so lite asks
+   plan holds the catalog's address, the variables' names, and the statements that sign a session in, by an id and a
+   secret or by a token, with a `?` for each value. Snowflake's catalog takes no key like ours, so lite asks
    Snowflake for a token first, good for an hour, with one more call. The catalog hands DuckDB a short-lived key to the
    files. In DuckDB the catalog is called by its warehouse and its address, `desk at catalog.example.com`, whatever a
    model calls its connection.
