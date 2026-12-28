@@ -3,6 +3,7 @@
 
 package com.legend.server;
 
+import com.legend.exec.DuckDbExtensions;
 import com.legend.exec.Polaris;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -24,7 +25,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** The server program's {@code load} into Iceberg tables of a catalog, by DuckDB. What a batch does there is
  *  {@code exec.HistoryLoadsDuckDbIcebergTest}'s. */
-class LoadIntoACatalogTest {
+class LoadIntoACatalogDuckDbTest {
+
+    static {
+        DuckDbExtensions.given();
+    }
 
     @TempDir
     Path dir;

@@ -137,7 +137,7 @@ class OwnDialectCensusTest {
                     "HistoryPlannerTest.java",
                     // the load command into such a catalog, 2026-12-28 (the same step): its model, an ingest and the
                     // Deployment that lands it, the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16)
-                    "LoadIntoACatalogTest.java",
+                    "LoadIntoACatalogDuckDbTest.java",
                     // the deployment program, 2026-11-15 (REVIEWED, found by the gate's parser_parity run): the planner
                     // tests' models over the declared extension LITE-DESIGN-lakehouse (OWN_CORPUS_DECISIONS §16) --
                     // ingests landing from topics and files, a Deployment and lite's own Kafka, Files and Simulated
@@ -323,7 +323,7 @@ class OwnDialectCensusTest {
                     java.util.Map.entry("HistoryPlannerTest.java", 1),
                     // 0 -> 1 (2026-12-28, with the host's declaration above): its one model
                     // (OwnCorpusConformanceTest's lakehouse 24 -> 25)
-                    java.util.Map.entry("LoadIntoACatalogTest.java", 1),
+                    java.util.Map.entry("LoadIntoACatalogDuckDbTest.java", 1),
                     // 0 -> 1 (2026-12-26, with the host's declaration above): its model's ingest and deployment
                     // (OwnCorpusConformanceTest's lakehouse 18 -> 19)
                     java.util.Map.entry("KerberosDataCubePostgresTest.java", 1),

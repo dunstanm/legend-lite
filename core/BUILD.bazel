@@ -831,7 +831,7 @@ legend_java_library(
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
             # a load into a catalog's tables is :history_loads_iceberg_test's alone: it reads the catalog
-            "src/test/java/com/legend/server/LoadIntoACatalogTest.java",
+            "src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java",
             # a query run as the person who sent it is :kerberos_postgres_test's alone
             "src/test/java/com/legend/server/Firefox.java",
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
@@ -2431,6 +2431,7 @@ junit_test(
     # each part a program of its own; a load is a dozen questions to the catalog, so a hundred of them take a minute or two
     shard_count = 8,
     srcs = [
+        "src/test/java/com/legend/exec/DuckDbExtensions.java",
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
         "src/test/java/com/legend/exec/HistoryDesk.java",
@@ -2441,7 +2442,7 @@ junit_test(
         "src/test/java/com/legend/exec/HistoryViews.java",
         "src/test/java/com/legend/exec/KeptQuestions.java",
         "src/test/java/com/legend/exec/Polaris.java",
-        "src/test/java/com/legend/server/LoadIntoACatalogTest.java",
+        "src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java",
     ],
     data = _HISTORY_LOADS_DATA + [
         # DuckDB's own extensions for such tables, as Python's package carries them
@@ -2463,7 +2464,7 @@ junit_test(
     ],
     select = [
         "--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest",
-        "--select-class=com.legend.server.LoadIntoACatalogTest",
+        "--select-class=com.legend.server.LoadIntoACatalogDuckDbTest",
     ],
     runtime_deps = [":drivers"],
     deps = [

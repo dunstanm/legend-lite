@@ -425,7 +425,7 @@ class OwnCorpusConformanceTest {
                 // connection to a catalog of Iceberg tables
                 // (OWN_CORPUS_DECISIONS §16)
                 // 24 -> 25 (2026-12-28, the same step and word):
-                // LoadIntoACatalogTest's model, an ingest kept in a catalog
+                // LoadIntoACatalogDuckDbTest's model, an ingest kept in a catalog
                 // (OWN_CORPUS_DECISIONS §16)
                 Map.entry("LITE-DESIGN-lakehouse", 25),
                 // 0 -> 1 (2026-12-18, phase 2 of

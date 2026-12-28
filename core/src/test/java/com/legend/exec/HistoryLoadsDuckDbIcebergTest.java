@@ -30,6 +30,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /** {@link HistoryLoads} by DuckDB, into Iceberg tables in a Polaris catalog of this machine's ({@link Polaris}). */
 class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
 
+    static {
+        DuckDbExtensions.given();
+    }
+
     /** A name that follows one of these words is a table's. */
     private static final Pattern TABLES = Pattern.compile("(?i)\\b(FROM|JOIN|INTO|UPDATE|TABLE) +(\\w+)");
 

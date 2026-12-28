@@ -371,7 +371,7 @@ public final class PeRatchets {
             "own_corpus.rejected:src/test/java/com/legend/exec/HistoryLoadsDuckDbIcebergTest.java 0 -> 1, a new test file"
                     + " (2026-12-28, the same step): the start of its connection to the catalog a test makes, put together"
                     + " from pieces, so no program the reference parser reads alone; the same declared words",
-            "own_corpus.rejected:src/test/java/com/legend/server/LoadIntoACatalogTest.java 0 -> 1, a new test file"
+            "own_corpus.rejected:src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java 0 -> 1, a new test file"
                     + " (2026-12-28, the same step): its one model, a ###Lakehouse ingest and the Deployment that lands it in"
                     + " a catalog, lite's own declared grammar, which legend-engine refuses");
 

@@ -5,15 +5,12 @@ package com.legend.exec;
 
 import com.legend.json.Json;
 import com.legend.testing.EmbeddedPolaris;
-import com.legend.testing.Runfile;
 
 import java.io.IOException;
-import java.io.UncheckedIOException;
 import java.net.URI;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.UUID;
 
@@ -25,16 +22,6 @@ public final class Polaris {
     public static final String SECRET = EmbeddedPolaris.SECRET;
 
     private static final HttpClient HTTP = HttpClient.newHttpClient();
-
-    static {
-        // DuckDB looks for its extensions in the home of whoever runs it, which is a test's own folder
-        try {
-            Path duckDb = Files.createDirectories(Path.of(System.getenv("TEST_TMPDIR"), ".duckdb"));
-            Files.createSymbolicLink(duckDb.resolve("extensions"), Runfile.property("duckdb.extensions.root"));
-        } catch (IOException e) {
-            throw new UncheckedIOException(e);
-        }
-    }
 
     private Polaris() {
     }
