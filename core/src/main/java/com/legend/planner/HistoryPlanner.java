@@ -87,8 +87,8 @@ public final class HistoryPlanner {
     private static final String DATASET = IngestDefinition.RECORDED_DATASET;
     /** And how a file of it says the dates its rows hold for, where they do ({@link Timeline#way}). */
     private static final String PERIODS = "periods";
-    /** The member of an additional_metadata that says which columns a table's key is, each by its name: one in a catalog,
-     *  which keeps none. */
+    /** The member of an additional_metadata that says a table's key, as {@link Batch#keyText} writes it: of one in a
+     *  catalog, which keeps none. */
     private static final String KEY = "key";
 
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
@@ -2073,8 +2073,7 @@ public final class HistoryPlanner {
                 more.addAll(List.of(text(PERIODS), text(l.timeline(null).way())));
             }
             if (lock.quoting().in() != null) {
-                more.addAll(List.of(text(KEY), new SqlExpr.JsonObject(keyOf(kept(l)).stream().<SqlExpr>flatMap(c -> Stream.of(
-                        text(c.name()), new SqlExpr.BoolLit(true))).toList())));
+                more.addAll(List.of(text(KEY), text(keyText(keyOf(kept(l))))));
             }
             BatchDocument document = asked.document();
             if (document != null) {
@@ -2284,6 +2283,21 @@ public final class HistoryPlanner {
         /** The columns of {@code kept}'s key. */
         static List<SqlDdl.Column> keyOf(SqlDdl.CreateTable kept) {
             return kept.columns().stream().filter(SqlDdl.Column::primaryKey).toList();
+        }
+
+        /** What stands between two columns of a key's text. */
+        static final String BETWEEN = ", ";
+
+        /** The key of {@code columns} as one text, which is another's only where the two are one key: its columns in one
+         *  order, each as {@link #inAKey} writes it. */
+        static String keyText(List<SqlDdl.Column> columns) {
+            return columns.stream().map(Batch::inAKey).sorted().collect(Collectors.joining(BETWEEN));
+        }
+
+        /** {@code column}'s name in a key's text: in small letters, since a database takes it in either case, and in quotes,
+         *  one within it written twice, so that no name reads as two or as a part of another. */
+        static String inAKey(SqlDdl.Column column) {
+            return '"' + column.name().toLowerCase(Locale.ROOT).replace("\"", "\"\"") + '"';
         }
 
         static SqlDdl.Column declared(String name, SqlDdl.ColumnType type, boolean key) {
@@ -2526,22 +2540,29 @@ public final class HistoryPlanner {
         }
 
         /** What raises where the last batch {@code records} has of the table {@code name} was landed by another key than
-         *  {@code kept}'s: a table in a catalog keeps none, and so its record says it. */
+         *  {@code kept}'s: a table in a catalog keeps none, and so its record says it ({@link #keyText}). The two are
+         *  compared whole, and what is told is the first of {@code kept}'s columns that one of them has and the other not. */
         private SqlSelect keyedOtherwise(SqlDdl.CreateTable kept, String name, SqlDdl.CreateTable records) {
             List<SqlDdl.Column> key = keyOf(kept);
             String table = written(kept);
             SqlSource last = new SqlSource.Subselect(select(read(records, "m"), is("table_name", name), List.of(value(KEY,
-                    SqlType.Scalar.JSON, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of("m", "additional_metadata",
-                            SqlType.Scalar.JSON, false, OutputCol.Origin.PHYSICAL), text(KEY))))).withOrderBy(List.of(
-                                    SqlSelect.SortKey.desc(column("m", "table_batch_id")))).withLimit(1L), "f", null);
-            return select(last, null, List.of(value("refused", SqlType.Scalar.VARCHAR, new SqlExpr.Case(kept.columns().stream()
-                    .map(c -> {
-                        SqlExpr has = SqlExpr.Call.of(SqlFn.IS_NOT_NULL, SqlExpr.Call.of(SqlFn.VARIANT_GET, SqlExpr.Column.of(
-                                "f", KEY, SqlType.Scalar.JSON, false, OutputCol.Origin.DERIVED), text(c.name())));
-                        return new SqlExpr.Case.When(key.contains(c) ? not(has) : has, SqlExpr.Call.of(SqlFn.ERROR,
-                                new SqlExpr.RaiseText(RaiseKind.TABLE_NOT_AS_DECLARED, List.of(text(table), text(c.name()),
-                                        text(landing.typeOf(c) + (key.contains(c) ? " in its key" : ""))))));
-                    }).toList(), null, SqlExpr.Reason.RAISE))));
+                    SqlType.Scalar.VARCHAR, SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", KEY), text("")))))
+                            .withOrderBy(List.of(SqlSelect.SortKey.desc(column("m", "table_batch_id")))).withLimit(1L), "f", null);
+            SqlExpr listed = SqlExpr.Call.of(SqlFn.CONCAT, text(BETWEEN), column("f", KEY), text(BETWEEN));
+            List<SqlExpr.Case.When> changed = kept.columns().stream().map(c -> {
+                SqlExpr has = SqlExpr.Call.of(SqlFn.GREATER, SqlExpr.Call.of(SqlFn.STRPOS, listed, text(BETWEEN + inAKey(c)
+                        + BETWEEN)), none());
+                return new SqlExpr.Case.When(key.contains(c) ? not(has) : has, otherwise(table, c.name(), landing.typeOf(c)
+                        + (key.contains(c) ? " in its key" : "")));
+            }).toList();
+            return select(last, not(EqSame.ofThePlansOwn(column("f", KEY), text(keyText(key)))), List.of(value("refused",
+                    SqlType.Scalar.VARCHAR, new SqlExpr.Case(changed, otherwise(table), SqlExpr.Reason.RAISE))));
+        }
+
+        /** The table told of is not as the model declares it, by {@code facts}. */
+        private static SqlExpr otherwise(String... facts) {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.TABLE_NOT_AS_DECLARED, Stream.of(facts).map(
+                    Batch::text).toList()));
         }
 
         /** The last batch of each other ingest the views read, held in {@link #HELD}: none yet where it has landed

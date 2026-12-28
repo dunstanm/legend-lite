@@ -91,6 +91,11 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
     }
 
     @Test
+    void aTablesKeyIsToldByItsColumnsNames() throws Exception {
+        aKeyIsToldByItsColumnsNames();
+    }
+
+    @Test
     void everyReadOfADocumentReadsItsJson() throws Exception {
         aDocumentIsReadAsItsJson();
     }

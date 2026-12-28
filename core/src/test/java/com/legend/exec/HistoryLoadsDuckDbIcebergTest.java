@@ -210,6 +210,11 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
     }
 
     @Test
+    void aTablesKeyIsToldByItsColumnsNames() throws Exception {
+        aKeyIsToldByItsColumnsNames();
+    }
+
+    @Test
     void everyReadOfADocumentReadsItsJson() throws Exception {
         Project p = aDocumentIsReadAsItsJson();
         String texts = "->filter(r|$r.V->get(0)->isNotEmpty())->extend(~[A: r|$r.V->toMany(@String)->joinStrings('|')])";

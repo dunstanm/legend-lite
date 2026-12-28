@@ -239,6 +239,24 @@ class HistoryPlannerTest {
         return ((ExecutionPlan.TdsResult) Compiler.query(ctx, question).executionPlan("t::D").root()).sql().before().size();
     }
 
+    /** A key's text is another's only where the two are one key: one name in either case, and in either order. */
+    @Test
+    void noTwoKeysHaveOneText() {
+        List<List<String>> keys = List.of(List.of("a", "b"), List.of("a, b"), List.of("a\", \"b"), List.of("a\"", "b"), List.of(
+                "a", "\"b"), List.of("a", "b "), List.of("a"), List.of("\"a\""), List.of("$a"), List.of("/a"), List.of("a,b"));
+        Set<String> texts = new java.util.HashSet<>();
+        for (List<String> key : keys) {
+            assertTrue(texts.add(keyText(key)), key + " is " + keyText(key));
+        }
+        assertEquals("\"a\", \"b\"", keyText(List.of("B", "a")));
+        assertEquals("\"a\"\", \"\"b\"", keyText(List.of("a\", \"b")));
+    }
+
+    private static String keyText(List<String> names) {
+        return HistoryPlanner.Batch.keyText(names.stream().map(n -> new com.legend.sql.SqlDdl.Column(n, true,
+                new com.legend.sql.SqlDdl.ColumnType.Plain(com.legend.sql.SqlDdl.ColumnType.Kind.VARCHAR), true, true)).toList());
+    }
+
     /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another
      *  view, and every other time, its rows' own dates among them, in the years a {@code DateTime} has. */
     @Test
