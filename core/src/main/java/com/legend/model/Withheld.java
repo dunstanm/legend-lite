@@ -14,6 +14,12 @@ public record Withheld(String reason, @com.legend.base.Nullable CatalogFeature f
         return new Withheld(String.valueOf(refusal.getMessage()), com.legend.error.NotImplementedException.featureOf(refusal));
     }
 
+    /** Both reasons, each once; of two features, the first. */
+    public Withheld and(Withheld other) {
+        return reason.equals(other.reason) ? this
+                : new Withheld(reason + "; " + other.reason, feature != null ? feature : other.feature);
+    }
+
     /** {@code refused}, whose words say why {@code withheld} is, with the feature it is of as its cause's; as it is
      *  where nothing is withheld, or for no feature. */
     public static <E extends RuntimeException> E refusing(E refused, @com.legend.base.Nullable Withheld withheld) {

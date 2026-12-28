@@ -21,33 +21,6 @@ final class AggregateViewLift {
     private AggregateViewLift() {
     }
 
-    /** The AggregationAware node's views compile as SETS like any set
-     * (non-root, their own ids); the main binding carries their
-     * specification facts for the router. */
-    static void lift(ResolvedMapping md,
-            ClassMapping.Relational aggMain,
-            List<FunctionDefinition> lifted,
-            List<MappingDefinition.ClassBinding> classBindings,
-            Map<String, MappingDefinition.ClassBinding.DeclaredKeys> declaredKeys,
-            MappingLedger ledger) {
-        for (ClassMapping.AggregateView view : java.util.Objects
-                .requireNonNull(aggMain.aggregation()).views()) {
-            FunctionDefinition viewFn = MappingNormalizer.synthesizeClassMapping(
-                    md, view.set(), true, ledger);
-            lifted.add(viewFn);
-            classBindings.add(new MappingDefinition.ClassBinding.Relational(
-                    view.set().className(), view.set().setId(),
-                    view.set().extendsSetId(), /*root*/ false,
-                    viewFn.qualifiedName(),
-                    MappingNormalizer.declaredPrimaryKeyColumns(view.set()),
-                    declaredKeys.getOrDefault(SetKeyFacts.setKey(view.set()),
-                            MappingDefinition.ClassBinding.DeclaredKeys.NONE),
-                    MappingNormalizer.relationalSourceOf(md, view.set()),
-                    List.of(), MappingNormalizer.propertyPinsOf(view.set())));
-        }
-    }
-
-
     /** The view facts an AggregationAware main binding carries. */
     static List<MappingDefinition.ClassBinding.AggregateViewFacts> facts(
             ClassMapping.Relational main) {

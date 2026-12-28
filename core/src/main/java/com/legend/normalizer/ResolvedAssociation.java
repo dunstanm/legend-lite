@@ -6,7 +6,8 @@ import com.legend.base.Nullable;
 import com.legend.model.AssociationPropertyMapping;
 import com.legend.model.MappingDefinition;
 import com.legend.compiler.spec.BodyBuilder;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.RowView;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.LinkedHashMap;
@@ -62,8 +63,8 @@ sealed interface ResolvedAssociation {
     record Condition(ValueSpecification written, String first, RelationReads ofFirst, String second,
             RelationReads ofSecond) {
 
-        SetNode over(BodyBuilder b, SetNode firstRow, SetNode secondRow) {
-            Map<String, BodyBuilder.View> views = new LinkedHashMap<>();
+        TypedSpec over(BodyBuilder b, TypedSpec firstRow, TypedSpec secondRow) {
+            Map<String, RowView> views = new LinkedHashMap<>();
             views.put(first, ofFirst.over(b, firstRow));
             views.put(second, ofSecond.over(b, secondRow));
             return b.written(written, views);

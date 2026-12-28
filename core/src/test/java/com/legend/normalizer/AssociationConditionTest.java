@@ -10,7 +10,6 @@ import com.legend.compiler.spec.Env;
 import com.legend.compiler.spec.edition.Edition;
 import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
-import com.legend.model.SetNode;
 import com.legend.protocol.spec.CInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.function.Executable;
@@ -217,7 +216,7 @@ class AssociationConditionTest {
     @Test
     void aRowsNameForItselfIsBoundOnce() {
         ExprType row = ExprType.one(Type.Primitive.INTEGER);
-        Env scope = Env.empty().with(SetNode.Row.own("srcRow").name(), row).with("srcRow", row);
+        Env scope = Env.empty().with("srcRow'", row).with("srcRow", row);
         for (Executable again : List.<Executable>of(() -> scope.with("srcRow'", row),
                 () -> scope.withLet("srcRow'", row, new CInteger(2L)),
                 () -> scope.withDeferred("srcRow'", new CInteger(2L)))) {

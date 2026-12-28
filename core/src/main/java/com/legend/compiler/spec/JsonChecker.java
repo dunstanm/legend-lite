@@ -145,14 +145,10 @@ final class JsonChecker {
         return PlatformTypes.JSON_ARRAY.equals(fqn);
     }
 
-    /** {@code made}, a JSON array a set builds, as {@link #newInstance} writes one. */
-    static com.legend.model.SetNode array(com.legend.model.SetNode.Made made) {
-        com.legend.model.SetNode elements = made.properties().stream().filter(b -> b.name().equals("values"))
-                .map(com.legend.model.SetNode.Bound::value).findFirst()
-                .orElseGet(() -> new com.legend.model.SetNode.Many(List.of()));
-        return SetNodes.platform("cast", List.of(
-                SetNodes.exact("meta::pure::functions::variant::convert::toVariant", List.of(elements)),
-                new com.legend.model.SetNode.TypeOf(PlatformTypes.JSON_ARRAY)));
+    /** The JSON array of {@code elements} that a mapping builds, as {@link #newInstance} writes one. */
+    static TypedSpec arrayOf(TypedSpec elements, BodyBuilder b) {
+        return b.cast(b.exact("meta::pure::functions::variant::convert::toVariant", elements),
+                PlatformTypes.JSON_ARRAY);
     }
 
     /** {@code ^JSONArray(values = <elements>)}: the JSON array of its

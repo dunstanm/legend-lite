@@ -14,11 +14,11 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * A SET THAT EXTENDS ANOTHER TYPES AS ITS OWN CODE DOES, OVER THE STRESS CORPUS: every function the corpus's mappings
- * are written as, typed as the type-checker types it (a set that extends another takes its parent's parts,
- * {@code compiler.spec.ExtendedSet}) and typed whole, is the same typing but for identities, which stand one to one;
- * and every set that maps rows of its parent's type does take a part of its typing, so the comparison is of the thing
- * meant. One whose own join or ~distinct makes its rows another type is typed whole.
+ * A SET THAT EXTENDS ANOTHER IS WRITTEN AS IT WOULD BE ALONE, OVER THE STRESS CORPUS: every function the corpus's
+ * mappings are written as, compiled as the type-checker compiles it (a set that extends another takes the parts its
+ * parent's writing left) and with no parent to take from, is the same tree but for identities, which stand one to one;
+ * and every set that maps rows of its parent's type does take a part of it, so the comparison is of the thing meant.
+ * One whose own join or ~distinct makes its rows another type is written whole.
  */
 class ExtendedSetCorpusTest {
 

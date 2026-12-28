@@ -175,7 +175,7 @@ public final class ModelBuilder implements com.legend.compiler.StoreLookups {
      *  query needs the mapping; or, from a strict build's ledger, the model's error). */
     private final Map<String, RuntimeException> failedExpansions = new HashMap<>();
     /** Every legacy mapping's expansion, run or waiting, in element order: what the compile route reads the
-     *  functions it types from ({@code MappingExpansion#check}). */
+     *  functions it types from ({@code MappingExpansion#functionsOfPure}). */
     private final java.util.LinkedHashMap<String, com.legend.model.MappingExpansion> records =
             new java.util.LinkedHashMap<>();
     /** The mappings expanded in this index, in the order they were (the guard's count: a route that reads no

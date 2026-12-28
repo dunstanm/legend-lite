@@ -30,7 +30,7 @@ public final class RelationalRootForm {
 
     /** The primary key columns of {@code classFqn}'s rows, {@code source} its relation; none where neither declares one. */
     static List<String> primaryKeyColumns(@com.legend.base.Nullable String classFqn, TypedSpec source,
-            @com.legend.base.Nullable String mappingFqn, ModelContext ctx) {
+            @com.legend.base.Nullable String mappingFqn, ModelContext ctx, ClassSources sources) {
         if (mappingFqn != null && classFqn != null) {
             var mapping = ctx.findMapping(mappingFqn).orElse(null);
             if (mapping != null) {
@@ -40,7 +40,7 @@ public final class RelationalRootForm {
                 // fourth "find the binding" rule of audit 2026-09-15 P2-3
                 for (MappingDefinition.ClassBinding cb
                         : com.legend.compiler.element.MappingIncludes.ofClass(ctx, mapping, classFqn)) {
-                    if (!cb.primaryKeyColumns().isEmpty()) {
+                    if (!cb.primaryKeyColumns().isEmpty() && sources.written(cb)) {
                         return dedup(cb.primaryKeyColumns());
                     }
                 }

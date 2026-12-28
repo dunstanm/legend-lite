@@ -363,7 +363,10 @@ public final class PeRatchets {
                     + " (2026-12-27, step 1 of docs/designs/2026-12-26-any-query-as-a-view-or-a-product.md, signed by the user"
                     + " 2026-12-26): its one model holds ###Lakehouse ingests, a view, data products over their tables and"
                     + " Deployments, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
-                    + " LITE-DESIGN-lakehouse)");
+                    + " LITE-DESIGN-lakehouse)",
+            "own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java 10 -> 0 (2026-12-28, the"
+                    + " mapping compile's items 2.2 to 2.7): the test is renamed BodyNoteTest, after what it asks now, and its"
+                    + " 10 are on that file's row");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {

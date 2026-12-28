@@ -4,7 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.error.LegendCompileException;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 
 /**
  * What the load step found of something only the writing of a set's function reads, or the failure it met finding
@@ -22,7 +22,7 @@ record Found<T>(@Nullable T value, @Nullable RuntimeException failure) {
     static <T> Found<T> of(Lookup<T> lookup) {
         try {
             return new Found<>(lookup.find(), null);
-        } catch (LegendCompileException | NotImplementedException e) {
+        } catch (LegendCompileException | UnsupportedMappingException e) {
             return new Found<>(null, e);
         }
     }

@@ -4,7 +4,7 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.EnumerationMapping;
@@ -29,14 +29,14 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
      *  none, where the model holds no such function as one of no parameter and one expression. */
     record Rows(@Nullable ValueSpecification written, @Nullable String gap) {
         /** The relation, as the set's function reads it. */
-        com.legend.model.SetNode read(com.legend.compiler.spec.BodyBuilder b) {
+        com.legend.compiler.spec.typed.TypedSpec read(com.legend.compiler.spec.BodyBuilder b) {
             return b.written(java.util.Objects.requireNonNull(orGap().written));
         }
 
         /** These rows, their gap raised. */
         Rows orGap() {
             if (written == null) {
-                throw new NotImplementedException(java.util.Objects.requireNonNull(gap));
+                throw new UnsupportedMappingException(java.util.Objects.requireNonNull(gap));
             }
             return this;
         }

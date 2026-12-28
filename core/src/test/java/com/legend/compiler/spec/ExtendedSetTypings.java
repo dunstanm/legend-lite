@@ -5,7 +5,9 @@ package com.legend.compiler.spec;
 
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.TypedFunction;
+import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedCopyInstance;
+import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -20,9 +22,9 @@ import java.util.Optional;
 import java.util.TreeSet;
 
 /**
- * The comparison behind {@link ExtendedSet}: every function a model's mappings are written as, typed as the
- * type-checker types it ({@link SpecCompiler#compile}: a set that extends another takes its parent's parts) and typed
- * whole from its own code ({@link SpecCompiler#compileWhole}). The two typings are the same tree, node for node, the
+ * What a set that extends another is written as, compared with what it would be alone: every function a model's
+ * mappings are written as, compiled as the type-checker compiles it (a set takes the parts its parent's writing left,
+ * {@link BodyWriter#after}) and compiled with no parent to take from. The two are the same tree, node for node, the
  * identities of one standing one to one for the identities of the other; and a set that extends another shares no
  * identity with its parent. A test of a model asks for {@link #of} and reads what differs.
  */
@@ -39,8 +41,8 @@ public final class ExtendedSetTypings {
 
     /** {@code ctx}'s generated functions compared, every mapping expanded. */
     public static Found of(ModelContext ctx) {
-        SpecCompiler asTyped = new SpecCompiler(ctx);
-        SpecCompiler whole = new SpecCompiler(ctx);
+        SpecCompiler compiler = new SpecCompiler(ctx);
+        SpecCompiler alone = new SpecCompiler(ctx);
         List<String> takingNothing = new ArrayList<>();
         List<String> differences = new ArrayList<>();
         int functions = 0;
@@ -52,19 +54,20 @@ public final class ExtendedSetTypings {
             }
             for (TypedFunction fn : ctx.findFunction(fqn)) {
                 functions++;
-                Object a = typed(() -> whole.compileWhole(fn));
-                Object b = typed(() -> asTyped.compile(fn));
-                String at = difference(a, b, "body", new IdentityHashMap<>(), new IdentityHashMap<>());
+                Object a = compiled(alone, alone(fn));
+                Object b = compiled(compiler, fn);
+                String at = difference(a instanceof CompiledFunction x ? x.body() : a,
+                        b instanceof CompiledFunction y ? y.body() : b, "body", new IdentityHashMap<>(), new IdentityHashMap<>());
                 if (at != null) {
                     differences.add(fqn + ": " + at);
                 }
-                TypedFunction parent = ExtendedSet.parentOf(fn, ctx);
+                TypedFunction parent = parentOf(fn, ctx);
                 if (parent == null) {
                     continue;
                 }
                 extending++;
-                if (!(b instanceof CompiledFunction child) || !(typed(() -> asTyped.compile(parent))
-                        instanceof CompiledFunction typedParent)) {
+                if (!(b instanceof CompiledFunction child)
+                        || !(compiled(compiler, parent) instanceof CompiledFunction typedParent)) {
                     continue;
                 }
                 IdentityHashMap<Object, Boolean> parentNodes = new IdentityHashMap<>();
@@ -75,7 +78,7 @@ public final class ExtendedSetTypings {
                 child.body().forEach(s -> collect(s, nodes, identities));
                 if (nodes.keySet().stream().anyMatch(parentNodes::containsKey)) {
                     taking++;
-                } else if (ExtendedSet.sameRows(child, typedParent)) {
+                } else if (sameRows(child, typedParent)) {
                     takingNothing.add(fqn);
                 }
                 if (identities.keySet().stream().anyMatch(parentIdentities::containsKey)) {
@@ -86,12 +89,37 @@ public final class ExtendedSetTypings {
         return new Found(functions, extending, taking, takingNothing, differences);
     }
 
-    private static Object typed(java.util.function.Supplier<CompiledFunction> typing) {
+    /** {@code fn} compiled, or what it raises. */
+    private static Object compiled(SpecCompiler compiler, TypedFunction fn) {
         try {
-            return typing.get();
+            return compiler.compile(fn);
         } catch (RuntimeException e) {
             return e;
         }
+    }
+
+    /** {@code fn} with its body written after no other. */
+    private static TypedFunction alone(TypedFunction fn) {
+        if (!(fn.body().orElse(null) instanceof BodyWriter writer)) {
+            return fn;
+        }
+        BodyWriter byItself = writer::write;
+        return new TypedFunction(fn.qualifiedName(), fn.typeParameters(), fn.multiplicityParameters(), fn.parameters(),
+                fn.returnType(), fn.returnMultiplicity(), Optional.of(byItself), fn.isNative(), fn.definition(),
+                fn.id());
+    }
+
+    /** The function of the set {@code fn}'s set extends; null where it extends none. */
+    private static @com.legend.base.Nullable TypedFunction parentOf(TypedFunction fn, ModelContext ctx) {
+        String name = fn.body().orElse(null) instanceof BodyWriter writer ? writer.after() : null;
+        List<TypedFunction> named = name == null ? List.of() : List.copyOf(ctx.findFunction(name));
+        return named.size() == 1 ? named.get(0) : null;
+    }
+
+    /** Whether the two sets map rows of one type: the same one, not two that read alike. */
+    private static boolean sameRows(CompiledFunction a, CompiledFunction b) {
+        return a.body().get(0) instanceof TypedMap x && b.body().get(0) instanceof TypedMap y
+                && InferenceKernel.rowOf(x.source()) == InferenceKernel.rowOf(y.source());
     }
 
     /** Every node of {@code tree}, and every identity a node of it carries. */
@@ -106,7 +134,9 @@ public final class ExtendedSetTypings {
         if (tree instanceof TypedCopyInstance copy) {
             identities.put(copy.evaluation().origin(), true);
         }
-        if (tree instanceof TypedUserCall call && call.origin() != null) {
+        // a call that answers a plain value lets none of what it builds out
+        if (tree instanceof TypedUserCall call && call.origin() != null
+                && Type.asClassType(call.info().type()) instanceof Type.ClassType) {
             identities.put(call.origin(), true);
         }
         if (tree instanceof TypedNavigate step) {

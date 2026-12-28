@@ -389,13 +389,13 @@ public interface ModelContext extends StoreLookups {
     /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
      *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
      *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
-     *  ({@code MappingExpansion#check}). */
+     *  ({@code MappingExpansion#functionsOfPure}). */
     default java.util.Set<String> declaredFunctionFqns() {
         return functionFqns();
     }
 
     /** This context's index, read by the compile check for each mapping's record, whose functions written in the
-     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+     *  user's Pure it types and never indexes ({@code MappingExpansion#functionsOfPure}); empty for a context with none. */
     default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
         return java.util.Optional.empty();
     }

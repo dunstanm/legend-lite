@@ -3,11 +3,14 @@
 
 package com.legend.normalizer;
 
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedMap;
+import com.legend.compiler.spec.SpecCompiler;
+import com.legend.compiler.element.type.Type;
+import com.legend.testing.TypedCode;
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
-import com.legend.model.ParsedModel;
-import com.legend.protocol.PureComposer;
-import com.legend.testing.ResolvedAgain;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -16,9 +19,9 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * WHAT A MAPPING'S EXPANSION WRITES IS BORN RESOLVED, site by site: a function its relational text names takes the
- * names its section gives it, a platform function the platform's, a type its full name; and the resolver, run again,
- * changes none of it ({@link ResolvedAgain}).
+ * WHAT THE NAMES IN A MAPPING'S TEXT ARE WRITTEN AS, site by site: a function its relational text names is the one its
+ * section's imports give it, a platform function the platform's, a type its own. A name nothing gives a meaning is
+ * refused where the function that reads it is compiled.
  */
 class WrittenNamesTest {
 
@@ -27,14 +30,16 @@ class WrittenNamesTest {
             Database m::DB ( Table T (ID INT PRIMARY KEY, N INT, AMOUNT DECIMAL(18, 4), PAYLOAD JSON) )
             """;
 
-    /** The one statement of {@code function} as Pure text, with the resolver's second run proven to change nothing. */
+    /** The code of {@code function} of {@code model}, compiled. */
     private static String written(String model, String function) {
-        ParsedModel parsed = com.legend.testing.Own.model(model);
-        ModelContext ctx = Compiler.buildModel(parsed);
-        ResolvedAgain.Found found = ResolvedAgain.over(parsed, ctx);
-        assertEquals(List.of(), found.changed());
-        assertEquals(1, ctx.findFunction(function).size(), function);
-        return statement(ctx, function);
+        return TypedCode.of(Compiler.buildModel(com.legend.testing.Own.model(model)), function);
+    }
+
+    /** What a compile of {@code model} says of {@code function}. */
+    private static String refused(String model, String function) {
+        return Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE).stream()
+                .map(e -> String.valueOf(e.getMessage())).filter(m -> m.contains("in function '" + function + "'"))
+                .findFirst().orElseThrow();
     }
 
     @Test
@@ -54,7 +59,7 @@ class WrittenNamesTest {
 
     @Test
     void aFunctionNoSectionImportsStaysThePlatformsOrNobodys() {
-        String text = written("""
+        String refused = refused("""
                 ###Pure
                 Class m::P { n: Integer[1]; }
                 function f::twice(x: Integer[1]): Integer[1] { $x * 2 }
@@ -63,7 +68,7 @@ class WrittenNamesTest {
                 Mapping m::M ( m::P: Relational { ~mainTable [m::DB] T  n: twice([m::DB] T.N) } )
                 """, "m::M$class$m::P");
 
-        assertTrue(text.contains("twice(") && !text.contains("f::twice("), text);
+        assertTrue(refused.contains("unknown function 'twice'"), refused);
     }
 
     @Test
@@ -106,11 +111,6 @@ class WrittenNamesTest {
             )
             """;
 
-    private static String statement(ModelContext ctx, String function) {
-        return PureComposer.valueSpecification(PureWriter.body(ctx.findFunction(function).get(0).body().orElseThrow()).get(0),
-                PureComposer.Style.PRETTY);
-    }
-
     @Test
     void aPlatformFunctionAViewsTextNamesCarriesThePlatformsNames() {
         String text = written(READS_THE_VIEW + VIEW_OVER_A_PLATFORM_FUNCTION, "m::DB$view$V");
@@ -121,17 +121,10 @@ class WrittenNamesTest {
     /** A database's section imports nothing, so a view's text is one text whichever mapping reads it. */
     @Test
     void aViewsTextIsResolvedInItsDatabasesSection_neverInTheReadingMappings() {
-        String model = READS_THE_VIEW + VIEW_OVER_A_FUNCTION_OF_THE_MODEL;
-        ModelContext ctx = Compiler.buildModel(com.legend.testing.Own.model(model));
-
         for (String function : List.of("m::DB$view$V", "m::M$class$m::P")) {
-            String text = statement(ctx, function);
-            assertTrue(text.contains("twice(") && !text.contains("f::twice("), text);
+            String refused = refused(READS_THE_VIEW + VIEW_OVER_A_FUNCTION_OF_THE_MODEL, function);
+            assertTrue(refused.contains("unknown function 'twice'"), refused);
         }
-        List<String> refused = Compiler.compileFailures(model, com.legend.compiler.spec.edition.Edition.LITE).stream()
-                .map(e -> String.valueOf(e.getMessage())).toList();
-        assertTrue(refused.stream().anyMatch(m -> m.startsWith("in function 'm::DB$view$V': unknown function 'twice'")),
-                refused::toString);
     }
 
     /** Two faults in one line: the function is named first, so its refusal is the one reported. */
@@ -173,15 +166,20 @@ class WrittenNamesTest {
     }
 
     @Test
-    void aDeclaredTypeIsWrittenByItsFullName() {
-        String text = written("""
+    void aColumnOfAnotherKindIsReadAsItsPropertysDeclaredType() {
+        ModelContext ctx = Compiler.buildModel(com.legend.testing.Own.model("""
                 ###Pure
                 Class m::P { amount: Float[1]; }
                 """ + STORE + """
                 ###Mapping
                 Mapping m::M ( m::P: Relational { ~mainTable [m::DB] T  amount: [m::DB] T.AMOUNT } )
-                """, "m::M$class$m::P");
+                """));
 
-        assertTrue(text.contains("meta::pure::metamodel::type::Float"), text);
+        TypedMap set = (TypedMap) new SpecCompiler(ctx).compile(ctx.findFunction("m::M$class$m::P").iterator().next())
+                .body().get(0);
+        TypedSpec amount = java.util.Objects.requireNonNull(
+                ((TypedNewInstance) set.mapper().body().get(0)).properties().get("amount"));
+        assertEquals(Type.Primitive.FLOAT, amount.info().type());
+        assertTrue(TypedCode.of(amount).contains("typeAsDeclared($row.AMOUNT)"), TypedCode.of(amount));
     }
 }

@@ -14,10 +14,10 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 
 /**
  * The compile check walks a function's body for legend-engine's two rules only where the one walk of the typed body
- * found a node for them ({@link BodyScan}): a body that holds such a node is still refused by its rule, and one that
+ * found a node for them ({@link BodyNote}): a body that holds such a node is still refused by its rule, and one that
  * holds none compiles.
  */
-class BodyScanTest {
+class BodyNoteTest {
 
     private static List<String> errors(String model) {
         return Compiler.compileFailures(model, Edition.LITE).stream().map(Throwable::getMessage).toList();

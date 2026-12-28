@@ -23,13 +23,13 @@ public final class Env {
     /** The mapping's set's function whose body this is ({@link #withSetFunction}); null in any other body. */
     private final @com.legend.base.Nullable SetFunction setFunction;
     /** The variables that stand for a set's row ({@link #withView}), by name. */
-    private final Map<String, com.legend.model.SetNode.View> views;
+    private final Map<String, RowView> views;
 
     private Env(Map<String, ExprType> vars,
             Map<String, com.legend.protocol.spec.ValueSpecification> exprAliases,
             boolean lenientNew,
             @com.legend.base.Nullable SetFunction setFunction,
-            Map<String, com.legend.model.SetNode.View> views) {
+            Map<String, RowView> views) {
         this.vars = vars;
         this.exprAliases = exprAliases;
         this.lenientNew = lenientNew;
@@ -59,7 +59,7 @@ public final class Env {
     public Env with(String name, ExprType type) {
         Map<String, ExprType> next = new LinkedHashMap<>(vars);
         next.put(name, type);
-        Map<String, com.legend.model.SetNode.View> nextViews = viewsUnder(name);
+        Map<String, RowView> nextViews = viewsUnder(name);
         if (exprAliases.containsKey(name)) {
             Map<String, com.legend.protocol.spec.ValueSpecification> nextAliases =
                     new LinkedHashMap<>(exprAliases);
@@ -70,16 +70,16 @@ public final class Env {
     }
 
     /** The views left where {@code name} is bound anew: the binding is no view. A set's row keeps the name it has
-     *  for itself ({@link com.legend.model.SetNode.Row#own}). */
-    private Map<String, com.legend.model.SetNode.View> viewsUnder(String name) {
-        if (com.legend.model.SetNode.Row.isOwn(name) && vars.containsKey(name)) {
+     *  for itself ({@link RowView#own}). */
+    private Map<String, RowView> viewsUnder(String name) {
+        if (RowView.isOwn(name) && vars.containsKey(name)) {
             throw new com.legend.error.NotImplementedException("a variable named \"" + name
                     + "\" is not supported yet where a set's row has that name");
         }
         if (!views.containsKey(name)) {
             return views;
         }
-        Map<String, com.legend.model.SetNode.View> next = new LinkedHashMap<>(views);
+        Map<String, RowView> next = new LinkedHashMap<>(views);
         next.remove(name);
         return next;
     }
@@ -88,20 +88,20 @@ public final class Env {
      *  a property of the variable is what the set reads for it, and the variable itself the row where the view gives
      *  it whole; where it does not, the name alone is unbound. A later binding of the name ({@link #with}) is no
      *  view. */
-    public Env withView(String name, ExprType row, com.legend.model.SetNode.View view) {
+    public Env withView(String name, ExprType row, RowView view) {
         Env bound = with(name, row);
         Map<String, ExprType> held = bound.vars;
         if (!view.whole()) {
             held = new LinkedHashMap<>(held);
             held.remove(name);
         }
-        Map<String, com.legend.model.SetNode.View> next = new LinkedHashMap<>(bound.views);
+        Map<String, RowView> next = new LinkedHashMap<>(bound.views);
         next.put(name, view);
         return new Env(held, bound.exprAliases, lenientNew, setFunction, next);
     }
 
     /** The row {@code name} stands for ({@link #withView}); null for any other variable. */
-    public com.legend.model.SetNode.@com.legend.base.Nullable View view(String name) {
+    public @com.legend.base.Nullable RowView view(String name) {
         return views.isEmpty() ? null : views.get(name);
     }
 

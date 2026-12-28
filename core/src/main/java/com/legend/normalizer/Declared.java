@@ -104,7 +104,12 @@ final class Declared {
 
     /** Whether line {@code at}'s property is the one {@code parent}'s class has of the name. */
     boolean inherits(Declared parent, int at) {
-        return types[at] == parent.types[at] && stored[at] == parent.stored[at];
+        return inherits(at, parent, at);
+    }
+
+    /** Whether line {@code at}'s property is that of line {@code there} of {@code parent}, one line of the two sets. */
+    boolean inherits(int at, Declared parent, int there) {
+        return types[at] == parent.types[there] && stored[at] == parent.stored[there];
     }
 
     /** What {@code set}'s class declares of its lines: {@code found} where it is of these lines, else found now;

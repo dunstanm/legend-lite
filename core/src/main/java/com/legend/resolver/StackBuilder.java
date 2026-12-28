@@ -1920,7 +1920,8 @@ final class StackBuilder {
             String classFqn) {
         MappingDefinition.ClassBinding tb = findBinding(mapping, classFqn);
         if (tb == null) {
-            List<MappingDefinition.ClassBinding> own = mapping.bindings().ofClass(classFqn);
+            List<MappingDefinition.ClassBinding> own = mapping.bindings().ofClass(classFqn).stream()
+                    .filter(sources::written).toList();
             if (own.size() != 1) {
                 return null;
             }

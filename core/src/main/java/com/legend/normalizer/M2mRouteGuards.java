@@ -99,15 +99,15 @@ final class M2mRouteGuards {
     static BodyBuilder.Field localField(BodyBuilder b,
             com.legend.model.ClassMapping.Pure.PropertyBinding pb,
             com.legend.model.@com.legend.base.Nullable ClassDefinition tgt,
-            ResolvedMapping md, boolean collides) {
+            ResolvedMapping md, boolean collides, com.legend.compiler.spec.typed.TypedSpec row) {
         if (tgt != null && collides) {
-            return b.refused(pb.propertyName(), false, new com.legend.error.NotImplementedException(
+            return b.refused(pb.propertyName(), false, new com.legend.error.UnsupportedMappingException(
                     "M2M local mapping property '+" + pb.propertyName()
                   + "' collides with a declared property of '"
                   + tgt.qualifiedName() + "' — locals are distinct (engine)"
                   + " and the shared binding table cannot hold both;"
                   + " mapping=" + md.qualifiedName()));
         }
-        return b.field(pb.propertyName(), true, null, () -> b.written(pb.expression()));
+        return b.fieldAsWritten(pb.propertyName(), true, null, pb.expression(), row);
     }
 }

@@ -1,6 +1,5 @@
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.ModelBuilder;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.ClassDefinition;
@@ -236,15 +235,14 @@ final class M2mTypings {
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
         parameters.addAll(locals.values());
-        java.util.Map<String, BodyBuilder.View> views = new java.util.LinkedHashMap<>();
-        BodyBuilder b = new BodyBuilder();
         // a local property of a parameter's set is the parameter that stands for it; any other is the class's own
+        java.util.Map<String, java.util.Map<String, String>> reads = new java.util.LinkedHashMap<>();
         byParam.forEach((name, set) -> {
-            java.util.Map<String, com.legend.model.SetNode> reads = new java.util.LinkedHashMap<>();
-            set.locals().keySet().forEach(local -> reads.put(local, b.parameter(localName(name, local))));
-            views.put(name, b.whole(b.parameter(name), reads));
+            java.util.Map<String, String> held = new java.util.LinkedHashMap<>();
+            set.locals().keySet().forEach(local -> held.put(local, localName(name, local)));
+            reads.put(name, held);
         });
-        return b.program(parameters, views, lambda.body());
+        return new com.legend.model.MappingExpansion.Program(parameters, List.of(), reads, lambda.body());
     }
 
     /** The parameter a read of the local property {@code local} of the parameter {@code of} is. */
@@ -394,11 +392,8 @@ final class M2mTypings {
                 continue;
             }
             if (c.expr() != null || c.column() != null) {
-                BodyBuilder b = new BodyBuilder();
-                out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        b.map(b.written(pipeline), MappingNormalizer.RELATION_ROW, row -> c.expr() != null
-                                ? b.written(c.expr()) : b.read(row, java.util.Objects.requireNonNull(c.column()))),
-                        ownRead));
+                out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared, pipeline,
+                        MappingNormalizer.RELATION_ROW, c.column(), c.expr(), ownRead));
             }
         }
     }

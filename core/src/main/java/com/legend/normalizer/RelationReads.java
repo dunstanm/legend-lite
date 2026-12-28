@@ -4,11 +4,12 @@
 package com.legend.normalizer;
 
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.compiler.spec.BodyBuilder;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.RowView;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.protocol.DerivedPropertyDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.spec.AppliedProperty;
@@ -17,6 +18,7 @@ import com.legend.protocol.spec.Variable;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Supplier;
 
 /**
  * What a condition (an XStore line's, a ModelJoin's) reads of one of its ends, where the end's set has rows: each
@@ -55,26 +57,25 @@ record RelationReads(Map<String, Read> reads, Map<String, Map<String, String>> t
     }
 
     /** The view of a condition's variable that is {@code row}: every property the condition reads of it, stated. */
-    BodyBuilder.View over(BodyBuilder b, SetNode row) {
-        Map<String, SetNode> own = new LinkedHashMap<>();
-        reads.forEach((property, read) -> own.put(property, over(b, row, read)));
-        Map<String, BodyBuilder.View> ends = new LinkedHashMap<>();
+    RowView over(BodyBuilder b, TypedSpec row) {
+        Map<String, Supplier<TypedSpec>> own = new LinkedHashMap<>();
+        reads.forEach((property, read) -> own.put(property, () -> over(b, row, read)));
+        Map<String, Map<String, Supplier<TypedSpec>>> ends = new LinkedHashMap<>();
         through.forEach((slot, columns) -> {
-            SetNode beside = b.read(row, slot);
-            Map<String, SetNode> leaves = new LinkedHashMap<>();
-            columns.forEach((property, column) -> leaves.put(property, b.read(beside, column)));
-            ends.put(slot, b.view(beside, leaves, Map.of()));
+            Map<String, Supplier<TypedSpec>> leaves = new LinkedHashMap<>();
+            columns.forEach((property, column) -> leaves.put(property, () -> b.read(b.read(row, slot), column)));
+            ends.put(slot, leaves);
         });
-        return b.view(row, own, ends);
+        return new RowView(row, false, own, ends);
     }
 
-    private static SetNode over(BodyBuilder b, SetNode row, Read read) {
+    private static TypedSpec over(BodyBuilder b, TypedSpec row, Read read) {
         return switch (read) {
             case Column column -> {
-                SetNode value = b.read(row, column.name());
+                TypedSpec value = b.read(row, column.name());
                 yield column.one() ? b.one(value) : value;
             }
-            case Expression bound -> b.written(bound.written(), Map.of("src", b.whole(row)));
+            case Expression bound -> b.written(bound.written(), Map.of("src", RowView.of(row)));
             case Derived derived -> b.written(derived.body(), Map.of("this", derived.ofThis().over(b, row)));
         };
     }
@@ -98,7 +99,7 @@ record RelationReads(Map<String, Read> reads, Map<String, Map<String, String>> t
                     && nested.containsKey(mid.property())) {
                 String col = java.util.Objects.requireNonNull(nested.get(mid.property())).get(leaf.property());
                 if (col == null) {
-                    throw new NotImplementedException(
+                    throw new UnsupportedMappingException(
                             "association '" + assocName + "': $" + shown
                             + "." + mid.property() + "." + leaf.property()
                             + " has no column binding on the nested Relation"
@@ -141,7 +142,7 @@ record RelationReads(Map<String, Read> reads, Map<String, Map<String, String>> t
                     return new Derived(body, of("this", body, derivedDepth + 1));
                 }
             }
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "association '" + assocName + "': $" + shown + "."
                     + property + " has no column binding on the Relation"
                     + " mapping of '" + rf.className() + "' (mapping="
