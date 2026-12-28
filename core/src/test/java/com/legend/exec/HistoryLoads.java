@@ -1770,6 +1770,48 @@ abstract class HistoryLoads {
         return p.rows("SELECT id, n FROM t").stream().sorted().toList();
     }
 
+    // ---- a document read
+
+    /** Every read of a document reads its JSON, whichever table keeps it: one brought by a file, one a view keeps, one whose
+     *  days a later batch cut. Its texts have what JSON writes with a backslash. Answers the project, whose T, A, KEPT and D
+     *  hold them. */
+    final Project aDocumentIsReadAsItsJson() throws Exception {
+        String columns = "K: Varchar(4), V: Variant ) pk=[ ID ]; ]";
+        String texts = "$r.V->toMany(@String)->joinStrings('|')";
+        Project p = new Project(database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ T( ID: BigInt[1], " + columns),
+                new Declared("t::Added", "Delta<" + HEADED + "> writeMode=AppendOnly", "[ A( ID: BigInt[1], " + columns),
+                new Declared("t::Dated", "Delta<" + HEADED + "> businessTemporalField=AS_OF"
+                        + " writeMode=BatchMilestonedBusinessTemporal", "[ D( ID: BigInt[1], AS_OF: StrictDate[1], " + columns),
+                new Declared("t::Kept", "", "[ KEPT( |#I{t::Feed.T}#->latest()->extend(~[TEXTS: r|if($r.ID == 1, |" + texts
+                        + ", |'none')])->select(~[ID, K, V, TEXTS]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        String documents = "1,a,\"[\"\"caf\\u00e9\"\",\"\"a\\tb\"\"]\"\n2,b,\"{\"\"l\"\":[\"\"x\\\"\"y\"\"],\"\"n\"\":[1,2]}\"\n"
+                + "3,b,\"\"\"caf\\u00e9\"\"\"\n4,b,\n";
+        p.loadOf("t::Feed", "T", "ID,K,V\n" + documents);
+        p.loadOf("t::Added", "A", "ID,K,V\n" + documents);
+        p.loadOf("t::Dated", "D", "ID,AS_OF,K,V\n" + documents.replaceAll("(?m)^(\\d),", "$1,2026-11-01,"));
+        p.loadOf("t::Dated", "D", "ID,AS_OF,K,V\n1,2026-12-01,c,[]\n");
+        p.refresh("t::Kept");
+        Map<String, List<String>> answers = new java.util.LinkedHashMap<>();
+        answers.put("->filter(r|$r.ID == 1)->extend(~[A: r|" + texts + ", B: r|$r.V->toMany(@String)->at(0), C: r|$r.V->get(0)"
+                + "->to(@String)])->select(~[A, B, C])", List.of("A,B,C", "caf\u00e9|a\tb,caf\u00e9,caf\u00e9"));
+        answers.put("->filter(r|$r.ID == 2)->extend(~[A: r|$r.V->get('l')->toMany(@String)->joinStrings('|'), B: r|$r.V"
+                + "->get('n')->toMany(@Integer)->sum()])->select(~[A, B])", List.of("A,B", "\"x\"\"y\",3"));
+        answers.put("->filter(r|$r.ID == 3)->filter(r|$r.V->to(@String) == 'caf\u00e9')->select(~[ID])", List.of("ID", "3"));
+        answers.put("->select(~[ID, K, V])->filter(r|$r.V->isEmpty())", List.of("ID,K,V", "4,b,"));
+        answers.put("->filter(r|$r.ID == 1)->select(~[ID, K, V])->pivot(~K, ~[N: x|$x.ID: y|$y->sum()])->extend(~[A: r|" + texts
+                + "])->select(~[A])", List.of("A", "caf\u00e9|a\tb"));
+        for (String from : List.of("#I{t::Feed.T}#->latest()", "#I{t::Added.A}#", "#I{t::Kept.KEPT}#->latest()",
+                "#I{t::Dated.D}#->asOf(%2026-11-15)")) {
+            for (Map.Entry<String, List<String>> asked : answers.entrySet()) {
+                assertEquals(asked.getValue(), p.query("|" + from + asked.getKey()), from + asked.getKey());
+            }
+        }
+        assertEquals(List.of("TEXTS", "caf\u00e9|a\tb", "none"), p.query("|#I{t::Kept.KEPT}#->latest()->select(~[TEXTS])"
+                + "->distinct()->sort(~TEXTS->ascending())"));
+        return p;
+    }
+
     // ---- a delivery cleaned as it lands
 
     private boolean cleans() {

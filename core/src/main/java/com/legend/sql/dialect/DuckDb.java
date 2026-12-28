@@ -1568,6 +1568,21 @@ public class DuckDb extends AnsiSqlRenderer {
         return storedVariant(c) ? "CAST(" + ref + " AS JSON)" : ref;
     }
 
+    /** {@inheritDoc} A catalog's table is an Iceberg one, which keeps a document as its text
+     *  ({@link DuckDbIcebergLanding}): it is read as JSON wherever it is read, navigated or cast too, since a text is cast to
+     *  a list by another reader than JSON's. */
+    @Override
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
+        return super.readsStored(named, t) || named.in() != null && DuckDbIcebergLanding.asItsText(t);
+    }
+
+    @Override
+    protected SqlWriter storedRead(SqlWriter writer, SqlExpr.StoredRead r) {
+        return DuckDbIcebergLanding.asItsText(r.stored())
+                ? writer.append("CAST(").append(super.columnRef(r.column())).append(" AS JSON)")
+                : super.storedRead(writer, r);
+    }
+
     @Override
     protected @com.legend.base.Nullable String implicitLabel(com.legend.sql.SqlSelect.Projection p) {
         return storedVariant(p.expr()) ? aliasIdent(((SqlExpr.Column) p.expr()).name()) : super.implicitLabel(p);

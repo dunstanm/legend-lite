@@ -209,6 +209,17 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
         assertEquals(List.of("ID,S,B", "1,32767,-128"), p.query("|#I{t::One.T}#"));
     }
 
+    @Test
+    void everyReadOfADocumentReadsItsJson() throws Exception {
+        Project p = aDocumentIsReadAsItsJson();
+        String texts = "->filter(r|$r.V->get(0)->isNotEmpty())->extend(~[A: r|$r.V->toMany(@String)->joinStrings('|')])";
+        for (String made : List.of("->pivot(~K, ~[N: x|$x.ID: y|$y->sum()])", "->groupBy(~[V], ~[N: x|$x.ID: y|$y->sum()])")) {
+            assertEquals(List.of("A", "caf\u00e9|a\tb"), p.query("|#I{t::Added.A}#" + made + texts + "->select(~[A])"), made);
+        }
+        assertEquals(List.of("K,1__|__N,2__|__N,3__|__N,4__|__N", "b,,\"x\"\"y\",,", "a,,,,"), p.query("|#I{t::Added.A}#->pivot("
+                + "~ID, ~[N: x|$x.V->get('l')->get(0)->to(@String): y|$y->joinStrings('')])->sort(~K->descending())"));
+    }
+
     @Override
     boolean itsConnectionFindsThem() {
         return false;

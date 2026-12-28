@@ -1524,7 +1524,7 @@ public class Postgres extends AnsiSqlRenderer {
      *  refuses it), and an array or a composite is not JSON at all (measured on Postgres 17,
      *  docs/STORE_TYPES_HOMEWORK_2026_10_02.md, section 3). */
     @Override
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return readsAsText(t) || jsonbRead(t) != JsonbRead.NONE;
     }
 

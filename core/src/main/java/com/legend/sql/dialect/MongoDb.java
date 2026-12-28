@@ -244,7 +244,7 @@ public class MongoDb extends AnsiSqlRenderer {
 
     /** {@inheritDoc} A collection's {@code _id} declared {@code OTHER} (an objectId) is read as its hex text. */
     @Override
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return t instanceof com.legend.sql.SqlDdl.ColumnType.Plain p
                 && p.kind() == com.legend.sql.SqlDdl.ColumnType.Kind.OTHER;
     }

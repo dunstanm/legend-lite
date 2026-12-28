@@ -539,12 +539,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // (raw, a raw statement as written, the spelling arm the tests' harness's dialects overrode: deleted by the setup-SQL
     // build, 2026-12-05, with SqlDialect.raw)
 
-    /** Whether this dialect reads a column STORED as {@code t} other than as the database holds
-     *  it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
+    /** Whether this dialect reads a column STORED as {@code t}, of the table {@code named} so, other than as the
+     *  database holds it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
      *  {@code DISTINCT}) is a Pure String, read as text; every other type is read as held -- a
      *  nested value ({@code JSON}, {@code ARRAY}, {@code OBJECT}) included, as the database
      *  holds it (ruled 2026-10-02). */
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return readsAsText(t);
     }
 
@@ -3247,7 +3247,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** The standard {@code UPDATE t AS alias SET c = value, ... [WHERE condition]} (an assigned column unqualified,
      *  as every measured database requires; the values and the condition read the row through the alias). */
     protected final SqlWriter standardUpdate(com.legend.sql.SqlDml.Update u) {
-        SqlSelect read = storedReadsOver(u.table(), u.alias(), u.storedTypes(),
+        SqlSelect read = storedReadsOver(u.table(), u.quoting(), u.alias(), u.storedTypes(),
                 u.assignments().stream().map(com.legend.sql.SqlDml.Update.Assignment::value).toList(), u.where());
         SqlWriter writer = newWriter().append("UPDATE ").append(ddlQualified(u.schema(), u.table(), u.quoting()))
                 .append(" AS ").append(aliasIdent(u.alias())).append(" SET ");
@@ -3264,7 +3264,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** The standard {@code DELETE FROM t AS alias [WHERE condition]}. */
     protected final SqlWriter standardDeleteWhere(com.legend.sql.SqlDml.DeleteWhere dw) {
-        SqlSelect read = storedReadsOver(dw.table(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
+        SqlSelect read = storedReadsOver(dw.table(), dw.quoting(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
         SqlWriter writer = newWriter().append("DELETE FROM ").append(ddlQualified(dw.schema(), dw.table(), dw.quoting()))
                 .append(" AS ").append(aliasIdent(dw.alias()));
         if (read.where() != null) {
@@ -3278,7 +3278,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  other than as held is read so at every reference, as in a query; the other passes rewrite a query's shape and
      *  have nothing to rewrite in a column's value or a row's condition), its projections and condition read back in
      *  order. */
-    private SqlSelect storedReadsOver(String table, String alias,
+    private SqlSelect storedReadsOver(String table, com.legend.sql.NameQuoting quoting, String alias,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, List<SqlExpr> values,
             @com.legend.base.Nullable SqlExpr where) {
         List<SqlSelect.Projection> ps = new java.util.ArrayList<>();
@@ -3289,7 +3289,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             ps.add(new SqlSelect.Projection(new SqlExpr.IntLit(1), "__v", null));
         }
         SqlSelect scope = SqlSelect.starOf(new com.legend.sql.SqlSource.Table(table, alias, List.of(), false, storedTypes,
-                com.legend.sql.NameQuoting.BARE)).withProjections(ps).withWhere(where);
+                quoting)).withProjections(ps).withWhere(where);
         return (SqlSelect) new StoredReads(this::readsStored).rewriteRoot(scope);
     }
 

@@ -34,6 +34,11 @@ final class DuckDbIcebergLanding extends DuckDbBatchLanding {
         } : t;
     }
 
+    /** Whether a table keeps a column of {@code t} as its text, which is read back as what it is. */
+    static boolean asItsText(SqlDdl.ColumnType t) {
+        return t instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
+    }
+
     @Override
     public NameQuoting.Catalog catalog() {
         return catalog;
