@@ -39,7 +39,12 @@ public final class Polaris {
     /** The connection {@code name} of a model, to {@code warehouse}: signed in to by who the environment's {@code LAKE_ID}
      *  and {@code LAKE_SECRET} say. */
     static String connection(String name, String warehouse) {
-        return "RelationalDatabaseConnection " + name + " { store: t::DB; type: Iceberg; specification: Iceberg { uri: '" + uri()
+        return connection(name, warehouse, uri());
+    }
+
+    /** {@link #connection(String, String)}, by another address of its catalogs. */
+    static String connection(String name, String warehouse, String uri) {
+        return "RelationalDatabaseConnection " + name + " { store: t::DB; type: Iceberg; specification: Iceberg { uri: '" + uri
                 + "'; warehouse: '" + warehouse + "'; }; auth: UserNamePassword { userNameVaultReference: 'LAKE_ID';"
                 + " passwordVaultReference: 'LAKE_SECRET'; }; }\n";
     }
@@ -49,12 +54,17 @@ public final class Polaris {
         return Map.of("LAKE_ID", ID, "LAKE_SECRET", SECRET);
     }
 
+    /** A token of who signs in to it. */
+    static String token() throws Exception {
+        return Json.parseObject(sent("POST", "/catalog/v1/oauth/tokens", "application/x-www-form-urlencoded",
+                "grant_type=client_credentials&client_id=" + ID + "&client_secret=" + SECRET + "&scope=PRINCIPAL_ROLE:ALL", null))
+                .getString("access_token");
+    }
+
     /** A new, empty catalog of its own, its tables in {@code folder}: its name. */
     public static String warehouse(Path folder) throws Exception {
         String name = "w" + UUID.randomUUID().toString().substring(0, 8);
-        String token = Json.parseObject(sent("POST", "/catalog/v1/oauth/tokens", "application/x-www-form-urlencoded",
-                "grant_type=client_credentials&client_id=" + ID + "&client_secret=" + SECRET + "&scope=PRINCIPAL_ROLE:ALL", null))
-                .getString("access_token");
+        String token = token();
         String root = folder.toUri().toString().replaceAll("/+$", "");
         sent("POST", "/management/v1/catalogs", "application/json", ("{\"catalog\": {\"name\": \"%s\", \"type\": \"INTERNAL\","
                 + " \"properties\": {\"default-base-location\": \"%s\"}, \"storageConfigInfo\": {\"storageType\": \"FILE\","

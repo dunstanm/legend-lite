@@ -263,8 +263,15 @@ public final class PlanSessions {
             }
             var secret = secrets(c.connection(), e.values());
             String base = names.baseVaultReference() == null ? "" : names.baseVaultReference();
-            return new DatabaseConnector.Catalog(c, secret.apply(base + names.userNameVaultReference()), secret.apply(base
-                    + names.passwordVaultReference()));
+            com.legend.executionplan.Connection.SignIn way = c.signsIn().stream().filter(s -> !s.values().contains(
+                    com.legend.executionplan.Connection.SignIn.Value.token)).findFirst().orElseThrow(() ->
+                            new IllegalStateException("the catalog " + c.connection() + " has no statement that signs in by an id"
+                                    + " and a secret: a planner defect"));
+            return new DatabaseConnector.Catalog(c, way, way.values().stream().map(v -> secret.apply(base + switch (v) {
+                case id -> names.userNameVaultReference();
+                case secret -> names.passwordVaultReference();
+                case token -> throw new IllegalStateException("a token is not asked of the environment");
+            })).toList());
         }).toList();
     }
 

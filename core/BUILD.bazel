@@ -2475,6 +2475,7 @@ junit_test(
         ":core",
         ":test_backends",
         "//base",
+        "//duckdb",
         "//json",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",

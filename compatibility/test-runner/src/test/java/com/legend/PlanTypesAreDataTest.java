@@ -232,6 +232,9 @@ class PlanTypesAreDataTest {
                     // the table whose small files a statement joins once a load has landed, by its name (2026-12-28, the same
                     // version and page, point 7)
                     "ExecutionPlan$Sequence$Joining.table",
+                    // the statements that sign a session in to a catalog, a ? where a value goes, so none holds an id, a secret or
+                    // a token (2026-12-28, the same version and page, point 8: Java's binding wrote them until then)
+                    "Connection$Catalog.attach", "Connection$SignIn.statement",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",

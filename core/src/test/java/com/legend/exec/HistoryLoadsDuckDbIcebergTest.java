@@ -7,25 +7,41 @@ import com.legend.Compiler;
 import com.legend.Execution;
 import com.legend.base.RunControl;
 import com.legend.caller.SignIn;
+import com.legend.duckdb.DuckConnection;
+import com.legend.duckdb.DuckDatabase;
+import com.legend.duckdb.DuckException;
+import com.legend.executionplan.Connection;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
 import com.legend.testbackend.Fixture;
+import com.sun.net.httpserver.HttpExchange;
+import com.sun.net.httpserver.HttpServer;
 import org.junit.jupiter.api.Test;
 
 import java.io.IOException;
 import java.io.StringWriter;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /** {@link HistoryLoads} by DuckDB, into Iceberg tables in a Polaris catalog of this machine's ({@link Polaris}). */
@@ -35,10 +51,14 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
         DuckDbExtensions.given();
     }
 
+    private static final HttpClient HTTP = HttpClient.newHttpClient();
+
     /** A name that follows one of these words is a table's. */
     private static final Pattern TABLES = Pattern.compile("(?i)\\b(FROM|JOIN|INTO|UPDATE|TABLE) +(\\w+)");
 
     private final Map<Db, String> warehouses = new ConcurrentHashMap<>();
+    /** The address of a database's catalog, where it is not Polaris's own. */
+    private final Map<Db, String> addresses = new ConcurrentHashMap<>();
     /** The session a question by hand is asked on. */
     private final ThreadLocal<Fixture> asking = new ThreadLocal<>();
     /** The file's own name there. */
@@ -66,7 +86,8 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
 
     @Override
     String beside(Db database) {
-        return Polaris.connection("t::InCatalog", Objects.requireNonNull(warehouses.get(database)));
+        return Polaris.connection("t::InCatalog", Objects.requireNonNull(warehouses.get(database)), addresses.getOrDefault(
+                database, Polaris.uri()));
     }
 
     @Override
@@ -144,7 +165,7 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
         Project p = new Project(database(), "t::One", "[ T( ID: BigInt ) pk=[ ID ]; ]");
         Planned load = p.planned(null, "T", "ID\n1\n");
         String plan = PlanJson.write(load.plan());
-        assertTrue(plan.contains("LAKE_SECRET") && !plan.contains(Polaris.SECRET), plan);
+        assertTrue(plan.contains("LAKE_SECRET") && plan.contains("CLIENT_SECRET ?") && !plan.contains(Polaris.SECRET), plan);
         assertEquals("connection 't::InCatalog' signs in with the environment variable LAKE_SECRET, which is not set",
                 refused("no secret", () -> load.run(new RunControl(), Map.of("LAKE_ID", Polaris.ID))));
         String wrong = refused("a wrong one", () -> load.run(new RunControl(), Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET",
@@ -158,6 +179,76 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
             return null;
         });
         assertTrue(asked.contains("the catalog t::InCatalog") && asked.contains("lite's server does not yet"), asked);
+    }
+
+    /** The plan's other way in is by a token, which is no more told than a secret, and which another may follow. */
+    @Test
+    void aSessionSignsInByAToken() throws Exception {
+        Project p = new Project(database(), "t::One", "[ T( ID: BigInt ) pk=[ ID ]; ]");
+        p.load(null, "T", "ID\n1\n");
+        Connection.Catalog at = ((ExecutionPlan.Database.Declared) p.target.database()).connection().catalogs().getFirst();
+        Connection.SignIn way = at.signsIn().stream().filter(s -> s.values().equals(List.of(Connection.SignIn.Value.token)))
+                .findFirst().orElseThrow();
+        try (DuckDatabase database = DuckDatabase.memory(Map.of()); DuckConnection connection = database.connect();
+                Sessions.Session session = DuckDbSessions.owned(database.connect())) {
+            DuckDbStatements its = new DuckDbStatements(connection, new SessionState());
+            String wrong = String.valueOf(assertThrows(DuckException.class, () -> its.signsIn(new DatabaseConnector.Catalog(at, way,
+                    List.of("of-somebody-else")))).getMessage());
+            assertTrue(wrong.contains("Unauthorized") && !wrong.contains("of-somebody-else"), wrong);
+            for (String token : List.of(Polaris.token(), Polaris.token())) {
+                its.signsIn(new DatabaseConnector.Catalog(at, way, List.of(token)));
+                assertEquals(List.of(List.of("1")), texts(session, "SELECT id FROM \"" + at.name() + "\".main.t"));
+            }
+        }
+    }
+
+    /** A catalog may make a commit whose answer never comes. The load is told as landed, once, and every table still reads. */
+    @Test
+    void aLoadWhoseCommitsAnswerIsLostHasLanded() throws Exception {
+        AtomicInteger losing = new AtomicInteger();
+        HttpServer between = HttpServer.create(new InetSocketAddress(InetAddress.getLoopbackAddress(), 0), 0);
+        between.createContext("/", exchange -> {
+            HttpResponse<byte[]> said = passedOn(exchange);
+            if (exchange.getRequestURI().getPath().endsWith("/transactions/commit") && losing.getAndUpdate(n -> Math.max(0, n - 1))
+                    > 0) {
+                assertEquals(204, said.statusCode(), "the catalog made it");
+                exchange.close();
+                return;
+            }
+            said.headers().firstValue("Content-Type").ifPresent(t -> exchange.getResponseHeaders().add("Content-Type", t));
+            exchange.sendResponseHeaders(said.statusCode(), said.body().length == 0 ? -1 : said.body().length);
+            exchange.getResponseBody().write(said.body());
+            exchange.close();
+        });
+        between.setExecutor(Executors.newVirtualThreadPerTaskExecutor());
+        between.start();
+        try {
+            Db database = database();
+            addresses.put(database, Polaris.uri().replaceFirst("//[^/]+", "//127.0.0.1:" + between.getAddress().getPort()));
+            Project p = new Project(database, "t::One", "[ T( ID: BigInt ) pk=[ ID ]; ]");
+            assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID\n1\n"));
+            losing.set(1);
+            assertEquals(List.of("T,2,true,1,1,0,0"), p.load(null, "T", "ID\n2\n"));
+            assertEquals(0, losing.get());
+            assertEquals(List.of("T,3,false,1,1,0,0"), p.load(null, "T", "ID\n3\n"));
+            assertEquals(List.of("ID", "1", "2", "3"), p.query("|#I{t::One.T}#->sort(~ID->ascending())"));
+        } finally {
+            between.stop(0);
+        }
+    }
+
+    /** What Polaris says to a request made of {@code exchange}'s server. */
+    private static HttpResponse<byte[]> passedOn(HttpExchange exchange) throws IOException {
+        HttpRequest.Builder asked = HttpRequest.newBuilder(URI.create(Polaris.uri()).resolve(exchange.getRequestURI())).method(
+                exchange.getRequestMethod(), HttpRequest.BodyPublishers.ofByteArray(exchange.getRequestBody().readAllBytes()));
+        for (String header : List.of("Authorization", "Content-Type", "Accept", "X-Iceberg-Access-Delegation")) {
+            Optional.ofNullable(exchange.getRequestHeaders().getFirst(header)).ifPresent(v -> asked.header(header, v));
+        }
+        try {
+            return HTTP.send(asked.build(), HttpResponse.BodyHandlers.ofByteArray());
+        } catch (InterruptedException e) {
+            throw new IOException(e);
+        }
     }
 
     /** A question's tables are read as of the batches it asked for first: a load that lands between the two is in none. */

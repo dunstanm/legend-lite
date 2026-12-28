@@ -190,6 +190,24 @@ public class DuckDb extends AnsiSqlRenderer {
         return DuckDbIcebergLanding::new;
     }
 
+    /** {@inheritDoc} DuckDB shows no value of a secret, and asks for a token by itself, and for the next one, where it was
+     *  given an id. A catalog keeps who it was attached by, so another's sign-in attaches it anew: a transaction begun on it
+     *  goes on. DuckDB would delete the files of a commit that it was given no answer to, which the catalog may have made: they
+     *  stay. */
+    @Override
+    public CatalogSignIn signsIn(String name, String uri, String warehouse) {
+        String its = delimited(name);
+        String at = uri.replaceAll("/+$", "");
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET " + its + " (TYPE iceberg, ";
+        return new CatalogSignIn(java.util.List.of(
+                new CatalogSignIn.Way(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI " + stringLit(at + "/v1/oauth/tokens")
+                        + ", OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')",
+                        java.util.List.of(CatalogSignIn.Value.ID, CatalogSignIn.Value.SECRET)),
+                new CatalogSignIn.Way(secret + "TOKEN ?)", java.util.List.of(CatalogSignIn.Value.TOKEN))),
+                "ATTACH OR REPLACE " + stringLit(warehouse) + " AS " + its + " (TYPE iceberg, SECRET " + its + ", ENDPOINT "
+                        + stringLit(at) + ", REMOVE_FILES_ON_DELETE false)");
+    }
+
     /** {@inheritDoc} It finds a table of a catalog by its name's very letters, so lite writes each in lower case, as its
      *  record of batches does; the catalog's own schema is written as the model names it. */
     @Override

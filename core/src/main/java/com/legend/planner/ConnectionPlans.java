@@ -64,8 +64,15 @@ public final class ConnectionPlans {
         com.legend.model.ConnectionSpecification.Iceberg lake =
                 (com.legend.model.ConnectionSpecification.Iceberg) c.specification();
         java.net.URI at = java.net.URI.create(lake.uri());
-        return new Connection.Catalog(lake.warehouse() + " at " + at.getHost() + (at.getPort() < 0 ? "" : ":" + at.getPort()),
-                c.qualifiedName(), lake.uri(), lake.warehouse(), authentication(c.authentication()));
+        String name = lake.warehouse() + " at " + at.getHost() + (at.getPort() < 0 ? "" : ":" + at.getPort());
+        com.legend.sql.dialect.CatalogSignIn in = java.util.Objects.requireNonNull(com.legend.database.Databases.dialect(
+                ctx.findConnection(history.connection()).orElseThrow().databaseType()).signsIn(name, lake.uri(), lake.warehouse()));
+        return new Connection.Catalog(name, c.qualifiedName(), lake.uri(), lake.warehouse(), authentication(c.authentication()),
+                in.ways().stream().map(w -> new Connection.SignIn(w.statement(), w.values().stream().map(v -> switch (v) {
+                    case ID -> Connection.SignIn.Value.id;
+                    case SECRET -> Connection.SignIn.Value.secret;
+                    case TOKEN -> Connection.SignIn.Value.token;
+                }).toList())).toList(), in.attach());
     }
 
     /** What keeps {@code lake}, signed in to by {@code auth}, from being the catalog a deployment's tables are in, its

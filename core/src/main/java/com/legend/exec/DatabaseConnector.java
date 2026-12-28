@@ -190,8 +190,10 @@ public interface DatabaseConnector {
         return false;
     }
 
-    /** A catalog of tables that a session's statements read and change beside its own database, and who signs in to it. */
-    record Catalog(com.legend.executionplan.Connection.Catalog at, String id, String secret) {
+    /** A catalog of tables that a session's statements read and change beside its own database, and who signs in to it: the
+     *  plan's statement that says so, and the values it takes, in order. */
+    record Catalog(com.legend.executionplan.Connection.Catalog at, com.legend.executionplan.Connection.SignIn way,
+            java.util.List<String> values) {
         @Override
         public String toString() {
             return at.name();

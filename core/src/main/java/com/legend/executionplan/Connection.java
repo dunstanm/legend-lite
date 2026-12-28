@@ -48,8 +48,35 @@ public record Connection(String qualifiedName, @com.legend.base.Nullable String 
     }
 
     /** A catalog of Iceberg tables: the {@code name} its statements call it by, its address and the warehouse there, and
-     *  what signs in, by the names of its secrets. {@code connection}: the model's connection that says so. */
+     *  what signs in, by the names of its secrets. {@code connection}: the model's connection that says so. A session is signed
+     *  in to it by the one of {@code signsIn} that its runner has the values of, and then {@code attach}. */
     public record Catalog(String name, String connection, String uri, String warehouse,
-            AuthenticationSpec authentication) {
+            AuthenticationSpec authentication, List<SignIn> signsIn, String attach) {
+
+        public Catalog {
+            signsIn = List.copyOf(signsIn);
+        }
+
+        /** The statement that tells its database of it, once one has said who signs in. */
+        public PlannedSql attached() {
+            return PlannedSql.fromPlan(attach);
+        }
+    }
+
+    /** A statement that says who signs in to a catalog, and what each {@code ?} of it stands for, in order: whoever runs it
+     *  binds a value to each, which is in no plan. */
+    public record SignIn(String statement, List<Value> values) {
+
+        public SignIn {
+            values = List.copyOf(values);
+        }
+
+        public PlannedSql planned() {
+            return PlannedSql.fromPlan(statement);
+        }
+
+        /** What a value is: {@code id} and {@code secret}, the two that the catalog's {@code authentication} names; or
+         *  {@code token}, one that somebody was given for it. */
+        public enum Value { id, secret, token }
     }
 }

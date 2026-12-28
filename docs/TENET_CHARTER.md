@@ -314,8 +314,6 @@ wins.
   - the per-execution trace comment is no longer written at run (`JdbcStatements.stamped` deleted, D3, C1, 2026-11-12:
     the execution id is a bound value, register S304);
   - MariaDB's read-back is the plan's declared statements, not the connector's (D4, C2, 2026-11-12);
-  - DuckDB signs in to a catalog of Iceberg tables by two statements its binding writes (`DuckDatabase.attach`), as a
-    driver signs in to its server: they hand over a secret, which no plan holds, bound and never in their text;
   - MongoDB's version check, a command exec wrote itself, is deleted (C, 2026-11-12: a server before 5.0 refuses the
     `let` field itself).
 

@@ -222,7 +222,8 @@ public final class PlanJson {
      *  statements sent {@code first}, each committed before its transaction begins, and others {@code after} it has
      *  committed, each the table whose small files it {@code joins}; a connection may name the
      *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
-     *  a secret; a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
+     *  a secret, with the statements that sign a session in ({@code signsIn}, each with what its {@code ?}s stand for, and
+     *  {@code attach}); a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
      *  it, whose answers its connection keeps. */
     public static final int VERSION = 74;
 
