@@ -125,6 +125,21 @@ abstract class HistoryLoads {
         return "";
     }
 
+    /** What a model says beside {@code database}, for {@link #tables} to name: nothing. */
+    String beside(Db database) {
+        return "";
+    }
+
+    /** The table that records {@code ingest}'s batches. */
+    String record(String ingest) {
+        return "batch_metadata";
+    }
+
+    /** How a table that holds rows of another ingest's is refused by its name. */
+    String anothers(String table) {
+        return "the table " + table + " holds another ingest's rows";
+    }
+
     @AfterEach
     void letGo() {
         Sessions.releaseKeptFiles();
@@ -176,7 +191,7 @@ abstract class HistoryLoads {
                     %s
                     """.formatted(ingests.stream().map(i -> "Ingest " + i.tagged() + i.name() + " " + i.lands() + " " + database.placed(
                             i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
-                                    Collectors.joining(", ")), tables(), database.body(), more));
+                                    Collectors.joining(", ")), tables(), database.body(), beside(database) + more));
             this.database = database;
             this.ingest = ingests.getFirst().name();
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
@@ -549,6 +564,11 @@ abstract class HistoryLoads {
 
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
+        return true;
+    }
+
+    /** Whether the history target's connection finds the tables of history by itself, with no deployment. */
+    boolean itsConnectionFindsThem() {
         return true;
     }
 
@@ -936,8 +956,7 @@ abstract class HistoryLoads {
             String name = datasets.replaceAll(".*\\[ |'", "");
             // a file of its own, and one the first ingest has landed, whose request has the same id
             for (String file : List.of("ID\n3\n", "ID\n2\n")) {
-                assertTrue(refused(datasets, () -> other.load(null, name, file)).contains(
-                        "the table trades holds another ingest's rows"), datasets);
+                assertTrue(refused(datasets, () -> other.load(null, name, file)).contains(anothers("trades")), datasets);
                 assertEquals(landed, first.everything(), datasets);
             }
         }
@@ -956,7 +975,7 @@ abstract class HistoryLoads {
         List<String> before = first.everything();
         for (int batch = 2; batch <= 4; batch++) {
             assertTrue(refused("added", () -> added.load(null, "Orders", "ID\n", "Trades", "ID\n3\n")).contains(
-                    "the table trades holds another ingest's rows"));
+                    anothers("trades")));
             assertEquals(before, first.everything());
             new Project(database, "t::Other", "[ Orders" + columns).load(null, "Orders", "ID\n" + batch + "\n");
             before = first.everything();
@@ -980,7 +999,7 @@ abstract class HistoryLoads {
         List<String> before = first.rows("SELECT * FROM Trades ORDER BY 1");
         for (String file : List.of("ID\n1\n", "ID\n9\n")) {
             assertTrue(refused("unrecorded", () -> first.load(null, "Trades", file)).contains(
-                    "the table trades holds rows that no batch in batch_metadata brought"));
+                    "the table trades holds rows that no batch in " + record("t::First") + " brought"));
             assertEquals(before, first.rows("SELECT * FROM Trades ORDER BY 1"));
         }
     }

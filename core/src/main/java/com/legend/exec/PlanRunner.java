@@ -151,7 +151,7 @@ public final class PlanRunner {
     private static void targets(ExecutionPlan.Node node, java.util.List<ExecutionPlan.Target> out) {
         switch (node) {
             case ExecutionPlan.Sequence s -> {
-                for (ExecutionPlan.Node step : s.steps()) {
+                for (ExecutionPlan.Node step : s.all()) {
                     targets(step, out);
                 }
             }
@@ -459,7 +459,7 @@ public final class PlanRunner {
     private static void productSequence(ExecutionPlan.Sequence sequence, boolean loadsFiles) {
         int results = 0;
         ExecutionPlan.Target target = null;
-        for (ExecutionPlan.Node step : sequence.steps()) {
+        for (ExecutionPlan.Node step : sequence.all()) {
             if (step instanceof ExecutionPlan.TdsResult || step instanceof ExecutionPlan.Keyed
                     || step instanceof ExecutionPlan.Constant) {
                 results++;
@@ -1184,7 +1184,7 @@ public final class PlanRunner {
             case ExecutionPlan.Keyed k -> List.of(k.keys(), k.body());
             case ExecutionPlan.Sequence s -> {
                 List<ExecutionPlan.Sql> all = new ArrayList<>();
-                for (ExecutionPlan.Node step : s.steps()) {
+                for (ExecutionPlan.Node step : s.all()) {
                     all.addAll(statementsOf(step));
                 }
                 yield all;

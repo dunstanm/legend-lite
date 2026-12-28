@@ -217,8 +217,12 @@ public final class PlanJson {
      *  72 the same day (the same page): a statement that takes values may be there a second time, each value {@code named}
      *  once, for a host that hands them over so.
      *  73 the same day (the same page): a named value may be the query's own rows ({@code payload}, by their digest), and a
-     *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number. */
-    public static final int VERSION = 73;
+     *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number.
+     *  74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): a sequence may have
+     *  statements sent {@code first}, each committed before its transaction begins; a connection may name the
+     *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
+     *  a secret; and a table in the typed SQL tree the catalog it is {@code in}. */
+    public static final int VERSION = 74;
 
     private PlanJson() {
     }
@@ -323,7 +327,7 @@ public final class PlanJson {
      *  2026-11-16: the text scan missed a raise whose text a dialect spells in its own escape). */
     private static void raisesOf(ExecutionPlan.Node node, java.util.Set<com.legend.sql.RaiseKind> kinds) {
         switch (node) {
-            case ExecutionPlan.Sequence s -> s.steps().forEach(step -> raisesOf(step, kinds));
+            case ExecutionPlan.Sequence s -> s.all().forEach(step -> raisesOf(step, kinds));
             case ExecutionPlan.TdsResult t -> raisesOf(t.sql(), kinds);
             case ExecutionPlan.Keyed k -> {
                 raisesOf(k.keys(), kinds);
@@ -659,6 +663,9 @@ public final class PlanJson {
         switch (n) {
             case Sequence s -> {
                 o.put("_type", NodeTag.sequence.name());
+                if (!s.first().isEmpty()) {
+                    o.put("first", s.first().stream().map(PlanJson::node).toList());
+                }
                 o.put("steps", s.steps().stream().map(PlanJson::node).toList());
             }
             case TdsResult t -> {
@@ -1432,11 +1439,17 @@ public final class PlanJson {
     private static Node readNode(Json.Obj o) {
         return switch (tag(NodeTag.class, o, "plan node")) {
             case sequence -> {
+                List<ExecutionPlan.Effect> first = new ArrayList<>();
+                if (o.has("first")) {
+                    for (Json.Node n : o.getArr("first").items()) {
+                        first.add((ExecutionPlan.Effect) readNode((Json.Obj) n));
+                    }
+                }
                 List<Node> steps = new ArrayList<>();
                 for (Json.Node n : o.getArr("steps").items()) {
                     steps.add(readNode((Json.Obj) n));
                 }
-                yield new Sequence(steps);
+                yield new Sequence(first, steps);
             }
             case tdsResult -> new TdsResult(named(TdsResult.Shape.class, o.getString("shape"), "typed result shape"),
                     readRelationColumns(o.getArr("columns")), readSql(o.getObj("sql")));
@@ -1651,7 +1664,7 @@ public final class PlanJson {
             }
         };
         switch (node) {
-            case ExecutionPlan.Sequence s -> s.steps().forEach(step -> statementsOf(step, statement, into));
+            case ExecutionPlan.Sequence s -> s.all().forEach(step -> statementsOf(step, statement, into));
             case ExecutionPlan.TdsResult t -> each.accept(t.sql());
             case ExecutionPlan.Keyed k -> {
                 each.accept(k.keys());
@@ -1994,6 +2007,11 @@ public final class PlanJson {
             @Override
             public ConnectionWire.Fields object(String key) {
                 return fields(o.getObj(key));
+            }
+
+            @Override
+            public java.util.List<ConnectionWire.Fields> objects(String key) {
+                return o.getArr(key).items().stream().map(n -> fields((Json.Obj) n)).toList();
             }
         };
     }

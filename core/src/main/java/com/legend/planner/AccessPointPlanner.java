@@ -108,8 +108,8 @@ public final class AccessPointPlanner {
                     + connection.databaseType() + " serves" + (unmade.isEmpty() ? "" : ": " + unmade.stream().map(u ->
                             u.path() + " (" + u.why() + ")").toList()));
         }
-        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null),
-                dialect);
+        ExecutionPlan.Target target = Targets.of(new ExecutionPlan.Database.Declared(ConnectionPlans.ofHistory(ctx, deployment),
+                null), dialect);
         List<ExecutionPlan.Node> steps = new ArrayList<>();
         for (String schema : new LinkedHashSet<>(made.stream().map(DeployedViews.Made::schema).toList())) {
             steps.add(sent("a schema's making", dialect.render(new SqlDdl.CreateSchema(schema, false)), target));

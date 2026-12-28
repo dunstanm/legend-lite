@@ -2927,6 +2927,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      */
     protected String tableName(String name, com.legend.sql.NameQuoting quoting) {
         int dot = name.indexOf('.');
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), dot <= 0 ? null : name.substring(0, dot), name.substring(dot + 1));
+        }
         if (dot <= 0) {
             // a name the store declared quoted ({@code Table "Orders"}) keeps its case: delimited
             return quoting.table() ? delimited(name) : ident(name);
@@ -3070,7 +3073,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** A schema's creation ({@link com.legend.sql.SqlDdl.CreateSchema}): the ANSI statement here; a database whose
      *  creation does more than create writes its own (Snowflake's moves the session into the new schema). */
     protected String createSchema(com.legend.sql.SqlDdl.CreateSchema cs) {
-        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + storedName(cs.schema(), cs.quoted()) + ";";
+        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + (cs.in() != null
+                ? inCatalog(cs.in(), cs.schema(), null) : storedName(cs.schema(), cs.quoted())) + ";";
     }
 
     /** The words that make a table of the database's own, before its name. */
@@ -3383,9 +3387,20 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  statement that creates or fills a table and the query that reads it name one table; the default schema spells
      *  bare. */
     final String ddlQualified(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting) {
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), schema, table);
+        }
         return schema == null || schema.isEmpty() || "default".equals(schema)
                 ? storedName(table, quoting.table())
                 : storedName(schema, quoting.schema()) + "." + storedName(table, quoting.table());
+    }
+
+    /** The name of {@code table} in {@code schema} of the catalog {@code in}, or in the catalog's own where {@code schema}
+     *  is null; of that schema alone where {@code table} is null. Refused here: a dialect whose database reads a
+     *  catalog beside its own writes it. */
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        throw new DialectCapability("a table of the catalog " + in.name() + " is not read on " + product());
     }
 
     /** {@inheritDoc} A declared-quoted name delimited by this dialect's quote character, its case kept; a bare one by

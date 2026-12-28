@@ -1042,7 +1042,7 @@ public final class Lowerer {
         // its declared key noted under its alias (keyed: KeyedCounts, PR #81's final review, 2026-11-09)
         SqlSource.Table table = keyed(t, new SqlSource.Table(t.table(), nextAlias(),
                 OutputCol.declaredQuoted(outputsOf(t.info(), OutputCol.Origin.PHYSICAL), t.quotedColumns()), t.call(),
-                t.storedTypes(), new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable())));
+                t.storedTypes(), quotingOf(t)));
         if (!swaps.isEmpty()) {
             SqlQuery rows = TableSwaps.rows(t, swaps.peek());
             if (rows != null) {
@@ -1063,7 +1063,7 @@ public final class Lowerer {
     }
 
     private static com.legend.sql.NameQuoting quotingOf(TypedTableReference t) {
-        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable());
+        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable(), t.in());
     }
 
     private static java.util.Set<String> quotedOf(TypedTableReference t, List<String> columns) {

@@ -58,6 +58,16 @@ public final class DuckDbSessions {
         }
 
         @Override
+        public void attach(DatabaseConnector.Catalog catalog) {
+            try {
+                database.attach(new com.legend.duckdb.DuckDatabase.IcebergCatalog(catalog.at().name(), catalog.at().uri(),
+                        catalog.at().warehouse(), catalog.id(), catalog.secret()));
+            } catch (DuckException e) {
+                throw connectionError(e);
+            }
+        }
+
+        @Override
         public void close() {
             database.close();
         }

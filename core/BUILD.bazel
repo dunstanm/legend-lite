@@ -2417,6 +2417,47 @@ junit_test(
     visibility = ["//gates:__pkg__"],
 )
 
+# The same loading tests with their tables in a catalog of Iceberg tables. By hand until the build starts the catalog
+# itself: a Polaris at http://127.0.0.1:8181 (or -Dlite.polaris), and DuckDB's iceberg, avro and httpfs extensions in HOME.
+junit_test(
+    name = "history_loads_iceberg_test",
+    tags = ["manual"],
+    memory_mb = 768,
+    # five parts, each a program of its own: in three, the slowest comes near a medium test's 300 s on a slow machine
+    shard_count = 5,
+    size = "medium",
+    srcs = [
+        "src/test/java/com/legend/exec/HistoryBusinessDates.java",
+        "src/test/java/com/legend/exec/HistoryDates.java",
+        "src/test/java/com/legend/exec/HistoryDesk.java",
+        "src/test/java/com/legend/exec/HistoryIncrementals.java",
+        "src/test/java/com/legend/exec/HistoryLoads.java",
+        "src/test/java/com/legend/exec/HistoryLoadsDuckDbIcebergTest.java",
+        "src/test/java/com/legend/exec/HistorySnapshots.java",
+        "src/test/java/com/legend/exec/HistoryViews.java",
+        "src/test/java/com/legend/exec/KeptQuestions.java",
+        "src/test/java/com/legend/exec/Polaris.java",
+    ],
+    data = _HISTORY_LOADS_DATA,
+    jvm_flags = [
+        "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
+        "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
+        "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
+    ],
+    select = ["--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest"],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//json",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
 junit_test(
     name = "history_loads_postgres_test",
     memory_mb = 768,

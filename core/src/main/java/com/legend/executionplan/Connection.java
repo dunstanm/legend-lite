@@ -3,6 +3,7 @@
 
 package com.legend.executionplan;
 
+import java.util.List;
 import java.util.Objects;
 
 /**
@@ -18,15 +19,37 @@ import java.util.Objects;
  * comes first (the serving path's follow-up, ruled by the user 2026-12-13: "1 - B yes"; register row
  * {@code connection-query-timeout-bounds-the-run}); 0 bounds nothing, as a driver's query timeout of 0 does, and a
  * negative one is refused when a run reaches it ({@code exec.PlanRunner.bound}).
+ *
+ * <p>{@code catalogs}: the catalogs its statements read and change tables in beside its own database, which whoever opens
+ * it tells the database of.
  */
 public record Connection(String qualifiedName, @com.legend.base.Nullable String storeName, DatabaseType databaseType,
         ConnectionSpecification specification, AuthenticationSpec authentication,
-        @com.legend.base.Nullable Long queryTimeOutInSeconds) {
+        @com.legend.base.Nullable Long queryTimeOutInSeconds, List<Catalog> catalogs) {
 
     public Connection {
         Objects.requireNonNull(qualifiedName, "Qualified name cannot be null");
         Objects.requireNonNull(databaseType, "Database type cannot be null");
         Objects.requireNonNull(specification, "Specification cannot be null");
         Objects.requireNonNull(authentication, "Authentication cannot be null");
+        catalogs = List.copyOf(catalogs);
+    }
+
+    public Connection(String qualifiedName, @com.legend.base.Nullable String storeName, DatabaseType databaseType,
+            ConnectionSpecification specification, AuthenticationSpec authentication,
+            @com.legend.base.Nullable Long queryTimeOutInSeconds) {
+        this(qualifiedName, storeName, databaseType, specification, authentication, queryTimeOutInSeconds, List.of());
+    }
+
+    /** This connection, its statements' tables in {@code catalog} too. */
+    public Connection with(Catalog catalog) {
+        return new Connection(qualifiedName, storeName, databaseType, specification, authentication, queryTimeOutInSeconds,
+                java.util.stream.Stream.concat(catalogs.stream(), java.util.stream.Stream.of(catalog)).toList());
+    }
+
+    /** A catalog of Iceberg tables: the {@code name} its statements call it by, its address and the warehouse there, and
+     *  what signs in, by the names of its secrets. {@code connection}: the model's connection that says so. */
+    public record Catalog(String name, String connection, String uri, String warehouse,
+            AuthenticationSpec authentication) {
     }
 }

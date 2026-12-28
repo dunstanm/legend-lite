@@ -181,6 +181,21 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    public java.util.function.Function<com.legend.sql.NameQuoting.Catalog, BatchLanding> landingInACatalog() {
+        return DuckDbIcebergLanding::new;
+    }
+
+    /** {@inheritDoc} It finds a table of a catalog by its name's very letters, so lite writes each in lower case, as its
+     *  record of batches does; the catalog's own schema is written as the model names it. */
+    @Override
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        return delimited(in.name()) + "." + delimited(schema == null || schema.equalsIgnoreCase(in.schema()) ? in.schema()
+                : schema.toLowerCase(java.util.Locale.ROOT)) + (table == null ? "" : "." + delimited(table.toLowerCase(
+                        java.util.Locale.ROOT)));
+    }
+
+    @Override
     public DeployedViews deployedViews() {
         return new DuckDbDeployedViews(new DuckDb());
     }

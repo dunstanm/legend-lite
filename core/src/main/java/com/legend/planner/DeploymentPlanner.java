@@ -994,7 +994,7 @@ public final class DeploymentPlanner {
                     return true;
                 }
                 problems.add(its + (dialect.landingInACatalog() != null ? ", whose Iceberg tables are in a catalog it names (as"
-                        + " Iceberg(catalog=a::Lake, namespace='desk'))" + ": with none named, " : ": ")
+                        + " Iceberg(catalog=a::Lake, namespace='desk'))" : "") + ": with no catalog named, "
                         + "lite keeps Iceberg tables on Snowflake alone so far");
                 return false;
             }
@@ -1053,6 +1053,7 @@ public final class DeploymentPlanner {
                 }
             }
             Map<String, String> tables = new LinkedHashMap<>();
+            com.legend.sql.dialect.BatchLanding on = HistoryPlanner.landing(ctx, history);
             for (Deployed deployed : ingests) {
                 IngestDefinition ingest = deployed.ingest();
                 try {
@@ -1068,12 +1069,12 @@ public final class DeploymentPlanner {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
-                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, type)
-                            : HistoryPlanner.unkept(ingest, dataset, type);
+                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, on, type)
+                            : HistoryPlanner.unkept(ingest, dataset, on, type);
                     if (unkept != null) {
                         problems.add(where + (view ? "'s materialized view " : "'s dataset ") + of + " " + unkept);
                     }
-                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, connection), of);
+                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, on, connection), of);
                     if (other != null) {
                         problems.add(where + " keeps the datasets " + other + " and " + of + " in one table: put one in a"
                                 + " dataset group of its own (datasetGroup=...)");

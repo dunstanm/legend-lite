@@ -40,6 +40,14 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         return dialect.render(what);
     }
 
+    /** The catalog the tables it keeps are in, where that is not its connection's own database; or null. What is in one is
+     *  made before the batch, each table in a commit of its own, since the catalog takes no table's making beside another
+     *  change; a commit that changes any row of a table refuses every other of that table, so each ingest has lite's own
+     *  tables to itself; and a table keeps no key there, so an ingest's record says it. */
+    public com.legend.sql.NameQuoting.@Nullable Catalog catalog() {
+        return null;
+    }
+
     /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
      *  stands after its last. */
     public record Trim(boolean leading, boolean trailing) {
@@ -266,6 +274,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** {@code table}'s name as its statements write it. */
     final String named(SqlDdl.CreateTable table) {
         return dialect.ddlQualified(table.schema(), table.table(), table.quoting());
+    }
+
+    /** The type of {@code c} as its table's making writes it. */
+    public final String typeOf(SqlDdl.Column c) {
+        return dialect.ddlType(c.type());
     }
 
     final String literal(String text) {

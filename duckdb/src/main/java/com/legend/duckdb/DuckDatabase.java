@@ -21,6 +21,7 @@ public final class DuckDatabase implements AutoCloseable {
     private final MemorySegment handle;
     private final String name;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final Map<String, IcebergCatalog> catalogs = new java.util.HashMap<>();
 
     /** The process's one instance cache, made on first use and never destroyed (an engine it holds lives as long as
      *  an opening of it). */
@@ -171,6 +172,50 @@ public final class DuckDatabase implements AutoCloseable {
         } catch (Throwable t) {
             throw Duck.fail(t);
         }
+    }
+
+    /** A catalog of Iceberg tables: the name statements call it by, its address, the warehouse there, and who signs in. */
+    public record IcebergCatalog(String name, String uri, String warehouse, String id, String secret) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** Every connection to it, those open already too, finds the tables of {@code catalog} by its name. Asked again, it does
+     *  nothing. Refused where the name is another address's or another's who signs in: DuckDB knows one of a name, for
+     *  every connection. The id and the secret are bound, so no text DuckDB keeps or answers has them; it renews what it
+     *  signs in with by itself. */
+    public synchronized void attach(IcebergCatalog catalog) throws DuckException {
+        // DuckDB finds a catalog by its name in any case
+        String name = catalog.name().toLowerCase(java.util.Locale.ROOT);
+        IcebergCatalog known = catalogs.get(name);
+        if (catalog.equals(known)) {
+            return;
+        }
+        if (known != null) {
+            throw new DuckException(0, "the database " + this.name + " has the catalog " + known.name() + " open already: "
+                    + catalog.name() + " is another by its " + (!known.name().equals(catalog.name()) ? "name's case"
+                            : known.uri().equals(catalog.uri()) ? "sign-in" : "address, " + catalog.uri()));
+        }
+        String named = '"' + catalog.name().replace("\"", "\"\"") + '"';
+        String at = catalog.uri().replaceAll("/+$", "");
+        try (DuckConnection connection = connect()) {
+            try (DuckStatement secret = connection.prepare("CREATE OR REPLACE TEMPORARY SECRET " + named
+                    + " (TYPE iceberg, CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI " + literal(at + "/v1/oauth/tokens")
+                    + ", OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')")) {
+                secret.bindText(1, catalog.id());
+                secret.bindText(2, catalog.secret());
+                secret.execute().close();
+            }
+            connection.run("ATTACH IF NOT EXISTS " + literal(catalog.warehouse()) + " AS " + named
+                    + " (TYPE iceberg, SECRET " + named + ", ENDPOINT " + literal(at) + ")");
+        }
+        catalogs.put(name, catalog);
+    }
+
+    private static String literal(String text) {
+        return "'" + text.replace("'", "''") + "'";
     }
 
     /** Where it is: its file, or {@code :memory:}. */

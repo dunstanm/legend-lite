@@ -140,7 +140,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      *  statement's own stamp and every stamp a slot of it reads (the execution id as upstream, 2026-11-12). */
     public static void stamps(Node node, java.util.Set<String> into) {
         switch (node) {
-            case Sequence s -> s.steps().forEach(step -> stamps(step, into));
+            case Sequence s -> s.all().forEach(step -> stamps(step, into));
             case TdsResult t -> t.sql().stamps(into);
             case Keyed k -> {
                 k.keys().stamps(into);
@@ -216,13 +216,29 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * beside its lets and its verdicts): its snapshot is the sequence's transaction, opened at the isolation the keyed
      * result asks where the session owns it. A verdict group may be a step (S1b): a program's, run by
      * {@code PlanRunner.program}, whose answer may be no rows at all (a body ending in an assert).
+     *
+     * <p>{@code first}: what is sent before that transaction, each statement committed by itself: the making of tables
+     * in a catalog that takes none beside another change. Each asks for nothing where its table is there, so a run
+     * again, or one that ends after them, leaves nothing to undo.
      */
-    public record Sequence(List<Node> steps) implements Node {
+    public record Sequence(List<Effect> first, List<Node> steps) implements Node {
         public Sequence {
+            first = List.copyOf(first);
             steps = List.copyOf(steps);
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("a sequence has at least one step");
             }
+        }
+
+        public Sequence(List<Node> steps) {
+            this(List.of(), steps);
+        }
+
+        /** Every step, in the order they are sent. */
+        public List<Node> all() {
+            List<Node> all = new java.util.ArrayList<>(first);
+            all.addAll(steps);
+            return all;
         }
     }
 

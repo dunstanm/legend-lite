@@ -75,6 +75,12 @@ class HistoryPlannerTest {
               specification: Databricks { hostname: 'bricks.test'; port: '443'; protocol: 'https'; httpPath: 'w'; };
               auth: ApiToken { apiToken: 'K'; };
             }
+            RelationalDatabaseConnection t::Lake
+            {
+              store: t::DB; type: Iceberg;
+              specification: Iceberg { uri: 'https://catalog.test:8181/api/catalog/'; warehouse: 'desk\\'s'; };
+              auth: UserNamePassword { userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; };
+            }
             RelationalDatabaseConnection t::H2
             {
               store: t::DB; type: H2; specification: LocalH2 { }; auth: DefaultH2;
@@ -149,6 +155,48 @@ class HistoryPlannerTest {
         assertEquals(2, times("Create Iceberg Table ", kept), kept);
         assertTrue(kept.contains("Create Iceberg Table if not exists BATCH_METADATA("), kept);
         assertTrue(!statements(load(model(appended(dated), "t::Trades", "t::Cloud"), "a", Set.of())).contains("Iceberg"));
+    }
+
+    /** A DuckDB target keeps its tables in a catalog it names, and no other database's does: each table is made before the
+     *  load's transaction, by a commit of its own, the ingest's own lock and record among them, and the plan says where the
+     *  catalog is and what signs in, by names alone. */
+    @Test
+    void whoKeepsTablesInACatalog() {
+        String in = " as Iceberg(catalog=t::Lake, namespace='trades')";
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(snapshots(dated), "t::File" + in));
+        for (String on : List.of("t::Server", "t::Billed", "t::Bricks")) {
+            refused(snapshots(TRADES), on + in, "history target " + on + " says as Iceberg(catalog=t::Lake), and is a ");
+        }
+        refused(snapshots(TRADES), "t::Cloud" + in, "it keeps Iceberg tables in its own catalog (as Iceberg, with no catalog"
+                + " named)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Cloud"), "t::Cloud is a Snowflake connection: its catalog takes"
+                + " one table in a commit from a program outside it");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Server"), "t::Server is a Postgres connection, and no catalog"
+                + " of tables (type: Iceberg)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Nowhere"), "t::Nowhere is no connection the model declares");
+        refused(snapshots(TRADES), "t::InMemory" + in, "is a database in the memory of the program that opens it");
+
+        ExecutionPlan plan = load(model(snapshots(dated), "t::Trades", "t::File" + in), "a", Set.of());
+        ExecutionPlan.Sequence steps = (ExecutionPlan.Sequence) plan.root();
+        String at = "\"desk's at catalog.test:8181\".\"trades\".";
+        String made = "CREATE TABLE IF NOT EXISTS " + at;
+        assertEquals(List.of(made + "\"batch_lock_t__trades\"", made + "\"batch_metadata_t__trades\"", made + "\"trades\"",
+                "Create Schema if not exists \"desk's at catalog.test:8181\".\"trades\";"), steps.first().stream().map(e ->
+                        e.sql().statement().replaceAll("\\(.*", "")).sorted().toList());
+        String trades = steps.first().stream().map(e -> e.sql().statement()).filter(s -> s.startsWith(made + "\"trades\""))
+                .findFirst().orElseThrow();
+        assertEquals(made + "\"trades\"(ID VARCHAR(20) NOT NULL, QTY INTEGER, SEEN TIMESTAMP, DOC VARCHAR,"
+                + " LAKE_DIGEST VARCHAR(64) NOT NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL)"
+                + " WITH ('format-version' = '2');", trades);
+        String sent = statements(plan);
+        assertTrue(!sent.contains("CREATE TABLE") && sent.contains("INSERT INTO " + at + "\"trades\""), sent);
+
+        String json = com.legend.executionplan.PlanJson.write(plan);
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(json));
+        assertTrue(json.contains("\"catalogs\":[{\"name\":\"desk's at catalog.test:8181\"") && json.contains("LAKE_SECRET"), json);
+        assertTrue(!sent.contains("LAKE_SECRET") && steps.first().stream().noneMatch(e -> e.sql().statement().contains(
+                "LAKE_SECRET")), "a statement signs in");
     }
 
     /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another

@@ -43,6 +43,31 @@ public final class ConnectionPlans {
         return ConnectionDefinition.DatabaseType.valueOf(t.name());
     }
 
+    /** The connection of {@code deployment}'s history target as a plan has it, with the catalog its tables are in where they
+     *  are in none of its own ({@link #catalog}). */
+    static Connection ofHistory(com.legend.compiler.element.ModelContext ctx, String deployment) {
+        com.legend.protocol.Protocol.PDeploymentTarget history = java.util.Objects.requireNonNull(ctx.findDeployment(
+                deployment).orElseThrow().deployment().history());
+        Connection its = of(ctx.findConnection(history.connection()).orElseThrow());
+        Connection.Catalog in = catalog(ctx, history);
+        return in == null ? its : its.with(in);
+    }
+
+    /** The catalog {@code history} says its tables are in, by the name its statements call it: its warehouse and where
+     *  that is, which tell it from any other. Null where they are in its connection's own database. */
+    static Connection.@com.legend.base.Nullable Catalog catalog(com.legend.compiler.element.ModelContext ctx,
+            com.legend.protocol.Protocol.PDeploymentTarget history) {
+        if (history.catalog() == null) {
+            return null;
+        }
+        ConnectionDefinition c = ctx.findConnection(history.catalog().connection()).orElseThrow();
+        com.legend.model.ConnectionSpecification.Iceberg lake =
+                (com.legend.model.ConnectionSpecification.Iceberg) c.specification();
+        java.net.URI at = java.net.URI.create(lake.uri());
+        return new Connection.Catalog(lake.warehouse() + " at " + at.getHost() + (at.getPort() < 0 ? "" : ":" + at.getPort()),
+                c.qualifiedName(), lake.uri(), lake.warehouse(), authentication(c.authentication()));
+    }
+
     /** What keeps {@code lake}, signed in to by {@code auth}, from being the catalog a deployment's tables are in, its
      *  {@code namespace} a schema of it; null where nothing does. */
     static @com.legend.base.Nullable String noCatalog(com.legend.model.ConnectionSpecification.Iceberg lake,

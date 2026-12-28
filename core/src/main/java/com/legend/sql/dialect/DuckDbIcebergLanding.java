@@ -1,0 +1,81 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.sql.dialect;
+
+import com.legend.base.Nullable;
+import com.legend.sql.NameQuoting;
+import com.legend.sql.SqlDdl;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** DuckDB's {@link BatchLanding} where the tables are Iceberg ones, in a catalog it is told of: a batch is the one its own
+ *  file takes, and what differs is how a table is named and made, and in which types. */
+final class DuckDbIcebergLanding extends DuckDbBatchLanding {
+
+    private final NameQuoting.Catalog catalog;
+
+    DuckDbIcebergLanding(NameQuoting.Catalog catalog) {
+        super(new DuckDb());
+        this.catalog = catalog;
+    }
+
+    /** An Iceberg table has whole numbers of 32 and of 64 bits, and a document as its text: DuckDB writes no column of the
+     *  third version of the format, which has one. */
+    private final DuckDb iceberg = new DuckDb() {
+        @Override
+        protected String ddlType(SqlDdl.ColumnType t) {
+            return super.ddlType(t instanceof SqlDdl.ColumnType.Plain p ? switch (p.kind()) {
+                case SMALLINT, TINYINT -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.INTEGER);
+                case JSON -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR);
+                case BIGINT, INTEGER, FLOAT, DOUBLE, REAL, BIT, DATE, TIME, TIMESTAMP, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                        VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> t;
+            } : t);
+        }
+    };
+
+    @Override
+    public NameQuoting.Catalog catalog() {
+        return catalog;
+    }
+
+    @Override
+    public SqlDdl.CreateTable keeping(SqlDdl.CreateTable table, Set<String> finest) {
+        return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting().within(catalog), table.columns(),
+                table.temporary(), table.ifNotExists());
+    }
+
+    @Override
+    public String defaultSchema() {
+        return catalog.schema();
+    }
+
+    /** {@inheritDoc} The second version of the format, which every catalog and engine reads. It keeps no key and no
+     *  check. */
+    @Override
+    public String whereMissing(SqlDdl what) {
+        return what instanceof SqlDdl.CreateTable t ? "CREATE TABLE IF NOT EXISTS " + named(t) + "(" + columns(t)
+                + ") WITH ('format-version' = '2');" : super.whereMissing(what);
+    }
+
+    /** {@inheritDoc} {@code table} itself is made before the batch, by {@link #whereMissing}. */
+    @Override
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        return List.of("CREATE TEMPORARY TABLE " + named(made) + "(" + columns(made) + ");");
+    }
+
+    private String columns(SqlDdl.CreateTable table) {
+        return table.columns().stream().map(c -> iceberg.ddlIdentifier(c.name(), c.declaredQuoted()) + " "
+                + iceberg.ddlType(c.type()) + (c.primaryKey() || c.notNull() ? " NOT NULL" : "")).collect(
+                        Collectors.joining(", "));
+    }
+
+    /** {@inheritDoc} Its list of every database's columns has none of a catalog's table that no statement has read yet. */
+    @Override
+    String columnsOf(SqlDdl.CreateTable table) {
+        return "SELECT lower(column_name) AS name, column_type AS type, row_number() OVER () AS place FROM (DESCRIBE "
+                + named(table) + ")";
+    }
+}

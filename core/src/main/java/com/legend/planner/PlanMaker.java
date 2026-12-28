@@ -1536,6 +1536,9 @@ public final class PlanMaker {
                     named.refused());
         }
         ExecutionPlan.Database database = database(decided, named);
+        if (database instanceof ExecutionPlan.Database.Declared d && readsItsHistory(ctx, runtime)) {
+            database = new ExecutionPlan.Database.Declared(ConnectionPlans.ofHistory(ctx, runtime), d.project());
+        }
         ExecutionPlan.Target bare = Targets.of(database, dialect);
         // the runtime's declared test data, each its own load
         // established on acquisition (L2, 2026-11-09: until then the target's setup steps)
@@ -1547,6 +1550,12 @@ public final class PlanMaker {
         }
         loads.addAll(LoadPlanner.targetLoads(declared, bare));
         return Targets.of(database, dialect, loads);
+    }
+
+    /** Whether a query on {@code place}, a runtime or a deployment, reads what a deployment's history target keeps. */
+    private static boolean readsItsHistory(ModelContext ctx, String place) {
+        return ctx.findDeployment(place).map(d -> d.deployment().live() == null && d.deployment().history() != null)
+                .orElse(false);
     }
 
     /** The database the compiler {@code decided}: the platform's own engine, or the declared connection's, a

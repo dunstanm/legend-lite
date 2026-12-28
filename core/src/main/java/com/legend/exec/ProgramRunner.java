@@ -34,10 +34,16 @@ public final class ProgramRunner {
     private ProgramRunner() {
     }
 
-    /** A program: its declared parameters and its steps, in order. */
-    public record Program(List<ExecutionPlan.Parameter> parameters, List<Step> steps) {
+    /** A program: its declared parameters and its steps, in order; {@code first}: what is sent before the transaction of
+     *  its steps, each committed by itself ({@link ExecutionPlan.Sequence#first}). */
+    public record Program(List<ExecutionPlan.Parameter> parameters, List<ExecutionPlan.Effect> first, List<Step> steps) {
+        public Program(List<ExecutionPlan.Parameter> parameters, List<Step> steps) {
+            this(parameters, List.of(), steps);
+        }
+
         public Program {
             parameters = List.copyOf(parameters);
+            first = List.copyOf(first);
             steps = List.copyOf(steps);
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("a program has at least one step");
@@ -197,7 +203,7 @@ public final class ProgramRunner {
         for (ExecutionPlan.Node n : sequence.steps()) {
             steps.add(new Node(n, null));
         }
-        programRun(new Program(parameters, steps), values, sessions, stores,
+        programRun(new Program(parameters, sequence.first(), steps), values, sessions, stores,
                 (id, open) -> {
                     throw new IllegalStateException("a product plan's sequence holds no callback (step " + id + ")");
                 }, new Through(sink), capacity, RERUNS);
@@ -295,8 +301,8 @@ public final class ProgramRunner {
                         Routes rt = new Routes(st, homeIsSystem, null, null, user);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runSteps(program, live, callbacks, session, rt,
-                                    stores, held, sink, open));
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(program, live, session, st),
+                                    () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
                         } finally {
                             open.close();
                         }
@@ -315,8 +321,8 @@ public final class ProgramRunner {
                                 null);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runSteps(program, live, callbacks, session, rt,
-                                    stores, held, sink, open));
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(program, live, session, st),
+                                    () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
                         } finally {
                             open.close();
                         }
@@ -544,16 +550,17 @@ public final class ProgramRunner {
         return next;
     }
 
-    /** {@code work} run in its bracket ({@link #bracketed(Shape, Statements, Statements.Work)}), and again from its
-     *  start, everything {@code fresh}, at most {@code reruns} times, where it changes its database, which refused it
+    /** {@code first}, then {@code work} run in its bracket ({@link #bracketed(Shape, Statements, Statements.Work)}), and
+     *  both again from their start, everything {@code fresh}, at most {@code reruns} times, where it changes its database, which refused it
      *  only because another transaction changed the same thing first ({@link Statements#clashed}): it was rolled back
      *  whole, and its answer, held until its commit, was told to nobody. A transaction the caller holds is the caller's
      *  to run again. */
-    private static void bracketed(Shape shape, Statements st, int reruns, Runnable fresh, Statements.Work work)
-            throws IOException {
+    private static void bracketed(Shape shape, Statements st, int reruns, Runnable fresh, Statements.Work first,
+            Statements.Work work) throws IOException {
         int left = shape.changes() && st.ownsTransaction() ? reruns : 0;
         for (long wait = 5; ; wait *= 2, left--) {
             try {
+                first.run();
                 bracketed(shape, st, work);
                 return;
             } catch (com.legend.error.DataError refused) {
@@ -593,6 +600,20 @@ public final class ProgramRunner {
             // the program survives (an assertError's side) into the steps that follow it on a database that aborts the
             // transaction on any error (Postgres)
             work.run();
+        }
+    }
+
+    /** What the program sends before its transaction, each statement committed by itself: none where its caller holds
+     *  one, which they would join. */
+    private static void runFirst(Program program, Map<String, PlanParameters.Checked> live, Sessions.Session session,
+            Statements st) {
+        if (!program.first().isEmpty() && !st.ownsTransaction()) {
+            throw new IllegalStateException("a plan that makes its tables before its transaction is run in no transaction"
+                    + " of its caller's");
+        }
+        for (ExecutionPlan.Effect e : program.first()) {
+            session.state().markWriting();
+            PlanRunner.script(e, live, st, false);
         }
     }
 

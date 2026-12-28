@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** DuckDB's {@link BatchLanding}: it reads the file itself. */
-final class DuckDbBatchLanding extends LandingInSteps {
+class DuckDbBatchLanding extends LandingInSteps {
 
     DuckDbBatchLanding(DuckDb dialect) {
         super(dialect);

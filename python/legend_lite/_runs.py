@@ -52,7 +52,9 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 71 the same day (the same page): a file's delivery may be its ``text``, which a page alone is planned; refused by name here
 # 72 the same day (the same page): a statement that takes values may have each ``named`` once beside it (``_params.Given``)
 # 73 the same day (the same page): a named value may be the query's own rows, and one may come with its type: a page's DuckDB's
-PLAN_VERSION = 73
+# 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent ``first``, each
+# committed before its transaction begins, and a connection name the ``catalogs`` its tables are in; both refused by name here
+PLAN_VERSION = 74
 
 
 class LoadRefused(ValueError):
@@ -70,6 +72,8 @@ def _plan_of(given: PlanText) -> dict[str, Any]:
         raise LoadRefused(
             f"not a legend-lite execution plan of version {PLAN_VERSION}: {json.dumps(said, separators=(',', ':'))}"
         )
+    if (plan.get("root") or {}).get("first"):
+        raise LoadRefused("a plan with statements sent before its transaction is run by the server's commands, not here yet")
     # the raises its statements can send, worded by the plan (_raised.declare_sites; phase D's option (D))
     declare_sites(plan, "a plan")
     return plan

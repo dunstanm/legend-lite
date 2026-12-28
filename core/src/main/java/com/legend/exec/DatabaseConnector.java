@@ -190,8 +190,20 @@ public interface DatabaseConnector {
         return false;
     }
 
+    /** A catalog of tables that a session's statements read and change beside its own database, and who signs in to it. */
+    record Catalog(com.legend.executionplan.Connection.Catalog at, String id, String secret) {
+        @Override
+        public String toString() {
+            return at.name();
+        }
+    }
+
     /** A database file open in this process. */
     interface OpenFile {
+        /** Tells the open database of {@code catalog}, for every session on it: a file opened again is told again. A
+         *  failure is a {@link com.legend.error.DataError}. */
+        void attach(Catalog catalog);
+
         /** A session of its own on the file, which stays open for it even once this is closed: one that reads,
          *  whose database refuses it a change, or one that {@code writes}. */
         Sessions.Session connect(boolean writes);

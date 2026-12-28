@@ -286,13 +286,17 @@ wins.
       - Whether the product needs these settings at all is being measured in D (the edge may own them).
   - **(d) A clashed write's rerun: the plan's own statements, sent again from the first.**
     - What: requests share one open DuckDB file, and DuckDB makes no write wait for another. Where two change the same
-      row at once, it refuses the second and rolls its transaction back whole. Exec then runs that plan again from its
-      start, in a new transaction, after a short pause: six times at most, 0.3 to 1.3 s of pauses in all. A write still
-      clashing then is refused in DuckDB's words.
+      row at once, it refuses the second and rolls its transaction back whole. A catalog of Iceberg tables does the same
+      to the later of two commits that change one table, and to the later of two that make one. Exec then runs that plan
+      again from its start, in a new transaction, after a short pause: six times at most, 0.3 to 1.3 s of pauses in all.
+      A write still clashing then is refused in DuckDB's words.
     - Only this: a plan that changes its database, in a transaction exec opened, refused by DuckDB for a clash, told by
       DuckDB's own kind for the error and, since a COMMIT that failed for any reason carries that kind, by the words it
-      opens with, from a closed list (`DuckException.clash`; proposed by the contributor, awaiting the owner's ruling).
+      opens with, from a closed list (`DuckException.clash`; proposed by the contributor, awaiting the owner's ruling),
+      a catalog's by the kinds its answer names (`CommitFailedException`, `AlreadyExistsException`).
       Not a read, not another failure, not a transaction its caller holds.
+    - A plan's statements sent first (a catalog's tables, each made where it is missing by a commit of its own) are sent
+      again with the rest: a table that is there already is left as it is.
     - Nothing is applied twice or told twice: the refused transaction left nothing behind, and an answer is held until
       its commit. Exec writes no text for it: what is sent again is the plan's.
     - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending the file to one
@@ -307,6 +311,8 @@ wins.
   - the per-execution trace comment is no longer written at run (`JdbcStatements.stamped` deleted, D3, C1, 2026-11-12:
     the execution id is a bound value, register S304);
   - MariaDB's read-back is the plan's declared statements, not the connector's (D4, C2, 2026-11-12);
+  - DuckDB signs in to a catalog of Iceberg tables by two statements its binding writes (`DuckDatabase.attach`), as a
+    driver signs in to its server: they hand over a secret, which no plan holds, bound and never in their text;
   - MongoDB's version check, a command exec wrote itself, is deleted (C, 2026-11-12: a server before 5.0 refuses the
     `let` field itself).
 
