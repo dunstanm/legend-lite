@@ -62,6 +62,31 @@ ll.load(model_text, "trades::OnSnowflake", "trades::Trades", addresses={"TRADES"
         request="eod-2026-12-22", opens=lambda: snowflake.connector.connect(connection_name="lake"))
 ```
 
+On a deployment whose tables are Iceberg ones in a catalog (`history: trades::Duck as Iceberg(catalog=trades::Lake, namespace='desk');`),
+`opens=` opens DuckDB and signs it in there, by an id and a secret that legend-lite never sees. Run a command without it, and
+its refusal gives the two statements for your model's catalog, as here:
+
+```python
+def signed_in():
+    lake = duckdb.connect("desk.duckdb", config={"disabled_optimizers": "projection_pullup"})
+    lake.execute(
+        """CREATE OR REPLACE TEMPORARY SECRET "desk at catalog.example.com" (TYPE iceberg, CLIENT_ID ?, CLIENT_SECRET ?,
+           OAUTH2_SERVER_URI 'https://catalog.example.com/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')""",
+        [os.environ["LAKE_ID"], os.environ["LAKE_SECRET"]],
+    )
+    lake.execute(
+        """ATTACH IF NOT EXISTS 'desk' AS "desk at catalog.example.com"
+           (TYPE iceberg, SECRET "desk at catalog.example.com", ENDPOINT 'https://catalog.example.com/api/catalog')"""
+    )
+    return lake
+
+ll.load(model_text, "trades::OnDuckDB", "trades::Trades", {"TRADES": "trades.csv"}, opens=signed_in)
+```
+
+A connection that has no catalog of that name, warehouse and address is refused before anything is sent. DuckDB downloads what
+it needs for such tables the first time (its `iceberg` extension and two more). Once a load has landed, DuckDB joins the small
+files of a table that has gathered twenty; where it cannot, the load stands, and a Python warning says which table and why.
+
 Any other database is refused by name: the server's commands run those.
 
 ## Asking a database a query
@@ -74,6 +99,8 @@ rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datet
 ll.run_query(model_text, "{desk: String[1], day: StrictDate[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|($t.DESK == $desk) && ($t.DAY == $day))}",
              "trades::OnPostgres", {"desk": "FX", "day": date(2026, 12, 26)}, opens=...)
 ```
+
+`opens=` is the same as a load's: on tables in a catalog, a DuckDB connection signed in to it.
 
 Give lite's server in place of a connection, and it plans and runs each of these itself, in any database it reaches, as
 whoever asks. This package then needs no database driver:
