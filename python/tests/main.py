@@ -50,6 +50,7 @@ for name in (
     "LEGEND_LITE_ENGINE_WHEEL",
     "LEGEND_LITE_SERVER",
     "LEGEND_LITE_SERVER_DUCKDB",
+    "LEGEND_LITE_POLARIS",
 ):
     if name not in os.environ:
         continue

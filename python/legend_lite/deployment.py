@@ -1,8 +1,8 @@
 """A LOAD, A REFRESH AND A DEPLOY, from Python (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): each planned by
 the native library, the plan the server's `load`, `refresh` and `deploy` commands run, then run on a session of its own in
 the deployment's database, all of it or nothing. The plan holds all the SQL: this opens the session and hands it the
-files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector; any other
-database is refused by name.
+files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector, as they
+open DuckDB's where the tables are in a catalog; any other database is refused by name.
 
 A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
 refreshes each: their rows come after its own. One whose barrier does not hold waits, which is no failure: its rows say in
@@ -24,6 +24,7 @@ from __future__ import annotations
 import contextlib
 import hashlib
 import os
+import warnings
 from collections.abc import Callable, Iterable, Mapping
 from pathlib import Path
 from typing import Any
@@ -34,6 +35,7 @@ from ._sessions import one_road, session
 from .server import LiteServer
 
 Rows = list[dict[str, Any]]
+Unjoined = list[tuple[str, str]]
 
 
 class NotRefreshed(RuntimeError):
@@ -71,7 +73,10 @@ def load(
     record; refused where it does not fit, and where the delivery has landed with another. ``opens`` opens a session, a
     connection of its own to the deployment's database as whoever loads, for the load and for each refresh that follows
     it, closed when that ends: DuckDB's, without which the file the model names is opened, psycopg's, or that of
-    Snowflake's connector. ``server`` in its place is lite's server, which is sent the files and runs it all."""
+    Snowflake's connector. ``server`` in its place is lite's server, which is sent the files and runs it all.
+
+    Tables in a catalog are reached by a DuckDB connection that ``opens`` has signed in to it: a run without one says how. A
+    warning says where a table's small files could not be joined, once the load has landed."""
     held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]
@@ -128,20 +133,28 @@ def _run(
     if server is not None:
         one_road(opens)
         return _told(server.command(model, deployment, command, files))
-    rows, following = _landed(model, deployment, command, files, opens)
-    if "refused" in following:
-        raise NotRefreshed(rows, {}, following["refused"])
-    failed: dict[str, str] = {}
-    for each in following["commands"]:
-        reads = [name for name in each["after"] if name in failed]
-        if reads:
-            failed[each["name"]] = f"it reads the views of {' and '.join(reads)}, not refreshed"
-            continue
-        try:
-            rows += _landed(model, deployment, each["command"], {}, opens)[0]
-        except Exception as e:  # noqa: BLE001 -- said by NotRefreshed, once the rest has run
-            failed[each["name"]] = str(e)
-    return _ended(rows, failed)
+    unjoined: Unjoined = []
+    try:
+        rows, following, unjoined = _landed(model, deployment, command, files, opens)
+        if "refused" in following:
+            raise NotRefreshed(rows, {}, following["refused"])
+        failed: dict[str, str] = {}
+        for each in following["commands"]:
+            reads = [name for name in each["after"] if name in failed]
+            if reads:
+                failed[each["name"]] = f"it reads the views of {' and '.join(reads)}, not refreshed"
+                continue
+            try:
+                more, _, those = _landed(model, deployment, each["command"], {}, opens)
+                rows += more
+                unjoined += those
+            except Exception as e:  # noqa: BLE001 -- said by NotRefreshed, once the rest has run
+                failed[each["name"]] = str(e)
+        return _ended(rows, failed)
+    finally:
+        # once the rest has run, since a program may have a warning raised
+        for table, why in unjoined:
+            warnings.warn(f"the small files of the table {table} are not joined: {why}", stacklevel=3)
 
 
 def _told(answer: Mapping[str, Any]) -> Rows:
@@ -170,12 +183,14 @@ def _landed(
     command: dict[str, Any],
     files: Mapping[str, Path],
     opens: Callable[[], Any] | None,
-) -> tuple[Rows, dict[str, Any]]:
-    """One command planned and run on a session of its own: its rows, and what follows it."""
+) -> tuple[Rows, dict[str, Any], Unjoined]:
+    """One command planned and run on a session of its own: its rows, what follows it, and each table whose small files are
+    not joined, though it has landed, and why."""
     plan, following = compiler.command_plan(model, deployment, command)
     connection = command_connection(plan)
     with contextlib.closing(session(connection, opens)) as database:
-        return run_command(plan, database, files, compiler.file_lines(connection["databaseType"])), following
+        rows, unjoined = run_command(plan, database, files, compiler.file_lines(connection["databaseType"]))
+    return rows, following, unjoined
 
 
 def _measured(path: Path) -> dict[str, Any]:

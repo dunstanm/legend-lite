@@ -1,7 +1,7 @@
 """A QUERY RUN WHERE ITS ROWS ARE, from Python (docs/designs/2026-12-26-query-from-anywhere.md): planned by the native
 library, then run on a session of its own in the database its runtime names. DuckDB, and Postgres and Snowflake by a
-connection the caller opens with psycopg or Snowflake's connector, whose own grants say what whoever asks may read; any
-other database is refused by name.
+connection the caller opens with psycopg or Snowflake's connector, whose own grants say what whoever asks may read, as they
+open DuckDB's where the tables are in a catalog; any other database is refused by name.
 
     import legend_lite as ll
 
@@ -45,7 +45,8 @@ def run_query(
     that is missing or that its parameter does not take is named at once, and nothing is sent.
 
     ``opens`` opens a session, a connection of its own to the runtime's database as whoever asks, closed when the query has
-    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector.
+    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector. Tables in
+    a catalog are reached by a DuckDB connection that ``opens`` has signed in to it: a query without one says how.
     ``server`` in its place is lite's server, which runs the query as whoever asks it."""
     if server is not None:
         one_road(opens)

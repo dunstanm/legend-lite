@@ -481,7 +481,9 @@ test_suite(
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
         # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
-        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md); and with their
+        # tables in an embedded Polaris, a catalog of Iceberg tables (docs/designs/2026-12-27-iceberg-tables.md, step 2)
+        "//python:deployment_iceberg_test",
         "//python:deployment_postgres_test",
         "//python:deployment_snowflake_test",
         "//python:deployment_test",

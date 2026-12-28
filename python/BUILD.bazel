@@ -435,6 +435,50 @@ py_test(
     ],
 )
 
+# the same with their tables in a catalog of Iceberg tables, an embedded Polaris (tests/polaris_server.py starts it), on DuckDB
+# connections of the test's own
+py_test(
+    name = "deployment_iceberg_test",
+    size = "medium",
+    # 90 s alone, and 184 beside other work on the same four cores
+    timeout = "long",
+    srcs = [
+        "tests/main.py",
+        "tests/polaris_server.py",
+        "tests/test_deployment.py",
+        "tests/test_deployment_iceberg.py",
+    ],
+    args = ["test_deployment_iceberg"],
+    data = [
+        ":wheel_duckdb",
+        "//engine-client:test/fixtures/deployment-cases.json",
+        "//native:compiler",
+        "//testing:polaris",
+    ],
+    env = _ENV | {
+        "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
+        "LEGEND_LITE_DUCKDB_EXTENSIONS": "$(rlocationpath :wheel_duckdb)",
+        "LEGEND_LITE_POLARIS": "$(rlocationpath //testing:polaris)",
+        "PYTHONTZPATH": "",
+    },
+    main = "tests/main.py",
+    # its tags go to how its sources are compiled too, and Bazel refuses two ways of compiling one that another test has
+    precompile = "disabled",
+    # each part starts a server of its own
+    shard_count = 2,
+    # no network but its own: DuckDB downloads an extension it is not given, and no test would say so. The server has 512 MB
+    tags = [
+        "block-network",
+        "resources:memory:1536",
+    ],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    deps = [
+        ":legend_lite",
+        "@pypi//tzdata",
+        "@rules_python//python/runfiles",
+    ],
+)
+
 # a query from Python on its runtime's own database (legend_lite/queries.py), held to the values that every runner of one
 # answers alike: on DuckDB, then on the embedded Postgres 16; on a Snowflake account, deployment_snowflake_live_test
 _TYPED_ANSWERS = "//engine-client:test/fixtures/typed-answers.json"
@@ -1406,6 +1450,7 @@ build_test(
 _PYTHON_TARGETS = [
     ":bindings_test",
     ":compiler",
+    ":deployment_iceberg_test",
     ":deployment_postgres_test",
     ":deployment_snowflake_live_test",
     ":deployment_snowflake_test",

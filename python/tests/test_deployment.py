@@ -76,7 +76,7 @@ class OnAFile(unittest.TestCase):
 
 
 class TheSharedCases(OnAFile):
-    """On a DuckDB file; test_deployment_postgres.py has them on a Postgres server."""
+    """On a DuckDB file; test_deployment_postgres.py has them on a Postgres server, test_deployment_iceberg.py in a catalog."""
 
     database_type = "DuckDB"
     # how a command is told to open its session: the file its model names, unless said
@@ -160,7 +160,7 @@ class TheSharedCases(OnAFile):
         )
         others = {f["digest"]: self.delivered(f["name"], handed[f["dataset"]]) for f in said}
         with contextlib.closing(self.session()) as database:
-            return _runs.run_command(plan, database, others, compiler.file_lines(self.database_type))
+            return _runs.run_command(plan, database, others, compiler.file_lines(self.database_type))[0]
 
     def landed(self, deployment, step, says):
         """What the step's run has landed, its own rows and then each refresh's; one that ends as failed says so, and why
