@@ -41,7 +41,9 @@ import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -69,8 +71,9 @@ public final class BodyBuilder {
     private final @Nullable Left before;
     private final java.util.function.Consumer<Left> left;
 
-    /** What the writing of one body leaves for those written after it ({@link BodyWriter#after}): {@code parts}, its
-     *  writer's own, and what was noted of the body they are of. */
+    /** What the writing of one body leaves for those written after it ({@link BodyWriter#after}), or for a rule the
+     *  body answers ({@link #condition}): {@code parts}, its writer's own, and what was noted of the body they are
+     *  of. */
     record Left(Object parts, Set<BodyNote> notes) {
     }
 
@@ -95,7 +98,7 @@ public final class BodyBuilder {
         return before == null ? null : before.parts();
     }
 
-    /** Leaves {@code parts}, now written, for the bodies written after this one. */
+    /** Leaves {@code parts}, now written, for the bodies written after this one or for a rule this one answers. */
     public void leave(Object parts) {
         left.accept(new Left(parts, t.notes()));
     }
@@ -476,6 +479,19 @@ public final class BodyBuilder {
             scope = scope.withView(view.getKey(), view.getValue().row().info(), view.getValue());
         }
         return written(written, scope);
+    }
+
+    /** {@link #written(ValueSpecification, Map)} of a condition that a rule of the mapping types over the classes of
+     *  its objects too ({@link ModelJoinChecks}): leaves how it was typed over their rows, which answers the rule where
+     *  the classes say the same. */
+    public TypedSpec condition(ValueSpecification written, Map<String, RowView> views) {
+        Map<String, Map<String, ExprType>> reads = new HashMap<>();
+        Map<String, RowView> kept = new LinkedHashMap<>();
+        views.forEach((object, view) ->
+                kept.put(object, view.into(reads.computeIfAbsent(object, o -> new HashMap<>()))));
+        TypedSpec value = written(written, kept);
+        leave(new ConditionReads(written, reads, value.info()));
+        return value;
     }
 
     private TypedSpec written(ValueSpecification written, Env scope) {

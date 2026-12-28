@@ -625,13 +625,17 @@ public final class SpecCompiler {
                         }
                     }));
         }
+        // the signatures of those written: the joins' check types an association's function before its turn below
+        java.util.Map<String, TypedFunction> signatures = new java.util.HashMap<>();
         // a mapping's ModelJoins as legend-engine compiles them (legend-pure has no ModelJoin: every edition)
         java.util.Map<String, com.legend.model.MappingExpansion> recordsByMapping = new java.util.HashMap<>();
         ctx.index().ifPresent(index -> {
             for (com.legend.model.MappingExpansion record : index.records()) {
                 recordsByMapping.put(record.mappingFqn(), record);
                 if (!boot.contains(record.mappingFqn())) {
-                    refusalOf(record.mappingFqn(), mappingFailures, everyFunction, () -> ModelJoinChecks.check(record, this));
+                    refusalOf(record.mappingFqn(), mappingFailures, everyFunction,
+                            () -> ModelJoinChecks.check(record, this,
+                                    function -> conditionOf(function, written, signatures)));
                 }
             }
         });
@@ -715,7 +719,7 @@ public final class SpecCompiler {
             }
             List<TypedFunction> overloads;
             try {
-                overloads = mappingFunction != null ? List.of(ctx.signatureOf(mappingFunction)) : ctx.findFunction(fqn);
+                overloads = named(fqn, written, signatures);
             } catch (RuntimeException e) {
                 if (counts(e, everyFunction)) {
                     walls.put(fqn, e);
@@ -793,6 +797,39 @@ public final class SpecCompiler {
             }
         });
         return walls;
+    }
+
+    /** The functions {@code fqn} names: a mapping's, of {@code written}, whose signature is typed once and kept in
+     *  {@code signatures}, or else the model's. */
+    private List<TypedFunction> named(String fqn, java.util.Map<String, com.legend.model.FunctionDefinition> written,
+            java.util.Map<String, TypedFunction> signatures) {
+        com.legend.model.FunctionDefinition mappings = written.get(fqn);
+        return mappings == null ? ctx.findFunction(fqn)
+                : List.of(signatures.computeIfAbsent(fqn, f -> ctx.signatureOf(mappings)));
+    }
+
+    /** How {@code function}, the one a mapping's association is written as, typed its condition over the ends' rows
+     *  ({@link #named}'s arguments). Null where that is not one function of the edition being typed, or anything is
+     *  refused or noted of it: that is said where its body is checked. */
+    @com.legend.base.Nullable ConditionReads conditionOf(String function,
+            java.util.Map<String, com.legend.model.FunctionDefinition> written,
+            java.util.Map<String, TypedFunction> signatures) {
+        if (!everyFunction() && !written.containsKey(function)) {
+            // the index, asked for it, would expand its mapping
+            return null;
+        }
+        try {
+            List<TypedFunction> functions = named(function, written, signatures);
+            if (functions.size() != 1) {
+                return null;
+            }
+            TypedFunction fn = functions.get(0);
+            compile(fn);
+            return left.get(fn) instanceof BodyBuilder.Left of && of.parts() instanceof ConditionReads reads
+                    && !noted.containsKey(fn) && !typer.ofAnotherEdition(fn) ? reads : null;
+        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException refused) {
+            return null;
+        }
     }
 
     /** Whether {@code tf} is the message function of a class's or a function's constraint ({@code ~message}). */
@@ -1169,7 +1206,7 @@ public final class SpecCompiler {
     }
 
     /** A parameter's declared type and multiplicity ([1] when unstated), as a value in scope. */
-    private com.legend.compiler.element.type.ExprType declared(com.legend.protocol.TypeExpression type,
+    com.legend.compiler.element.type.ExprType declared(com.legend.protocol.TypeExpression type,
             com.legend.protocol.@com.legend.base.Nullable Multiplicity multiplicity) {
         return typer.declared(type, multiplicity);
     }

@@ -157,11 +157,13 @@ public interface MappingExpansion {
     List<ModelJoinTyping> modelJoins();
 
     /** A ModelJoin association mapping: the parameters it could not pair ({@code unpaired}, its refusal's kind and
-     *  operands), or the programs its body is typed as, one for each pair of sets. */
-    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, @com.legend.base.Nullable Unpaired unpaired,
-            List<Program> programs) {
+     *  operands), or the programs its body is typed as, one for each pair of sets that differ in their class or their
+     *  local properties. {@code function}: the path of the function the association is written as. */
+    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, String function,
+            @com.legend.base.Nullable Unpaired unpaired, List<Program> programs) {
         public ModelJoinTyping {
             Objects.requireNonNull(mapping, "mapping");
+            Objects.requireNonNull(function, "function");
             programs = List.copyOf(programs);
         }
     }

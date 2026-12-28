@@ -1050,7 +1050,7 @@ public final class MappingNormalizer {
         return b.linkedAsWritten(
                 java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
                 java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
-                (src, tgt) -> condition.over(b, src, tgt));
+                (src, tgt) -> condition.checkedOver(b, src, tgt));
     }
 
 

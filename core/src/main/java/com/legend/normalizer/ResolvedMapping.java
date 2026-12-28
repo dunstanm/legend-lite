@@ -390,18 +390,30 @@ final class ResolvedMapping {
         return out;
     }
 
-    /** {@code classFqn}'s Relational sets across {@link #closure()}: this
-     * mapping's own in declaration order, then each include's (union V3:
-     * association mappings routinely live in a mapping that only INCLUDES
-     * the class-mapping definitions). */
+    /** {@code classFqn}'s Relational sets, of {@link #setsWritten}. */
     List<ClassMapping.Relational> relationalSets(@com.legend.base.Nullable String classFqn) {
         List<ClassMapping.Relational> out = new ArrayList<>();
-        for (ClassMapping cm : ownByClass.getOrDefault(classFqn, List.of())) {
+        for (ClassMapping cm : setsWritten(classFqn)) {
             if (cm instanceof ClassMapping.Relational rcm) {
                 out.add(rcm);
             }
         }
-        out.addAll(closure.relationalSets(classFqn));
+        return out;
+    }
+
+    /** {@code classFqn}'s sets across {@link #closure()}, each as its mapping writes it: this mapping's own in
+     *  declaration order, then each include's (association mappings routinely live in a mapping that only INCLUDES the
+     *  class-mapping definitions). */
+    List<ClassMapping> setsWritten(@com.legend.base.Nullable String classFqn) {
+        return together(ownByClass.getOrDefault(classFqn, List.of()), closure.setsWritten(classFqn));
+    }
+
+    private static List<ClassMapping> together(List<ClassMapping> own, List<ClassMapping> included) {
+        if (own.isEmpty() || included.isEmpty()) {
+            return own.isEmpty() ? included : own;
+        }
+        List<ClassMapping> out = new ArrayList<>(own);
+        out.addAll(included);
         return out;
     }
 
@@ -418,14 +430,7 @@ final class ResolvedMapping {
 
     /** The sets of {@code classFqn} this mapping sees: its own, then those of the mappings it includes. */
     List<ClassMapping> sets(String classFqn) {
-        List<ClassMapping> own = ownByClass.getOrDefault(classFqn, List.of());
-        List<ClassMapping> included = closure.sets(classFqn);
-        if (own.isEmpty() || included.isEmpty()) {
-            return own.isEmpty() ? included : own;
-        }
-        List<ClassMapping> out = new ArrayList<>(own);
-        out.addAll(included);
-        return out;
+        return together(ownByClass.getOrDefault(classFqn, List.of()), closure.sets(classFqn));
     }
 
     /** Whether this mapping sees a set of {@code classFqn}. */

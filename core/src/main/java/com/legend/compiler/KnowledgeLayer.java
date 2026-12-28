@@ -165,6 +165,11 @@ public final class KnowledgeLayer {
         return false;
     }
 
+    /** {@code cls} and every class it is a subtype of, by {@link #isSubtype}. */
+    public java.util.Set<String> selfAndSupertypes(String cls) {
+        return reach(cls);
+    }
+
     private java.util.Set<String> reach(String cls) {
         java.util.Set<String> known = reach.get(cls);
         if (known != null) {

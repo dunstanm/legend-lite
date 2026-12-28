@@ -64,10 +64,20 @@ sealed interface ResolvedAssociation {
             RelationReads ofSecond) {
 
         TypedSpec over(BodyBuilder b, TypedSpec firstRow, TypedSpec secondRow) {
+            return b.written(written, views(b, firstRow, secondRow));
+        }
+
+        /** {@link #over} of a model join's own condition, which its compile check asks of ({@link
+         *  BodyBuilder#condition}). */
+        TypedSpec checkedOver(BodyBuilder b, TypedSpec firstRow, TypedSpec secondRow) {
+            return b.condition(written, views(b, firstRow, secondRow));
+        }
+
+        private Map<String, RowView> views(BodyBuilder b, TypedSpec firstRow, TypedSpec secondRow) {
             Map<String, RowView> views = new LinkedHashMap<>();
             views.put(first, ofFirst.over(b, firstRow));
             views.put(second, ofSecond.over(b, secondRow));
-            return b.written(written, views);
+            return views;
         }
     }
 }

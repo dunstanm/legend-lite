@@ -6,7 +6,6 @@ import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
 import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassMapping;
-import com.legend.model.LegacyMappingDefinition;
 import com.legend.model.PropertyMapping;
 import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -73,19 +72,17 @@ sealed interface ResolvedEnd {
     static ResolvedEnd of(ResolvedMapping md, String classFqn, @Nullable String setId, ModelBuilder model) {
         ClassMapping.Relational relational = null;
         ClassMapping.Pure pure = null;
-        for (LegacyMappingDefinition m : md.closure()) {
-            for (ClassMapping cm : m.classMappings()) {
-                if (!cm.className().equals(classFqn) || setId != null && !setId.equals(ResolvedMapping.idOf(cm))) {
-                    continue;
-                }
-                if (cm instanceof ClassMapping.RelationFunction rf) {
-                    return relation(rf, model);
-                }
-                if (cm instanceof ClassMapping.Relational rcm && relational == null) {
-                    relational = rcm;
-                } else if (cm instanceof ClassMapping.Pure pcm && pure == null) {
-                    pure = pcm;
-                }
+        for (ClassMapping cm : md.setsWritten(classFqn)) {
+            if (setId != null && !setId.equals(ResolvedMapping.idOf(cm))) {
+                continue;
+            }
+            if (cm instanceof ClassMapping.RelationFunction rf) {
+                return relation(rf, model);
+            }
+            if (cm instanceof ClassMapping.Relational rcm && relational == null) {
+                relational = rcm;
+            } else if (cm instanceof ClassMapping.Pure pcm && pure == null) {
+                pure = pcm;
             }
         }
         if (relational != null) {

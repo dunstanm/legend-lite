@@ -4,6 +4,7 @@
 package com.legend.compiler.spec;
 
 import com.legend.base.Nullable;
+import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.protocol.spec.AppliedProperty;
 import com.legend.protocol.spec.Variable;
@@ -44,6 +45,17 @@ public record RowView(TypedSpec row, boolean whole, Map<String, Supplier<TypedSp
     /** {@code row}, but for the properties of {@code reads}. */
     public static RowView of(TypedSpec row, Map<String, Supplier<TypedSpec>> reads) {
         return new RowView(row, true, reads, Map.of());
+    }
+
+    /** This view, which puts what each property of {@link #reads} is read as in {@code types}, as it is read. */
+    RowView into(Map<String, ExprType> types) {
+        Map<String, Supplier<TypedSpec>> kept = new LinkedHashMap<>();
+        reads.forEach((property, read) -> kept.put(property, () -> {
+            TypedSpec value = read.get();
+            types.put(property, value.info());
+            return value;
+        }));
+        return new RowView(row, whole, kept, through);
     }
 
     /**

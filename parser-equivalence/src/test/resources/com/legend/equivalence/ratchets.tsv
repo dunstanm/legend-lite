@@ -184,6 +184,8 @@ own_corpus.matched:src/test/java/com/legend/compiler/spec/InlinerMatchCaptureTes
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/LiteralRuleAnswersTest.java	6
 
+own_corpus.matched:src/test/java/com/legend/compiler/spec/ModelJoinChecksTest.java	7
+
 own_corpus.matched:src/test/java/com/legend/compiler/spec/MultiplicityStrictnessTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/compiler/spec/NumberLiteralsTest.java	1
@@ -590,7 +592,7 @@ own_corpus.matched:src/test/java/com/legend/model/ConnectionWireTest.java	3
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssocSimpleNameProbeTest.java	10
 
-own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	18
+own_corpus.matched:src/test/java/com/legend/normalizer/AssociationConditionTest.java	36
 
 own_corpus.matched:src/test/java/com/legend/normalizer/AssociationSetIdTest.java	7
 

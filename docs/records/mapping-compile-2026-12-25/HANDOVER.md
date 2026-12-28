@@ -4,12 +4,41 @@ For a session that takes this work over with none of its conversation. The plan 
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 2 has
 landed and nothing here is news any more.
 
-## The latest: the switch, built and not landed (2026-12-28)
+## The latest: the switch landed; model joins next (2026-12-28)
 
-**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740 and 741 are on `main`
-(`ef40799acb`, its CI green). The switch (items 2.2 to 2.7) is on the branch
-`claude/written-where-compiled-179846670532084`, this page with it: **draft pull request 742**. **Its merge needs the
-user's own go**: no earlier go covers it.
+**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741 and **742, the
+switch** (items 2.2 to 2.7), are on `main` (`823b55c04e`, its CI green). A mapping's functions are written and typed in
+one walk, through the compiler's own type-checker.
+
+**Model joins: pull request 743** (item 2.9, branch `claude/model-join-sets-by-class-17984820034400`, this page with it).
+The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it
+correctly without the double pass". The two large models hold two between them, so stress models were made (the kit's
+`joins`). Three faults, all fixed there:
+
+1. The compile check looked through every set of the mapping for each join and each set of its first end, so its time grew
+   with the square of the project. The sets are grouped by class, once a mapping (`M2mTypings.joinSets`).
+2. The load looked through every set for each end of each join (`ResolvedEnd.of`). The grouping by class that held
+   relational sets alone holds every kind now (`ResolvedMapping.setsWritten`), and answers both.
+3. A join's condition was typed twice: over the two ends' rows, where the association's function is written, and over
+   their classes, by `ModelJoinChecks`, once for each pair of sets. The function's typing answers the check now
+   (`BodyBuilder.condition` leaves a `ConditionReads`). Typed over the classes as well is only a condition the rows cannot
+   answer for: a comparison by order, or a call, over a column of another type or multiplicity than its property's; a
+   property of a property; a lambda; an enumeration's value.
+
+Its numbers are in its description. **Its merge needs the user's own go**: no earlier go covers it.
+
+**Next to it, found and not started:**
+
+- `RelationFunctionChecks.property` types each line of a relation-function set apart from the set's own function, 6 to 7%
+  of an edit at 600 such classes. The same way out: the function's typing answers it.
+- A project on model joins still costs more than on table joins: in Chromium, at 600 classes and 1,200 joins, 227 ms an edit
+  against 167 in lite's mode and 283 against 211 in legend-engine's. Nothing is done twice. The text is 16% longer, a
+  condition is Pure that has to be typed over the two sets' rows and held against their classes, and the collector takes
+  about 20 ms of the 60 more. In legend-engine's mode lite types nothing for a table join, as no upstream compiler does.
+- A model join that reads through another association (`$staff.address.city`) looks for that association's join among all of
+  the mapping's (`ModelJoinNesting.nested`): the square of the project again, for a rare form.
+
+### The switch, as it landed
 
 | Commit | What it does |
 |---|---|
@@ -45,20 +74,12 @@ red in the two guard suites alone, for two guards that read the source's text, b
 CI shows: the kit's `s2/cifail.sh <commit>` names each failing test from the run's kept `test.xml`. **Its third run** (at
 `a42586d321`) passed every test and wanted one dated note for a renamed test, which is written.
 
-**Left, in this order:**
-
-1. CI green on the head.
-2. The review's second look. The first (its report is on 742, at `71dc17c574`) found one fault, fixed in the commit
-   after it: a set lite cannot write is bound now, and its key or its view was taken for another set's rows.
-3. The user's go to merge. The gain is less than half of the fifth to a quarter of an edit that was called the most this
-   step could win: the user has been told.
-
-**For the user to see before the merge,** as answers or tests that move: `worked-answers/mapped-links.txt`, question W2/t, is
+**The answers and tests that moved,** which the user was told of before the merge: `worked-answers/mapped-links.txt`, question W2/t, is
 refused as before for the other of its two true reasons; the reference lane lists one association more; a class with an aggregate view lite cannot write answers but for the queries that
 go to that view, where `main` refuses every query of it; the tests that read
 written Pure read typed code; `PureWriter` and `ResolvedAgain` are deleted.
 
-**The pull request's text must say:** a set or an association lite cannot write is now declared, so the metamodel's rows
+**Also:** a set or an association lite cannot write is now declared, so the metamodel's rows
 list it, and a data product and column lineage count its table and database; where a line has two true reasons to be
 refused, another may be named; a reason `main` said twice is said once; one program's internal error is a plain refusal.
 The resolver's second run over written Pure (`ResolvedAgain`) has nothing left to run over: its two tests ask instead that
