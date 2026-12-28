@@ -217,8 +217,15 @@ public final class PlanJson {
      *  72 the same day (the same page): a statement that takes values may be there a second time, each value {@code named}
      *  once, for a host that hands them over so.
      *  73 the same day (the same page): a named value may be the query's own rows ({@code payload}, by their digest), and a
-     *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number. */
-    public static final int VERSION = 73;
+     *  parameter's may be handed over with its type ({@code typed}), as a page's own DuckDB takes a Decimal and a Number.
+     *  74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): a sequence may have
+     *  statements sent {@code first}, each committed before its transaction begins, and others {@code after} it has
+     *  committed, each the table whose small files it {@code joins}; a connection may name the
+     *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
+     *  a secret, with the statements that sign a session in ({@code signsIn}, each with what its {@code ?}s stand for, and
+     *  {@code attach}); a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
+     *  it, whose answers its connection keeps. */
+    public static final int VERSION = 74;
 
     private PlanJson() {
     }
@@ -323,7 +330,7 @@ public final class PlanJson {
      *  2026-11-16: the text scan missed a raise whose text a dialect spells in its own escape). */
     private static void raisesOf(ExecutionPlan.Node node, java.util.Set<com.legend.sql.RaiseKind> kinds) {
         switch (node) {
-            case ExecutionPlan.Sequence s -> s.steps().forEach(step -> raisesOf(step, kinds));
+            case ExecutionPlan.Sequence s -> s.all().forEach(step -> raisesOf(step, kinds));
             case ExecutionPlan.TdsResult t -> raisesOf(t.sql(), kinds);
             case ExecutionPlan.Keyed k -> {
                 raisesOf(k.keys(), kinds);
@@ -360,6 +367,8 @@ public final class PlanJson {
 
     /** The field of a statement that goes alone, holding what a request gives beside it. */
     private static final String ALONE = "alone";
+    /** The field of a statement that reads what others asked, holding those sent just before it. */
+    private static final String BEFORE = "before";
 
     /** The field of a statement that takes values, holding it with each named once. */
     private static final String NAMED = "named";
@@ -654,12 +663,25 @@ public final class PlanJson {
         return node(n);
     }
 
+    private static Map<String, Object> joining(Sequence.Joining j) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("joins", j.table());
+        o.put("effect", node(j.effect()));
+        return o;
+    }
+
     private static Map<String, Object> node(Node n) {
         Map<String, Object> o = new LinkedHashMap<>();
         switch (n) {
             case Sequence s -> {
                 o.put("_type", NodeTag.sequence.name());
+                if (!s.first().isEmpty()) {
+                    o.put("first", s.first().stream().map(PlanJson::node).toList());
+                }
                 o.put("steps", s.steps().stream().map(PlanJson::node).toList());
+                if (!s.after().isEmpty()) {
+                    o.put("after", s.after().stream().map(PlanJson::joining).toList());
+                }
             }
             case TdsResult t -> {
                 o.put("_type", NodeTag.tdsResult.name());
@@ -825,6 +847,9 @@ public final class PlanJson {
         if (s.named() != null) {
             // the same with each value named once, for a host that hands them over so (v72)
             o.put(NAMED, namedJson(s.named()));
+        }
+        if (!s.before().isEmpty()) {
+            o.put(BEFORE, new ArrayList<Object>(s.before()));
         }
         // the typed SQL tree (MirJson; the plan path program's step 1b): a plan read back is as typed as the planner's
         o.put("tree", s.tree() == null ? null : MirJson.query(s.tree()));
@@ -1432,11 +1457,25 @@ public final class PlanJson {
     private static Node readNode(Json.Obj o) {
         return switch (tag(NodeTag.class, o, "plan node")) {
             case sequence -> {
+                List<ExecutionPlan.Effect> first = new ArrayList<>();
+                if (o.has("first")) {
+                    for (Json.Node n : o.getArr("first").items()) {
+                        first.add((ExecutionPlan.Effect) readNode((Json.Obj) n));
+                    }
+                }
                 List<Node> steps = new ArrayList<>();
                 for (Json.Node n : o.getArr("steps").items()) {
                     steps.add(readNode((Json.Obj) n));
                 }
-                yield new Sequence(steps);
+                List<Sequence.Joining> after = new ArrayList<>();
+                if (o.has("after")) {
+                    for (Json.Node n : o.getArr("after").items()) {
+                        Json.Obj joining = (Json.Obj) n;
+                        after.add(new Sequence.Joining(joining.getString("joins"), (ExecutionPlan.Effect) readNode(
+                                joining.getObj("effect"))));
+                    }
+                }
+                yield new Sequence(first, steps, after);
             }
             case tdsResult -> new TdsResult(named(TdsResult.Shape.class, o.getString("shape"), "typed result shape"),
                     readRelationColumns(o.getArr("columns")), readSql(o.getObj("sql")));
@@ -1600,7 +1639,8 @@ public final class PlanJson {
                 tree == null ? null : MirJson.readQuery((Json.Obj) tree), readRegions(o), o.getStringOr("stamp", null),
                 contentOf(o.getObjOr(CONTENT, null), "the statement"), raised,
                 o.has("request") ? readRequest(o.getObj("request")) : null,
-                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null, o.has(NAMED) ? readNamed(o.getObj(NAMED)) : null);
+                o.has(ALONE) ? readAlone(o.getObj(ALONE)) : null, o.has(NAMED) ? readNamed(o.getObj(NAMED)) : null,
+                o.has(BEFORE) ? o.getArr(BEFORE).items().stream().map(text -> ((Json.Str) text).value()).toList() : List.of());
     }
 
     private static List<ExecutionPlan.Region> readRegions(Json.Obj o) {
@@ -1651,7 +1691,7 @@ public final class PlanJson {
             }
         };
         switch (node) {
-            case ExecutionPlan.Sequence s -> s.steps().forEach(step -> statementsOf(step, statement, into));
+            case ExecutionPlan.Sequence s -> s.all().forEach(step -> statementsOf(step, statement, into));
             case ExecutionPlan.TdsResult t -> each.accept(t.sql());
             case ExecutionPlan.Keyed k -> {
                 each.accept(k.keys());
@@ -1994,6 +2034,11 @@ public final class PlanJson {
             @Override
             public ConnectionWire.Fields object(String key) {
                 return fields(o.getObj(key));
+            }
+
+            @Override
+            public java.util.List<ConnectionWire.Fields> objects(String key) {
+                return o.getArr(key).items().stream().map(n -> fields((Json.Obj) n)).toList();
             }
         };
     }

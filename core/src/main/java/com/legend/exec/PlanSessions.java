@@ -122,13 +122,13 @@ public final class PlanSessions {
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
             Sessions.Session theirs = signedIn(target, signIn);
-            return theirs != null ? theirs : openShared(target);
+            return theirs != null ? theirs : openShared(target, signIn);
         }
 
         @Override
         public Sessions.Session openToChange(ExecutionPlan.Target target) {
             Sessions.Session theirs = signedIn(target, signIn);
-            return theirs != null ? theirs : openOwn(target);
+            return theirs != null ? theirs : openOwn(target, signIn);
         }
     }
 
@@ -225,19 +225,54 @@ public final class PlanSessions {
             return null;
         }
         DatabaseConnector connector = Connectors.of(d.connection().databaseType());
-        java.util.Properties credentials = connector.signsIn(d.connection().authentication(), variable -> {
-            String value = environment.get(variable);
-            if (value == null || value.strip().isEmpty()) {
-                throw new IllegalArgumentException("connection '" + d.connection().qualifiedName() + "' signs in with the"
-                        + " environment variable " + variable + ", which is not set");
-            }
-            return value;
-        });
+        java.util.Properties credentials = connector.signsIn(d.connection().authentication(), secrets(
+                d.connection().qualifiedName(), environment));
         if (credentials == null || !(connector.opening(d.connection()) instanceof Sessions.Opening.Url server)) {
             return null;
         }
         refuseLoads(target, d, "a database reached by a URL");
         return Sessions.signedIn(server, connector, credentials, target.settings());
+    }
+
+    /** The value {@code environment} holds under each name {@code connection} signs in with. */
+    private static java.util.function.UnaryOperator<String> secrets(String connection,
+            java.util.Map<String, String> environment) {
+        return variable -> {
+            String value = environment.get(variable);
+            if (value == null || value.strip().isEmpty()) {
+                throw new IllegalArgumentException("connection '" + connection + "' signs in with the environment variable "
+                        + variable + ", which is not set");
+            }
+            return value;
+        };
+    }
+
+    /** The catalogs {@code d}'s statements name tables of, each signed in to with the values its environment holds. Refused
+     *  where whoever runs the plan has none: what a file is told of, every session on it reads. */
+    private static java.util.List<DatabaseConnector.Catalog> catalogs(ExecutionPlan.Database.Declared d,
+            com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
+        return d.connection().catalogs().stream().map(c -> {
+            if (!(signIn instanceof com.legend.caller.SignIn.Environment e)) {
+                throw new com.legend.error.NotImplementedException("connection '" + d.connection().qualifiedName() + "' has its"
+                        + " tables in the catalog " + c.connection() + ", which is signed in to by whoever runs a command"
+                        + " by hand: lite's server does not yet, for one who asks it");
+            }
+            if (!(c.authentication() instanceof com.legend.executionplan.AuthenticationSpec.VaultUserNamePassword names)) {
+                throw new IllegalStateException("the catalog " + c.connection() + " is signed in to by no id and secret: a"
+                        + " planner defect");
+            }
+            var secret = secrets(c.connection(), e.values());
+            String base = names.baseVaultReference() == null ? "" : names.baseVaultReference();
+            com.legend.executionplan.Connection.SignIn way = c.signsIn().stream().filter(s -> !s.values().contains(
+                    com.legend.executionplan.Connection.SignIn.Value.token)).findFirst().orElseThrow(() ->
+                            new IllegalStateException("the catalog " + c.connection() + " has no statement that signs in by an id"
+                                    + " and a secret: a planner defect"));
+            return new DatabaseConnector.Catalog(c, way, way.values().stream().map(v -> secret.apply(base + switch (v) {
+                case id -> names.userNameVaultReference();
+                case secret -> names.passwordVaultReference();
+                case token -> throw new IllegalStateException("a token is not asked of the environment");
+            })).toList());
+        }).toList();
     }
 
     /** Opened as {@code caller}, for this run alone: a connection that opens as anybody else is refused by name. */
@@ -310,7 +345,7 @@ public final class PlanSessions {
         @Override
         public Sessions.Session open(ExecutionPlan.Target target) {
             if (!target.loads().isEmpty()) {
-                return openShared(target);
+                return openShared(target, null);
             }
             Sessions.Session h = held;
             return h != null ? Sessions.view(h) : Sessions.open(fresh);
@@ -448,7 +483,8 @@ public final class PlanSessions {
     /** A session on the target's database kept by the target's content (its setup run once when opened): a view of a
      *  stored owned session, or an owned session of the target's own where the database keeps itself (the user's
      *  named in-memory database, a URL). */
-    private static Sessions.Session openShared(ExecutionPlan.Target target) {
+    private static Sessions.Session openShared(ExecutionPlan.Target target,
+            com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
         // a kept database is reached without its loads running: each verified against its content where the key that
         // finds it is made (the re-audit's A-7, 2026-11-09)
         target.loads().forEach(PlanRunner::verifyIdentity);
@@ -492,7 +528,8 @@ public final class PlanSessions {
                     // a kept file (D27): no load reaches it here, and a read makes no file
                     case Sessions.Opening.Url u -> {
                         refuseLoads(target, d, "a database reached by a URL");
-                        yield Sessions.open(u, connector, target.settings(), false, target.plannedSession());
+                        yield Sessions.open(u, connector, target.settings(), false, target.plannedSession(),
+                                catalogs(d, signIn));
                     }
                 };
             }
@@ -501,7 +538,8 @@ public final class PlanSessions {
 
     /** A session of the target's own for a plan that writes: a private database set up for it, or the database the
      *  user names or the URL reaches (shared: those keep themselves). */
-    private static Sessions.Session openOwn(ExecutionPlan.Target target) {
+    private static Sessions.Session openOwn(ExecutionPlan.Target target,
+            com.legend.caller.@com.legend.base.Nullable SignIn signIn) {
         return switch (target.database()) {
             case ExecutionPlan.Database.System s -> throw new IllegalStateException("a target naming the graph's system"
                     + " database on " + s.type() + " is read-only: no plan writes it");
@@ -510,7 +548,7 @@ public final class PlanSessions {
                 case Sessions.Opening.Held h -> setUpOpened(Sessions.openHeld(h, target.settings()), target);
                 case Sessions.Opening.Named n -> {
                     if (n.name() != null) {
-                        yield openShared(target);
+                        yield openShared(target, signIn);
                     }
                     String name = "plan_own_" + ATTEMPTS.incrementAndGet();
                     yield setUpOpened(Sessions.openKept(n, name, target.settings()), target);
@@ -520,7 +558,7 @@ public final class PlanSessions {
                 case Sessions.Opening.Url u -> {
                     refuseLoads(target, d, "a database reached by a URL");
                     yield Sessions.open(u, Connectors.of(d.connection().databaseType()), target.settings(), true,
-                            target.plannedSession());
+                            target.plannedSession(), catalogs(d, signIn));
                 }
             };
         };
@@ -597,7 +635,7 @@ public final class PlanSessions {
                     case Sessions.Opening.Url u -> {
                         refuseFill(target, d, "a database reached by a URL");
                         yield Sessions.open(u, connector, target.settings(), !target.loads().isEmpty(),
-                                target.plannedSession());
+                                target.plannedSession(), catalogs(d, signIn));
                     }
                     // a named in-memory database is kept alive by its name: the user's, else one per project and
                     // connection (D5), made once with the project's Data; its maker is the kept session, served one

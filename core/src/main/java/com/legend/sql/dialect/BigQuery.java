@@ -1709,8 +1709,7 @@ public class BigQuery extends AnsiSqlRenderer {
             case ERROR -> raiseEnvelope(writer, c.args(), "ERROR");
             case FLOAT_TO_TEXT -> floatToText(writer, c.args().get(0));
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "STRING");   // its own cast: SqlFn's javadoc
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF ->
-                    throw expandedFirst(c);
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT, ERF -> throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case HASH -> hashSigned(writer, c.args());
             case ROUND -> roundHalfEven(writer, c.args());
@@ -1830,6 +1829,7 @@ public class BigQuery extends AnsiSqlRenderer {
             // printf-like as DuckDB's: %d takes an INT64, %s a STRING on both (measured)
             case FORMAT -> format(writer, a);
             case JARO_WINKLER -> throw wall(c.fn(), "BigQuery has no Jaro-Winkler similarity");
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append("SESSION_USER()");
 
             // ---- temporal

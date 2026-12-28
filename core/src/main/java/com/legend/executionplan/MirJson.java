@@ -286,6 +286,10 @@ public final class MirJson {
         Map<String, Object> o = new LinkedHashMap<>();
         o.put("schema", q.schema());
         o.put("table", q.table());
+        NameQuoting.Catalog in = q.in();
+        if (in != null) {
+            o.put("in", Map.of("name", in.name(), "schema", in.schema()));
+        }
         return o;
     }
 
@@ -883,9 +887,11 @@ public final class MirJson {
                     stored.put(e.getKey(), readColumnType((Json.Obj) e.getValue()));
                 }
                 Json.Obj q = o.getObj("quoting");
+                Json.Obj in = q.getObjOr("in", null);
                 yield new SqlSource.Table(o.getString("name"), o.getString("alias"),
                         readOutputCols(o.getArr("outputs")), o.getBool("call"), stored,
-                        new NameQuoting(q.getBool("schema"), q.getBool("table")));
+                        new NameQuoting(q.getBool("schema"), q.getBool("table"), in == null ? null
+                                : new NameQuoting.Catalog(in.getString("name"), in.getString("schema"))));
             }
             case subselect -> new SqlSource.Subselect(readQuery(o.getObj("inner")), o.getString("alias"),
                     o.getStringOr("frameName", null));

@@ -349,6 +349,7 @@ public final class SqlTyping {
             case LIST_REDUCE -> true;
             // probed: a missing key/path extracts NULL
             case VARIANT_GET -> true;
+            case ASKED_BEFORE -> true;
             default -> t.nullable() || anyNullable(a);
         };
         return nul == t.nullable() ? base
@@ -373,7 +374,7 @@ public final class SqlTyping {
                     MONTHNAME, STRFTIME, TYPEOF, BOOL_TO_TEXT, DECIMAL_TO_TEXT, FLOAT_TO_TEXT, FLOAT_FULL_TEXT, DATETIME_TO_TEXT, DATETIME_CANON_TEXT, CELL_TEXT,
                     FORMAT,
                     JSON_TYPE, JSON_PRETTY, CURRENT_USER_FN, REPEAT_STR, BINARY_COLLATE -> T_VARCHAR;
-            case LENGTH, STRPOS, ASCII_CODE, LEVENSHTEIN, LIST_LENGTH,
+            case LENGTH, STRPOS, ASCII_CODE, LEVENSHTEIN, LIST_LENGTH, ASKED_BEFORE,
                     LIST_POSITION, EXTRACT, DATE_DIFF, EPOCH_SECONDS,
                     EPOCH_MS, EPOCH_NS, PARSE_INT, CAST_INT,
                     // HASH types as OUR EMISSION: the DuckDB renderer

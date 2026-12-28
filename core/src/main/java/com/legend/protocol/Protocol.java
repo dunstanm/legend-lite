@@ -2207,16 +2207,28 @@ public final class Protocol {
     /** {@code market::InTab keep [ appended: LastRows(10000), MARKET_TRADE: LastRows(25000) ]}: a target's connection
      *  and what it keeps, each entry a scope -- {@code appended}, {@code milestoned} (a write mode's default) or a
      *  dataset's name -- and its rule. {@code format}: how its tables are kept, where that is not the database's own
-     *  way ({@code market::Snow as Iceberg}). */
-    public record PDeploymentTarget(String connection, @com.legend.base.Nullable PTableFormat format, List<PKeep> keep) {
+     *  way ({@code market::Snow as Iceberg}); {@code catalog}: where such tables are, where that is not the
+     *  connection's own database ({@code market::Duck as Iceberg(catalog=market::Lake, namespace='desk')}). */
+    public record PDeploymentTarget(String connection, @com.legend.base.Nullable PTableFormat format,
+            @com.legend.base.Nullable PTableCatalog catalog, List<PKeep> keep) {
         public PDeploymentTarget {
             keep = List.copyOf(keep);
+            if (catalog != null && format == null) {
+                throw new IllegalArgumentException("a catalog is where tables of a format are, and none is said");
+            }
         }
 
-        /** This target on {@code connection} (the name resolver's rewrite to a full path). */
-        public PDeploymentTarget withConnection(String connection) {
-            return new PDeploymentTarget(connection, format, keep);
+        /** This target on {@code connection}, its catalog the one {@code catalog} names (the name resolver's rewrite to
+         *  full paths). */
+        public PDeploymentTarget withNames(String connection, @com.legend.base.Nullable String catalog) {
+            return new PDeploymentTarget(connection, format, this.catalog == null || catalog == null ? null
+                    : new PTableCatalog(catalog, this.catalog.namespace()), keep);
         }
+    }
+
+    /** The catalog a target's tables are in: the connection that reaches it, and the namespace of it a table with no
+     *  schema of its own is in. */
+    public record PTableCatalog(String connection, String namespace) {
     }
 
     /** How a target's tables are kept, by the word that says it: as Apache Iceberg's, open files that other programs read
@@ -3081,7 +3093,7 @@ public final class Protocol {
             PSQLiteSpec, PSnowflakeSpec, PSpannerSpec, PDatabricksSpec,
             PBigQuerySpec, PRedshiftSpec, PTrinoSpec, PAthenaSpec, PAuroraSpec,
             PGlobalAuroraSpec, PMemSqlSpec, POracleSpec, PDeephavenSpec, PKafkaSpec, PFilesSpec,
-            PSimulatedSpec {
+            PSimulatedSpec, PIcebergSpec {
     }
 
     /** {@code _type:"athena"} — AthenaParserGrammar: {@code region} required,
@@ -3192,6 +3204,13 @@ public final class Protocol {
      *  dropping its files there. No query runs on it. */
     public record PSimulatedSpec(String world, @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation)
             implements PDatasourceSpec {
+    }
+
+    /** {@code Iceberg { uri: 'https://...'; warehouse: 'desk'; }} -- lite's own: a catalog of Iceberg tables, by the
+     *  address its REST interface is at and the name it calls itself by there. No query runs on it: a database that
+     *  reads and writes such tables is told of it. */
+    public record PIcebergSpec(String uri, String warehouse,
+            @com.legend.base.Nullable com.legend.protocol.SourceInfo sourceInformation) implements PDatasourceSpec {
     }
 
     /** {@code _type:"snowflake"} — source keys rename on the wire:

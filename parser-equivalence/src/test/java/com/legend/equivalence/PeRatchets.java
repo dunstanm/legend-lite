@@ -364,6 +364,16 @@ public final class PeRatchets {
                     + " 2026-12-26): its one model holds ###Lakehouse ingests, a view, data products over their tables and"
                     + " Deployments, lite's own declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
                     + " LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/planner/HistoryPlannerTest.java 0 -> 1 (2026-12-28, step 2 of"
+                    + " docs/designs/2026-12-27-iceberg-tables.md, signed by the user that day): its connection to a catalog"
+                    + " of Iceberg tables, lite's own declared words, which legend-engine refuses"
+                    + " (docs/OWN_CORPUS_DECISIONS.md §16 LITE-DESIGN-lakehouse)",
+            "own_corpus.rejected:src/test/java/com/legend/exec/Polaris.java 0 -> 1, a new test file"
+                    + " (2026-12-28, the same step): the start of a connection to the catalog a test makes, put together"
+                    + " from pieces, so no program the reference parser reads alone; the same declared words",
+            "own_corpus.rejected:src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java 0 -> 1, a new test file"
+                    + " (2026-12-28, the same step): its one model, a ###Lakehouse ingest and the Deployment that lands it in"
+                    + " a catalog, lite's own declared grammar, which legend-engine refuses",
             "own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java 10 -> 0 (2026-12-28, the"
                     + " mapping compile's items 2.2 to 2.7): the test is renamed BodyNoteTest, after what it asks now, and its"
                     + " 10 are on that file's row");

@@ -516,6 +516,22 @@ class DuckRoundTripTest {
                     another);
             assertFalse(new DuckException(0, another).clash(), another);
         }
+        String catalogs = "TransactionContext Error: Failed to commit: Failed to commit Iceberg transaction: Request to"
+                + " 'http://127.0.0.1:8181/api/catalog/v1' returned a non-200 status code (%s). \n message: %s\n type: %s\n"
+                + " reason: Conflict\n";
+        for (String another : List.of(catalogs.formatted("Conflict_409", "Requirement failed: branch main has changed: expected"
+                + " id 1 != 2", "CommitFailedException"), catalogs.formatted("Conflict_409", "Table already exists: desk.t",
+                "AlreadyExistsException"))) {
+            assertTrue(new DuckException(Duck.ERROR_TRANSACTION, another).clash(), another);
+        }
+        String exists = "HTTP Error: Request to 'http://127.0.0.1:8181/api/catalog/v1/w/namespaces/desk/tables' returned a non-200"
+                + " status code (Conflict_409), with reason: Conflict, body: {\"error\":{\"message\":\"Table already exists:"
+                + " desk.t\",\"type\":\"AlreadyExistsException\",\"code\":409}}";
+        assertTrue(new DuckException(0, exists).clash(), exists);
+        for (String own : List.of(catalogs.formatted("Forbidden_403", "Not authorized", "ForbiddenException"),
+                catalogs.formatted("ServiceUnavailable_503", "unknown", "CommitStateUnknownException"))) {
+            assertFalse(new DuckException(Duck.ERROR_TRANSACTION, own).clash(), own);
+        }
         for (String own : List.of("Failed to commit: Cannot open file \"/Conflict on /t.wal\": Permission denied",
                 "Failed to commit: Could not write file \"t.wal\": No space left on device",
                 "Attempting to write to database \"B\" in a transaction that has already modified database \"A\" - a"

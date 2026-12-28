@@ -129,6 +129,40 @@ class KafkaConnectionTest {
         }
     }
 
+    private static final String ICEBERG = "Iceberg { uri: 'https://catalog.example.com/api/catalog'; warehouse: 'desk'; }";
+
+    /** A catalog of Iceberg tables: another connection of lite's own that no query runs on. */
+    @Test
+    void aCatalogOfIcebergTables() {
+        String text = connection("Iceberg", ICEBERG);
+        ConnectionDefinition c = (ConnectionDefinition) ModelFromText.parse(text, GrammarLevel.LEGEND_LITE).elements().get(0);
+        assertEquals(ConnectionDefinition.DatabaseType.Iceberg, c.databaseType());
+        assertEquals(new ConnectionSpecification.Iceberg("https://catalog.example.com/api/catalog", "desk"),
+                c.specification());
+        refusedNaming(text, GrammarLevel.LEGEND_ENGINE, "Unknown database type 'Iceberg'");
+        refusedNaming(connection("Postgres", ICEBERG), GrammarLevel.LEGEND_ENGINE,
+                "unsupported datasource specification: Iceberg");
+        refusedNaming(connection("Iceberg", "Iceberg { uri: 'https://c'; }"), GrammarLevel.LEGEND_LITE,
+                "Iceberg needs a uri and a warehouse");
+        refusedNaming(connection("Iceberg", "Iceberg { bucket: 's3://b'; }"), GrammarLevel.LEGEND_LITE,
+                "unknown Iceberg key: bucket");
+        assertTrue(PmcdParser.parseDocument(text, false, GrammarLevel.LEGEND_LITE).contains("{\"_type\":\"iceberg\","
+                + "\"uri\":\"https://catalog.example.com/api/catalog\",\"warehouse\":\"desk\"}"));
+        String json = PmcdParser.parseDocument(text, true, GrammarLevel.LEGEND_LITE);
+        assertEquals(json, ProtocolEmitter.emit(ModelReader.read(com.legend.json.Json.parse(json,
+                new com.legend.json.Json.Config(4096)))));
+        for (String[] apart : new String[][] {{"Iceberg", FILES}, {"DuckDB", ICEBERG}}) {
+            ConnectionDefinition of = (ConnectionDefinition) ModelFromText.parse(connection(apart[0], apart[1]),
+                    GrammarLevel.LEGEND_LITE).elements().get(0);
+            assertThrows(com.legend.error.ModelException.class,
+                    () -> com.legend.database.Databases.requireItsSpecification(of), apart[0]);
+        }
+        var none = assertThrows(com.legend.error.NotImplementedException.class,
+                () -> com.legend.database.Databases.dialect(ConnectionDefinition.DatabaseType.Iceberg));
+        assertTrue(none.getMessage().contains("an Iceberg connection is a catalog of tables: no query runs on it"),
+                none.getMessage());
+    }
+
     /** SQLite's datasource likewise (docs/ONE_CONNECTION_DESK_2026_10_28.md D1). */
     @Test
     void sqlitesJsonIsLitesOwnToo() {

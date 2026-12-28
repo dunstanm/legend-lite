@@ -45,6 +45,9 @@ public final class ConnectionWire {
 
         /** The record at {@code key}, which is present. */
         Fields object(String key);
+
+        /** The records at {@code key}, which is present. */
+        List<Fields> objects(String key);
     }
 
     /** The {@code _type} tags, one spelling for the writer and the reader: an exhaustive switch over each, an unknown
@@ -79,6 +82,26 @@ public final class ConnectionWire {
         if (c.queryTimeOutInSeconds() != null) {
             o.put("queryTimeOutInSeconds", c.queryTimeOutInSeconds());
         }
+        if (!c.catalogs().isEmpty()) {
+            o.put("catalogs", c.catalogs().stream().map(ConnectionWire::catalog).toList());
+        }
+        return o;
+    }
+
+    private static Map<String, Object> catalog(Connection.Catalog c) {
+        Map<String, Object> o = new LinkedHashMap<>();
+        o.put("name", c.name());
+        o.put("connection", c.connection());
+        o.put("uri", c.uri());
+        o.put("warehouse", c.warehouse());
+        o.put("authentication", authentication(c.authentication()));
+        o.put("signsIn", c.signsIn().stream().map(s -> {
+            Map<String, Object> way = new LinkedHashMap<>();
+            way.put("statement", s.statement());
+            way.put("values", s.values().stream().map(Enum::name).toList());
+            return way;
+        }).toList());
+        o.put("attach", c.attach());
         return o;
     }
 
@@ -227,7 +250,13 @@ public final class ConnectionWire {
         return new Connection(f.string("name"), f.optionalString("store"),
                 databaseType(f.string("databaseType")), readSpecification(f.object("specification")),
                 readAuthentication(f.object("authentication")),
-                f.has("queryTimeOutInSeconds") ? f.whole("queryTimeOutInSeconds") : null);
+                f.has("queryTimeOutInSeconds") ? f.whole("queryTimeOutInSeconds") : null,
+                !f.has("catalogs") ? List.of() : f.objects("catalogs").stream().map(c -> new Connection.Catalog(
+                        c.string("name"), c.string("connection"), c.string("uri"), c.string("warehouse"),
+                        readAuthentication(c.object("authentication")), c.objects("signsIn").stream().map(s ->
+                                new Connection.SignIn(s.string("statement"), s.strings("values").stream().map(v ->
+                                        named(Connection.SignIn.Value.values(), v, "value of a sign-in")).toList()))
+                                .toList(), c.string("attach"))).toList());
     }
 
     /** The declared database type named {@code name}; an unknown one refused by name. */

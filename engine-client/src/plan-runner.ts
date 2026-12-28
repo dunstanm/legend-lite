@@ -347,7 +347,10 @@ type NamedValue =
 // 71 the same day (the same page): a file's delivery may be its `text`, the one value of a statement (wholePlan)
 // 72 the same day (the same page): a statement that takes values may have each `named` once beside it (oneRequest)
 // 73 the same day (the same page): a named value may be the query's own rows, and one may be handed over with its type (handed)
-const PLAN_VERSION = 73;
+// 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent `first`, each committed
+// before its transaction begins, and others `after` it has committed, a statement others sent just `before` it, and a connection
+// name the `catalogs` its tables are in, which alone has any of these; refused by name here
+const PLAN_VERSION = 74;
 // the version a test's stand-in plan is written at (the doors' witnesses, engine-client/test/run-frame.test.ts); the
 // declaration above stays one line, as PlanVersionsAgreeTest reads it
 export { PLAN_VERSION };
@@ -423,9 +426,17 @@ function read(plan: string): ReadPlan {
   if (p.format !== 'legend-lite-plan' || p.version !== PLAN_VERSION) {
     throw new PlanRefusal(`not a legend-lite execution plan of version ${PLAN_VERSION}: ${JSON.stringify({ format: p.format, version: p.version })}`);
   }
+  noFirst(p);
   // the raises its statements can send, worded by the plan (declared-raises.ts; phase D's option (D), 2026-11-15)
   declareSites(p, 'a plan');
   return p;
+}
+
+/** Refused by name where `plan` has statements its transaction begins after: this runner sends none so. */
+function noFirst(plan: ReadPlan): void {
+  if (((plan.root as { readonly first?: readonly Step[] } | undefined)?.first ?? []).length > 0) {
+    throw new PlanRefusal("a plan with statements sent before its transaction is run by lite's server's commands, not here");
+  }
 }
 
 /** The statements of `plan`'s steps that a session runs (a constant sends none). */
@@ -1033,6 +1044,7 @@ async function runAnswer(plan: PlanText, session: PlanSession, o: RunOptions,
     if (read.format !== 'legend-lite-plan' || read.version !== PLAN_VERSION) {
       throw new PlanRefusal(`not a legend-lite execution plan of version ${PLAN_VERSION}: ${JSON.stringify({ format: read.format, version: read.version })}`);
     }
+    noFirst(read);
     declareSites(read, 'a plan');
     // its parameters' values, checked before any statement is sent
     const given = new Map(checkParameters(declarations(read.parameters), o.parameters ?? {}));
@@ -1247,9 +1259,11 @@ async function keyedRows(keyed: Keyed, run: (sql: Sql, keys: readonly (readonly 
  * load made. A target whose list is absent is no plan of version 32.
  */
 function checkTarget(sql: Sql, session: PlanSession, o: { readonly established?: boolean }): Target {
-  const t = sql.target as Target & { database?: { _type?: string; connection?: { databaseType?: string }; databaseType?: string } };
+  const t = sql.target as Target & { database?: { _type?: string; connection?: { databaseType?: string; catalogs?: readonly { name: string }[] }; databaseType?: string } };
   const type = t.database?.connection?.databaseType ?? t.database?.databaseType;
   if (type !== session.databaseType) throw new PlanRefusal(`a plan of a ${String(type)} database is not run on this ${session.databaseType} one`);
+  const catalogs = t.database?.connection?.catalogs ?? [];
+  if (catalogs.length > 0) throw new PlanRefusal(`a plan whose tables are in the catalog ${catalogs.map((c) => c.name).join(', ')} is not run here: this session is signed in to none`);
   if (!Array.isArray(t.loads)) throw new PlanRefusal('a plan whose target names no loads list is not of this version');
   if (t.loads.length > 0 && o.established !== true) throw new PlanRefusal('a plan that loads data into its database first runs on a database the host made for it and established (establish): not on the host\'s own');
   return t;

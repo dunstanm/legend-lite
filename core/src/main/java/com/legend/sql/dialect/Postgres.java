@@ -1023,6 +1023,7 @@ public class Postgres extends AnsiSqlRenderer {
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");   // its own cast: SqlFn's javadoc
             case ERF -> writer.function("erf", c.args());
             case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT -> throw expandedFirst(c);
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append(keptText() ? ACTING_ROLE : "current_user");
             // the hooks: this dialect's own (or the base's refusal)
             case BIT_AND, BIT_OR, BIT_XOR, BIT_SHIFT_LEFT, BIT_SHIFT_RIGHT -> bitOp(writer, c.fn(), c.args());
@@ -1523,7 +1524,7 @@ public class Postgres extends AnsiSqlRenderer {
      *  refuses it), and an array or a composite is not JSON at all (measured on Postgres 17,
      *  docs/STORE_TYPES_HOMEWORK_2026_10_02.md, section 3). */
     @Override
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return readsAsText(t) || jsonbRead(t) != JsonbRead.NONE;
     }
 

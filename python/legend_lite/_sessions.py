@@ -25,6 +25,11 @@ def one_road(opens: Callable[[], Any] | None) -> None:
 def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Database:
     """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``."""
     kind, at = connection["databaseType"], connection["specification"]
+    if catalogs := connection.get("catalogs"):
+        raise LoadRefused(
+            f"the tables are in the catalog {', '.join(c['name'] for c in catalogs)}, which nothing in Python signs in to"
+            " yet: the server's commands do"
+        )
     if kind == "DuckDB":
         return _on_duckdb(at, opens, query)
     if kind == "Postgres":

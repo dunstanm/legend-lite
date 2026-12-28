@@ -133,17 +133,22 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
         return List.copyOf(out);
     }
 
-    /** {@code conn as Iceberg keep [ scope: rule, ... ]}: how its tables are kept is optional (the database's own way), and
-     *  so is the keep list (an engine that keeps all it is sent). */
+    /** {@code conn as Iceberg(catalog=c, namespace='n') keep [ scope: rule, ... ]}: how its tables are kept is optional (the
+     *  database's own way), so is the catalog they are in (the database's own), and so is the keep list (an engine that
+     *  keeps all it is sent). */
     private static Protocol.PDeploymentTarget parseTarget(TokenStreamCursor c) {
         String connection = c.parseQualifiedName();
         Protocol.PTableFormat format = null;
+        Protocol.PTableCatalog catalog = null;
         if (c.isIdentifierToken(c.peek()) && "as".equals(c.safeText())) {
             c.advance();
             String word = c.parseIdentifier();
             format = Protocol.PTableFormat.of(word);
             if (format == null) {
                 throw c.error("unknown table format '" + word + "' (Iceberg)");
+            }
+            if (c.peek() == TokenType.PAREN_OPEN) {
+                catalog = parseCatalog(c, word);
             }
         }
         List<Protocol.PKeep> keep = new ArrayList<>();
@@ -164,7 +169,34 @@ public final class LakehouseSectionGrammar implements ElementwiseSectionGrammar 
             }
             c.expect(TokenType.BRACKET_CLOSE);
         }
-        return new Protocol.PDeploymentTarget(connection, format, keep);
+        return new Protocol.PDeploymentTarget(connection, format, catalog, keep);
+    }
+
+    /** {@code (catalog=a::Lake, namespace='desk')}, after the {@code format}: both, once each, in either order. */
+    private static Protocol.PTableCatalog parseCatalog(TokenStreamCursor c, String format) {
+        c.expect(TokenType.PAREN_OPEN);
+        String connection = null;
+        String namespace = null;
+        Set<String> seen = new HashSet<>();
+        while (c.peek() != TokenType.PAREN_CLOSE) {
+            String key = c.parseIdentifier();
+            TokenStreamCursor.once(seen, key, c);
+            c.expect(TokenType.EQUAL);
+            switch (key) {
+                case "catalog" -> connection = c.parseQualifiedName();
+                case "namespace" -> namespace = SectionParse.stringValue(c);
+                default -> throw c.error("unknown " + format + " setting '" + key + "' (catalog, namespace)");
+            }
+            if (c.peek() != TokenType.PAREN_CLOSE) {
+                c.expect(TokenType.COMMA);
+            }
+        }
+        c.expect(TokenType.PAREN_CLOSE);
+        if (connection == null || namespace == null || namespace.strip().isEmpty()) {
+            throw c.error(format + "(...) says the catalog its tables are in and the namespace of it: (catalog=a::Catalog,"
+                    + " namespace='desk')");
+        }
+        return new Protocol.PTableCatalog(connection, namespace);
     }
 
     /** {@code LastRows(n)}, {@code Last('PT8H')}, {@code all}, {@code current}, {@code versions}. */

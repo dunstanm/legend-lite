@@ -143,6 +143,9 @@ public enum SqlFn {
     REPEAT_STR, JARO_WINKLER, DECODE_BASE64,
     // Runtime
     CURRENT_USER_FN,
+    /** The number that the statement asked before this one as the {@code n}th answered, which its connection keeps
+     *  ({@code sql.dialect.BatchLanding#asking}); no value where it answered none. */
+    ASKED_BEFORE,
     LIST_LENGTH,
     /** Whether a list a function is given holds a value that is none of the texts written after it, a missing one too; no
      *  value for no list. */

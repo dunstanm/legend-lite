@@ -29,6 +29,11 @@ public class DuckDb extends AnsiSqlRenderer {
         return "DuckDB";
     }
 
+    /** The variable of a connection that keeps the {@code n}th answer asked before a statement. */
+    static String asked(long n) {
+        return "lite_asked_" + n;
+    }
+
     /**
      * An outer join's ON without the IS NOT NULL tests a comparison beside them already makes (2026-10-17, the IQ
      * island's TPC-H corpus lane): DuckDB plans a LEFT JOIN whose ON tests a preserved column IS NOT NULL as a nested
@@ -178,6 +183,39 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     public BatchLanding batchLanding() {
         return new DuckDbBatchLanding(new DuckDb());
+    }
+
+    @Override
+    public java.util.function.Function<com.legend.sql.NameQuoting.Catalog, BatchLanding> landingInACatalog() {
+        return DuckDbIcebergLanding::new;
+    }
+
+    /** {@inheritDoc} DuckDB shows no value of a secret, and asks for a token by itself, and for the next one, where it was
+     *  given an id. A catalog keeps who it was attached by, so another's sign-in attaches it anew: a transaction begun on it
+     *  goes on. DuckDB would delete the files of a commit that it was given no answer to, which the catalog may have made: they
+     *  stay. */
+    @Override
+    public CatalogSignIn signsIn(String name, String uri, String warehouse) {
+        String its = delimited(name);
+        String at = uri.replaceAll("/+$", "");
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET " + its + " (TYPE iceberg, ";
+        return new CatalogSignIn(java.util.List.of(
+                new CatalogSignIn.Way(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI " + stringLit(at + "/v1/oauth/tokens")
+                        + ", OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')",
+                        java.util.List.of(CatalogSignIn.Value.ID, CatalogSignIn.Value.SECRET)),
+                new CatalogSignIn.Way(secret + "TOKEN ?)", java.util.List.of(CatalogSignIn.Value.TOKEN))),
+                "ATTACH OR REPLACE " + stringLit(warehouse) + " AS " + its + " (TYPE iceberg, SECRET " + its + ", ENDPOINT "
+                        + stringLit(at) + ", REMOVE_FILES_ON_DELETE false)");
+    }
+
+    /** {@inheritDoc} It finds a table of a catalog by its name's very letters, so lite writes each in lower case, as its
+     *  record of batches does; the catalog's own schema is written as the model names it. */
+    @Override
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        return delimited(in.name()) + "." + delimited(schema == null || schema.equalsIgnoreCase(in.schema()) ? in.schema()
+                : schema.toLowerCase(java.util.Locale.ROOT)) + (table == null ? "" : "." + delimited(table.toLowerCase(
+                        java.util.Locale.ROOT)));
     }
 
     @Override
@@ -714,6 +752,8 @@ public class DuckDb extends AnsiSqlRenderer {
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
             case CURRENT_USER_FN -> writer.append("current_user");
+            case ASKED_BEFORE -> writer.append("CAST(getvariable('" + asked(((SqlExpr.IntLit) c.args().getFirst()).value())
+                    + "') AS BIGINT)");
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL -> nullSafe(writer, c);
             // its own list equality (item 3's S4: probed on 1.5.6 to agree with the portable form)
             case SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameLists(writer, c, "list_sort");
@@ -1544,6 +1584,21 @@ public class DuckDb extends AnsiSqlRenderer {
         // a VARCHAR (to_json would quote it as a string), and turns a STRUCT/LIST/MAP into the
         // same JSON to_json would
         return storedVariant(c) ? "CAST(" + ref + " AS JSON)" : ref;
+    }
+
+    /** {@inheritDoc} A catalog's table is an Iceberg one, which keeps a document as its text
+     *  ({@link DuckDbIcebergLanding}): it is read as JSON wherever it is read, navigated or cast too, since a text is cast to
+     *  a list by another reader than JSON's. */
+    @Override
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
+        return super.readsStored(named, t) || named.in() != null && DuckDbIcebergLanding.asItsText(t);
+    }
+
+    @Override
+    protected SqlWriter storedRead(SqlWriter writer, SqlExpr.StoredRead r) {
+        return DuckDbIcebergLanding.asItsText(r.stored())
+                ? writer.append("CAST(").append(super.columnRef(r.column())).append(" AS JSON)")
+                : super.storedRead(writer, r);
     }
 
     @Override

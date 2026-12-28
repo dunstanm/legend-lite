@@ -880,6 +880,7 @@ public final class FromProtocol {
                     .Deephaven(s.host(), deephavenPort(s.port()), s.useTls());
             case Protocol.PFilesSpec s -> new ConnectionSpecification.Files(s.location());
             case Protocol.PSimulatedSpec s -> new ConnectionSpecification.Simulated(s.world());
+            case Protocol.PIcebergSpec s -> new ConnectionSpecification.Iceberg(s.uri(), s.warehouse());
             case Protocol.PKafkaSpec s -> new ConnectionSpecification.Kafka(s.bootstrapServers(), s.schemaRegistry());
         };
         AuthenticationSpec auth = switch (r.authenticationStrategy()) {

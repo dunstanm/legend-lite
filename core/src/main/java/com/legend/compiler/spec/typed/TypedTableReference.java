@@ -39,6 +39,7 @@ import java.util.List;
  *              yet, or null for any other read
  * @param versions which of the versions its dataset keeps a class asked this read for, or null for a read no class
  *              asks so
+ * @param in    the catalog beside the connection's own database that the table is kept in, or null
  */
 public record TypedTableReference(String store, String table, ExprType info,
                                   boolean accessor, @com.legend.base.Nullable String frame,
@@ -47,7 +48,8 @@ public record TypedTableReference(String store, String table, ExprType info,
                                   boolean quotedTable, boolean quotedSchema, List<String> key,
                                   String connectedStore, @com.legend.base.Nullable String historyOf,
                                   @com.legend.base.Nullable Incoming incoming,
-                                  @com.legend.base.Nullable Versions versions)
+                                  @com.legend.base.Nullable Versions versions,
+                                  com.legend.sql.NameQuoting.@com.legend.base.Nullable Catalog in)
         implements TypedSpec {
     /** How a read of the batches a materialized view has not read yet shows their rows: as they were appended, with the
      *  batch each came in and its time after the dataset's own columns; or as a plain read of the dataset shows rows. */
@@ -79,7 +81,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, null, null, null);
+                connectedStore, null, null, null, null);
     }
 
     public TypedTableReference(String store, String table, ExprType info, boolean accessor,
@@ -87,7 +89,7 @@ public record TypedTableReference(String store, String table, ExprType info,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, boolean quotedTable,
             boolean quotedSchema, List<String> key, String connectedStore, @com.legend.base.Nullable String historyOf) {
         this(store, table, info, accessor, frame, quotedColumns, call, storedTypes, quotedTable, quotedSchema, key,
-                connectedStore, historyOf, null, null);
+                connectedStore, historyOf, null, null, null);
     }
 
     /** {@code key}: the table's declared primary key, its columns in declaration order (none: no key declared) -- a
@@ -116,26 +118,26 @@ public record TypedTableReference(String store, String table, ExprType info,
 
     public TypedTableReference withFrame(String frame) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions, in);
     }
 
     /** The same table, its rows read on {@code other}'s connection. */
     public TypedTableReference onConnectionOf(String other) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, other, historyOf, incoming, versions);
+                quotedTable, quotedSchema, key, other, historyOf, incoming, versions, in);
     }
 
     /** The same read of a table kept with no key: no two of its rows are known to differ by one. */
     public TypedTableReference withoutKey() {
         return key.isEmpty() ? this : new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call,
-                storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf, incoming, versions);
+                storedTypes, quotedTable, quotedSchema, List.of(), connectedStore, historyOf, incoming, versions, in);
     }
 
     /** The same read, each column in the type {@code held} says its table holds it in: a table the model keeps none
      *  for, made by a plan that says its columns. */
     public TypedTableReference heldAs(java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> held) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, held, quotedTable,
-                quotedSchema, key, connectedStore, historyOf, incoming, versions);
+                quotedSchema, key, connectedStore, historyOf, incoming, versions, in);
     }
 
     /** This read, with the row {@code info} says, as one of the rows of the batches of its dataset that a
@@ -143,19 +145,26 @@ public record TypedTableReference(String store, String table, ExprType info,
      *  other plan reads one. */
     public TypedTableReference readingIncoming(ExprType info, Incoming shown) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, shown, versions);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, shown, versions, in);
     }
 
     /** This read as one of the history of {@code dataset}'s table ({@link #historyOf}). */
     public TypedTableReference readingHistoryOf(String dataset) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, dataset, incoming, versions);
+                quotedTable, quotedSchema, key, connectedStore, dataset, incoming, versions, in);
     }
 
     /** This read as one a class asks for {@code versions} of its dataset. */
     public TypedTableReference asking(Versions versions) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions, in);
+    }
+
+    /** This read of {@code table}, as its dataset's table or the record of its batches is named where {@code catalog}
+     *  keeps it. */
+    public TypedTableReference keptIn(com.legend.sql.NameQuoting.Catalog catalog, String table) {
+        return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions, catalog);
     }
 
     /** Whether this reads a dataset's history for a date a class is asked with, {@code %latest} among them. */
@@ -181,7 +190,8 @@ public record TypedTableReference(String store, String table, ExprType info,
                 + storedTypes + ", quotedTable=" + quotedTable + ", quotedSchema=" + quotedSchema + ", key=" + key
                 + (connectedStore.equals(store) ? "" : ", connectedStore=" + connectedStore)
                 + (historyOf == null ? "" : ", historyOf=" + historyOf)
-                + (incoming == null ? "" : ", incoming=" + incoming) + (versions == null ? "" : ", versions=" + versions) + "]";
+                + (incoming == null ? "" : ", incoming=" + incoming) + (versions == null ? "" : ", versions=" + versions)
+                + (in == null ? "" : ", in=" + in) + "]";
     }
 
     @Override
@@ -197,6 +207,6 @@ public record TypedTableReference(String store, String table, ExprType info,
     @Override
     public TypedSpec withInfo(ExprType info) {
         return new TypedTableReference(store, table, info, accessor, frame, quotedColumns, call, storedTypes,
-                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions);
+                quotedTable, quotedSchema, key, connectedStore, historyOf, incoming, versions, in);
     }
 }

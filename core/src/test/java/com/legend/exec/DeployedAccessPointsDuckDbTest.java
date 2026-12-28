@@ -23,7 +23,7 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
     }
 
     @Override
-    Db database() {
+    Db database() throws Exception {
         Path file = dir.resolve("deployed-" + ++databases + ".duckdb");
         String body = "type: DuckDB; specification: DuckDB { path: '" + file.toString().replace('\\', '/') + "'; }; auth: Test;";
         paths.put(body, file);
@@ -41,11 +41,16 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         Sessions.releaseKeptFiles();
         try (Sessions.Session reader = TestBackends.platformFileSession(paths.get(p.database.body()))) {
             Fixture asked = Fixture.on(reader, DatabaseType.DuckDB);
+            opened(p, asked);
             asked.execute("CREATE SCHEMA IF NOT EXISTS elsewhere");
             asked.execute("CREATE TABLE IF NOT EXISTS elsewhere.TRADE (ID BIGINT)");
             set.forEach((name, value) -> asked.execute("SET " + name + " = " + value));
             return asked.texts(sql).stream().map(r -> String.join(",", r)).toList();
         }
+    }
+
+    /** What a {@code reader} of {@code p}'s file does before it reads: nothing. */
+    void opened(Project p, Fixture reader) {
     }
 
     @Override

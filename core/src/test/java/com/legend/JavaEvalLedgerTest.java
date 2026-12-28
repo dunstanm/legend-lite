@@ -1122,7 +1122,13 @@ class JavaEvalLedgerTest {
                     // the column's spelled type and a sentence; it decides nothing about a value and changes none
                     // (tenet 2 of the six). RULED: the user 2026-12-06 ~19:50Z, "I guess land the PRs" (to the
                     // orchestrator's decision 4: the S128 wording, the S486 wording, and this register entry)
-                    "WholeResults.java");
+                    "WholeResults.java",
+                    // what a command answers beside its rows (2026-12-28, step 2 of
+                    // docs/designs/2026-12-27-iceberg-tables.md, point 7, signed by the user that day: "If the joining
+                    // fails for any other reason, the load's answer says so"): a table's name, the plan's own, and the
+                    // database's words for why its small files are not joined -- a record of two texts carried, no value of
+                    // an answer in it, nothing computed or compared
+                    "Unjoined.java");
 
     /** The other funnel packages (documented-debts 2026-08-18,
      * audit item 9's remainder): server and testdatagen could touch JDBC

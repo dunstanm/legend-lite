@@ -1042,7 +1042,7 @@ public final class Lowerer {
         // its declared key noted under its alias (keyed: KeyedCounts, PR #81's final review, 2026-11-09)
         SqlSource.Table table = keyed(t, new SqlSource.Table(t.table(), nextAlias(),
                 OutputCol.declaredQuoted(outputsOf(t.info(), OutputCol.Origin.PHYSICAL), t.quotedColumns()), t.call(),
-                t.storedTypes(), new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable())));
+                t.storedTypes(), quotingOf(t)));
         if (!swaps.isEmpty()) {
             SqlQuery rows = TableSwaps.rows(t, swaps.peek());
             if (rows != null) {
@@ -1063,7 +1063,7 @@ public final class Lowerer {
     }
 
     private static com.legend.sql.NameQuoting quotingOf(TypedTableReference t) {
-        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable());
+        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable(), t.in());
     }
 
     private static java.util.Set<String> quotedOf(TypedTableReference t, List<String> columns) {
@@ -4231,7 +4231,10 @@ public final class Lowerer {
             // an expected present null cell (C5 step C): lite's null-cell marker, which the judges' canon reads as null
             case TypedCBoolean c -> new SqlExpr.BoolLit(c.value());
             // a value a planned statement answers (B2d.2, 2026-11-11): its statement, read where the value stands
-            case com.legend.compiler.spec.typed.TypedPlannedValue v -> new SqlExpr.ScalarSubquery(v.statement());
+            // (what was asked before the statement stands as itself: a database skips files by a value, not by a subquery)
+            case com.legend.compiler.spec.typed.TypedPlannedValue v -> v.statement() instanceof SqlSelect s
+                    && s.projections().size() == 1 && s.projections().getFirst().expr() instanceof SqlExpr.Call c
+                    && c.fn() == SqlFn.ASKED_BEFORE ? c : new SqlExpr.ScalarSubquery(v.statement());
             // B8: exact digits emit as DecimalLit under the Float label (see CFloat)
             case TypedCFloat c -> c.exact() != null
                     ? new SqlExpr.DecimalLit(c.exact())

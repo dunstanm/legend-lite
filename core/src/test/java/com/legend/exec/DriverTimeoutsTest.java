@@ -86,7 +86,7 @@ class DriverTimeoutsTest {
             case DuckDB, SQLite -> null;
             // no connector opens one
             case DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Databricks, Spanner,
-                    Athena, Oracle, ClickHouse, Aurora, Deephaven, Kafka, Files, Simulated -> null;
+                    Athena, Oracle, ClickHouse, Aurora, Deephaven, Kafka, Files, Simulated, Iceberg -> null;
         };
     }
 

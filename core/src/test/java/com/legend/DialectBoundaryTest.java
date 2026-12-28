@@ -154,7 +154,10 @@ class DialectBoundaryTest {
             // docs/DEEPHAVEN_PLAN_2026_10_22.md DH21): Deephaven's dialect arm, and its arm in who executes a plan (a
             // host: the browser tab, whose session is a later unit of the phase). Its specification goes with its type
             // on the databases' one arm, no new line
-            "Databases.java", 25,           // the owner: a declared type's dialect
+            // 25 -> 27 (2026-12-28, docs/designs/2026-12-27-iceberg-tables.md, step 2): Iceberg, a catalog of tables that a
+            // database is told of -- its own specification's arm, and its dialect's refusal, by name (who executes shares
+            // Kafka's arm)
+            "Databases.java", 27,           // the owner: a declared type's dialect
             // Sessions.java 24 -> 0, row deleted, and StorelessRuntime.java 5 -> 0, row deleted (2026-10-16, the
             // dialect program's Phase 5): each type's product name, URL, opening and storeless declaration are its
             // connector's; Connectors is the registry, one arm per type, as Databases is the dialects'
@@ -223,7 +226,9 @@ class DialectBoundaryTest {
             // 15 -> 16 (2026-12-18, the Deephaven landing's phase 2, its first unit; on claude/deephaven-3-browser since
             // 2026-10-22, docs/DEEPHAVEN_PLAN_2026_10_22.md L1): the Deephaven specification's keyword, parsed by name
             // as the other specification keywords are
-            "ConnectionSectionGrammar.java", 16,
+            // 16 -> 17 (2026-12-28, docs/designs/2026-12-27-iceberg-tables.md, step 2): the Iceberg specification's
+            // keyword, lite's own as Kafka's is
+            "ConnectionSectionGrammar.java", 17,
             // 0 -> 1 (2026-10-13, Phase 0, the same widening): the PMCD reader's connection kinds by their protocol names
             "PmcdParser.java", 1,
             // 0 -> 1 (2026-10-17, docs/MONGODB_PLAN_2026_10_16.md D4): not a new line -- the class mapping's wire

@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.result.ResultSink;
+import com.legend.result.Unjoined;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -165,8 +166,8 @@ public final class ProgramRunner {
             PlanRunner.bound(nodes(program), control);
             // (the execution's id told to the sink here: gone 2026-12-03, census C35 -- a fact of the answer, told where its
             // writer is made, result.Output#writerFor)
-            programRun(program, values, sessions, stores, callbacks, sink, com.legend.result.Batcher.DEFAULT_CAPACITY,
-                    0);
+            programRun(List.of(), program, List.of(), values, sessions, stores, callbacks, sink,
+                    com.legend.result.Batcher.DEFAULT_CAPACITY, 0);
         }
     }
 
@@ -189,15 +190,15 @@ public final class ProgramRunner {
     /** A product plan's {@code sequence} (its declared {@code parameters}): a program of its nodes, in order, with no
      *  callback; its one answer streamed to {@code sink} in batches of up to {@code capacity} rows once its changes have
      *  committed. Its loads' files are found in {@code stores}. Run inside the plan's run ({@link PlanRunner#stream}),
-     *  which entered its execution's scope. */
-    static void sequence(List<ExecutionPlan.Parameter> parameters, ExecutionPlan.Sequence sequence,
+     *  which entered its execution's scope. Answers what was not joined after them. */
+    static List<Unjoined> sequence(List<ExecutionPlan.Parameter> parameters, ExecutionPlan.Sequence sequence,
             Map<String, ?> values, PlanSessions.Source sessions, com.legend.executionplan.DataStores stores,
             ResultSink sink, int capacity) throws IOException {
         List<Step> steps = new ArrayList<>(sequence.steps().size());
         for (ExecutionPlan.Node n : sequence.steps()) {
             steps.add(new Node(n, null));
         }
-        programRun(new Program(parameters, steps), values, sessions, stores,
+        return programRun(sequence.first(), new Program(parameters, steps), sequence.after(), values, sessions, stores,
                 (id, open) -> {
                     throw new IllegalStateException("a product plan's sequence holds no callback (step " + id + ")");
                 }, new Through(sink), capacity, RERUNS);
@@ -227,7 +228,12 @@ public final class ProgramRunner {
         }
     }
 
-    private static void programRun(Program program, Map<String, ?> values, PlanSessions.Source sessions,
+    /** {@code first}: what is sent before the transaction of {@code program}'s steps, each committed by itself ({@link
+     *  ExecutionPlan.Sequence#first}); {@code after}: what is sent once it has committed ({@link
+     *  ExecutionPlan.Sequence#after}). Answers what those did not join. */
+    private static List<Unjoined> programRun(List<ExecutionPlan.Effect> first, Program program,
+            List<ExecutionPlan.Sequence.Joining> after, Map<String, ?> values,
+            PlanSessions.Source sessions,
             com.legend.executionplan.DataStores stores, Callbacks callbacks, ProgramSink sink, int capacity,
             int reruns) throws IOException {
         // every live source the program's statements read, admitted once at its entry (A5): each step's path finds it
@@ -242,6 +248,7 @@ public final class ProgramRunner {
                 PlanParameters.check(program.parameters(), values), nodes, sessions.admitted());
         Shape shape = shapeOf(program, checked);
         PlanRunner.Held held = new PlanRunner.Held(capacity);
+        List<Unjoined> unjoined = List.of();
         ExecutionPlan.Target on = shape.target();
         // the statements the callbacks declared: the one thing the open program reads (P1.2, 2026-11-07, G4: exec runs
         // only the plan's statements -- a statement no callback declared is refused, never read)
@@ -295,8 +302,9 @@ public final class ProgramRunner {
                         Routes rt = new Routes(st, homeIsSystem, null, null, user);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runSteps(program, live, callbacks, session, rt,
-                                    stores, held, sink, open));
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(first, live, session, st),
+                                    () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
+                            unjoined = runAfter(after, live, session, st);
                         } finally {
                             open.close();
                         }
@@ -315,8 +323,9 @@ public final class ProgramRunner {
                                 null);
                         Open open = new Open(declared, live, rt);
                         try {
-                            bracketed(shape, st, reruns, fresh, () -> runSteps(program, live, callbacks, session, rt,
-                                    stores, held, sink, open));
+                            bracketed(shape, st, reruns, fresh, () -> runFirst(first, live, session, st),
+                                    () -> runSteps(program, live, callbacks, session, rt, stores, held, sink, open));
+                            unjoined = runAfter(after, live, session, st);
                         } finally {
                             open.close();
                         }
@@ -328,6 +337,7 @@ public final class ProgramRunner {
             // every step ran, the result step among them: its rows, held, streamed now its changes have committed
             PlanRunner.streamHeld(held, sink);
         }
+        return unjoined;
     }
 
     /** The open program: the declared statements, the live values, the program's routes (none where it sends
@@ -544,16 +554,17 @@ public final class ProgramRunner {
         return next;
     }
 
-    /** {@code work} run in its bracket ({@link #bracketed(Shape, Statements, Statements.Work)}), and again from its
-     *  start, everything {@code fresh}, at most {@code reruns} times, where it changes its database, which refused it
+    /** {@code first}, then {@code work} run in its bracket ({@link #bracketed(Shape, Statements, Statements.Work)}), and
+     *  both again from their start, everything {@code fresh}, at most {@code reruns} times, where it changes its database, which refused it
      *  only because another transaction changed the same thing first ({@link Statements#clashed}): it was rolled back
      *  whole, and its answer, held until its commit, was told to nobody. A transaction the caller holds is the caller's
      *  to run again. */
-    private static void bracketed(Shape shape, Statements st, int reruns, Runnable fresh, Statements.Work work)
-            throws IOException {
+    private static void bracketed(Shape shape, Statements st, int reruns, Runnable fresh, Statements.Work first,
+            Statements.Work work) throws IOException {
         int left = shape.changes() && st.ownsTransaction() ? reruns : 0;
         for (long wait = 5; ; wait *= 2, left--) {
             try {
+                first.run();
                 bracketed(shape, st, work);
                 return;
             } catch (com.legend.error.DataError refused) {
@@ -594,6 +605,41 @@ public final class ProgramRunner {
             // transaction on any error (Postgres)
             work.run();
         }
+    }
+
+    /** What the program sends before its transaction, each statement committed by itself: none where its caller holds
+     *  one, which they would join. */
+    private static void runFirst(List<ExecutionPlan.Effect> first, Map<String, PlanParameters.Checked> live,
+            Sessions.Session session, Statements st) {
+        if (!first.isEmpty() && !st.ownsTransaction()) {
+            throw new IllegalStateException("a plan that makes its tables before its transaction is run in no transaction"
+                    + " of its caller's");
+        }
+        for (ExecutionPlan.Effect e : first) {
+            session.state().markWriting();
+            PlanRunner.script(e, live, st, false);
+        }
+    }
+
+    /** What the program sends once its changes have committed, each by itself. None fails the plan: each that did not
+     *  join its table's files is answered, but for one that another transaction came before. */
+    private static List<Unjoined> runAfter(List<ExecutionPlan.Sequence.Joining> after,
+            Map<String, PlanParameters.Checked> live, Sessions.Session session, Statements st) {
+        List<Unjoined> unjoined = new ArrayList<>();
+        for (ExecutionPlan.Sequence.Joining j : after) {
+            session.state().markWriting();
+            try {
+                PlanRunner.script(j.effect(), live, st, false);
+            } catch (com.legend.error.DataError refused) {
+                if (!st.clashed(refused)) {
+                    unjoined.add(new Unjoined(j.table(), String.valueOf(refused.getMessage())));
+                }
+            } catch (com.legend.base.RunControl.Stopped stopped) {
+                // the run was told to stop after its changes had committed: its answer still says they landed
+                unjoined.add(new Unjoined(j.table(), String.valueOf(stopped.getMessage())));
+            }
+        }
+        return unjoined;
     }
 
     /** The program's steps run in order, each under its origin where none is marked; its answer held in

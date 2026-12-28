@@ -667,7 +667,7 @@ test_suite(
 #
 # the embedded database servers (MariaDB, MySQL, ClickHouse and MongoDB ship x86 builds only, each test's
 # target_compatible_with; Trino's server is Java, and starts on Linux and macOS alone: LINUX_AND_MACOS, 2026-12-11):
-# PCT channels A and B on each, and their own tests
+# PCT channels A and B on each, and their own tests; and Polaris, a catalog of tables, with its own
 test_suite(
     name = "servers",
     tags = ["manual"],
@@ -677,6 +677,9 @@ test_suite(
         # a data: source on every embedded server database, each by its declared delivery (2026-11-11, the user: "we
         # need to make json work everywhere"; core/BUILD.bazel's data_source_servers_test)
         "//core:data_source_servers_test",
+        # DuckDB's loads into the tables of an embedded Polaris, a catalog of Iceberg tables (2026-12-28,
+        # docs/designs/2026-12-27-iceberg-tables.md, step 2)
+        "//core:history_loads_iceberg_test",
         # the MongoDB v0 end to end on the embedded MongoDB 8.0 (docs/MONGODB_PLAN_2026_10_16.md §11, 2026-10-17)
         "//core:mongodb_plan_test",
         # #TS's documents and replay on the embedded ClickHouse against DuckDB (docs/TS_DECISIONS_2026_11_07.md item 9)

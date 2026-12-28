@@ -58,6 +58,16 @@ public final class DuckDbSessions {
         }
 
         @Override
+        public void attach(DatabaseConnector.Catalog catalog) {
+            try {
+                database.attach(new com.legend.duckdb.DuckDatabase.Catalog(catalog.at().name(), catalog.at().uri(),
+                        catalog.values()), connection -> new DuckDbStatements(connection, new SessionState()).signsIn(catalog));
+            } catch (DuckException e) {
+                throw connectionError(e);
+            }
+        }
+
+        @Override
         public void close() {
             database.close();
         }
