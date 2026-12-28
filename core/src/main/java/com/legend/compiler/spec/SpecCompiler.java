@@ -225,12 +225,12 @@ public final class SpecCompiler {
             raised.add(parent);
             return check(fn, refused);
         }
-        Map<com.legend.model.SetNode, TypedSpec> shared = ExtendedSet.shared(set, parent, typedParent);
-        if (shared.isEmpty()) {
+        ExtendedSet.Parts parts = ExtendedSet.shared(set, parent, typedParent, ctx);
+        if (parts == null) {
             return check(fn, refused);
         }
         List<TypedRefusal> met = new ArrayList<>();
-        CompiledFunction typed = typer.withPretypedNodes(shared, () -> check(fn, met));
+        CompiledFunction typed = typer.withParts(parts, () -> check(fn, met));
         if (!ExtendedSet.sameRows(typed, typedParent)) {
             return check(fn, refused);
         }

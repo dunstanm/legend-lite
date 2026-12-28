@@ -37,18 +37,22 @@ Counts: `PLAN.md`, its first section.
 Part 1 is closed: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`)
 and 710 (`aa582f1c`) are on `main`. What each is worth: `PLAN.md`, "The numbers".
 
-**Where it stands, 2026-12-27, 22:50 UTC.** Part 2 is three steps, in this order:
+**Where it stands, 2026-12-28, 13:20 UTC.** Part 2 is three steps, in this order:
 
 1. **Item 2.1a, pull request 729:** a line lite does not support refuses its own property, not its class. **On `main`**
    (`6eeac914`, 2026-12-27, on the user's word: "Okay let's merge"). Beside it, **item 2.1c, pull request 736** (branch
    `claude/closed-rows-1798400826`): a table's row is not looked through again at every call over it. Built, everything
    both large models produce identical, 5.0% and 2.9% fewer calls in a check at lite's door, and level on the
    clock in all eight cases. **On `main`** (`cd99da79`).
-2. **Item 2.1b, pull request 739** (branch `claude/building-operations-1798386729`, this page's): every generated function
-   written through `BodyBuilder`, output identical. CI green, reviewed (its one open finding, a missing test, answered),
-   level on the clock (`PLAN.md`, "The numbers"). It waits for the user's word to merge.
-3. **The switch**, items 2.2 to 2.7 in one pull request. Not started. The speed is expected here and nowhere before, and
-   is not measured: say what it gives, or that it gives nothing, before anything merges.
+2. **Item 2.1b, pull request 739:** every generated function written through `BodyBuilder`, output identical, level on the
+   clock. **On `main`** (`1ccdba83`, on the user's word: "Okay merge and close").
+3. **The switch**, items 2.2 to 2.7. Its first piece is pull request 741 (branch `claude/typed-as-written-1798414087`): the
+   forms lite writes itself typed by rules of their own (item 2.2a; "The switch, a piece at a time", below), and a set
+   that extends another taking its parent's lines as the parent's function holds them (the start of item 2.6). Output
+   identical; one edit at lite's door in Chromium -9.0% (0.5) on projects and -7.3% (0.5) on trading. Its merge is on the
+   user's word ("Great let's do it!"). Each piece is timed before the next is built.
+
+Beside them, **item 3.2, pull request 740**: one string a name in the tokenizer. **On `main`** (`f04a4d50`). Output identical; -5.2% (0.7) and -3.4% (1.1) at lite's door, -1.1% (0.5) and -1.2% (0.5) at legend-engine's.
 
 What is known of item 2.1b: held to 729's head by `compare.sh`'s programs, both large models are identical, all 12,663
 lines, but for one claim made once instead of twice (`trustOne(trustOne(x))`, 24 functions of the trading model, no plan
@@ -176,6 +180,43 @@ property (`asDeclared`), a plain column (`columnOf`), a value taken as it is. `A
 That settled the order things are written in (the rows before the variable that is one of them, a pipeline complete before
 a line reads it) while every generated function could still be compared as it is. The switch then changes what the operations
 answer and when a function is written, and little of the code that calls them.
+
+**The switch, a piece at a time.** A form lite writes itself has a type its parts make known: a filter's is its rows', a
+link's is its rows with one column beside them. Before item 2.2a each went through the machinery a person's own call needs
+(candidates by name, the arguments' shapes, a ranking, bindings, unification, a function type closed). Such a rule, as
+`NavigateChecker.linked` or `JoinChecker.beside`, is what an operation of `BodyBuilder` does once it answers typed nodes; until
+then `SetTyper` calls it, so it is compared, timed and landed by itself. A person's own call still goes the general way:
+this is no second type-checker. Then a variant of `SetNode` that holds a typed node lets one operation at a time answer
+typed, under one condition: a function is written when it is compiled, by the type-checker that types it. What the writing
+records today must come from the load by then: the ledger's dropped lines (`SetWalk`), a union's members and keys
+(`UnionSynthesis`), the sets that extend another (`ledger.built`), and the gaps (`ledger.withhold`).
+
+**Where typing them goes** (one lite check of the projects and of the trading model, own time of each form, milliseconds on a
+loaded machine, so read the shares): all 98 and 109. Projects: a link to another class 17.7 (13.7 microseconds each), a
+grouping by computed keys 12.3, a table reference 12.0 (the first at each table makes the table's type), a column's read 8.2, an association's condition 7.6, an extent 6.8, a comparison 6.4, a filter 4.1. Trading: a filter 27.0
+(14 microseconds each), a table reference 8.6, a column's read 8.6, a person's own code 7.4, a link by its routes 6.8, a
+comparison 6.7. How many: 18,695 and 12,570 column reads, 4,460 and 2,746 comparisons, 3,206 and 1,485 table references,
+1,252 and 140 links, 108 and 1,911 filters.
+
+**What such a rule must keep.** The signature it replaces also refused things: a column held twice, an operand that is no
+table. Pull request 741's first version lost both, each ending in an internal error instead of a compile error, and a set
+that extends such a grouped set stopped answering. The two large models hold neither, so their output was identical; the
+random models and the review found it. So, for each form: list what its signature refuses, keep one rule for each that both
+ways use, and run the random models before the review.
+
+**What the strict scoreboard counts.** `OneSeamScoreboardTest` counts every place that calls `Typer.synth`, `typeBody`,
+`inEditionOf`, `inFunctionScope`, `typeLambda` or `asItsAuthors` as a call into a hook, and its pin rises only on the user's
+word: a new rule reaches them through a place that calls them already.
+
+**A set that extends another** (`ExtendedSet.Parts`). The parent's rows and lines are found by comparing the two records;
+a line both write alike, for a property that is one and the same in both classes, is put in the child's construction as
+the parent's holds it. What is left of item 2.6: the parts are still found by comparing, a value that is more than a column
+is still walked twice for what must be the child's own (`refused`, `of`), and the lines are looked for again where the
+child's record is made. A child whose record names its parent's lines, rather than repeating them, needs none of it.
+
+**Memory.** Of what a lite check keeps alive the nodes `SetTyper` reads are 4.9% (projects) and 2.3% (trading), the typed tree 3.9%
+and 3.0%: the switch gains by doing less, not by less garbage. The largest part was strings, three quarters of them copies
+(`PLAN.md`, item 3.2). In Chromium the collector of young objects takes about a quarter of an edit.
 
 **To watch.** Fresh names are numbered in the order things are typed. A construction and a call of a function of the model
 have an identity of their own (`Evaluation`, `TypedUserCall.origin`), a set's own even where its parent's typed part is
@@ -340,9 +381,10 @@ The first four give wrong rows; the others refuse what could be answered, or ref
 
 ## Not this work's
 
-Of the front half's pull requests (another session's), 614 and 612 are on `main` (`PLAN.md`, "The numbers"); 615 is timed
-level and waits for the user's word. 497 is held: the user declined to sign it. 540, 547 and 554 are closed at the end (item 4.6).
+Of the front half's pull requests (another session's), 614 and 612 are on `main` (`PLAN.md`, "The numbers"); 615, timed
+level, is closed on the user's word. 497 is held: the user declined to sign it. 540, 547 and 554 are closed at the end (item 4.6).
 
-`main` can go red for a reason of nobody's change: `//datacube:deephaven_test` holds gestures of a grid to 150 and 250 ms of a
-shared runner's clock, and fails there now and then (on three merges in a row on 2026-12-27, twice saved by its one retry).
-Read which check failed before a revert.
+`//datacube:deephaven_test` holds gestures of a grid to 150 and 250 ms. It failed now and then, on `main` too, for a reason of
+nobody's change: it shared its runner with six other tests. Since pull request 741 it runs alone, in the job of the other tests
+that judge time on screen. A job with a failed test is never run again by hand (`tools/ci/rerun.py` runs again only what no
+test failed in): read which check failed, and why.

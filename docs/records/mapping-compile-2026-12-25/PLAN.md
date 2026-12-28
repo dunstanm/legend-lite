@@ -8,17 +8,20 @@ This page is that plan. The design it executes is `docs/designs/2026-12-23-mappi
 and 2), and for part 1's end state `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off).
 The places that need the user's word are marked **your word**.
 
-## Where we are (2026-12-27)
+## Where we are (2026-12-28)
 
-**Counts: 24 done, 1 in progress, 7 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
+**Counts: 26 done, 1 in progress, 6 not started, 1 waiting on the user, 5 parked** (and 4.6, which comes at the end).
 
 **Part 1 is closed.** Its 17 items are done and on `main`: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633
 (`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`) and 710 (`aa582f1c`), each timed by itself: level or faster in every case
 (below). Against the build before this work, legend-engine's door is 7 to 18% faster and lite's 40 to 58%: the first
 table under "The numbers".
 
-**Now: part 2,** as the design's amendment of 2026-12-27 orders it: item 2.1a first (done), then 2.1b, then the switch (2.2 to
-2.7 together). Item 2.1c, a small one found on the way, is done.
+**Now: part 2,** as the design's amendment of 2026-12-27 orders it: items 2.1a and 2.1b are done, and so is 2.1c, a small one
+found on the way. The switch (2.2 to 2.7 together) is begun: item 2.2a, its first piece, and the start of item 2.6 are pull
+request 741. One edit at lite's door: -9.0% (0.5) on projects and -7.3% (0.5) on trading in Chromium, -5.1% (0.8) and -6.6%
+(0.8) on the JVM. Beside it item 3.2 is done and on `main` (`f04a4d50`, pull request 740): -4.7% (1.2) and -1.8% (1.5) on the
+JVM at lite's door, -1.4% (0.3) and level at legend-engine's, and in Chromium as its row says.
 
 ## How this plan is kept
 
@@ -143,12 +146,13 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
 | 2.1a | A line lite does not support refuses its own property, not its class (the design's amendment of 2026-12-27: the one answer that changes) | a set left unbound for one of its lines; a property routed under two classes refusing the model | none | **done** `6eeac914`, pull request 729 |
 | 2.1c | A row's columns say, when they are made, whether any of their types names a variable, and `resolve` hands back a row that names none. Found 2026-12-27 in a profile, in no plan before; the user: "Let's try to do it next" | the visit of every column at each call over the row | 1.0% / 3.4% | **done** `cd99da79`, pull request 736: timed level in all eight cases (2026-12-27; the clock shows nothing of the share sampled) |
-| 2.1b | What writes a mapping goes through one set of building operations and looks inside nothing it built; every generated function stays the same | nodes made in place, in 16 files; the eight places that look inside one | none | **in progress**, pull request 739: CI green, reviewed, timed level in all eight cases; it waits for the user's word |
+| 2.1b | What writes a mapping goes through one set of building operations and looks inside nothing it built; every generated function stays the same | nodes made in place, in 16 files; the eight places that look inside one | none | **done** `1ccdba83`, pull request 739: timed level in all eight cases |
+| 2.2a | A form lite writes itself is typed by a rule that states what its parts make known (a filter, an extent, a join, a link to another class, an association's condition, a comparison): what the switch's operations will do, put where those forms are typed today, so that it is timed alone and lands alone | the search for an overload, the solving of its variables and the closing of a function type, at each of those calls | within 2.2's share | **done**, pull request 741: 4.5% / 7.3% fewer calls and 7.4% / 13.2% fewer bytes in one check at lite's door (2.6's start counted in), -9.0% (0.5) / -7.3% (0.5) on the clock in Chromium |
 | 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
 | 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
 | 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | not started |
 | 2.5 | Unions, associations, model-to-model sets built typed | `SetTyper.call` on the other functions | 2.7% / 3.2% | not started |
-| 2.6 | A set that extends another is built from its parent's typed set by construction | `ExtendedSet` (comparing two functions as written); the normalizer's `extended` and `declaredAlike` | 4.1% / 2.4%, and 3.2% / 0% in the build | not started |
+| 2.6 | A set that extends another is built from its parent's typed set by construction | `ExtendedSet` (comparing two functions as written); the normalizer's `extended` and `declaredAlike` | 4.1% / 2.4%, and 3.2% / 0% in the build | begun in pull request 741: a child takes the lines it has of its parent as the parent's function holds them, neither looked up nor checked again |
 | 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | not started |
 | 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **your word** (rule text) |
 
@@ -191,12 +195,30 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 - The front half of a compile (the tokenizer and the parser 15% to 18% of a lite-door check and 29% to 32% of an
   engine-door compile; name resolution 4% and 7%; the model's elements 5% and 8% to 10%). Three pull
   requests of another session's worked there. 614 (`702f64fd`) and 612 (`45424d54`) landed on 2026-12-27 on the user's
-  word, timed again ("The numbers"); 615, timed level, did not meet it and waits for the user.
+  word, timed again ("The numbers"); 615, timed level twice, is closed on the user's word ("Okay merge and close").
+- `InferenceKernel.hasFreeTypeVars` looks through a row's columns as `resolve` did before item 2.1c. A model's check asks it
+  at most 4,108 times; its other caller, `UserCallInliner.resolveStamps`, is a query's. For the work on queries.
 - The design's step 3 (the mapping compile reads the protocol records): not signed off; measured again after parts 1
   and 2.
 - Pull request 497 (a class's lookup expands only the mappings that map it): held, the user declined to sign.
 
 ## The numbers
+
+### Pull requests 740 and 741, each against `main` (2026-12-28)
+
+`main` (`1ccdba83`) against `main` with one of them, one edit in Chromium, 240 compiles of each build a case, taking turns in
+one page. Compare within one table only.
+
+| Pull request | Model | Door | Before, ms | After, ms | Change |
+|---|---|---|---|---|---|
+| 740, one string a name | Projects | lite's, text | 433 | 411 | -5.2% (0.7) |
+| 740 | Trading | lite's, text | 500 | 483 | -3.4% (1.1) |
+| 740 | Projects | legend-engine's, JSON | 210 | 208 | -1.1% (0.5) |
+| 740 | Trading | legend-engine's, JSON | 207 | 205 | -1.2% (0.5) |
+| 741, the forms lite writes state their types | Projects | lite's, text | 413 | 376 | -9.0% (0.5) |
+| 741 | Trading | lite's, text | 417 | 387 | -7.3% (0.5) |
+
+741 does the same work as `main` at legend-engine's door, by count (0.00% and -0.03%), so it was not timed there.
 
 ### Pull requests 614 and 612, the front half (2026-12-27)
 

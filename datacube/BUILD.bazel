@@ -3434,9 +3434,14 @@ executable_of(
 browser_test(
     name = "deephaven_test",
     size = "medium",
-    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane's own job
-    # (//gates:deephaven), beside the corpus
-    tags = ["manual"],
+    # manual, so a desk's `bazel test //...` starts no server: every pull request runs it in its lane
+    # (//gates:deephaven), in the job of the tests that judge time on screen (tools/ci/shards.py WHOLE_LANE_PARTS).
+    # Measured alone (Bazel's "exclusive", as _TIMED_BROWSER_TESTS are): its gestures' budgets measure the page, not a
+    # runner it shares.
+    tags = [
+        "exclusive",
+        "manual",
+    ],
     data = [
         "test/deephaven/deephaven.mjs",
         # the binary for its runfiles (the server's jars and Java), its executable to start it by
