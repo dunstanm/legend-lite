@@ -56,6 +56,16 @@ abstract class DeployedAccessPoints {
         return "";
     }
 
+    /** What a model says beside {@code database}, for {@link #tables} to name: nothing. */
+    String beside(Db database) {
+        return "";
+    }
+
+    /** The table that records the batches of {@code table}'s ingest, as {@link #session} names it. */
+    String record(Project p, String table) {
+        return (p.database.group() == null ? "" : p.database.group() + ".") + "batch_metadata";
+    }
+
     /** A new, empty database of the test's own. */
     abstract Db database() throws Exception;
 
@@ -274,11 +284,12 @@ abstract class DeployedAccessPoints {
 
                     ###Connection
                     RelationalDatabaseConnection %1$s::History { store: %1$s::DB; %4$s }
+                    %9$s
                     """.formatted(database.own(), database.group() == null ? "" : "datasetGroup=" + database.group(),
                     points.formatted(database.own()).strip(), database.body(), side == null ? "" : ", " + database.own()
                             + "::Side", side == null ? "" : "DataProduct " + database.own() + "::Side { title: 'Side'"
                             + " accessPoints: [ tables ('Its tables') [ " + side.formatted(database.own()).strip()
-                            + " ] ] }", database.group() == null ? "" : database.group() + ".", tables()));
+                            + " ] ] }", database.group() == null ? "" : database.group() + ".", tables(), beside(database)));
             this.database = database;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan(deployment()).root()).sql()
                     .target();
@@ -316,8 +327,7 @@ abstract class DeployedAccessPoints {
         void ended(String table, String... times) {
             try (Sessions.Session session = session(this)) {
                 for (int i = 0; i < times.length; i++) {
-                    Fixture.on(session, type()).execute("UPDATE " + (database.group() == null ? "" : database.group() + ".")
-                            + "batch_metadata SET batch_end_ts_utc = TIMESTAMP '" + times[i] + "' WHERE UPPER(table_name) LIKE '%" + table
+                    Fixture.on(session, type()).execute("UPDATE " + record(this, table) + " SET batch_end_ts_utc = TIMESTAMP '" + times[i] + "' WHERE UPPER(table_name) LIKE '%" + table
                             + "' AND table_batch_id = " + (i + 1));
                 }
             }

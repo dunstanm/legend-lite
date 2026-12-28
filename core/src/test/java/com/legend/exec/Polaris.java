@@ -12,6 +12,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.file.Path;
+import java.util.Map;
 import java.util.UUID;
 
 /** This test program's own Polaris, whose catalogs keep their tables in folders of the test's. */
@@ -33,6 +34,19 @@ public final class Polaris {
     /** The address of its catalogs. */
     public static String uri() {
         return at() + "/catalog";
+    }
+
+    /** The connection {@code name} of a model, to {@code warehouse}: signed in to by who the environment's {@code LAKE_ID}
+     *  and {@code LAKE_SECRET} say. */
+    static String connection(String name, String warehouse) {
+        return "RelationalDatabaseConnection " + name + " { store: t::DB; type: Iceberg; specification: Iceberg { uri: '" + uri()
+                + "'; warehouse: '" + warehouse + "'; }; auth: UserNamePassword { userNameVaultReference: 'LAKE_ID';"
+                + " passwordVaultReference: 'LAKE_SECRET'; }; }\n";
+    }
+
+    /** What such a model's environment holds. */
+    static Map<String, String> environment() {
+        return Map.of("LAKE_ID", ID, "LAKE_SECRET", SECRET);
     }
 
     /** A new, empty catalog of its own, its tables in {@code folder}: its name. */

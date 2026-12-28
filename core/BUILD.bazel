@@ -2431,6 +2431,9 @@ junit_test(
     # each part a program of its own; a load is a dozen questions to the catalog, so a hundred of them take a minute or two
     shard_count = 8,
     srcs = [
+        "src/test/java/com/legend/exec/DeployedAccessPoints.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsDuckDbIcebergTest.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java",
         "src/test/java/com/legend/exec/DuckDbExtensions.java",
         "src/test/java/com/legend/exec/HistoryBusinessDates.java",
         "src/test/java/com/legend/exec/HistoryDates.java",
@@ -2463,6 +2466,7 @@ junit_test(
         "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
     ],
     select = [
+        "--select-class=com.legend.exec.DeployedAccessPointsDuckDbIcebergTest",
         "--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest",
         "--select-class=com.legend.server.LoadIntoACatalogDuckDbTest",
     ],

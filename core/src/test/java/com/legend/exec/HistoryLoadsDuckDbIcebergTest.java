@@ -20,6 +20,7 @@ import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.Objects;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Pattern;
 import java.util.stream.Collectors;
@@ -65,14 +66,12 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
 
     @Override
     String beside(Db database) {
-        return "RelationalDatabaseConnection t::InCatalog { store: t::DB; type: Iceberg; specification: Iceberg { uri: '"
-                + Polaris.uri() + "'; warehouse: '" + warehouses.get(database) + "'; }; auth: UserNamePassword {"
-                + " userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; }; }\n";
+        return Polaris.connection("t::InCatalog", Objects.requireNonNull(warehouses.get(database)));
     }
 
     @Override
     Map<String, String> environment() {
-        return Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET", Polaris.SECRET);
+        return Polaris.environment();
     }
 
     @Override
