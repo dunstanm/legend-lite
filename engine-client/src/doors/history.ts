@@ -24,7 +24,7 @@ export type HistoryPlanner = HostOperationsSource & PagePlanner;
 
 /** A deployment's history in this page. */
 export interface History extends LiteRuns {
-  /** What reads it: a query of a table that nothing has landed in says so by the table's own name. */
+  /** What reads it: a query of a table that no deploy has made says so by the table's own name. */
   readonly queries: QueryEngine;
 }
 
@@ -85,14 +85,13 @@ export class HistoryDoor {
   }
 }
 
-/** `engine`, where DuckDB's refusal of a table it lacks, one `deployment` lands (`lands`), says that nothing has landed in
- *  it yet: the first load or refresh makes it. */
+/** `engine`, where DuckDB's refusal of a table it lacks, one `deployment` lands (`lands`), says that a deploy makes it. */
 function named(engine: QueryEngine, deployment: string, lands: readonly { readonly of: string; readonly name: string }[]): QueryEngine {
   const said = <T>(asked: Promise<T>): Promise<T> => asked.catch((e: unknown) => {
     const table = e instanceof QueryError ? /Table with name (.+?) does not exist/.exec(e.message)?.[1] : undefined;
-    const empty = table === undefined ? undefined : nothingLanded(table, deployment, lands);
-    if (empty === undefined) throw e;
-    throw new QueryError(`${empty} ${IN_THIS_TAB}`, (e as QueryError).sql, { cause: e });
+    const missing = table === undefined ? undefined : nothingLanded(table, deployment, lands);
+    if (missing === undefined) throw e;
+    throw new QueryError(`${missing} ${IN_THIS_TAB}`, (e as QueryError).sql, { cause: e });
   });
   return {
     name: engine.name,

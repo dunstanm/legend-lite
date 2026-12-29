@@ -34,8 +34,8 @@ never depends on what is deployed.
 
 1. **Where.** On a deployment's history target: DuckDB, Postgres and Snowflake. The command signs in as `load` does.
 2. **What.** Every access point of every data product the deployment deploys. One whose target is another engine is left
-   out, and the answer says so. The tables are there once each ingest has been loaded once; until then the database's
-   own refusal names the one that is missing.
+   out, and the answer says so. (Amended 2026-12-28: the same deploy makes the tables first,
+   docs/designs/2026-12-28-who-makes-and-who-loads.md.)
 3. **Names.** Each product has a schema of its own, named with its package: `trades::Desk.positions` is
    `trades__desk.positions`. Tables, columns and parameters are written as each database's data tables are (small
    letters on Postgres, capitals on Snowflake), so nobody has to put quotes round one.
@@ -105,7 +105,7 @@ as it makes a view, at every start, and the server keeps it current.
   name of it. A list of anything else is still refused.
 - **BigQuery and Databricks** get their loads, views and matviews together, after step 4. (Amended 2026-12-25:
   nothing more is built for BigQuery, and Databricks is not started. The user: "Stop doing anything on bigquery".)
-- **Making the tables before the first load, dropping what a deployment made, secure views, and giving rights.**
+- **Dropping what a deployment made, secure views, and giving rights.**
   *Amended 2026-12-24:* a view or a function that asks who reads it is made as the protected kind (the last section).
 
 ## The proof

@@ -110,8 +110,9 @@ def refresh(
 def deploy(
     model: str, deployment: str, *, opens: Callable[[], Any] | None = None, server: LiteServer | None = None
 ) -> Rows:
-    """``deployment``'s access points made views of its database, or functions where they take parameters, for any tool
-    that speaks SQL: a row for each."""
+    """``deployment``'s tables made where they are missing, which its loads and refreshes land in, and its access points
+    made views of its database, or functions where they take parameters, for any tool that speaks SQL: a row for each
+    access point, and for each table in its schemas that none of its ingests has."""
     return _run(model, deployment, {"deploy": {}}, {}, opens, server)
 
 
