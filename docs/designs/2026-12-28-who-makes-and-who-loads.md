@@ -37,13 +37,13 @@ stuff so platform is locked down. 2 is more important than 1".
 | **Lite's server**, the platform's, always on | run what a person asks, as that person | read anything as itself |
 | **A team's loading account** | read and write its own ingests' tables, read what its views read | make, drop, empty or share anything lasting |
 | **People** | read what they are given | write, or make anything |
-| **The entitlements service** | give and take away access, and nobody else does | change or load data |
+| **The entitlements service** | give and take away access, and nobody else does | nothing stops it from giving itself what it can give |
 
 **What this does not hide.** Deploy owns the tables, so it can read them. What limits it is when it is used: a login that
 lives as long as the deploy and that no person holds, and an alert on any read by it. What can be said truthfully: "The
 platform does not read your data in normal use. Its deploy account could, and we would see it." The login and the alert
-are the company's to set up; lite can do neither. The entitlements service can give itself access to anything it can give, so
-it is alerted on too.
+are the company's to set up; lite can do neither. The entitlements service can read and write whatever it can give others
+the right to read and write, on every database, so it is alerted on too.
 
 ## The approach
 
@@ -51,6 +51,12 @@ it is alerted on too.
    tables, and the schema's record, locks and dates. One that is there with the same columns and key is left as it is; with
    others it is refused by name, as a load refuses it today. Deploy never drops a table. It names each table in its schemas
    that no deployed ingest has.
+   - **The tables hang on nothing else,** since every load needs them. A deployment that serves no data product is a deploy
+     of its tables alone. **To be decided by the user:** an access point that the database cannot keep as a view or a
+     function, such as a pivot that does not list its values, is named in the answer with why, and all the rest is
+     deployed. Today one such access point refuses the whole deploy.
+   - **BigQuery** gets its tables so, and nothing more is built for it: its data products are not deployed, as today.
+   - **A schema** is asked for only where it is missing. On Snowflake the entitlements service's account makes it (below).
 2. **A load and a refresh make nothing lasting.** Where a table is missing they refuse and say what to do: "desk::Trades
    has no table TRADES yet: deploy desk::OnSnowflake first". Downside: trying lite on a DuckDB file takes a deploy before
    the first load.
@@ -59,12 +65,14 @@ it is alerted on too.
    other parameters of a function, or a view where a function was. A breaking change is a new data product, with access of
    its own. So no view or function that people read is ever dropped by a deploy. Downside: some changes that would break
    nobody are refused too, a wider decimal among them, since Postgres takes none of a view in place.
-4. **No statement of lite's gives, takes or restores access.** On Postgres the entitlements service sets once, for deploy's
-   account, that new functions are nobody's (`ALTER DEFAULT PRIVILEGES FOR ROLE ... REVOKE EXECUTE ON FUNCTIONS FROM
-   PUBLIC`). A deploy that has a function to make is refused where that is not set, so none ever stands open. On Snowflake
-   a view or a function replaced keeps what it was given (`COPY GRANTS`), and a deploy adds nothing.
+4. **No statement of lite's gives, takes or restores access.** Postgres lets everybody call a new function, which a deploy
+   takes back itself today. An administrator sets it once instead, for deploy's account (`ALTER DEFAULT PRIVILEGES FOR ROLE
+   ... REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`), and a deploy that has a function to make is refused where that is not set,
+   so none ever stands open. On Snowflake a view or a function replaced keeps what it was given (`COPY GRANTS`), and a
+   deploy adds nothing.
 5. **A Postgres function's columns** are those of an empty view beside it, since Postgres takes a new last column of a view
-   in place and none of a function's own.
+   in place and none of a function's own. A function that lite deployed before this has the other form, which Postgres does
+   not turn into this one: a deploy refuses it by name, and it is dropped by hand once. None is known outside lite's tests.
 6. **Lite prints the rights each account needs,** one list per ingest and data product, for the entitlements service to give.
 
 **The lock and the record stay as they are.** Loads of two ingests do not wait for each other today: Postgres and a DuckDB
@@ -88,6 +96,17 @@ each other.
 - **Nobody can stop a person from copying what they may read** to a place of their own.
 - **A person who loads from a page** needs the loading account's rights, and so can change those rows by hand. For
   production the team's own account loads, and no person has its login.
+
+- **On Postgres an administrator sets up the entitlements service once,** since only the owner of a thing, or one whom the
+  owner's defaults name, can give access to it: `ALTER DEFAULT PRIVILEGES FOR ROLE <deploy> GRANT ... TO <the service> WITH
+  GRANT OPTION`. Making the service a member of deploy's role would work too, and would let it do all that deploy can: not
+  that.
+
+## What it amends
+
+- `2026-12-23-access-points-as-views.md`: a deploy makes the tables, before any load (its point 2 and "What it will not
+  do"); a function's parameters stay (point 4); lite takes back no right, and none is lost (point 7).
+- `2026-12-27-iceberg-tables.md` and `2026-12-25-load-and-refresh-from-anywhere.md`: a first load makes no table.
 
 ## What it will not do
 
@@ -122,6 +141,9 @@ And on Postgres 16, a view and a function that a reader may use, deployed again:
 | A function: its logic; a new last column | in place; refused |
 | A function whose columns are an empty view's: a new last column | in place, and the reader may still call it |
 | A new function, before and after the setting of point 4 | everybody may call it; nobody but its owner |
+| A function of today's form (`RETURNS TABLE`), made again in point 5's | refused |
+| The entitlements service, no member of deploy's role: to make the setting of point 4; to give a reader deploy's view | both refused |
+| The same, named in deploy's defaults with the right to give: to give a reader the view and the function; to insert | given; refused, having been given only the right to read |
 | Prices loaded while Trades holds its lock for 3 s, in one lock table | 32 ms; a second load of Trades waited |
 
 ## The proof
@@ -129,6 +151,7 @@ And on Postgres 16, a view and a function that a reader may use, deployed again:
 - On Postgres, Snowflake and DuckDB: deploy on an empty database, then each load and refresh by an account that may make
   nothing. Every existing loading case runs so, not a few new ones.
 - A load before any deploy is refused by name, and leaves nothing.
+- A deployment with an access point that cannot be a view, and one with no data product, still get their tables, and load.
 - No statement of a deploy's plan reads a row of an ingest's table.
 - On every database: each change of point 3 that is refused, refused with nothing changed; each that is taken, taken with
   the reader's access as it was.
