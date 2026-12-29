@@ -70,8 +70,8 @@ and for several. Lists, dates and "is it there" read the same as a column and as
 - **"Is it there" in a line of a class mapped in Pure answers** where it was refused: `$src.body->isEmpty()`, `$src.body.dates->isEmpty()`,
   `isNotEmpty()`, `size() == 0`, an `if(…)` on it, `exists(…)`, and the mapping's `~filter` on it. The test
   `BindingMappingIntegrationTest.refusesWhetherItIsThereInAModelToModelMapping` held the refusal; it is now
-  `asksWhetherItIsThereInAModelToModelMapping` and holds the answers, the same on DuckDB, H2 and SQLite. **An answer that moves: the user
-  rules on it before the step lands.** Straight over the table's class (`Deal.all()->filter(d|$d.body.dates->isEmpty())`) it stays refused,
+  `asksWhetherItIsThereInAModelToModelMapping` and holds the answers, the same on DuckDB, H2 and SQLite. **An answer that moves, accepted by
+  the user, 2026-12-29:** "yes answering correctly is always good?" Straight over the table's class (`Deal.all()->filter(d|$d.body.dates->isEmpty())`) it stays refused,
   which is step 2d's.
 
 **Still refused** (point 8), each with the message it had before the step: a column that is itself a list, and a document class with lists

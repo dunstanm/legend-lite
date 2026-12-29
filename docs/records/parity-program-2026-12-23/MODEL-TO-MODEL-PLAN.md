@@ -68,6 +68,23 @@ into the same query over its source, and the ordinary planner answers it.
    to read a document and a column (step 2c reads a column so, the same in a column, a filter, a line and a fetch), and a register
    row for the difference from legend-engine, which is silent. Recommended to the user: cut, with accepting a list of one as an edge
    case for later. Theirs to rule.
+
+   **The user's questions, and what was found (2026-12-29).** "The problem is that we would probably want to reject it not silently
+   ignore? Which is basically almost the same sql? Or do an element retrieval from the database and let database throw if gets
+   list instead of single? Does this also kind of relate to our goal three". Read from the pinned sources and measured:
+   - Legend-engine's reader of a document reads every property as a list (a list, or one value as a list of one:
+     `JsonDataReader.acceptMany`) and then counts (`jsonReader.pure:267`: "Invalid multiplicity for firm: expected [0..1] found
+     [2]"). So a list of one is the object, a list of two is an error, and one value where a list is declared is a list of one.
+   - Its function for a JSON column on H2 asks Jackson for an object (`LegendH2Extensions.java:71`, `readValue(…, HashMap.class)`).
+   - DuckDB 1.3.0: a plain read of `"firm": [{…}]` is null, with no error; `json_transform_strict` and a cast to a STRUCT raise
+     "Expected OBJECT, but got ARRAY: [{"name":"Bolt"}]", and "Expected ARRAY, but got OBJECT" the other way round.
+   - Lite, of a table's column on the session branch: a list of one and a list of two where one object is declared read as no
+     object, with no error; one value where a list is declared reads as a list of one.
+   - Asked at each read, accepting and rejecting are the same SQL: the cost is the asking.
+
+   **Recommended to the user in answer:** cut the per-read acceptance from #727, with the gap recorded; reject a document that
+   does not fit, by name and once a document, by the database's strict conversion to a typed value, as the first piece of typed
+   values on DuckDB; keep one value read as a list of one. **No word yet to cut.**
 3. **Then the steps in "The order",** each from the latest `main`.
 
 ## The order
@@ -122,7 +139,7 @@ What each later step adds, in the order they are done:
 
 | Step | Legend-engine's own model to model tests (of 231) | And |
 |---|---|---|
-| 2d | | its JSON column tests: 33 of 156 before it, **44 with its first piece built** (2026-12-29), 58 with the tests' data read, 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
+| 2d | | its JSON column tests: 33 of 156 before it, **58 with its first piece built and the tests' data read** (2026-12-29), 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
 | 8 | 2 | the features' questions about an object made in a line |
 | 3 | 36 | |
 | 5 | about 12 | about 39 of its JSON column tests wait for it |
@@ -191,8 +208,7 @@ says yes: 32 to 41 of the 156 with no second mechanism.
 **Both are written, 2026-12-29** (`model-to-model/step-2d/PLAN.md`, with the trial's patches beside it). On step 2c's code a fresh run gives 33
 of 156. Asking step 2c's reader of the query's own reads too, four edits in `SourceQueries`, gives **47, with none lost** and no other
 family moved: so yes, with no second mechanism. Seventeen more stop at **the test data** (a quoted cell whose quotes are written `\"`, which
-legend-engine's loader reads, `CSVFormat.RFC4180.withEscape('\\')`, and lite's reader refuses by a ruling: the user's to rule; the 15 `SJ_`
-stress services stop there too): with it read, **61**. Of the 95 others, 30 are this step's own (a filter, a count or one item of a
+legend-engine's loader reads, `CSVFormat.RFC4180.withEscape('\\')`, and lite's reader refused by a ruling: the user's to rule): with it read, **61**. Of the 95 others, 30 are this step's own (a filter, a count or one item of a
 document's list; a fetch and "is it there" straight over the table's class are not among legend-engine's tests and are this step's too),
 17 want `explodeSemiStructured`, 36 are step 5's, 2 wait for a ruling (below) and 10 are one of a kind. Its design, of the five things
 the trial leaves open, is next.
@@ -201,15 +217,21 @@ the trial leaves open, is next.
 list, what lies behind a list, an enumeration, whether an object is there) takes step 2c's reader; what it reads stays as the program
 wrote it, to the byte. Legend-engine's JSON column tests go 33 to **44, none lost**; six of its emitted tests go from refused to the same
 answer; the stress services `SD_Flatten` and `SD_FlattenLegs` pass. Left, in order: one item of a list by its place, a fetch straight over
-the table's class, a value behind two joins. **For the user:** three tests of `BindingMappingIntegrationTest` and one worked answer move
-from a refusal to an answer; one of legend-engine's emitted tests now shows the difference below.
+the table's class, a value behind two joins. Three tests of `BindingMappingIntegrationTest` and one worked answer move from a refusal
+to an answer; one of legend-engine's emitted tests shows the difference below.
 
 **Found on the way, 2026-12-29, and fixed on the branch of step 2c:** a line that reads a value of the first of a list of its source's
 objects (`$src.orders->filter(o|…)->first().item`, the idiom of one of legend-engine's own tests) answered with every item that matched,
 and a fetch gave the source's object twice: over tables on `main`, over a JSON document since #727. It answers the first now, and what
 the reader cannot read of the first is refused (`worked-answers/first-of-a-list.txt`). Three reviews of #727 did not ask it; legend-engine's
-JSON column tests did, once their data loaded. **For the user:** three recorded refusals that now answer, and a difference from
-legend-engine (the rows of a filtered list with no match), both on the step's page.
+JSON column tests did, once their data loaded.
+
+**Ruled by the user, 2026-12-29** (the table under "What the user decides"): the tests' data is read (58 of the 156, none
+lost); a filtered list with no match keeps its row (register `json-column-list-row-with-no-match`); the answers of steps 2c and 2d
+and of the fix that moved from a refusal to an answer are accepted. The 15 `SJ_` stress services do not stop there, as this page said: their data (`semi::SurfaceData`, written by
+`scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare (`"{"ref":"TKT-1001",…}"`), which
+legend-engine's reader of a line reads by taking each quote as a switch (register S191, the amendment of 2026-11-11) and
+lite's reader refuses by name. `FOLLOW-UPS.md`.
 
 ### Step 3. A checked fetch says where each object came from
 
@@ -347,9 +369,11 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 
 **Open:**
 
-1. Whether #727's fix of its third review goes on the pull request for a fourth review (asked 2026-12-29). And step 8's design
-   page for `^Class`, brought the same day with its list: its signature, and its two questions (an object made of a class that no
-   set maps; legend-engine's wrong values).
+1. #727: cut the list of one, or keep it (asked 2026-12-29, and again the same day with what was found: "Start here"). And step
+   8's design page for `^Class`: its signature, and its second question (legend-engine's wrong values). Its first, an object made of
+   a class that no set maps, they answered by asking for the rule that is there to be used again ("don't we have a shortcut
+   /function /sugar in normalizer that we can reuse for copying whole objects when its just 1-1?"): the object as it was made, by
+   the rule for a source's object handed on to a class no set maps.
 2. Step 4's design page. 3. Step 5's design page, and its question about `@type`.
 4. Step 7: the one old answer that changes with `!=` (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`).
 5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
@@ -368,8 +392,12 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 | Dec 27 | Step 3's 15 answers over tables that gain a source | "Agreed on step 3" |
 | Dec 29 | The program's goals and the order of its steps | the top of this page, and "The order" |
 | Dec 29 | A dated class filled from one that keeps no dates: the object is there at every date, over tables too. Built with step 6; legend-engine's test `nonMilestonedSourceToMilestonedTargetProperty::testWithHardcodedDate`, which lite passes today, then fails, with a register row | "Pure answer is good for date one but remind me what it does and what engine does" |
+| Dec 29 | A line of a mapping in Pure that asks whether a column's document is there answers (step 2c) | "yes answering correctly is always good?" |
+| Dec 29 | A test's CSV: `\"` in a quoted cell is read as legend-engine's loader reads it (register S191, amended) | "okay" |
+| Dec 29 | A filtered list of a JSON column keeps the row with no match, where legend-engine's SQL drops it (register `json-column-list-row-with-no-match`) | "keep" |
+| Dec 29 | The answers of step 2d and of the first-of-a-list fix that moved from a refusal to an answer | "moving to correctly answered always good" |
 
-**A note on the last.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
+**A note on the date's.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
 only at the root and for every version; a property read at a date fails inside it, because the objects it makes carry no date. So the
 answer rests on the rule (what keeps no dates is the same at every date), on legend-engine's own answers from JSON and at the root, and
 on that test's own comment and its neighbour marked to be fixed. The user was told so the same day.

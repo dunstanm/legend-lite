@@ -910,21 +910,21 @@ semi-structured	meta::relational::tests::semistructured::flattening::relationFun
 semi-structured	meta::relational::tests::semistructured::flattening::testMultiArrayOlapWithNestedIfExists	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectAt	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsEmpty	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsNotEmpty	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectSize	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsEmpty	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectIsNotEmpty	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectSize	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterAtIndex	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirst	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstInIfElse	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstJoinStrings	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstWithEnumComparison	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirst	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstInIfElse	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstJoinStrings	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFirstWithEnumComparison	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStrings	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStringsPrefixSuffix	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterMap	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterOnly	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterSize	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStrings	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterJoinStringsPrefixSuffix	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterMap	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterOnly	same	wrong	a value differs
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterSize	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayFilterWithIsEmpty	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexing	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: IsolationWall: extend/project columns [First Name, Firm Name, Firm Address N Line N Line No] referen
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredComplexPropertyFlattening	same	same	
@@ -932,10 +932,10 @@ semi-structured	meta::relational::tests::semistructured::flattening::testSemiStr
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiFlatten	same	refused	unnamed: MappingResolutionException: property 'stc_flatten__model__AddressWithLines___lines' of nested naviga
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayConcatenate	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayGroupByAggJoin	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayInJoinWithFilter	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
-semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayWithReplace	same	refused	unnamed: Malformed: the test data's line N has 'l' between a quoted cell's closing quote and the next comma
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayConcatenate	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayGroupByAggJoin	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayInJoinWithFilter	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitiveArrayWithReplace	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: DataError: The system is trying to get an element at offset N where the collection is of size <compu
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFiltering	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredPrimitivePropertyFlattening	same	same	

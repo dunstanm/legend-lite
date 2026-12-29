@@ -933,6 +933,17 @@ legend-engine writes no check for these, so the database answers. Lite raises Pu
   else empty.
 - **Measured:** legend-engine 4.145.0, 2026-12-26 (F99 in `docs/UPSTREAM_FINDINGS.md`).
 
+### 78. A filtered list of a JSON column keeps the row with no match (ruled by the user, 2026-12-29; register `json-column-list-row-with-no-match`)
+- **You write** a list of a JSON column's document, filtered, as a column of a query:
+  `Person.all()->project([p|$p.firstName, p|$p.firm.addresses->filter(a|$a.name->startsWith('A'))->map(a|$a.name)], ['name', 'address'])`.
+- **legend-engine** answers a row for each address that matches, and leaves out a person with none.
+- **Lite** answers those rows, and one row with no value for a person with none, in every edition: as the `project`
+  written in Pure does, and as a list read through a join does over tables.
+- **What to do:** to leave those people out, say so:
+  `->filter(p|$p.firm.addresses->exists(a|$a.name->startsWith('A')))`.
+- **Measured:** three of legend-engine's own tests, named in the row. Its test of the first of such a list
+  (`->filter(…)->first()`) keeps every person.
+
 ## Gaps lite has today (not differences by design)
 
 - **H2 functions lite does not write yet** are refused by name, never answered wrongly: `greatest`, `least`, `mode`,

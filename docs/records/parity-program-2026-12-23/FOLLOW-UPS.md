@@ -231,8 +231,21 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   comparison of the text loses it. The edge's to write, with the line above on `null`.
 - A value of a document behind two joins (`boss.boss.doc.first`, three of legend-engine's tests) is refused by the reader of tables,
   as a navigation of several steps to an embedded object; behind one join it is read (step 2d's page).
-- A test's CSV whose quoted cell writes a quote as `\"` is refused by name; legend-engine's loader reads it
-  (`model-to-model/step-2d/PLAN.md`). The user's to rule: 17 of legend-engine's JSON column tests and the 15 `SJ_` stress services stop there.
+- A test's CSV: `\"` and `\\` in a quoted cell are read (the user, 2026-12-29: "okay"; register S191). A backslash
+  before any other character, and one in a cell that is not quoted, is a character; legend-engine's loader gives the text to a
+  CSV format with the backslash as its escape, and what that makes of those is not matched.
+- The 15 `SJ_` stress services (a JSON column in a table's own mapping) stop at their data, and not at a backslash: `semi::SurfaceData`
+  (`99-semi-services.pure`, written by `scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare. Legend-engine
+  reads it, taking each quote as a switch (register S191, amended 2026-11-11); lite refuses it by name. To run them on lite the
+  corpus writes the document's quotes in a form both read, once legend-engine's reader of a service's test data is read from the
+  pinned sources; its answers are then asked of legend-engine again.
+- **A document that does not fit its class's shape** (found 2026-12-29, on the user's questions about a list of one; the facts are
+  in `MODEL-TO-MODEL-PLAN.md`, "Start here"). A list where the class has one object (`"firm": [{…}]`, of one or of two) reads as
+  no object, with no error: by a table's column on the session branch (measured) and on `main` (measured for #727). One value
+  where the class has a list (`"tags": "x"`, `"orders": {…}`) reads as a list of one, as legend-engine's reader has it. "Is the
+  document there" counts a column that holds no object (a number, a list) as not there, by how it is written; not measured.
+  Recommended to the user: reject once a document, by the database's strict conversion to a typed value, as the first piece of
+  typed values. Theirs to rule.
 - Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
   "UnfoldableRef"); and, of the objects a query's step leads to (`Firm.all().staff->graphFetch(…)`), a list that its line puts
   through a function of two values (`concat(@PT | T.TAG, '!')`). A list read through one join is answered there.

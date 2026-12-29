@@ -124,5 +124,9 @@ The one left of the 19 is a list written out, which is not in it.
    It is what the line says, and it is the rule lite and legend-engine already have for a source's own object handed
    on to a class with no set. The other choice: refuse it as Pure does, so that every such class needs a set that
    copies each property. A register row either way.
+   **The user, 2026-12-29:** "don't we have a shortcut /function /sugar in normalizer that we can reuse for copying whole
+   objects when its just 1-1? That's what you mean by made object with no set map right?" Yes: the rule that is there
+   for a source's object handed on to a class no set maps (the signed model to model design: "written as the source's
+   object") is the one used, and nothing is added. Read as their answer to this question; the page is not signed yet.
 2. **Legend-engine's wrong values** (the first row of the table above): lite gives Pure's, in every edition, with a
    register row. Recommended: legend-engine's are a fault of its own, which the ruling of 2026-12-24 does not keep.

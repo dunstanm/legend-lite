@@ -29,7 +29,8 @@ matrix (345 of 359), nested JSON (232 of 242) and the copied services (5,640 of 
 move. The step's own questions, `worked-answers/table-column.txt`: 29, of which 26 answer (3 before) and 4 are refused by name. H2 writes
 no list of a document yet (18 floor lines).
 
-**Tests whose answers move, for the user** (each from a refusal to an answer): `BindingMappingIntegrationTest`'s
+**Tests whose answers move** (each from a refusal to an answer; accepted by the user, 2026-12-29: "moving to correctly answered
+always good"): `BindingMappingIntegrationTest`'s
 `refusesWhetherItIsThere` (now `asksWhetherItIsThere`: `$d.body.dates->isEmpty()`, in a column and in a filter, and
 `$d.body->isEmpty()`; behind another class's objects and in a fetch it is still refused), `refusesWhatItDoesNotRead` (now
 `readsWhatItsOwnObjectLeavesOut` and `readsItsLists`: an enumeration, a class inside itself, a list of values and of objects; a format but
@@ -45,7 +46,6 @@ answer `ways/row_o`.
 2. **A fetch straight over the table's class** (`own/fetch`, `ways/row_g`), and "is it there" behind another class's objects.
 3. **A value behind two joins** (`boss.boss.doc.first`, three of legend-engine's tests): the old reader's own gap, a navigation of several
    steps to an embedded object; one join is read.
-4. The tests' data (below), which is the user's to rule.
 
 ## The trial: a query's own read takes the reader that a mapping's line takes
 
@@ -79,13 +79,22 @@ What the trial left for the design, each settled above but the last three:
   address" out of a list, and seven of legend-engine's tests ask it. A document's list has an order, which rows of a table have not, so the
   first is the first. A value of the first is answered since 2026-12-29 (below); `at(n)`, and what else is read of the first, is refused.
 
-## The tests' data: a quoted cell whose quotes are written `\"`
+## The tests' data: a quoted cell whose quotes are written `\"` (read since 2026-12-29)
 
-Seventeen of the tests, and the 15 stress services `SJ_`, stop before any query runs, at their CSV: a JSON cell is written
+**Ruled and built, 2026-12-29.** The user: "okay". `CsvSeed` reads a backslash before a quote or a backslash, in a quoted cell,
+as that character (register S191, amended). Legend-engine's JSON column tests: **58 of 156, none lost**. Three tests that ran
+for the first time do not pass: two show the difference below (a filtered list with no match), and
+`testSemiStructuredArrayFilterFirst` has lite's rows and expects the text `null` where lite's text is empty, which is the edge's
+to write (`FOLLOW-UPS.md`). The 15 `SJ_` stress services do not stop there, as this page said: their data (`semi::SurfaceData`, written by
+`scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare (`"{"ref":"TKT-1001",…}"`), which
+legend-engine's reader of a line reads by taking each quote as a switch (register S191, the amendment of 2026-11-11) and
+lite's reader refuses by name. `FOLLOW-UPS.md`. What was written before the ruling:
+
+Seventeen of the tests stop before any query runs, at their CSV: a JSON cell is written
 `"{\"legalName\": \"Firm X\"}"`. Legend-engine's loader of these tests reads it: `setUpDataSQLsV2` (`toDDL.pure:198`) calls `parseCSV`,
 which is `CSVFormat.RFC4180.withEscape('\\')` (`CsvParseHelper.java:29`, read from the pinned source). Lite's reader (`CsvSeed.records`,
 register S191, the ruling of 2026-11-10: "faithful to the real data") reads a quote inside a quoted cell where it is written twice, and
-refuses anything else by name. `csv-trial.patch` (two edits in `CsvSeed`) reads `\"` and `\\` inside a quoted cell: with it and the trial
+refused anything else by name. A trial (two edits in `CsvSeed`) read `\"` and `\\` inside a quoted cell: with it and the trial
 above, on the code that has the fix below, **61 of the 156** are right, none lost. A change to the reader amends a row the user ruled, so it is theirs to rule.
 
 ## What the tests found once their data loaded
@@ -109,7 +118,8 @@ above, on the code that has the fix below, **61 of the 156** are right, none los
   gives no value has a null (`tds.pure:337`, `if ($res->size() == 0,|^TDSNull(),|$res)`, read from the pinned source). Since the first
   piece is built, lite answers it, so one of legend-engine's emitted tests reads "another number of rows" in `emit-rows.tsv`
   (`relational-semistructured-array-operations`, `mapSuite / applyMap`: it expects Alice's two rows, lite gives Bob's too, with no
-  value). No register row yet: it is the user's to rule.
+  value). **Ruled, the user, 2026-12-29: "keep"** (register `json-column-list-row-with-no-match`, difference 78): the row stays,
+  in every edition. Legend-engine's own test of the first of such a list (`testSemiStructuredArrayFilterFirst`) keeps every row.
 
 ## What stops the other 95, with the trial and the data
 
