@@ -12,6 +12,7 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.AccessPointReads;
 import com.legend.compiler.spec.AccessPointReads.Deployed;
 import com.legend.compiler.spec.DatedReads;
+import com.legend.compiler.spec.OrderView;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.database.Databases;
@@ -21,7 +22,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.Operand;
 import com.legend.lowering.EqSame;
-import com.legend.lowering.Sorts;
+import com.legend.lowering.KeptOrder;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.DataProductDefinition;
 import com.legend.model.DeploymentDefinition;
@@ -132,7 +133,7 @@ public final class AccessPointPlanner {
         DeployedViews.Made made = made(path, text);
         return new Deployed(made.schema(), made.name(), java.util.Objects.requireNonNull(dialect.deployedViews())
                 .asksItsReader(body(text)), DatedReads.asKnownNow(onHistory, PlanMaker.inlined(its)),
-                made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(body(text)));
+                made.parameters() == null ? List.of() : made.parameters(), columns, order(its, body(text)).shown());
     }
 
     private static ExecutionPlan planned(ModelContext ctx, String deployment) {
@@ -283,6 +284,12 @@ public final class AccessPointPlanner {
                 : new DeployedViews.Made(path, ((SqlDdl.CreateView) text).schema(), ((SqlDdl.CreateView) text).name(), null);
     }
 
+    /** The order of the rows that {@code read} asks for, of {@code body}, the statement it is deployed as. */
+    private static KeptOrder order(TypedQuery read, SqlQuery body) {
+        List<TypedSpec> function = PlanMaker.inlined(read);
+        return KeptOrder.of(body, OrderView.of(function.getLast(), function) == OrderView.SORTED);
+    }
+
     private static TypedQuery read(ModelContext ctx, String product, Protocol.PLakehouseAccessPoint point) {
         return Compiler.queryResolved(ctx, DataProductAccessor.withItsOwnParameters(product, point.id(), point.func()
                 .parameters()));
@@ -300,6 +307,15 @@ public final class AccessPointPlanner {
             throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS,
                     "the access point " + path + " is not read by one statement on "
                     + names.database + ", so it is not deployed as a view so far");
+        }
+        DeployedViews views = dialect.deployedViews();
+        KeptOrder order = order(read, body);
+        if (views != null && views.ownersRights() && order.hidden() != null) {
+            throw new NotImplementedException(LakehouseFeature.VIEWS_AND_FUNCTIONS, "the access point " + path
+                    + " is not deployed on " + names.database + ": it is sorted by " + order.hidden() + (order.lost()
+                    ? " before its rows are made distinct or grouped" : ", which it does not show") + ", and a view keeps no"
+                    + " order, so nobody could ask for its rows in that one. " + (order.lost() ? "Sort it after that by what it"
+                    + " shows" : "Show it, sort after the select by what it shows") + ", or take the sort away");
         }
         List<OutputCol> outputs = body.outputs();
         if (outputs.size() != rows.columns().size()) {

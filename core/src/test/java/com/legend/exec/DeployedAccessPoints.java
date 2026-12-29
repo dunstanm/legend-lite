@@ -938,23 +938,52 @@ abstract class DeployedAccessPoints {
     @Test
     void aSortedAccessPointIsReadInItsOrder() throws Exception {
         String sorted = FILL + "->select(~[ID, DESK, QTY])->sort([~QTY->descending(), ~ID->ascending()])";
+        String first = FILL + "->sort([~QTY->descending(), ~ID->ascending()])->limit(4)";
         Project p = new Project(database(), "ranked: LH(|" + sorted + "), since: LH({least: Integer[1]|" + sorted
-                + "->filter(x|$x.ID >= $least)}), hidden: LH(|" + sorted + "->select(~[ID]))");
+                + "->filter(x|$x.ID >= $least)}), best: LH(|" + first + "->select(~[ID, DESK, QTY])), swapped: LH(|" + first
+                + "->project(~[QTY: x|$x.ID, DESK: x|$x.DESK, OF: x|$x.QTY])), one: LH(|" + first + "->limit(1)->select(~[ID])), listed:"
+                + " LH(|" + first + "->select(~[ID])->sort(~ID->ascending()))");
         p.load("Fills", "FILL", FILLS);
         p.deploy();
         List<String> ranked = p.query("|" + sorted.formatted(p.database.own()));
-        for (String each : List.of("|#P{" + p.point("ranked") + "}#", "|#P{" + p.point("ranked") + "}#->filter(x|$x.ID > 0)",
-                "|#P{" + p.point("since") + "(1)}#")) {
-            assertEquals(ranked, p.query(each), each);
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        asked.put("ranked}#", ranked);
+        asked.put("ranked}#->filter(x|$x.ID > 0)", ranked);
+        asked.put("since(1)}#", ranked);
+        asked.put("ranked}#->limit(3)", ranked.subList(0, 3));
+        asked.put("best}#", ranked.subList(0, 4));
+        asked.put("best}#->slice(1, 3)", ranked.subList(1, 3));
+        asked.put("swapped}#", ranked.subList(0, 4));
+        asked.put("listed}#->limit(2)", inOrder(ranked.subList(0, 4).stream().map(r -> r.replaceAll(",.*", "")).toList()).subList(0, 2));
+        for (Map.Entry<String, List<String>> of : asked.entrySet()) {
+            String each = "|#P{" + p.database.own() + "::Desk." + of.getKey();
+            assertEquals(of.getValue(), p.query(each), each);
             if (readsWhatIsDeployed()) {
                 String sent = ((ExecutionPlan.TdsResult) Compiler.query(p.ctx, each).plan(p.deployment()).plan().root()).sql()
                         .statement();
                 assertTrue(sent.contains("ORDER BY"), sent);
             }
         }
-        assertEquals(ranked.subList(0, 3), p.query("|#P{" + p.point("ranked") + "}#->limit(3)"));
-        assertEquals(inOrder(ranked.stream().map(r -> r.replaceAll(",.*", "")).toList()), inOrder(p.query("|#P{"
-                + p.point("hidden") + "}#")));
+        assertEquals(List.of(ranked.getFirst().replaceAll(",.*", "")), p.query("|#P{" + p.point("one") + "}#"));
+    }
+
+    /** A view and a function keep no order, so an access point that is sorted by what it does not show is not deployed where
+     *  its readers read those, nor is anything of its deployment; elsewhere it is, and is read in its order. */
+    @Test
+    void anAccessPointSortedByWhatItDoesNotShowIsNotDeployed() throws Exception {
+        Project p = new Project(database(), "all: LH(|" + FILL + "), hidden: LH(|" + FILL + "->sort(~QTY->descending())->select(~[ID]))");
+        String asked = "|#P{" + p.database.own() + "::Desk.hidden}#";
+        if (readsWhatIsDeployed()) {
+            for (org.junit.jupiter.api.function.Executable refused : List.<org.junit.jupiter.api.function.Executable>of(p::deploy, () -> p.query(asked))) {
+                String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, refused).getMessage());
+                assertTrue(said.startsWith("the access point " + p.database.own() + "::Desk.hidden is not deployed on ") && said.contains(
+                        ": it is sorted by QTY, which it does not show"), said);
+            }
+            return;
+        }
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(p.query("|" + (FILL + "->sort(~QTY->descending())->select(~[ID])").formatted(p.database.own())), p.query(asked));
     }
 
     /** An access point, its parameters and its columns named by words that a database keeps for its own use. */
@@ -1601,8 +1630,9 @@ abstract class DeployedAccessPoints {
                 + "->extend(~[NAME: x|$x.SECTOR])->select(~[NAME]))", "NAME"));
         out.put("pivoted", shape(FILL + "->select(~[DESK, SYMBOL, QTY])->pivot(~SYMBOL, ['IBM', 'AAPL'], ~Q: x|$x.QTY : y|$y->sum())",
                 "DESK", "'IBM__|__Q'", "'AAPL__|__Q'"));
-        out.put("page", shape(FILL + "->sort([descending(~QTY), ascending(~ID)])->slice(1, 4)", "ID"));
-        out.put("but_first", shape(FILL + "->sort([ascending(~DAY), ascending(~ID)])->drop(6)", "ID"));
+        // rows cut in an order, which none of them keeps after
+        out.put("page", shape(FILL + "->sort([descending(~QTY), ascending(~ID)])->slice(1, 4)->groupBy(~[ID], ~[N: x|$x.QTY : y|$y->count()])", "ID"));
+        out.put("but_first", shape(FILL + "->sort([ascending(~DAY), ascending(~ID)])->drop(6)->groupBy(~[ID], ~[N: x|$x.QTY : y|$y->count()])", "ID"));
         // halves, numbers below zero, and texts read as numbers
         out.put("numbers", shape(FILL + "->filter(x|$x.LOT->isNotEmpty() && $x.PX->isNotEmpty())->extend(~[R1: x|round($x.PX->toOne(), 1),"
                 + " R0: x|round($x.PX->toOne()), FLOATED: x|round($x.PX->toOne()->toFloat(), 1), LOT_N: x|parseInteger($x.LOT->toOne()),"

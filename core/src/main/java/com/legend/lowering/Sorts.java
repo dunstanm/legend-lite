@@ -67,28 +67,6 @@ public final class Sorts {
         return true;
     }
 
-    /** The order that {@code text}'s rows come in, by its own columns, for a read of what a database keeps of it: a view and
-     *  a function order nothing outside them. None where it asks for none, or for one by a value it does not show. */
-    public static List<TypedSort.TypedSortKey> shown(com.legend.sql.SqlQuery text) {
-        if (text instanceof com.legend.sql.SqlWith with) {
-            return shown(with.body());
-        }
-        if (!(text instanceof SqlSelect select)) {
-            return List.of();
-        }
-        List<TypedSort.TypedSortKey> keys = new ArrayList<>();
-        for (SqlSelect.SortKey k : select.orderBy()) {
-            String name = shownName(select, k);
-            if (name == null || select.outputs().stream().noneMatch(o -> o.name().equals(name))) {
-                return List.of();
-            }
-            keys.add(new TypedSort.TypedSortKey(name, k.ascending(), k.nullOrder() == null ? null
-                    : k.nullOrder() == SqlSelect.SortKey.NullOrder.NULLS_FIRST ? com.legend.compiler.spec.typed.TypedSortInfo
-                            .NullOrder.FIRST : com.legend.compiler.spec.typed.TypedSortInfo.NullOrder.LAST));
-        }
-        return keys;
-    }
-
     /** {@code src} isolated, its ORDER BY carried onto the select over it
      * when {@link #keepsOrder} (every key, or none: a part of an order is
      * another order, the review's finding: carrying the keys it could,

@@ -11,6 +11,7 @@ import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -64,9 +65,14 @@ class AccessPointPlannerTest {
 
                 ###Pure
                 Enum t::Side { BUY, SELL }
+                Class t::Trade { id: Integer[1]; venue: String[0..1]; qty: Float[0..1]; }
+
+                ###Mapping
+                Mapping t::OfTrades ( *t::Trade: Relational { ~mainTable [t::Own]TRADE id: [t::Own]TRADE.ID, venue: [t::Own]TRADE.VENUE, qty: [t::Own]TRADE.QTY } )
 
                 ###Relational
                 Database t::DB ( )
+                Database t::Own ( include Ingest t::Trades )
 
                 ###Connection
                 RelationalDatabaseConnection t::History { store: t::DB; %s }
@@ -530,6 +536,86 @@ class AccessPointPlannerTest {
         assertEquals(List.of(List.of("2143")), codes.apply(ACCOUNT, "p(1)"));
         assertEquals(List.of(List.of("42P01"), List.of("42501")), codes.apply(SERVER, "all"));
         assertEquals(List.of(List.of("42883", "3F000"), List.of("42501")), codes.apply(SERVER, "p(1)"));
+    }
+
+    /** A view keeps no order, so what is sorted by a value that it does not show, or that is not carried to its column as it
+     *  is, can neither be deployed nor read on a database whose readers read the view: nobody could ask for its rows in that
+     *  order. Where the tables behind it are read, it is. */
+    @Test
+    void anAccessPointSortedByWhatItDoesNotShowIsRefused() {
+        String hidden = ", which it does not show, and a view keeps no order, so nobody could ask for its rows in that one."
+                + " Show it, sort after the select by what it shows, or take the sort away";
+        String lost = " before its rows are made distinct or grouped, and a view keeps no order, so nobody could ask for its rows"
+                + " in that one. Sort it after that by what it shows, or take the sort away";
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(BY_QTY + "->select(~[ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(3)->select(~[ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(9)->sort(~ID->ascending())->select(~[ID, VENUE])", "QTY" + hidden);
+        refused.put("->sort([~VENUE->ascending(), ~QTY->descending()])->select(~[ID, VENUE])", "QTY" + hidden);
+        refused.put(BY_QTY + "->project(~[QTY: t|$t.ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(3)->project(~[QTY: t|$t.QTY->toOne() + 1])", "QTY" + hidden);
+        refused.put("->extend(~[K: t|$t.VENUE->toOne()->toLower()])->sort(~K->ascending())->select(~[VENUE])", "K" + hidden);
+        refused.put("->groupBy(~[VENUE], ~[N: t|$t.ID : y|$y->count()])->sort(~N->descending())->select(~[VENUE])", "N" + hidden);
+        refused.put(BY_QTY + "->limit(3)->select(~[ID, QTY])->distinct()", "QTY" + lost);
+        refused.put(BY_QTY + "->select(~[VENUE])->distinct()", "QTY" + lost);
+        refused.put("let first = #I{t::Trades.TRADE}#->latest()" + BY_QTY + "->limit(5)->select(~[ID]); $first->filter(t|$first->filter(y|"
+                + "$y.ID > $t.ID)->size() > 1);", "QTY" + hidden);
+        refused.put("t::Trade.all()->sortBy(t|$t.venue->toOne()->toLower())->project(~[ID: t|$t.id])->withMapping(t::OfTrades)",
+                "a value made of VENUE" + hidden);
+        refused.forEach((point, words) -> {
+            for (String history : List.of(SERVER, ACCOUNT)) {
+                ModelContext ctx = model(history, sorted(point));
+                String said = "the access point t::Desk.p is not deployed on " + (history.equals(SERVER) ? "Postgres" : "Snowflake")
+                        + ": it is sorted by " + words;
+                assertEquals(said, assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(ctx, "t::On"), point)
+                        .getMessage());
+                assertEquals(said, assertThrows(NotImplementedException.class, () -> Compiler.query(ctx, "|#P{t::Desk.p}#")
+                        .plan("t::On"), point).getMessage());
+            }
+            ModelContext onAFile = model(FILE, sorted(point));
+            AccessPointPlanner.deploy(onAFile, "t::On");
+            says(Compiler.query(onAFile, "|#P{t::Desk.p}#").plan("t::On").sql(), "TRADE");
+        });
+    }
+
+    /** The order of an access point is asked for again by the column that shows it, whatever name that has and however far
+     *  the sort is from it. */
+    @Test
+    void theOrderOfAnAccessPointIsAskedByTheColumnThatShowsIt() {
+        Map<String, String> asked = new java.util.LinkedHashMap<>();
+        asked.put(BY_QTY, "QTY DESC");
+        asked.put(BY_QTY + "->limit(5)->select(~[ID, QTY])", "QTY DESC");
+        asked.put(BY_QTY + "->drop(2)->filter(t|$t.ID > 1)->limit(3)", "QTY DESC");
+        asked.put(BY_QTY + "->rename(~QTY, ~Q)", "Q DESC");
+        asked.put(BY_QTY + "->limit(5)->rename(~QTY, ~Q)->rename(~ID, ~QTY)", "Q DESC");
+        asked.put(BY_QTY + "->project(~[QTY: t|$t.ID, Q: t|$t.QTY])", "Q DESC");
+        asked.put(BY_QTY + "->limit(9)->select(~[ID, VENUE])->sort(~ID->ascending())", "ID");
+        asked.put("->sort([~VENUE->ascending(), ~QTY->descending()])->limit(5)->select(~[QTY, VENUE])", "VENUE, QTY DESC");
+        asked.put("->extend(over(~VENUE, ~QTY->descending()), ~[R: {p,w,r|$p->rowNumber($r)}])->sort(~R->ascending())->limit(5)"
+                + "->select(~[ID, R])", "R");
+        asked.put("t::Trade.all()->sortByReversed(t|$t.qty)->limit(5)->project(~[ID: t|$t.id, Q: t|$t.qty])->withMapping(t::OfTrades)",
+                "Q DESC");
+        asked.put("->select(~[VENUE, QTY, ID])->pivot(~VENUE, ['A'], ~Q: t|$t.QTY : y|$y->sum())->sort(~'A__|__Q'->ascending())->limit(5)"
+                + "->select(~[ID, 'A__|__Q'])", "A__|__Q");
+        // one row is in every order
+        asked.put(BY_QTY + "->limit(1)->select(~[ID])", "");
+        asked.put(BY_QTY + "->groupBy(~[VENUE], ~[N: t|$t.ID : y|$y->count()])", "");
+        asked.forEach((point, order) -> {
+            for (String history : List.of(SERVER, ACCOUNT)) {
+                ModelContext ctx = model(history, sorted(point));
+                AccessPointPlanner.deploy(ctx, "t::On");
+                String sql = Compiler.query(ctx, "|#P{t::Desk.p}#").plan("t::On").sql();
+                assertEquals(order, sql.contains("ORDER BY") ? sql.replaceAll("(?s).*ORDER BY", "").replaceAll("\"?\\w+\"?\\.", "")
+                        .replaceAll("\"| NULLS (FIRST|LAST)", "").toUpperCase(java.util.Locale.ROOT).strip() : "", point + ": " + sql);
+            }
+        });
+    }
+
+    private static final String BY_QTY = "->sort(~QTY->descending())";
+
+    /** The access point p of the rows {@code of} makes, of the trades where it names no others. */
+    private static String sorted(String of) {
+        return "p: LH({|" + (of.startsWith("->") ? "#I{t::Trades.TRADE}#->latest()" : "") + of + "})";
     }
 
     @Test

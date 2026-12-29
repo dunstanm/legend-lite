@@ -32,6 +32,16 @@ So whoever uses a product in DataCube or Python must be given the raw tables too
   deploy; before one, they run its function as a query, with rights of their own on the tables.
 - **Slower on Postgres for a product with parameters** where the query filters its answer: the filter is applied to all of
   the function's rows (40 ms against 0.04 ms, of 100,000 rows, as measured for the page this amends). A view has no such cost.
+- **An access point that cannot be saved as a view or a function cannot be read there at all.** Before, whoever had its tables
+  could.
+- **An access point sorted by a column that it does not show can no longer be deployed or read** on those two databases: a view
+  keeps no order. The refusal names the column. Its owner shows it, sorts after the select, or takes the sort away.
+- **These answers move**, where the tables answered before:
+  - A class with a date, read from a product, is answered for `%latest` alone. A past date, a range, a business date and every
+    version are refused: no date can be asked inside a view.
+  - An error raised inside a product keeps its words and loses its kind (`DIVIDE_BY_ZERO`).
+  - A Decimal from a function that takes one is longer: 18 digits after the point on Snowflake (`5000000000.000000000000000000`),
+    and on Postgres what the calculation gives. The value is the same.
 
 ## Proof
 
