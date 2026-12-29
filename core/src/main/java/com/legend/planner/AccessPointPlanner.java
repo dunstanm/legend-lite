@@ -9,11 +9,10 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.AccessPointReads;
+import com.legend.compiler.spec.AccessPointReads.Deployed;
 import com.legend.compiler.spec.DatedReads;
-import com.legend.compiler.spec.UserCallInliner;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
-import com.legend.compiler.spec.typed.TypedDeployedRead;
-import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.database.Databases;
 import com.legend.error.ErrorKind;
@@ -102,14 +101,7 @@ public final class AccessPointPlanner {
             deployed = deployed(ctx, deployment, dialect, read);
             known.put(deployment + " " + path, deployed);
         }
-        TypedSpec its = new TypedDeployedRead(path, deployment, deployed.schema(), deployed.name(), deployed.asksItsReader(),
-                deployed.asKnownNow(), deployed.taken(), read.values(), deployed.columns(), read.info());
-        return deployed.order().isEmpty() ? its : new TypedSort(its, deployed.order(), read.info());
-    }
-
-    /** What a deploy makes for an access point, as a read of it needs it said. */
-    private record Deployed(String schema, String name, boolean asksItsReader, boolean asKnownNow, List<SqlType> taken, List<OutputCol> columns,
-            List<TypedSort.TypedSortKey> order) {
+        return AccessPointReads.asDeployed(read, deployment, deployed);
     }
 
     /** What each access point read so far is deployed as, by its deployment and its path. */
@@ -139,9 +131,8 @@ public final class AccessPointPlanner {
         }
         DeployedViews.Made made = made(path, text);
         return new Deployed(made.schema(), made.name(), java.util.Objects.requireNonNull(dialect.deployedViews())
-                .asksItsReader(body(text)), DatedReads.asKnownNow(onHistory, new UserCallInliner(its.specs(), null, each -> null).inlineBody(
-                        its.body())), made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(
-                        body(text)));
+                .asksItsReader(body(text)), DatedReads.asKnownNow(onHistory, PlanMaker.inlined(its)),
+                made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(body(text)));
     }
 
     private static ExecutionPlan planned(ModelContext ctx, String deployment) {

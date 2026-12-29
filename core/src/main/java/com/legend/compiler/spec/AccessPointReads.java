@@ -7,13 +7,17 @@ import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
+import com.legend.compiler.spec.typed.TypedDeployedRead;
 import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.error.TypeInferenceException;
 import com.legend.model.DataProductDefinition;
 import com.legend.protocol.Protocol;
 import com.legend.protocol.spec.DataProductAccessor;
 import com.legend.protocol.spec.Variable;
+import com.legend.sql.OutputCol;
+import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -37,7 +41,27 @@ public final class AccessPointReads {
         @com.legend.base.Nullable TypedSpec served(TypedAccessPointRead read);
     }
 
+    /**
+     * What a deployment makes for an access point, as a read of it needs it said: its names there, what its text asks and
+     * shows, and the order its rows are asked for in again.
+     *
+     * @param asksItsReader {@link TypedDeployedRead#asksItsReader}
+     * @param asKnownNow    {@link TypedDeployedRead#asKnownNow}
+     * @param taken         {@link TypedDeployedRead#taken}
+     * @param order         the columns it shows that its function sorts by; none where it sorts by none of them
+     */
+    public record Deployed(String schema, String name, boolean asksItsReader, boolean asKnownNow, List<SqlType> taken,
+            List<OutputCol> columns, List<TypedSort.TypedSortKey> order) {
+    }
+
     private AccessPointReads() {
+    }
+
+    /** {@code read} answered by what {@code deployment} makes for its access point. */
+    public static TypedSpec asDeployed(TypedAccessPointRead read, String deployment, Deployed made) {
+        TypedSpec its = new TypedDeployedRead(read.product() + "." + read.accessPoint(), deployment, made.schema(), made.name(),
+                made.asksItsReader(), made.asKnownNow(), made.taken(), read.values(), made.columns(), read.info());
+        return made.order().isEmpty() ? its : new TypedSort(its, made.order(), read.info());
     }
 
     /** The access point's name as a refusal says it: {@code product.accessPoint}. */
