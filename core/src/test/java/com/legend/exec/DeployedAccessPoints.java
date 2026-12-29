@@ -80,9 +80,14 @@ abstract class DeployedAccessPoints {
         return Map.of();
     }
 
-    /** {@code query} answered on the deployment, as a server answers it. */
-    void answer(Project p, String query, Output output) throws IOException {
-        Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), p.deployment(), output);
+    /** {@code query} answered on the {@code deployment}, as a server answers it. */
+    void answer(Project p, String deployment, String query, Output output) throws IOException {
+        Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), deployment, output);
+    }
+
+    /** Whether lite reads a deployed product here as it is deployed, and not on its tables. */
+    boolean readsWhatIsDeployed() {
+        return true;
     }
 
     /** A session on {@code p}'s database, to change it by hand. */
@@ -209,6 +214,31 @@ abstract class DeployedAccessPoints {
             2,XNYS,3.5,2026-12-23,2.25,2026-12-23 11:30:00,false
             3,,4.5,2026-12-20,3,2026-12-20 09:00:00,true
             """;
+
+    /** What a person asks of {@link #FIRST}'s data product through lite, and each answer over {@link #TRADES}: each kind of
+     *  access point as it is, and with whatever a query does round one. */
+    static Map<String, List<String>> ofTheProduct(String own) {
+        String trades = "#P{%1$s::Desk.trades}#";
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        asked.put("|" + trades + "->select(~[ID, VENUE, QTY, DAY, PX, OK, DAYTEXT])->sort(ascending(~ID))", List.of(
+                "1,XLON,2.5,2026-12-24,1.5000,true,2026-12-24", "2,XNYS,3.5,2026-12-23,2.2500,false,2026-12-23",
+                "3,,4.5,2026-12-20,3.0000,true,2026-12-20"));
+        asked.put("|" + trades + "->filter(t|($t.QTY > 3) && ($t.DAY >= %%2026-12-21))->select(~[ID])", List.of("2"));
+        asked.put("|" + trades + "->groupBy(~[OK], ~[N: t|$t.ID : y|$y->count(), TOTAL: t|$t.QTY : y|$y->sum()])"
+                + "->sort(ascending(~OK))", List.of("false,1,3.5", "true,2,7.0"));
+        asked.put("|" + trades + "->size()", List.of("3"));
+        asked.put("|#P{%1$s::Desk.at('XLON', %%2026-01-01)}#", List.of("1,XLON,2026-12-24"));
+        asked.put("|#P{%1$s::Desk.at([], %%2026-01-01)}#->select(~[ID])", List.of("3"));
+        asked.put("|#P{%1$s::Desk.at('XNYS', %%2026-01-01)}#->filter(t|$t.DAY > %%2026-12-01)->groupBy(~[VENUE], ~[N: t|$t.ID :"
+                + " y|$y->count()])", List.of("XNYS,1"));
+        asked.put("|#P{%1$s::Desk.every(1, 3.0, true, %%2026-12-20T09:00:00)}#", List.of("3,3.0"));
+        asked.put("|" + trades + "->select(~[ID, QTY])->join(#P{%1$s::Desk.at('XLON', %%2026-01-01)}#->select(~[ID, DAY])"
+                + "->rename(~ID, ~ITS), JoinKind.INNER, {a, b|$a.ID == $b.ITS})->select(~[ID, QTY, DAY])",
+                List.of("1,2.5,2026-12-24"));
+        Map<String, List<String>> its = new java.util.LinkedHashMap<>();
+        asked.forEach((query, rows) -> its.put(query.formatted(own), rows));
+        return its;
+    }
 
     /** A model whose data product has {@code points}, deployed on {@code database}, and what a deploy of it does. */
     final class Project {
@@ -360,10 +390,25 @@ abstract class DeployedAccessPoints {
             return out.toString().lines().skip(1).map(l -> l.toLowerCase(Locale.ROOT)).toList();
         }
 
-        /** {@code query}'s rows, as lite answers it on the deployment. */
+        /** {@code query}'s rows, as lite answers it on the deployment: of a product, what the product's own query answers on
+         *  the same tables, which a deployment that does not deploy it reads. */
         List<String> query(String query) throws IOException {
+            List<String> rows = query(deployment(), query);
+            if (query.contains("#P{") && readsWhatIsDeployed()) {
+                assertEquals(numbers(query(database.own() + "::Tables", query)), numbers(rows), query);
+            }
+            return rows;
+        }
+
+        /** {@code rows} in one order, no number with its last noughts: how many digits a Decimal is worked out to is the
+         *  database's, and is another where a digit's place is a function's argument and where it is written. */
+        private static List<String> numbers(List<String> rows) {
+            return inOrder(rows.stream().map(r -> r.replaceAll("(\\.\\d*?)0+(?=,|$)", "$1").replaceAll("\\.(?=,|$)", "")).toList());
+        }
+
+        private List<String> query(String deployment, String query) throws IOException {
             StringWriter out = new StringWriter();
-            answer(this, query, new Output.Csv(out));
+            answer(this, deployment, query, new Output.Csv(out));
             return out.toString().lines().skip(1).toList();
         }
 

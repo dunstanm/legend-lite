@@ -77,7 +77,7 @@ final class SnowflakeLoneStatements {
                     "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
                     "ADD_INTERVAL by SECOND", "ADD_INTERVAL by MILLISECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
                     "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
+            Set.of("a Table", "a Deployed", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
                     "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
                     "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
                     "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
@@ -126,6 +126,9 @@ final class SnowflakeLoneStatements {
                         out.add("a table that a function makes");
                     }
                     inCapitals(dialect.tableName(t.name(), t.quoting()));
+                }
+                if (s instanceof SqlSource.Deployed d) {
+                    inCapitals(dialect.keptName(d.schema(), d.name()));
                 }
                 if (s instanceof SqlSource.Values v) {
                     out.add("a table written in it");
