@@ -11,6 +11,7 @@ import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
@@ -452,8 +453,10 @@ class AccessPointPlannerTest {
         ModelContext ctx = model(SERVER, POINTS, LIVE + " history: t::History keep [ appended: all, milestoned: versions ];");
         says(Compiler.query(ctx, "|#P{t::Desk.trades}#").plan("t::On").sql(), "current_date AS TODAY", "FROM TRADE AS t0");
         List<String> sent = statements(AccessPointPlanner.deploy(ctx, "t::On"));
-        assertEquals("Create Schema if not exists t__desk;", sent.getFirst());
-        says(sent.get(2), "CREATE OR REPLACE VIEW t__desk.trades (id, venue, day, today, now, monday) AS SELECT",
+        assertEquals("SELECT pg_advisory_xact_lock(7417001)", sent.getFirst());
+        int schema = IntStream.range(0, sent.size()).filter(i -> sent.get(i).contains("Create Schema if not exists t__desk;"))
+                .findFirst().orElseThrow();
+        says(sent.get(schema + 2), "CREATE OR REPLACE VIEW t__desk.trades (id, venue, day, today, now, monday) AS SELECT",
                 "FROM trade AS \"t0\"");
         says(Compiler.query(ctx, "|#P{t::Desk.trades}#").plan("t::On").sql(), "FROM TRADE AS t0");
     }
@@ -462,6 +465,24 @@ class AccessPointPlannerTest {
         String said = String.valueOf(assertThrows(as, () -> AccessPointPlanner.deploy(model(FILE, points), "t::On"))
                 .getMessage());
         assertTrue(said.contains(words), words + " in: " + said);
+    }
+
+    /** Its tables alone where none of its access points is its history's to serve, or lite deploys none there so far: each
+     *  is said to be left out, and why. */
+    @Test
+    void aDeployThatServesNoAccessPointMakesItsTables() {
+        List<String> live = statements(AccessPointPlanner.deploy(model(FILE,
+                "p: LH(Deephaven, |#I{t::Trades.TRADE}#->latest())"), "t::On"));
+        assertTrue(live.stream().anyMatch(s -> s.startsWith("CREATE TABLE IF NOT EXISTS TRADE(")), live.toString());
+        says(live.getLast(), "'t::Desk.p'", "'left out: its target is Deephaven'");
+        saysNo(String.join("\n", live), "CREATE OR REPLACE", "t__Desk");
+
+        List<String> elsewhere = statements(AccessPointPlanner.deploy(model("type: BigQuery; specification: BigQuery {"
+                + " projectId: 'p'; defaultDataset: 'lake'; }; auth: GCPApplicationDefaultCredentials;", POINTS), "t::On"));
+        says(String.join("\n", elsewhere), "CREATE TABLE IF NOT EXISTS `TRADE`");
+        says(elsewhere.getLast(), "'t::Desk.trades'", "'t::Desk.at'",
+                "'left out: access points are not deployed as views on BigQuery so far'");
+        saysNo(String.join("\n", elsewhere), "CREATE OR REPLACE VIEW", "t__Desk");
     }
 
     @Test
@@ -477,21 +498,12 @@ class AccessPointPlannerTest {
                 + " and id", "p: LH(|" + rows + "->select(~[ID])->extend(~[id: t|$t.ID]))");
         refused(IllegalArgumentException.class, "the access points t::Desk.p and t::Desk.P would be deployed under one name,"
                 + " t__Desk.P", "p: LH(|" + rows + "), P: LH(|" + rows + ")");
-        refused(IllegalArgumentException.class, "the deployment t::On deploys no access point that DuckDB serves:"
-                + " [t::Desk.p (its target is Deephaven)]", "p: LH(Deephaven, |" + rows + ")");
         // a full join on a parameter alone, which Postgres would make and never read
         String joined = "p: LH(n: Integer[1]|" + rows + "->join(" + rows + "->select(~[ID])->rename(~ID, ~KEY), JoinKind.FULL,"
                 + " {a, b|$n == 1})->select(~[ID, KEY]))";
         says(String.valueOf(assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(model(SERVER, joined),
                 "t::On")).getMessage()), "the access point t::Desk.p is not deployed on ", "a full join on no equality of its two"
                         + " sides reached Postgres");
-        // a database lite lands history on and deploys no view on so far: a part of the Lakehouse that is not built
-        NotImplementedException elsewhere = assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(
-                model("type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };"
-                        + " auth: GCPApplicationDefaultCredentials;", POINTS), "t::On"));
-        assertEquals("the deployment t::On keeps its history on BigQuery, where access points are not deployed as views so"
-                + " far", elsewhere.getMessage());
-        assertEquals(com.legend.error.LakehouseFeature.VIEWS_AND_FUNCTIONS, elsewhere.lakehouse());
         String said = String.valueOf(assertThrows(IllegalArgumentException.class, () -> AccessPointPlanner.deploy(model(FILE,
                 POINTS, LIVE), "t::On")).getMessage());
         assertTrue(said.contains("the deployment t::On has no history target"), said);

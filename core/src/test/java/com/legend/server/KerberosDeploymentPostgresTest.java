@@ -288,8 +288,8 @@ class KerberosDeploymentPostgresTest {
     }
 
     /** The ordinary case: a person who may write to the tables that stand and may make none. Their load lands, and a view of it
-     *  is refreshed; an ingest whose tables nobody has made yet, and a deploy, are refused in Postgres's words, and leave
-     *  nothing. */
+     *  is refreshed; an ingest that nobody has deployed yet is refused by name, one they were given nothing on and a deploy in
+     *  Postgres's words, and each leaves nothing. */
     @Test
     void whoeverMayMakeNoTableLoadsIntoThoseThatStand() throws Exception {
         String database = database();
@@ -318,9 +318,14 @@ class KerberosDeploymentPostgresTest {
         List<List<String>> before = realm.asked(database, made);
         byte[] rate = "ID,N\nr,1\n".getBytes(StandardCharsets.UTF_8);
         assertEquals(200, sendFile(rate, as(bob)).statusCode());
-        refused(422, "permission denied for schema public", run(model, "feed::Deployed", load("feed::Rates", "RATE", rate),
-                as(bob)));
-        refused(422, "permission denied", run(model, "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
+        refused(422, "permission denied", run(model, "feed::Deployed", load("feed::Rates", "RATE", rate), as(bob)));
+        String newer = model.replaceFirst("Ingest feed::Rates ", "Ingest feed::Newer Delta<CSV(parseHeader=true)>"
+                + " writeMode=AppendOnly [ NEWER( ID: Varchar(8)[1], N: BigInt[1] ); ]\nIngest feed::Rates ")
+                .replaceFirst("deploys: \\[ feed::Trades,", "deploys: [ feed::Newer, feed::Trades,");
+        assertEquals(200, sendFile(rate, as(bob)).statusCode());
+        refused(422, "feed::Newer has no table NEWER yet: deploy feed::Deployed first", run(newer, "feed::Deployed",
+                load("feed::Newer", "NEWER", rate), as(bob)));
+        refused(422, "permission denied", run(model, "feed::Deployed", DEPLOY, as(bob)));
         assertEquals(before, realm.asked(database, made));
     }
 

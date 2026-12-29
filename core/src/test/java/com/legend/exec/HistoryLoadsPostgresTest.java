@@ -72,7 +72,7 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
 
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
-        aWriterLandsInTheTablesThatStand(this::toAWriter, "permission denied for schema adds");
+        aWriterLandsInTheTablesThatStand(this::toAWriter);
     }
 
     @Test

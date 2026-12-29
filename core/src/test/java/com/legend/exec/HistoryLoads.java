@@ -477,12 +477,12 @@ abstract class HistoryLoads {
     static final Map<String, String> MAY = Map.of("", "SELECT", "adds", "SELECT, INSERT, UPDATE", "views",
             "SELECT, INSERT, UPDATE");
 
-    /** The ordinary case, for a database whose tests have a person who may make no table: whoever runs the lakehouse has made
-     *  each, and that person may write to those they load and read those a view reads. Their loads land, and their refresh; an
-     *  ingest whose table nobody has made yet is refused in the database's own words, and leaves nothing. {@code toThem}: a
-     *  project's database as they sign in to it, who from then on may do in each schema of it what {@link #MAY} says and may make
-     *  nothing; {@code refused}: what it says of a table of {@code adds} that they would have to make. */
-    void aWriterLandsInTheTablesThatStand(Function<Project, Db> toThem, String refused) throws Exception {
+    /** The ordinary case, for a database whose tests have a person who may make no table: whoever runs the lakehouse has
+     *  deployed it, and that person may write to those they load and read those a view reads. Their loads land, and their
+     *  refresh; an ingest that nobody has deployed yet is refused by name, and leaves nothing. {@code toThem}: a project's
+     *  database as they sign in to it, who from then on may do in each schema of it what {@link #MAY} says and may make
+     *  nothing. */
+    void aWriterLandsInTheTablesThatStand(Function<Project, Db> toThem) throws Exception {
         String delta = "Delta<" + HEADED + "> writeMode=";
         String keyed = "( ID: Varchar(4)[1], N: BigInt ) pk=[ ID ]; ]";
         List<Declared> ingests = List.of(new Declared("t::Feed", delta + "BatchMilestoned", "[ T" + keyed),
@@ -491,20 +491,20 @@ abstract class HistoryLoads {
                 new Declared("t::Views", "", "datasetGroup=views [ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
                         + " writeMode=BatchMilestoned; ]"),
                 new Declared("t::New", delta + "AppendOnly", "datasetGroup=adds [ W" + keyed));
-        Project p = new Project(database(), ingests, "");
+        Project p = new Project(database(), ingests.subList(0, 4), "");
         p.load(null, "T", "ID,N\na,1\n");
         p.refresh("t::Views");
         p.load(null, "T", "ID,N\na,2\nb,3\n");
         p.loadOf("t::Adds", "A", "ID,N\na,1\n");
         p.loadOf("t::Keeps", "K", "ID,N\na,1\n");
-        Project theirs = new Project(toThem.apply(p), ingests, "");
+        Project theirs = new Project(toThem.apply(p), ingests, "").undeployed();
         assertEquals(List.of("V,2,false,2,1,1,0,t::Feed 2"), theirs.refresh("t::Views"));
         assertEquals(List.of("A,2,false,1,1,0,0"), theirs.loadOf("t::Adds", "A", "ID,N\nb,1\n"));
         assertEquals(List.of("K,2,false,2,1,1,0"), theirs.loadOf("t::Keeps", "K", "ID,N\na,2\nb,3\n"));
         List<String> before = p.everything();
         String said = String.valueOf(assertThrows(DataError.class, () -> theirs.loadOf("t::New", "W", "ID,N\nx,1\n"))
                 .getMessage());
-        assertTrue(said.contains(refused), said);
+        assertTrue(said(said).contains("t::New has no table adds.W yet: deploy t::Deployed first"), said);
         assertEquals(before, p.everything());
     }
 
@@ -548,9 +548,10 @@ abstract class HistoryLoads {
         return line;
     }
 
-    /** {@code table} and its {@code rows}, as they count among what the database holds. */
+    /** {@code table} and its {@code rows}, as they count among what the database holds: a deploy makes each before a row of
+     *  it lands, so one of none does not. */
     List<String> held(String table, List<String> rows) {
-        return Stream.concat(Stream.of(table), rows.stream()).toList();
+        return rows.isEmpty() ? List.of() : Stream.concat(Stream.of(table), rows.stream()).toList();
     }
 
     /** Whether {@code said} refuses {@code words}, which name a column, of the one row of a file of the dataset T. */

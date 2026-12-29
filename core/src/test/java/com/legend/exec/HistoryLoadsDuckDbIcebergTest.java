@@ -143,12 +143,6 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
                         : its.stream().map(r -> "SELECT * FROM " + r).collect(Collectors.joining(" UNION ALL ", "(", ")"))));
     }
 
-    /** {@inheritDoc} A table once made stays, so a batch refused after leaves those it made, with no rows. */
-    @Override
-    List<String> held(String table, List<String> rows) {
-        return rows.isEmpty() ? List.of() : super.held(table, rows);
-    }
-
     /** {@inheritDoc} An ingest's record is its own, and says nothing of whose the rows are that it did not bring. */
     @Override
     String anothers(String table) {

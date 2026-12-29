@@ -1098,9 +1098,10 @@ class HistoryPlannerTest {
             String text = text(plan);
             assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
             assertEquals(1, text.split("CREATE OR REPLACE TEMP TABLE `__landed_1` ", -1).length - 1, ingest);
-            assertTrue(text.contains("IF __missing THEN CREATE TABLE IF NOT EXISTS "), text);
-            assertEquals(!by.isEmpty(), text.contains(" CLUSTER BY "), text);
-            assertTrue(text.contains(")" + by), text);
+            String makes = statements(AccessPointPlanner.deploy(ctx, "t::D"));
+            assertTrue(makes.contains(" = 'PRICES' DESC) = 1) THEN CREATE TABLE IF NOT EXISTS `PRICES` "), makes);
+            assertEquals(!by.isEmpty(), makes.contains(" CLUSTER BY "), makes);
+            assertTrue(makes.contains(")" + by), makes);
             assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
             boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
             // what says that a file's values are too many to list is a value of its own: a list that is none is read
@@ -1431,28 +1432,33 @@ class HistoryPlannerTest {
         // the feed's load keeps its tables where a name with no schema is read
         assertTrue(PlanJson.write(HistoryPlanner.load(model(appended(TRADES), "t::Trades", "t::Cloud"), "t::D", "t::Trades",
                 Map.of("TRADES", file("a.csv", "a")), Set.of(), null)).contains("BEGIN USE SCHEMA \\\"PUBLIC\\\";"));
-        // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
-        // where the feed's tables are, which the text names with no schema
+        // the views in a dataset group of their own, the feed in none: the session is where the feed's tables are, which the
+        // text names with no schema, as the deploy's is that makes them, and the views' schema with them
         List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
         // (whoever may make none is refused an IF NOT EXISTS too: each is asked for only where what it makes is missing)
         String entered = "BEGIN USE SCHEMA %1$s; EXCEPTION WHEN OTHER THEN CREATE SCHEMA IF NOT EXISTS %1$s; USE SCHEMA %1$s; END; ";
-        assertTrue(mixed.getFirst().contains("BEGIN " + entered.formatted("\\\"VIEWS\\\"") + "USE SCHEMA \\\"PUBLIC\\\"; END"),
-                mixed.getFirst());
+        assertTrue(mixed.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), mixed.getFirst());
+        assertTrue(mixed.getLast().contains("BEGIN " + entered.formatted("\"VIEWS\"") + "USE SCHEMA \"PUBLIC\"; "), mixed.getLast());
         String made = "BEGIN DESC TABLE %1$s; EXCEPTION WHEN OTHER THEN ";
-        for (String named : List.of(made.formatted("\"TRADES\"") + "Create Table if not exists \"TRADES\"(",
-                made.formatted("\"BATCH_LOCK_T__TRADES\"") + "BEGIN Create Table if not exists \"BATCH_LOCK_T__TRADES\"(",
-                "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
-                made.formatted("\"VIEWS\".\"BATCH_METADATA\"") + "Create Table if not exists \"VIEWS\".\"BATCH_METADATA\"(",
-                made.formatted("\"VIEWS\".\"BIG\"") + "Create Table if not exists \"VIEWS\".\"BIG\"(",
+        for (String table : List.of("\"TRADES\"", "\"BATCH_LOCK_T__TRADES\"", "\"VIEWS\".\"BATCH_METADATA\"", "\"VIEWS\".\"BIG\"")) {
+            String making = made.formatted(table) + (table.contains("LOCK") ? "BEGIN " : "") + "Create Table if not exists " + table
+                    + "(";
+            assertTrue(mixed.getLast().contains(making), making + " in " + mixed.getLast());
+            assertTrue(mixed.get(1).contains(made.formatted(table) + "SELECT "), table + " asked for in " + mixed.get(1));
+        }
+        assertFalse(mixed.get(1).contains("Create Table"), mixed.get(1));
+        for (String named : List.of("FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
                 "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ", "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
-            assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
+            assertTrue(mixed.get(1).contains(named), named + " in " + mixed.get(1));
         }
         // each in a group of its own: every table says its schema, and the session is in the views' own
         List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
-        assertTrue(apart.getFirst().contains("BEGIN " + entered.formatted("\\\"FEED\\\"") + entered.formatted(
-                "\\\"VIEWS\\\"") + "END"), apart.getFirst());
-        assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
+        assertTrue(apart.getLast().contains("BEGIN " + entered.formatted("\"FEED\"") + entered.formatted("\"VIEWS\"")),
                 apart.getLast());
+        assertTrue(apart.getFirst().contains("BEGIN BEGIN USE SCHEMA \\\"VIEWS\\\"; EXCEPTION WHEN OTHER THEN SELECT "),
+                apart.getFirst());
+        assertTrue(apart.get(1).contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.get(1).contains("FROM \"TRADES\" AS "),
+                apart.get(1));
         // neither in a group: the session is where both are
         List<String> bare = texts.apply(appended(TRADES), "");
         assertTrue(bare.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), bare.getFirst());

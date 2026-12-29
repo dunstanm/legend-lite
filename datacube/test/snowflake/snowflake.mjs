@@ -246,7 +246,7 @@ try {
 
   // WHAT A PERSON ASKS OF THE DEPLOYMENT beside its queries
   const totals = await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Totals::BY_DESK`);
-  await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK holds nothing yet: no load or refresh of ${OWN}::OnCloud has landed in it. Or you may not read it. Snowflake says: `), 'saying that nothing has landed');
+  await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK has no table yet: deploy ${OWN}::OnCloud first. Or you may not read it. Snowflake says: `), 'saying that it is not deployed');
   await one.page.screenshot({ path: outPath('nothing-landed.png') });
   await one.told();
   if (stand) {

@@ -94,7 +94,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
 
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
-        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE " + kinds().getLast());
+        aWriterLandsInTheTablesThatStand(this::toAWriter);
     }
 
     @Test

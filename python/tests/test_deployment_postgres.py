@@ -74,9 +74,7 @@ class ALoadOnPostgres(OnPostgres):
 
         with self.assertRaisesRegex(Exception, "the file 'bad.csv': a text in its column SYMBOL has more"):
             self.load("ID,SYMBOL,QTY,PX,AT\na,AAPL,1,,\nb,THIRTEENCHARS,1,,\n", "bad.csv", opens=opens)
-        self.assertEqual(
-            self.held("SELECT table_name FROM information_schema.tables WHERE table_schema = 'public'"), []
-        )
+        self.assertEqual(self.held("SELECT id FROM trade UNION ALL SELECT table_name FROM batch_metadata"), [])
         landed = {"dataset": "TRADE", "batch": 1, "already_landed": False, "incoming": 2, "inserted": 2}
         self.assertEqual(self.load(opens=opens), [{**landed, "updated": 0, "terminated": 0}])
         self.assertEqual([c.closed for c in opened], [True, True])

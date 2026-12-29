@@ -72,13 +72,12 @@ describe("a grid's rows straight from Snowflake", () => {
     assert.equal((JSON.parse(String(sent!.body)) as { statement: string }).statement, plan.sql, 'the statement alone, as the grid shows it');
   });
 
-  it('say that nothing has landed yet, or that they may not be read, where Snowflake lacks the table or its schema', async () => {
+  it('say that it is not deployed yet, or that they may not be read, where Snowflake lacks the table or its schema', async () => {
     const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
     const query = await module.parse('|#I{desk::Trades.TRADE}#->select(~[ID])');
     answers = [json({ access_token: 'given' })];
-    for (const [lacks, says] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE holds nothing yet: no load or refresh of desk::OnCloud has landed in it.'],
-      // the first load of one group of its ingests makes it: another may have landed
-      ["Schema 'LAKE.DESK'", 'No load or refresh of desk::OnCloud has landed in the schema LAKE.DESK yet.']]) {
+    for (const [lacks, says] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE has no table yet: deploy desk::OnCloud first.'],
+      ["Schema 'LAKE.DESK'", 'There is no schema LAKE.DESK yet: deploy desk::OnCloud first.']]) {
       const said = `SQL compilation error:\n${lacks} does not exist or not authorized. Your primary role R must have a privilege.`;
       answers.push(json({ code: '002003', message: said }, 422));
       await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure',

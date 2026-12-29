@@ -163,9 +163,9 @@ try {
   await menu('New Page');
 
   const empty = await table('desk::Trades::TRADE');
-  const words = "desk::Trades.TRADE holds nothing yet: no load or refresh of desk::Kept has landed in it. This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+  const words = "desk::Trades.TRADE has no table yet: deploy desk::Kept first. This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
   await until(() => page.evaluate((w) => document.body.innerText.includes(w), words), `saying: ${words}`);
-  said.check('a table nothing has landed in says so, by its name', true);
+  said.check('a table that is not made yet says so, by its name', true);
   await page.screenshot({ path: outPath('nothing-landed.png') });
 
   const KEPT = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
@@ -196,7 +196,7 @@ try {
   await page.screenshot({ path: outPath('history.png') });
 
   await table('desk::Trades::TRADE', 'desk::Other');
-  await until(() => page.evaluate(() => document.body.innerText.includes('no load or refresh of desk::Other has landed in it')), 'the other deployment empty');
+  await until(() => page.evaluate(() => document.body.innerText.includes('has no table yet: deploy desk::Other first')), 'the other deployment empty');
   said.check('a deployment that keeps its history in another file shares none of it', true);
 
   // that grid is read again with every command, and is still empty: said once in a window, not each time

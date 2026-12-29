@@ -364,7 +364,8 @@ class KerberosDataCubePostgresTest {
         try (Firefox hers = browser("alice", true)) {
             opened(hers, "");
             assertTrue(does(hers, "open", "tables", fresh, "desk::Stock::STOCK", List.of("ID")).contains(
-                    "desk::Stock.STOCK holds nothing yet: no load or refresh of desk::Fresh has landed in it."));
+                    "desk::Stock.STOCK has no table yet: deploy desk::Fresh first."));
+            assertEquals("[\"now is deployed\"]", deploys(hers, fresh));
             assertEquals("[\"STOCK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.\",\"HELD: batch 1 landed. Rows: 4 read,"
                     + " 4 added, 0 changed, 0 ended.\"]", does(hers, "asks", fresh, "Load a file\u2026",
                             "ID,N\na,1\nb,2\nc,3\nd,4\n", "Load"));

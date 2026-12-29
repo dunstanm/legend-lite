@@ -183,11 +183,12 @@ describe("the histories a page's own DuckDB keeps", () => {
     await one.deploymentRun(TWIN, DEPLOYMENT, DEPLOY);
     await one.deploymentRun(TWIN, DEPLOYMENT, trade('a'));
     assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
-    // nothing has landed in the other's, and neither a view, an access point nor the record of its batches answers DuckDB's words
-    for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
+    assert.deepEqual(await read('feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#'), [], 'deployed, and nothing has landed in it');
+    // the other is not deployed yet, and neither a view, an access point nor the record of its batches answers DuckDB's words
+    for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Twin', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
       ['feed::Twin', "|#P{feed::desk.trades}#", 'feed::Trades.TRADE'], ['feed::Twin', '|#I{feed::Trades.TRADE|metadata}#', 'feed::Twin']] as const) {
       await assert.rejects(read(on, query), (e: Error) => {
-        assert.equal(e.message, `${table} holds nothing yet: no load or refresh of ${on} has landed in it. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
+        assert.equal(e.message, `${table} has no table yet: deploy ${on} first. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
         return true;
       });
     }

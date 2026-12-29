@@ -113,20 +113,20 @@ class DeployCommandTest {
         assertTrue(answer.err().startsWith("ERROR: ") && answer.err().contains(words), words + " in: " + answer.err());
     }
 
-    /** Before any load the database's own refusal names the table that is missing; after one, each access point is
-     *  deployed and said, again and again. */
+    /** Each access point is deployed and said: before any load, which lands in the tables the first of them made, and again
+     *  and again after one. */
     @Test
     void aDeploySaysWhatItMade() throws Exception {
-        refused(DeployCommand.REFUSED, "TRADES", Map.of(), args("desk::OnFile"));
+        String said = "access_point,name,kind\r\ndesk::Desk.trades,desk__Desk.trades,view\r\n"
+                + "desk::Desk.trades_at,desk__Desk.trades_at,function\r\n"
+                + "desk::Desk.ticking,,left out: its target is Deephaven\r\n";
+        assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
         Path trades = file("trades.csv", "ID,VENUE,QTY\na,XLON,1\nb,XNYS,2\n");
         ByteArrayOutputStream nowhere = new ByteArrayOutputStream();
         assertEquals(LoadCommand.LANDED, LoadCommand.run(new String[] {"load", "--model", model.toString(), "--deployment",
             "desk::OnFile", "--ingest", "desk::Trades", "--file", "TRADES=" + trades}, Map.of(), new PrintStream(nowhere, true,
                     StandardCharsets.UTF_8), new PrintStream(nowhere, true, StandardCharsets.UTF_8)), nowhere.toString(
                             StandardCharsets.UTF_8));
-        String said = "access_point,name,kind\r\ndesk::Desk.trades,desk__Desk.trades,view\r\n"
-                + "desk::Desk.trades_at,desk__Desk.trades_at,function\r\n"
-                + "desk::Desk.ticking,,left out: its target is Deephaven\r\n";
         assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
         assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
     }
