@@ -93,8 +93,8 @@ final class AssociationConditions {
         return new ResolvedAssociation.OfObjects(between, Found.of(() -> {
             String classA = ad.property1().targetClassFqn();
             String classB = ad.property2().targetClassFqn();
-            List<ClassMapping> setsA = named(between.stream().map(Ends::first).toList(), classA, md);
-            List<ClassMapping> setsB = named(between.stream().map(Ends::second).toList(), classB, md);
+            List<ClassMapping> setsA = named(between.stream().map(Ends::first).toList(), classA, xs, md);
+            List<ClassMapping> setsB = named(between.stream().map(Ends::second).toList(), classB, xs, md);
             Map<String, Own> ownA = own(setsA);
             Map<String, Own> ownB = own(setsB);
             // between two classes the function's first object is one of the first property's class; between two of one
@@ -170,15 +170,20 @@ final class AssociationConditions {
         }
     }
 
-    /** The sets a cross-store association's lines name for its end of class {@code classFqn}, the class's own where they
-     *  name none. */
-    private static List<ClassMapping> named(List<String> ids, String classFqn, ResolvedMapping md) {
+    /** The sets the lines of {@code xs} name for its end of class {@code classFqn}, the class's own where they name
+     *  none. */
+    private static List<ClassMapping> named(List<String> ids, String classFqn, AssociationMapping.Cross xs,
+            ResolvedMapping md) {
         List<ClassMapping> out = new ArrayList<>();
         for (String id : new LinkedHashSet<>(ids)) {
             ClassMapping set = md.set(id);
-            if (set != null) {
-                out.add(set);
+            if (set == null || !set.className().equals(classFqn)) {
+                // a set of a class below the end's, among them: a query of the end's class reads the class's own sets
+                throw new UnsupportedMappingException("XStore association '" + xs.associationName()
+                        + "' names the set '" + id + "' for its end of class '" + classFqn
+                        + "', which is no set of that class in '" + md.qualifiedName() + "': that is not supported yet");
             }
+            out.add(set);
         }
         return out.isEmpty() ? md.sets(classFqn) : out;
     }

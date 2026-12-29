@@ -256,7 +256,8 @@ final class GraphEmission {
                     && !cs.bindings().containsKey(node.property())
                     && ctx.findAssociationOf(cs.classFqn(), node.property()).isPresent()) {
                 AssociationJoins.ParentSide ps = assocMaterial.associationParentSide(cs, node.property());
-                if (ps != null) {
+                // (a union's row always holds the properties a condition reads)
+                if (ps != null && !ps.properties()) {
                     pipeline = StackBuilder.demandForCondition(pipeline, ps.cond(), ps.parentParam());
                 }
             }

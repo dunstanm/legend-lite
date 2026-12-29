@@ -1306,12 +1306,10 @@ final class AssociationJoins {
         return assoc.property1().propertyName();
     }
 
-    /** The association condition's PARENT side: the column-space
-     *  condition and which of its two params is the parent's row. Null
-     *  when {@code prop} is not a bound association end of {@code cs}'s
-     *  class or the condition is property-space (route A substitutes it
-     *  through the bindings — no physical key to demand). */
-    record ParentSide(TypedLambda cond, int parentParam) {}
+    /** The association condition's PARENT side: the condition, which of its two params is the parent, and whether it is
+     *  over the {@code properties} of an object of each class, else over the rows of two tables. Null when {@code prop}
+     *  is not a bound association end of {@code cs}'s class. */
+    record ParentSide(TypedLambda cond, int parentParam, boolean properties) {}
 
     @com.legend.base.Nullable ParentSide associationParentSide(ClassSource cs, String prop) {
         var assoc = ctx.findAssociationOf(cs.classFqn(), prop).orElse(null);
@@ -1322,7 +1320,7 @@ final class AssociationJoins {
             return null;
         }
         PredMaterial pm = predicateMaterial(cs, assoc, prop, targetClass.get());
-        return pm.propertySpace() ? null : new ParentSide(pm.cond(), pm.reverse() ? 1 : 0);
+        return new ParentSide(pm.cond(), pm.reverse() ? 1 : 0, pm.propertySpace());
     }
 
     /** The refusal of {@code property}, an end of {@code assoc} that {@code mappingFqn} has no line of for the
@@ -1358,12 +1356,21 @@ final class AssociationJoins {
             throw notOfSet(cs.mappingFqn(), cs.classFqn(), "set '" + cs.setId() + "'", real, sets);
         }
         PredMaterial pm = predicateMaterial(cs.mappingFqn(), cs.classFqn(), of, assoc, real, targetClass);
-        if (pm.propertySpace() && !sources.eachHasLinesOf(cs, sets)) {
-            throw new NotImplementedException(CatalogFeature.SEVERAL_SETS, "property '" + real
-                    + "' of class '" + cs.classFqn() + "', which its association maps for some of the sets of a union"
-                    + " alone, '" + String.join("', '", sets) + "', is not supported yet");
-        }
-        return pm;
+        return pm.propertySpace() && !sources.eachHasLinesOf(cs, sets) ? ofLinedSets(pm, real, cs) : pm;
+    }
+
+    /** {@code pm} of a union for some of whose sets alone the association has lines of {@code end}: an object of another
+     *  goes with none. */
+    private PredMaterial ofLinedSets(PredMaterial pm, String end, ClassSource union) {
+        TypedLambda cond = pm.cond();
+        var bool = ExprType.one(Type.Primitive.BOOLEAN);
+        TypedSpec lined = new TypedPropertyAccess(new com.legend.compiler.spec.typed.TypedVariable(
+                cond.parameters().get(pm.reverse() ? 1 : 0), ExprType.one(new Type.ClassType(union.classFqn()))),
+                StackBuilder.linesOf(end), bool);
+        TypedSpec holds = new TypedNativeCall(new Callees(ctx).and(), List.of(lined, cond.body().get(cond.body().size() - 1)),
+                bool);
+        return new PredMaterial(new TypedLambda(cond.parameters(), List.of(holds), cond.info()), pm.reverse(), true,
+                pm.targetSetId());
     }
 
     private PredMaterial predicateMaterial(String mappingFqn, String classFqn, Predicate<String> of,

@@ -253,23 +253,14 @@ public final class BodyBuilder {
     }
 
     /**
-     * What an association's function says: which rows of {@code firstRows}, of the end the function's first parameter
-     * is, go with which of {@code secondRows}.
+     * What the function of an association over tables says: which rows of {@code firstRows}, of the end the function's
+     * first parameter is, go with which of {@code secondRows}.
      */
     public TypedSpec linked(TypedSpec firstRows, TypedSpec secondRows, BinaryOperator<TypedSpec> on) {
-        return linked(firstRows, secondRows, over("srcRow", "tgtRow", on));
-    }
-
-    private TypedSpec linked(TypedSpec firstRows, TypedSpec secondRows, Overloads.On on) {
         List<TypedSpec> args = List.of(parameter("a"), parameter("b"), firstRows, secondRows,
-                on.over(InferenceKernel.rowOf(firstRows), InferenceKernel.rowOf(secondRows)));
-        for (TypedFunction overload : t.functionCandidates(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of())) {
-            if (overload.parameters().get(2).type() != Type.Primitive.STRING) {
-                return t.applied(new Application(overload, args, ExprType.one(Type.Primitive.BOOLEAN)), env);
-            }
-        }
-        throw new IllegalStateException("the platform declares no '" + Pure.Lite.LEGACY_ASSOC_PREDICATE
-                + "' over rows");
+                over("srcRow", "tgtRow", on).over(InferenceKernel.rowOf(firstRows), InferenceKernel.rowOf(secondRows)));
+        TypedFunction association = t.functionCandidates(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of()).get(0);
+        return t.applied(new Application(association, args, ExprType.one(Type.Primitive.BOOLEAN)), env);
     }
 
     /** A column of rows being made. */

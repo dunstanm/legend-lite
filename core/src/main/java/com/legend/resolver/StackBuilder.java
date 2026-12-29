@@ -284,6 +284,12 @@ final class StackBuilder {
                 c.perArm().put(i, coerce(e.getValue(), p.type()));
             }
         }
+        // which arms' sets an association written in Pure has lines for, where it has none for others
+        for (var end : sources.linedArms(mappingFqn, classFqn, srcs).entrySet()) {
+            Map<Integer, TypedSpec> lined = locals.computeIfAbsent(linesOf(end.getKey()), k -> new LinkedHashMap<>());
+            end.getValue().forEach(i -> lined.put(i, new com.legend.compiler.spec.typed.TypedCBoolean(true,
+                    ExprType.one(Type.Primitive.BOOLEAN))));
+        }
         addLocals(locals, cols, byName);
         // A4 — embedded constructors' leaves per arm
         Embedded emb = collectEmbedded(classFqn, srcs);
@@ -483,6 +489,12 @@ final class StackBuilder {
 
     private static boolean isValue(Type t) {
         return !(Type.asClassType(t) instanceof Type.ClassType) && !Type.isRelation(t) && !(t instanceof Type.RelationType);
+    }
+
+    /** The name a union binds, by itself, whether a row is of a set that its association has a line of for {@code end}:
+     *  bound where it has lines for some of the union's sets alone. */
+    static String linesOf(String end) {
+        return "__lines_" + end;
     }
 
     /** {@code locals}: the values the arms bind by names of their mapping's own, which an association's condition reads,
