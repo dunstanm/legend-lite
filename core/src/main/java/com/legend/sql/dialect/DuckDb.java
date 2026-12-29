@@ -3,6 +3,7 @@ package com.legend.sql.dialect;
 import com.legend.sql.Conditions;
 import com.legend.sql.DialectCapability;
 
+import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlSelect;
@@ -26,6 +27,11 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected String product() {
         return "DuckDB";
+    }
+
+    /** The variable of a connection that keeps the {@code n}th answer asked before a statement. */
+    static String asked(long n) {
+        return "lite_asked_" + n;
     }
 
     /**
@@ -180,22 +186,41 @@ public class DuckDb extends AnsiSqlRenderer {
     }
 
     @Override
+    public java.util.function.Function<com.legend.sql.NameQuoting.Catalog, BatchLanding> landingInACatalog() {
+        return DuckDbIcebergLanding::new;
+    }
+
+    /** {@inheritDoc} DuckDB shows no value of a secret, and asks for a token by itself, and for the next one, where it was
+     *  given an id. A catalog keeps who it was attached by, so another's sign-in attaches it anew: a transaction begun on it
+     *  goes on. DuckDB would delete the files of a commit that it was given no answer to, which the catalog may have made: they
+     *  stay. */
+    @Override
+    public CatalogSignIn signsIn(String name, String uri, String warehouse) {
+        String its = delimited(name);
+        String at = uri.replaceAll("/+$", "");
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET " + its + " (TYPE iceberg, ";
+        return new CatalogSignIn(java.util.List.of(
+                new CatalogSignIn.Way(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI " + stringLit(at + "/v1/oauth/tokens")
+                        + ", OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')",
+                        java.util.List.of(CatalogSignIn.Value.ID, CatalogSignIn.Value.SECRET)),
+                new CatalogSignIn.Way(secret + "TOKEN ?)", java.util.List.of(CatalogSignIn.Value.TOKEN))),
+                "ATTACH OR REPLACE " + stringLit(warehouse) + " AS " + its + " (TYPE iceberg, SECRET " + its + ", ENDPOINT "
+                        + stringLit(at) + ", REMOVE_FILES_ON_DELETE false)");
+    }
+
+    /** {@inheritDoc} It finds a table of a catalog by its name's very letters, so lite writes each in lower case, as its
+     *  record of batches does; the catalog's own schema is written as the model names it. */
+    @Override
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        return delimited(in.name()) + "." + delimited(schema == null || schema.equalsIgnoreCase(in.schema()) ? in.schema()
+                : schema.toLowerCase(java.util.Locale.ROOT)) + (table == null ? "" : "." + delimited(table.toLowerCase(
+                        java.util.Locale.ROOT)));
+    }
+
+    @Override
     public DeployedViews deployedViews() {
         return new DuckDbDeployedViews(new DuckDb());
-    }
-
-    @Override
-    protected KeptForms keptForms() {
-        return READ_BY_A_STRANGER;
-    }
-
-
-    /** {@inheritDoc} No setting of a session's says how a date or a time is written here, or read. */
-    @Override
-    protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c,
-            @com.legend.base.Nullable com.legend.sql.SqlType from) {
-        return c.target() == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ ? super.keptTextCast(writer, c, from)
-                : runCast(writer, c);
     }
 
     @Override
@@ -727,6 +752,8 @@ public class DuckDb extends AnsiSqlRenderer {
             case DATE_TRUNC_DAY -> castAs(writer, c.args().get(0), "DATE");
             case DATE_TRUNC -> dateTruncArm(writer, c);
             case CURRENT_USER_FN -> writer.append("current_user");
+            case ASKED_BEFORE -> writer.append("CAST(getvariable('" + asked(((SqlExpr.IntLit) c.args().getFirst()).value())
+                    + "') AS BIGINT)");
             case IS_DISTINCT_FROM, NULL_SAFE_NOT_EQUAL, NULL_SAFE_EQUAL -> nullSafe(writer, c);
             // its own list equality (item 3's S4: probed on 1.5.6 to agree with the portable form)
             case SAME_IN_ORDER, SAME_IN_ANY_ORDER -> sameLists(writer, c, "list_sort");
@@ -939,11 +966,20 @@ public class DuckDb extends AnsiSqlRenderer {
      * 'name', extras...)} — byte-identical to the pre-R1 emission. */
     @Override
     protected SqlWriter reduceCollection(SqlWriter writer, SqlExpr.ReduceCollection rc) {
-        writer.append("list_aggregate(").expr(rc.collection(), 0).append(", '")
-                .append(rc.reducer().name().toLowerCase(java.util.Locale.ROOT)).append("'");
-        for (SqlExpr x : rc.extras()) {
-            writer.append(", ").expr(x, 0);
+        if (keptText() && rc.extras().stream().anyMatch(SqlExpr.ScalarSubquery.class::isInstance)) {
+            throw new DialectCapability("the texts of a list joined by a function's argument beside a group's key reached DuckDB,"
+                    + " which takes a constant between them, and an argument beside a group as a query alone");
         }
+        // what goes between joined texts is a constant alone here, as in the aggregate
+        return rc.reducer() != com.legend.sql.SqlAgg.Fn.STRING_AGG ? listAggregate(writer, rc.reducer(), rc.collection(), rc.extras())
+                : joined(writer, new com.legend.sql.SqlAgg.Reducer(rc.reducer(), java.util.stream.Stream.concat(java.util.stream.Stream.of(
+                        rc.collection()), rc.extras().stream()).toList(), false, List.of()), false, (w, its) -> listAggregate(w, its.fn(),
+                                its.args().get(0), its.args().subList(1, its.args().size())));
+    }
+
+    private static SqlWriter listAggregate(SqlWriter writer, com.legend.sql.SqlAgg.Fn fn, SqlExpr list, List<SqlExpr> extras) {
+        writer.append("list_aggregate(").expr(list, 0).append(", '").append(fn.name().toLowerCase(java.util.Locale.ROOT)).append("'");
+        extras.forEach(x -> writer.append(", ").expr(x, 0));
         return writer.append(")");
     }
 
@@ -1072,7 +1108,11 @@ public class DuckDb extends AnsiSqlRenderer {
     @Override
     protected SqlWriter pivotSource(SqlWriter writer, SqlSource.Pivot p, int depth) {
         writer.append("(PIVOT ");
-        source(writer, p.source(), depth);
+        if (p.source() instanceof SqlSource.Table t) {
+            table(writer, t);   // nothing in a PIVOT names its source
+        } else {
+            source(writer, p.source(), depth);
+        }
         // ON columns quote UNCONDITIONALLY (the corpus pins "year" — the
         // usual pivot keys are date-part words DuckDB half-reserves).
         // args arrive pre-unqualified (the UnqualifyPivotArgs pass)
@@ -1083,13 +1123,17 @@ public class DuckDb extends AnsiSqlRenderer {
                 w.expr(e, 0);
             }
         });
-        if (!p.in().isEmpty()) {
-            writer.append(" IN (").list(p.in()).append(")");
+        if (!p.values().isEmpty()) {
+            writer.append(" IN (").list(p.values()).append(")");
         }
         // real pure names pivot columns value__|__agg; DuckDB joins value + '_' + alias, so the alias carries the
         // '_|__agg' tail.
         writer.append(" USING ").join(p.usings(), ", ", (w, u) -> reducer(w, u.agg()).append(" AS ")
                 .append(ident("_|__" + u.alias())));
+        // not told, it groups by every other column of its source, which a table may have more of than the statement says
+        if (!p.groups().isEmpty() && SaidColumns.ofATable(p.source(), Set.of())) {
+            writer.append(" GROUP BY ").join(p.groups(), ", ", (w, g) -> w.expr(p.ofSource(g).withoutTable(), 0));
+        }
         return writer.append(") AS ").append(ident(p.alias()));
     }
 
@@ -1543,6 +1587,21 @@ public class DuckDb extends AnsiSqlRenderer {
         // a VARCHAR (to_json would quote it as a string), and turns a STRUCT/LIST/MAP into the
         // same JSON to_json would
         return storedVariant(c) ? "CAST(" + ref + " AS JSON)" : ref;
+    }
+
+    /** {@inheritDoc} A catalog's table is an Iceberg one, which keeps a document as its text
+     *  ({@link DuckDbIcebergLanding}): it is read as JSON wherever it is read, navigated or cast too, since a text is cast to
+     *  a list by another reader than JSON's. */
+    @Override
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
+        return super.readsStored(named, t) || named.in() != null && DuckDbIcebergLanding.asItsText(t);
+    }
+
+    @Override
+    protected SqlWriter storedRead(SqlWriter writer, SqlExpr.StoredRead r) {
+        return DuckDbIcebergLanding.asItsText(r.stored())
+                ? writer.append("CAST(").append(super.columnRef(r.column())).append(" AS JSON)")
+                : super.storedRead(writer, r);
     }
 
     @Override

@@ -1,6 +1,6 @@
 {
  "generated_by": "tools/ci/shards.py",
- "count": 22,
+ "count": 23,
  "count_late": 9,
  "count_c": 6,
  "parallel": 3.5,
@@ -1018,6 +1018,20 @@
    ]
   },
   {
+   "key": "shard-33",
+   "title": "shard-33: servers 1",
+   "stage": "early",
+   "noc": true,
+   "est_s": 520,
+   "waits_for": [],
+   "lanes": {
+    "servers": 1
+   },
+   "targets": [
+    "//core:history_loads_iceberg_test"
+   ]
+  },
+  {
    "key": "shard-23",
    "title": "shard-23: checks 1",
    "stage": "late",
@@ -1446,7 +1460,6 @@
     "//datacube:deephaven_feed_test",
     "//datacube:deephaven_flat_test",
     "//datacube:deephaven_market_test",
-    "//datacube:deephaven_test",
     "//datacube:deephaven_views_test"
    ],
    "est_s": null,
@@ -1472,7 +1485,8 @@
    "noc": false,
    "targets": [
     "//datacube:deephaven_board_test",
-    "//datacube:deephaven_cube_test"
+    "//datacube:deephaven_cube_test",
+    "//datacube:deephaven_test"
    ],
    "est_s": null,
    "waits_for": [
@@ -1486,6 +1500,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_iceberg_test",
     "//python:deployment_postgres_test",
     "//python:deployment_snowflake_test",
     "//python:deployment_test",
@@ -2331,6 +2346,7 @@
   "servers": [
    "//core:clickhouse_lambda_raise_test",
    "//core:data_source_servers_test",
+   "//core:history_loads_iceberg_test",
    "//core:mongodb_plan_test",
    "//core:ts_documents_clickhouse_test",
    "//core:ts_ewma_forms_clickhouse_test",
@@ -2444,6 +2460,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_iceberg_test",
    "//python:deployment_postgres_test",
    "//python:deployment_snowflake_test",
    "//python:deployment_test",

@@ -4,11 +4,14 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.model.AssociationPropertyMapping;
+import com.legend.model.ClassMapping;
 import com.legend.model.MappingDefinition;
-import com.legend.model.SetNode;
+import com.legend.protocol.Multiplicity;
+import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.ValueSpecification;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * What the load step resolved of one association mapping. Its function is written from this, and looks nothing
@@ -30,37 +33,28 @@ sealed interface ResolvedAssociation {
     }
 
     /**
-     * A cross-store association mapping. {@code first}: for each of its lines, whether it maps the association's
-     * first property; it maps the second otherwise. {@code between}: the sets its lines go between, one of each end.
-     * {@code a}, {@code b}: the first and the second property's ends.
-     * {@code conditions}: each line's condition over the two ends' rows; null where a condition is written over the
-     * ends' classes instead, an end having no rows of its own or a line that is no column.
+     * An association mapping whose condition a person wrote in Pure, a cross-store one or a model join.
+     * {@code between}: the sets its lines go between, one of each end; none of a model join, which goes between every
+     * set of the two classes. {@code condition}: raises what its function cannot be written for.
      */
-    record Cross(boolean[] first, List<MappingDefinition.AssociationBinding.Ends> between, Found<ResolvedEnd> a,
-            Found<ResolvedEnd> b, @Nullable Found<List<Condition>> conditions) implements ResolvedAssociation {
+    record OfObjects(List<MappingDefinition.AssociationBinding.Ends> between, Found<Condition> condition)
+            implements ResolvedAssociation {
     }
 
-    /** A model join. {@code a}, {@code b}: the association's two ends. {@code read}: its condition, where both ends
-     *  are found. */
-    record Joined(Found<ResolvedEnd> a, Found<ResolvedEnd> b, Found<Reading> read) implements ResolvedAssociation {
+    /** A condition as it was written, over the first and the second object of its association's function. */
+    record Condition(ValueSpecification written, End first, End second) {
     }
 
-    /** A model join's condition over the two ends' rows. {@code hops}: the ends of other associations it reads
-     *  through, in order, up to the first that is not found. */
-    record Reading(List<Found<Nested>> hops, Found<Condition> condition) {
+    /** One of the two objects: the variable the condition names it by, and the properties that the sets it is of map for
+     *  themselves alone ({@code +p}), which its class has not. */
+    record End(String variable, Map<String, Own> own) {
     }
 
-    /** An end a model join reads through: the one {@code property} leads to from the first end ({@code fromFirst})
-     *  or from the second, by that association's own model join in the mapping. */
-    record Nested(boolean fromFirst, String property, ResolvedEnd.OfRows end, Found<Condition> condition) {
-    }
+    /** What a set declares a property of its own as. */
+    record Own(TypeExpression type, Multiplicity multiplicity) {
 
-    /** A condition over two rows as it was written: the variable it names each row by, and what it reads of it. */
-    record Condition(ValueSpecification written, String first, RelationReads ofFirst, String second,
-            RelationReads ofSecond) {
-
-        SetNode.Pure over(SetNode firstRow, SetNode secondRow) {
-            return SetNode.Pure.over(written, first, ofFirst.over(firstRow), second, ofSecond.over(secondRow));
+        static Own of(ClassMapping.Pure.LocalType declared) {
+            return new Own(new TypeExpression.NameRef(declared.type()), declared.multiplicity());
         }
     }
 }

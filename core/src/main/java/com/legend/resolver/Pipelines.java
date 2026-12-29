@@ -663,6 +663,31 @@ public final class Pipelines {
         return prefix;
     }
 
+    /** The prefix the table joined onto {@code pipeline}'s rows as {@code alias} has there whatever else is joined to
+     *  them; empty where another column of theirs could be named as one of its own is, and {@link #slotPrefix} might
+     *  mint it another. */
+    static Optional<String> tablePrefix(TypedSpec pipeline, String alias) {
+        Map<String, TypedJoinSlot> joins = joinSlots(pipeline);
+        String prefix = alias + "_";
+        Set<String> named = new java.util.HashSet<>();
+        columnsOf(java.util.Objects.requireNonNull(joins.get(alias), alias).target()).forEach(c -> named.add(prefix + c));
+        boolean clear = columnsOf(pipeline).stream().noneMatch(named::contains)
+                && named.stream().noneMatch(n -> navSteps(pipeline).keySet().stream().anyMatch(s -> n.startsWith(s + "_"))
+                        || joins.entrySet().stream().anyMatch(other -> !other.getKey().equals(alias)
+                                && n.startsWith(other.getKey() + "_")
+                                && couldBeNamed(n.substring(other.getKey().length() + 1), other.getValue().target())));
+        return clear ? Optional.of(prefix) : Optional.empty();
+    }
+
+    /** Whether {@code rest} can follow a table's alias on a row: a column of {@code table}, past a minted number or not. */
+    private static boolean couldBeNamed(String rest, TypedSpec table) {
+        return Character.isDigit(rest.isEmpty() ? ' ' : rest.charAt(0)) || columnsOf(table).contains(rest);
+    }
+
+    private static List<String> columnsOf(TypedSpec rows) {
+        return Type.requireRelationSchema(rows.info().type()).columns().stream().map(Type.Column::name).toList();
+    }
+
     private static boolean composesDuplicate(String prefix, Type.RelationType rightRow,
             Set<String> taken) {
         for (Type.Column c : rightRow.columns()) {

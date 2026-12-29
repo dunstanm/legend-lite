@@ -119,9 +119,10 @@ final class MappingClosures {
         private @com.legend.base.Nullable Map<String, ClassMapping.Inheritance> inheritances;
         private @com.legend.base.Nullable LinkedHashMap<String, ClassMapping> roots;
         private @com.legend.base.Nullable List<EnumerationMapping> enums;
-        private @com.legend.base.Nullable Map<String, List<ClassMapping.Relational>> relationalSets;
         /** The mapping each of {@link #sets()} is defined by, by the set's id. */
         private final Map<String, LegacyMappingDefinition> defining = new HashMap<>();
+        /** The sets of {@link #mappings()}, each as its mapping writes it, by the class each is of. */
+        private final Map<String, List<ClassMapping>> setsWritten = new HashMap<>();
         /** {@link #sets()} by the class each is of. */
         private final Map<String, List<ClassMapping>> setsByClass = new HashMap<>();
 
@@ -142,6 +143,11 @@ final class MappingClosures {
                 }
                 known = List.copyOf(out);
                 mappings = known;
+                for (LegacyMappingDefinition m : known) {
+                    for (ClassMapping cm : m.classMappings()) {
+                        setsWritten.computeIfAbsent(cm.className(), k -> new ArrayList<>()).add(cm);
+                    }
+                }
             }
             return known;
         }
@@ -156,22 +162,11 @@ final class MappingClosures {
             }
         }
 
-        /** {@code classFqn}'s Relational sets across {@link #mappings()}, in
-         * that order then declaration order. */
-        List<ClassMapping.Relational> relationalSets(@com.legend.base.Nullable String classFqn) {
-            Map<String, List<ClassMapping.Relational>> out = relationalSets;
-            if (out == null) {
-                out = new HashMap<>();
-                for (LegacyMappingDefinition m : mappings()) {
-                    for (ClassMapping cm : m.classMappings()) {
-                        if (cm instanceof ClassMapping.Relational rcm) {
-                            out.computeIfAbsent(rcm.className(), k -> new ArrayList<>()).add(rcm);
-                        }
-                    }
-                }
-                relationalSets = out;
-            }
-            return out.getOrDefault(classFqn, List.of());
+        /** {@code classFqn}'s sets across {@link #mappings()}, each as its mapping writes it, in that order then
+         *  declaration order. */
+        List<ClassMapping> setsWritten(@com.legend.base.Nullable String classFqn) {
+            mappings();
+            return setsWritten.getOrDefault(classFqn, List.of());
         }
 
         /** Set ids visible through the includes, transitively: a nearer

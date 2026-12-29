@@ -44,41 +44,24 @@ final class MappingLedger {
     /** As {@link #poison(com.legend.model.PoisonKey, String)}, with the feature {@code withheld} names; of two, the
      *  first. */
     void poison(com.legend.model.PoisonKey key, Withheld withheld) {
-        written++;
-        poisons.merge(key, withheld, (a, b) -> a.reason().equals(b.reason()) ? a
-                : new Withheld(a.reason() + "; " + b.reason(), a.feature() != null ? a.feature() : b.feature()));
+        poisons.merge(key, withheld, Withheld::and);
     }
 
-    private int written;
+    /** The classes {@link #withhold} was told of. */
+    private final Set<String> withheld = new java.util.HashSet<>();
 
-    /** How many times this ledger was written to. */
-    int written() {
-        return written + strictErrors.size() + mixedUnions.size() + operationMembers.size() + unionKeyThreads.size();
+    /** {@code set}, the one its class is read through (its root or its only one), has no binding, for {@code why}. A
+     *  union of mixed kinds by its own id is still a set: the resolver makes its rows of its members'. */
+    void withhold(com.legend.model.ClassMapping set, Withheld why) {
+        poison(new com.legend.model.PoisonKey.ForClass(set.className()), why);
+        withheld.add(set.className());
+        if (!mixedUnions.containsKey(set.className())) {
+            poison(new com.legend.model.PoisonKey.ForSet(set.className(), ResolvedMapping.idOf(set)), why);
+        }
     }
 
-    /** The relational sets this expansion has built, by set id ({@link MappingNormalizer.Built}). */
-    private final Map<String, MappingNormalizer.Built> built = new java.util.HashMap<>();
-
-    MappingNormalizer.@com.legend.base.Nullable Built built(@com.legend.base.Nullable String setId) {
-        return setId == null ? null : built.get(setId);
-    }
-
-    void built(String setId, MappingNormalizer.Built set) {
-        built.put(setId, set);
-    }
-
-    /** The per-element errors a STRICT build surfaces (B4: the translator
-     * records, the driver alone decides): a USER-model error the engine's
-     * compiler rejects (a {@code ModelException}), or an association on
-     * roadmap machinery — in element order; a MODULE build keeps them as
-     * poisons only. */
-    final List<RuntimeException> strictErrors = new java.util.ArrayList<>();
     /** class &rarr; member set ids of a MIXED-KIND Operation union. */
     final Map<String, List<String>> mixedUnions = new LinkedHashMap<>();
-    /** operation set id &rarr; the member set ids its function's body
-     * concatenates, in member order (the stack's arms as a FACT on the
-     * binding — {@code ClassBinding.Operation.memberSetIds}). */
-    final Map<String, List<String>> operationMembers = new LinkedHashMap<>();
     /** class &rarr; the primary-key threads of an Operation union's row. */
     final Map<String, List<KeyThread>> unionKeyThreads = new LinkedHashMap<>();
     /** The classes MAPPED for this mapping (engine R1: a set in the queried
@@ -90,11 +73,6 @@ final class MappingLedger {
 
     MappingLedger(Set<String> mappedInClosure) {
         this.mappedInClosure = mappedInClosure;
-    }
-
-    /** Whether {@code classFqn} has a set in this mapping's closure. */
-    boolean isMapped(String classFqn) {
-        return mappedInClosure.contains(classFqn);
     }
 
     /** The classes with a set in this mapping's closure. */
@@ -117,7 +95,7 @@ final class MappingLedger {
      * the SURFACE facts Phase F reads off the artifact (T4.1 step 4b). */
     MappingDefinition.NormalizationFacts facts(LegacyMappingDefinition surface) {
         return new MappingDefinition.NormalizationFacts(
-                poisons, mixedUnions, unionKeyThreads,
+                poisons, withheld, mixedUnions, unionKeyThreads,
                 MappingFacts.unionMembers(surface), MappingFacts.routedTargetClasses(surface));
     }
 }

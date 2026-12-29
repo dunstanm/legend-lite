@@ -73,7 +73,8 @@ final class RefreshCommand {
             Exits with 0 where these views are current, and those of every ingest it goes on to are current or wait for
             their barrier, 1 where any refresh is refused or fails, 2 where this command line is wrong.
             It signs in as legend-lite load does (legend-lite load --help), and what it reads must have been loaded by
-            the same deployment. A DuckDB file is one program's at a time, as it is for a load.""";
+            the same deployment. The views' tables are there already: legend-lite deploy makes them. A DuckDB file is one
+            program's at a time, as it is for a load.""";
 
     private RefreshCommand() {
     }

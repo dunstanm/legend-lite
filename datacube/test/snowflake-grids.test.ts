@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
 import type { LitePlanner } from '../src/lite-planner.ts';
+import { neverLanded } from '../src/never-landed.ts';
 import { snowflakeGrids } from '../src/outside-grids.ts';
 import { snowflakePerson } from '../src/snowflake-sign-in.ts';
 import { plannerFor } from './catalog-builder.ts';
@@ -14,7 +15,10 @@ import { plannerFor } from './catalog-builder.ts';
 const MODEL = `###Lakehouse
 Ingest desk::Trades Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned
 [ TRADE( ID: Varchar(8)[1], QTY: BigInt ) pk=[ ID ]; ]
-Deployment desk::OnCloud { deploys: [ desk::Trades ]; history: desk::Cloud; }
+Deployment desk::OnCloud { deploys: [ desk::Trades, desk::Desk ]; history: desk::Cloud; }
+
+###DataProduct
+DataProduct desk::Desk { accessPoints: [ rows [ trade: LH(|#I{desk::Trades.TRADE}#->latest()) ] ] }
 
 ###Relational
 Database desk::DB ( )
@@ -72,13 +76,12 @@ describe("a grid's rows straight from Snowflake", () => {
     assert.equal((JSON.parse(String(sent!.body)) as { statement: string }).statement, plan.sql, 'the statement alone, as the grid shows it');
   });
 
-  it('say that nothing has landed yet, or that they may not be read, where Snowflake lacks the table or its schema', async () => {
+  it('say that it is not deployed yet, or that they may not be read, where Snowflake lacks the table or its schema', async () => {
     const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
     const query = await module.parse('|#I{desk::Trades.TRADE}#->select(~[ID])');
     answers = [json({ access_token: 'given' })];
-    for (const [lacks, says] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE holds nothing yet: no load or refresh of desk::OnCloud has landed in it.'],
-      // the first load of one group of its ingests makes it: another may have landed
-      ["Schema 'LAKE.DESK'", 'No load or refresh of desk::OnCloud has landed in the schema LAKE.DESK yet.']]) {
+    for (const [lacks, says] of [["Object 'LAKE.DESK.TRADE'", 'desk::Trades.TRADE has no table yet: deploy desk::OnCloud first.'],
+      ["Schema 'LAKE.DESK'", 'There is no schema LAKE.DESK yet: deploy desk::OnCloud first.']]) {
       const said = `SQL compilation error:\n${lacks} does not exist or not authorized. Your primary role R must have a privilege.`;
       answers.push(json({ code: '002003', message: said }, 422));
       await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure',
@@ -87,6 +90,43 @@ describe("a grid's rows straight from Snowflake", () => {
     // another table's is Snowflake's own words
     answers.push(json({ code: '002003', message: "SQL compilation error:\nObject 'LAKE.DESK.OTHER' does not exist or not authorized." }, 422));
     await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: "SQL compilation error:\nObject 'LAKE.DESK.OTHER' does not exist or not authorized." });
+  });
+
+  it('say of a data product what lite says, whose database words name a view and may be a table of the same name', async () => {
+    const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
+    const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])');
+    const said = "SQL compilation error:\nObject 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.";
+    answers = [json({ access_token: 'given' }), json({ code: '002003', message: said }, 422)];
+    const message = 'desk::Desk.trade (DESK__DESK.TRADE)'
+      + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${said}`;
+    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message });
+    // in words that no site of the statement was told by
+    assert.equal(await neverLanded(new Error(said), module, MODEL, 'desk::OnCloud'), undefined);
+    assert.equal((await neverLanded(new Error('relation "desk__trades.trade" does not exist'), module, MODEL, 'desk::OnCloud'))?.message,
+      'desk::Trades.TRADE has no table yet: deploy desk::OnCloud first.');
+    assert.equal(await neverLanded(new Error('relation "desk__desk.trade" does not exist'), module, MODEL, 'desk::OnCloud'), undefined);
+  });
+
+  it('say so too of a query sent as one of several statements, whose number is that of what parts them', async () => {
+    const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
+    const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])->extend(~[DAY: x|\'2026-12-01\'->parseDate()])');
+    answers = [json({ access_token: 'given' })];
+    // each as an account answered
+    for (const said of ["Object 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.",
+      "Schema 'LAKE.DESK__DESK' does not exist or not authorized. Your primary role LOADER or one of your secondary roles must have USAGE or any other privilege granted on SCHEMA LAKE.DESK__DESK.",
+      'Unable to run the SELECT command. You must specify the database to use by either setting the database field in the body of the request or by setting the DEFAULT_NAMESPACE property for the current user.']) {
+      const own = said.startsWith('Unable') ? said : `SQL compilation error:\n${said}`;
+      answers.push(() => {
+        const { statement } = JSON.parse(String(heard.at(-1)!.init.body)) as { statement: string };
+        assert.match(statement, /\n;\n/, 'several statements');
+        const line = statement.slice(0, statement.lastIndexOf('\n;\n') + 3).split('\n').length;
+        return json({ code: '100132', sqlState: 'P0000', message: 'JavaScript execution error: Uncaught Execution of multiple statements failed on statement "'
+          + `SELECT "t0"."ID" AS "ID", CAS..." (at line ${line}, position 0).\n${own} in SYSTEM$MULTISTMT at '    throw \`Execution of multiple statements failed on statement {0} `
+          + "(at line {1}, position {2}).\`.replace('{1}', LINES[i])' position 4\nstackstrace: \nSYSTEM$MULTISTMT line: 10" }, 422)();
+      });
+      await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (DESK__DESK.TRADE)'
+        + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${own}` });
+    }
   });
 
   it('say why where the service gives no token', async () => {

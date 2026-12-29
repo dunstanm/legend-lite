@@ -100,14 +100,15 @@ public final class Databases {
             // server-side session of lite's does
             case Deephaven -> Runs.HOST;
             // a topic store's brokers, a drop location, a simulated source: no query ever runs there (an ingest reads
-            // its rows from them; the desk roadmap's B2, docs/DEPLOYMENT_DESIGN_2026_11_14.md §8, §9, §11)
-            case Kafka, Files, Simulated -> Runs.NEVER;
+            // its rows from them; the desk roadmap's B2, docs/DEPLOYMENT_DESIGN_2026_11_14.md §8, §9, §11); a catalog of
+            // Iceberg tables, which a database reads and writes them through
+            case Kafka, Files, Simulated, Iceberg -> Runs.NEVER;
         };
     }
 
     /** Whether a query runs on {@code type}'s connections: every database's but a topic store's brokers (Kafka), a
      *  drop location (Files) and a simulated source (Simulated), which are where rows come from (the desk roadmap's
-     *  B2), never a query's target. */
+     *  B2), and a catalog of tables (Iceberg), never a query's target. */
     public static boolean answersQueries(DatabaseType type) {
         return runs(type) != Runs.NEVER;
     }
@@ -124,11 +125,13 @@ public final class Databases {
         com.legend.model.ConnectionSpecification s = c.specification();
         String aSources = s instanceof com.legend.model.ConnectionSpecification.Kafka ? "Kafka"
                 : s instanceof com.legend.model.ConnectionSpecification.Files ? "Files"
-                : s instanceof com.legend.model.ConnectionSpecification.Simulated ? "Simulated" : null;
+                : s instanceof com.legend.model.ConnectionSpecification.Simulated ? "Simulated"
+                : s instanceof com.legend.model.ConnectionSpecification.Iceberg ? "Iceberg" : null;
         boolean paired = switch (c.databaseType()) {
             case Kafka -> s instanceof com.legend.model.ConnectionSpecification.Kafka;
             case Files -> s instanceof com.legend.model.ConnectionSpecification.Files;
             case Simulated -> s instanceof com.legend.model.ConnectionSpecification.Simulated;
+            case Iceberg -> s instanceof com.legend.model.ConnectionSpecification.Iceberg;
             case DuckDB, H2, Postgres, Databricks, Snowflake, BigQuery, SQLite, MariaDB, MySQL, Trino, ClickHouse,
                  MongoDB, DB2, MemSQL, Sybase, SybaseIQ, Composite, SqlServer, Hive, Presto, Redshift, Spanner, Athena,
                  Oracle, Aurora, Deephaven -> aSources == null;
@@ -140,7 +143,9 @@ public final class Databases {
                 aSources != null
                         ? "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType() + "' with a "
                                 + aSources + " specification: a " + aSources + " specification is a 'type: "
-                                + aSources + "' connection's (where an ingest's rows come from; no query runs on it)"
+                                + aSources + "' connection's ("
+                                + (s instanceof com.legend.model.ConnectionSpecification.Iceberg ? "a catalog of tables"
+                                        : "where an ingest's rows come from") + "; no query runs on it)"
                         : "connection '" + c.qualifiedName() + "' is declared 'type: " + c.databaseType()
                                 + "' with another kind's specification: a 'type: " + c.databaseType()
                                 + "' connection takes a " + c.databaseType() + " specification",
@@ -220,6 +225,8 @@ public final class Databases {
                     + " no query runs on it (a deployment lands its files)");
             case Simulated -> throw new com.legend.error.NotImplementedException("a Simulated connection is a world"
                     + " simulated where its rows land: no query runs on it (a deployment lands from it)");
+            case Iceberg -> throw new com.legend.error.NotImplementedException("an Iceberg connection is a catalog of"
+                    + " tables: no query runs on it (a deployment's history target keeps its tables there)");
         };
     }
 

@@ -7,6 +7,7 @@ import com.legend.Compiler;
 import com.legend.base.RunControl;
 import com.legend.caller.Caller;
 import com.legend.caller.SignIn;
+import com.legend.compiler.element.ModelContext;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
@@ -49,9 +50,17 @@ class DeploymentCasesDuckDbTest extends DeploymentCases {
                 .replace('\\', '/') + "'; }; auth: Test;";
     }
 
-    /** The plan that lands what is at {@code url}, a view of it, in a database of its own. */
-    private ExecutionPlan landing(String url) {
-        return DeploymentCommand.plan(Compiler.compileModel("""
+    private static ExecutionPlan plan(ModelContext model, DeploymentCommand command) {
+        return DeploymentCommand.plan(model, "t::Deployed", command);
+    }
+
+    /** Lands what is at a model's address ({@link #viewOf}). */
+    private static final DeploymentCommand LANDING = new DeploymentCommand.Refresh("t::I", Set.of(), null,
+            DeploymentCommand.AtItsBarrier.REFUSED);
+
+    /** A model with a view of what is at {@code url}, in a database of its own. */
+    private ModelContext viewOf(String url) {
+        return Compiler.compileModel("""
                 ###Lakehouse
                 Ingest t::I
                 [ V( |meta::legend::lite::sourceUrl('%s')->extend(~[ID: r|cast(get($r.data, 'ID'),
@@ -63,8 +72,7 @@ class DeploymentCasesDuckDbTest extends DeploymentCases {
 
                 ###Connection
                 RelationalDatabaseConnection t::History { store: t::DB; %s }
-                """.formatted(url, database())), "t::Deployed", new DeploymentCommand.Refresh("t::I", Set.of(), null,
-                        DeploymentCommand.AtItsBarrier.REFUSED));
+                """.formatted(url, database()));
     }
 
     private static void run(ExecutionPlan plan, SignIn as) throws IOException {
@@ -79,8 +87,8 @@ class DeploymentCasesDuckDbTest extends DeploymentCases {
     void noFileOfTheServersMachineIsLookedForWhereSomebodyAsks() throws Exception {
         for (Path file : List.of(Files.writeString(dir.resolve("there.json"), "[{\"ID\":1}]"), dir.resolve("not-there.json"))) {
             assertEquals("the source '" + file.toUri() + "' is not a file this run admits (a command run as the person asking"
-                    + " reads no file of the server's machine)", assertThrows(RuntimeException.class, () -> run(landing(
-                            file.toUri().toString()), SOMEBODY)).getMessage());
+                    + " reads no file of the server's machine)", assertThrows(RuntimeException.class, () -> run(plan(
+                            viewOf(file.toUri().toString()), LANDING), SOMEBODY)).getMessage());
         }
     }
 
@@ -91,10 +99,12 @@ class DeploymentCasesDuckDbTest extends DeploymentCases {
         Path others = dir.resolve("others.duckdb");
         Sessions.open(new Sessions.Opening.Url(others.toString()), DuckDbConnector.INSTANCE, null, true, List.of()).close();
         assertEquals(1, ConnectionPool.inUse().open(Sessions.KEPT_FILES, others.toString()));
-        ExecutionPlan landing = landing("data:application/json,[{\"ID\":1}]");
+        ModelContext model = viewOf("data:application/json,[{\"ID\":1}]");
+        ExecutionPlan landing = plan(model, LANDING);
         assertTrue(assertThrows(IllegalArgumentException.class, () -> run(landing, SOMEBODY)).getMessage().contains(
                 "does not open as them"));
         assertEquals(1, ConnectionPool.inUse().open(Sessions.KEPT_FILES, others.toString()));
+        run(plan(model, new DeploymentCommand.Deploy()), new SignIn.Environment(Map.of()));
         run(landing, new SignIn.Environment(Map.of()));
         assertEquals(0, ConnectionPool.inUse().open(Sessions.KEPT_FILES, others.toString()));
     }

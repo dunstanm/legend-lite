@@ -240,6 +240,18 @@ whole; exec sends the plan's own statements again from the first, in a new trans
 (`ProgramRunner.bracketed`, `Statements.clashed`). It writes no text, and applies and tells nothing twice.
 `docs/TENET_CHARTER.md` A3 says what and why.
 
+## Amended 2026-12-28: case (d) is one rule for every database, and a catalog of Iceberg tables is on its list
+
+The user: "We have a row for retry on query already - should they be generalized to retrying on exec in general?  Or two
+specific rows better?" Offered one rule, narrower than any failure, they answered "I'm okay with these". When a database
+refuses a plan's change only because someone else changed the same thing first, exec sends that plan again from its
+start, six times at most. What counts as a clash is a fixed list for each database: today, DuckDB files and Iceberg
+catalogs. `docs/TENET_CHARTER.md` A3 (d) has it in full.
+
+The same day, of signing in to a catalog: "we need to make sure like everything else that java, JS, and python all do the
+same thing on exec". So the planner writes those statements into the plan, with a `?` for each value, and a runner binds
+the values and sends them.
+
 ## Added 2026-12-27: invariant 9, a view and a data product read only what lite loads
 
 The user, 2026-12-26: "We should refuse matview and data product on anything we don't own/load ourselves that should

@@ -226,6 +226,15 @@ class PlanTypesAreDataTest {
                     // a statement with each value it takes named once, for a host that hands them over so (2026-12-26, plan
                     // JSON v72 -- new components, the same page, its last piece: a query's values)
                     "ExecutionPlan$Named.statement",
+                    // the statements sent just before one, each asking for a value it reads (2026-12-28, plan JSON v74 -- a new
+                    // component, docs/designs/2026-12-27-iceberg-tables.md, point 5, signed by the user that day)
+                    "ExecutionPlan$Sql.before",
+                    // the table whose small files a statement joins once a load has landed, by its name (2026-12-28, the same
+                    // version and page, point 7)
+                    "ExecutionPlan$Sequence$Joining.table",
+                    // the statements that sign a session in to a catalog, a ? where a value goes, so none holds an id, a secret or
+                    // a token (2026-12-28, the same version and page, point 8: Java's binding wrote them until then)
+                    "Connection$Catalog.attach", "Connection$SignIn.statement",
                     "ExecutionPlan$LoadStep$Bound.sql", "ExecutionPlan$LoadStep$Delivery$Reads.after",
                     "ExecutionPlan$LoadStep$Delivery$Reads.statements", "ExecutionPlan$LoadStep$Statement.sql",
                     "ExecutionPlan$LoadStep$Stream.count", "ExecutionPlan$LoadStep$Stream.prepare",
@@ -322,7 +331,12 @@ class PlanTypesAreDataTest {
                     "ExecutionPlan$Setting.name", "ExecutionPlan$Setting.value", "ExecutionPlan$Target.session",
                     // the settings a request gives beside a statement that goes alone, by name (2026-12-26, v70, step 1 of
                     // docs/designs/2026-12-26-query-from-anywhere.md): a session's settings, as the target's are
-                    "ExecutionPlan$Sql.alone")),
+                    "ExecutionPlan$Sql.alone",
+                    // a catalog a connection's tables are in, by its address and its names, and the one a table is in
+                    // (2026-12-28, plan JSON v74 -- new components, docs/designs/2026-12-27-iceberg-tables.md, points 3 and 8,
+                    // signed by the user that day): a connection's settings, what signs in there by its names alone
+                    "Connection$Catalog.connection", "Connection$Catalog.name", "Connection$Catalog.uri",
+                    "Connection$Catalog.warehouse", "NameQuoting$Catalog.name", "NameQuoting$Catalog.schema")),
             Map.entry("a code: a kind, a form, a type's spelling, a slot, a style's name", Set.of(
                     // (Appeal$Rows.planBindings and .sortKeys: the door's record's since 2026-12-04, build 1, a move;
                     // its contract the dialect a reference cannot replay, by name -- a new row as a code, RULED by the user
@@ -357,7 +371,11 @@ class PlanTypesAreDataTest {
                     "SqlDdl$ColumnType$Scaled.kind", "SqlDdl$ColumnType$Sized.kind", "SqlExpr$Tagged$Candidate.kind",
                     "SqlExpr$TaggedList$Channel.kind", "SqlExpr$WindowCall$Frame$Bound$IntervalFollowing.unit",
                     "SqlExpr$WindowCall$Frame$Bound$IntervalPreceding.unit", "SqlSource$RawSql.writtenFor",
-                    "SqlSource$Table.storedTypes", "SqlType$Tagged$Slot.kind", "TestPlan$Verdict.arm")),
+                    "SqlSource$Table.storedTypes", "SqlType$Tagged$Slot.kind", "TestPlan$Verdict.arm",
+                    // what a database refuses a statement with, a SQLSTATE or a number of its own, that a site is told by
+                    // (2026-12-29, plan JSON v75 -- a new component,
+                    // docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md)
+                    "ExecutionPlan$Site.codes")),
                     // (TestPlan.words, the plan's audience's words' name: gone 2026-11-21, item 3's S3)
             Map.entry("a name: an element's, a column's, a table's, an alias, a path", Set.of(
                     // the equality function a test body's code compares by, its id (P7 of the one-edition program,
@@ -408,6 +426,11 @@ class PlanTypesAreDataTest {
                     "SqlExpr$StarExcept.table", "SqlExpr$StructGet.field", "SqlExpr$StructLit$Field.name",
                     "SqlSelect$Projection.alias", "SqlSelect$SortKey.outputName", "SqlSource$Catalog.alias",
                     "SqlSource$Cte.alias", "SqlSource$Cte.name", "SqlSource$GridReport.alias",
+                    // what is deployed for an access point, read by its schema and its name, and the two elements that a
+                    // refusal of it names (2026-12-29, plan JSON v75 -- new components,
+                    // docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md)
+                    "SqlSource$Deployed.accessPoint", "SqlSource$Deployed.alias", "SqlSource$Deployed.deployment",
+                    "SqlSource$Deployed.name", "SqlSource$Deployed.schema",
                     // (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: a read of a table
                     // the session holds, its alias as every other source's)
                     "SqlSource$Held.alias",

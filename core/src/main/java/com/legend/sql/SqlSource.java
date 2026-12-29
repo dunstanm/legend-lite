@@ -29,10 +29,9 @@ public sealed interface SqlSource {
      *
      * <p>{@code named} (the plan path program's step 9, 2026-10-19): the values a cast over a DYNAMIC pivot names
      * (each generated column's key, {@code '2011__|__newCol'} naming 2011), each the ON key's typed literal, in the
-     * cast's order; empty when {@code in} is given or no cast names them. They pin no row: a dialect without a native
-     * dynamic PIVOT pivots on them as it does a static {@code in} (a group whose key none of them is keeps its row,
-     * every named column null), and one with it runs the dynamic form and reads the columns by name (the engine's
-     * DuckDB: a named key no row has is the database's error there, a null column elsewhere -- register S109).
+     * cast's order; empty when {@code in} is given or no cast names them. They pin no row: a dialect
+     * pivots on them as it does a static {@code in} (a group whose key none of them is keeps its row, every named column
+     * null; register S109).
      */
     record Pivot(SqlSource source, List<SqlExpr> on, List<SqlExpr> in, List<SqlExpr> named, List<Using> usings,
                  String alias, List<OutputCol> outputs) implements SqlSource {
@@ -49,10 +48,24 @@ public sealed interface SqlSource {
                     : physical;
         }
 
-        /** The values whose columns a dialect without a dynamic PIVOT writes: {@code in}'s, else the named ones;
-         *  empty for a dynamic pivot nothing names (its columns exist only once the database is asked). */
+        /** The values whose columns a dialect writes: {@code in}'s, else the named ones; empty for a dynamic pivot
+         *  nothing names (its columns exist only once the database is asked). */
         public List<SqlExpr> values() {
             return in.isEmpty() ? named : in;
+        }
+
+        /** Those of its outputs that it groups by, columns of its source. They come first: after them, one for each of its
+         *  values and aggregates. By their place, since a source that is a pivot too has columns named as these are. */
+        public List<OutputCol> groups() {
+            return outputs.subList(0, outputs.size() - in.size() * usings.size());
+        }
+
+        /** {@code column}, which it groups by, as its source has it: by the source's own name for it. */
+        public SqlExpr.Column ofSource(OutputCol column) {
+            OutputCol own = source.outputs().stream().filter(o -> o.name().equals(column.name())).findFirst()
+                    .orElseThrow(() -> new IllegalStateException("a pivot groups by '" + column.name()
+                            + "', which is no column of its source"));
+            return SqlExpr.Column.of(source.alias(), column.name(), column.type(), column.nullable(), own.origin());
         }
 
         /** {@code type}: the aggregate's LOWERING-typed result slot —
@@ -166,6 +179,32 @@ public sealed interface SqlSource {
     record Held(String identity, String alias, List<OutputCol> outputs) implements SqlSource {
         public Held {
             outputs = List.copyOf(outputs);
+        }
+    }
+
+    /** WHAT LITE DEPLOYED FOR AN ACCESS POINT, read as it is deployed: the view {@code schema.name}, or, where it takes
+     *  {@code arguments}, the function of that name called with them ({@code planner.AccessPointPlanner} makes both).
+     *  Each name is a store's bare one, and {@code outputs} the columns the deploy said. No store declares it, and no
+     *  key of it is known. {@code accessPoint} and {@code deployment} are what a refusal of it names;
+     *  {@code asksItsReader} says that its text asks who reads it, which a statement over it does not show. */
+    record Deployed(String accessPoint, String deployment, String schema, String name, boolean asksItsReader,
+            List<Argument> arguments, String alias, List<OutputCol> outputs) implements SqlSource {
+        public Deployed {
+            arguments = List.copyOf(arguments);
+            outputs = List.copyOf(outputs);
+        }
+
+        /** A value given to the function, and the type its parameter was made with. */
+        public record Argument(SqlExpr value, SqlType type) {
+        }
+
+        public Deployed with(java.util.function.UnaryOperator<SqlExpr> each) {
+            List<Argument> its = arguments.stream().map(a -> {
+                SqlExpr value = each.apply(a.value());
+                return value == a.value() ? a : new Argument(value, a.type());
+            }).toList();
+            return its.equals(arguments) ? this : new Deployed(accessPoint, deployment, schema, name,
+                    asksItsReader, its, alias, outputs);
         }
     }
 

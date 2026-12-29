@@ -315,6 +315,17 @@ It listens on the loopback interface only and serves pages from loopback origins
 `LEGEND_LITE_ALLOWED_ORIGINS` (comma-separated exact origins) to serve another page, and `LEGEND_LITE_BIND` to listen
 on another address. A request whose `Origin` is not allowed is refused with 403.
 
+**Make a deployment's tables**, on its history target (DuckDB, Postgres, Snowflake or BigQuery), before the first load and
+after each change of the model:
+
+```bash
+java -jar server_deploy.jar deploy --model my-model --deployment trades::OnPostgres
+```
+
+A table that is there already keeps its rows and is left as it is; one whose columns or key are not the model's is refused
+by name. No other command makes one: whoever loads and refreshes needs no right to make anything
+(`docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them).
+
 **Load a delivery's files** as an ingest's next batch, on a deployment's history target (DuckDB, Postgres, Snowflake
 or BigQuery):
 
@@ -348,24 +359,25 @@ bucket is in the model, the plan or legend-lite. It is looked for in the schema 
 says another (`@OPS.LANDING/...`). A file in a public bucket is named by its own address (`s3://bucket/trades.csv`). Such a
 load needs a `--request`.
 
-Whoever runs the lakehouse makes the tables, by the first load of each ingest. The people who load after that need no right to
-make anything: `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them.
+On Snowflake the tables can be Iceberg ones, which other programs read too: the deployment says
+`history: trades::Snowflake as Iceberg;`, and nothing else changes. They are in Snowflake's own
+catalog, in the storage the database or the account names, else Snowflake's own. A text there has no length to be held to,
+and a `Timestamp` keeps nanoseconds from 1677 to April 2262, a `DateTime` microseconds and any year. A view's column that
+may hold a `Timestamp`'s time keeps what that one does, so a "no end" of 9999-12-31 beside one needs a `DateTime`. A table
+that is there already is not turned into one: give the ingest a dataset group of its own.
 
-**Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
-a view, or a function where it takes parameters, in a schema named for its product.
-
-```bash
-java -jar server_deploy.jar deploy --model my-model --deployment trades::OnPostgres
-```
+**The same `deploy` puts a data product's access points** in that database, so that any tool that speaks SQL reads them:
+each becomes a view, or a function where it takes parameters, in a schema named for its product.
 
 ```sql
 SELECT * FROM trades__desk.positions;
 SELECT * FROM trades__desk.trades_at('XLON');          -- on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
 ```
 
-A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, and legend-lite's own
-reads do not use it. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives
-each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
+On Postgres and Snowflake `#P{trades::Desk.positions}#` reads that view, so whoever may read it needs no right on the
+tables behind it, and a change to the product is seen once it is deployed; on DuckDB legend-lite reads the tables
+themselves. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives each
+reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
 refused, and who may read.
 
 **Check a data quality rule** over what has landed, or over any table the rule's query reads:
@@ -454,7 +466,8 @@ const snowflake = runsOnSnowflake({ signIn, link: (file) => lite.deploymentLink(
 Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
 server's command does, and answers in `next` what each of them did or why it failed.
 
-Python runs one on a DuckDB file, on Postgres or on Snowflake ([`python/README.md`](python/README.md)).
+Python runs one on a DuckDB file, on Postgres, on Snowflake, or by DuckDB on Iceberg tables in a catalog
+([`python/README.md`](python/README.md)).
 
 Lite's server runs one too, in Postgres as the person who asks, so Postgres's own grants say what they may do. It knows them
 by the Kerberos ticket their request hands on, so the server is started with a key (`--kerberos-keytab`) and the model's

@@ -91,8 +91,10 @@ final class ElementReferences {
         var md = ctx.findMapping(mappingFqn).orElse(null);
         if (md != null) {
             for (var cb : com.legend.compiler.element.MappingIncludes.ofClass(ctx, md, classFqn)) {
-                pk = cb.primaryKeyColumns();
-                break;
+                if (sources.written(cb)) {
+                    pk = cb.primaryKeyColumns();
+                    break;
+                }
             }
         }
         if (pk.size() != 1) {

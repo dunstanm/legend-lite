@@ -7,6 +7,7 @@ import com.legend.TypedQuery;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlSource;
 
 import java.util.Set;
 
@@ -29,6 +30,12 @@ public final class AsksWho {
             protected SqlExpr expr(SqlExpr e) {
                 asks[0] |= e instanceof SqlExpr.Call call && call.fn() == SqlFn.CURRENT_USER_FN;
                 return e;
+            }
+
+            @Override
+            protected SqlSource source(SqlSource s) {
+                asks[0] |= s instanceof SqlSource.Deployed deployed && deployed.asksItsReader();
+                return s;
             }
         }.rewrite(statement);
         return asks[0];

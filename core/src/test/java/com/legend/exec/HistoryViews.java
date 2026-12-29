@@ -423,7 +423,7 @@ abstract class HistoryViews {
                 "NEW,2,false,1,0,1,0,t::Feed 2"), p.refresh("t::Views", "COPY"));
     }
 
-    /** A refresh before the first load of what its views read makes the tables it reads where their ingest's dataset
+    /** A refresh before the first load of what its views read finds the tables it reads where their ingest's dataset
      *  group puts them, and reads no rows of them. */
     @Test
     void aRefreshBeforeTheFirstLoadReadsNoRows() throws Exception {
@@ -675,7 +675,7 @@ abstract class HistoryViews {
         p.refresh("t::OneDay");
         p.refresh("t::Next");
         p.saying("t::Trades", day.formatted(25), "t2", "ID,N\nb,1\n");
-        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes);
+        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes).undeployed();
         assertEquals(List.of("t::Prices1,readalready,saying{businessDate:2026-12-24}",
                 "t::Trades2,new,saying{businessDate:2026-12-25}"), waits(theirs, "t::OneDay"));
         String said = HistoryLoads.refused("a refresh by hand", () -> theirs.refresh("t::OneDay"));
@@ -812,8 +812,8 @@ abstract class HistoryViews {
             p.refresh("t::Views");
             assertEquals(p.rows("SELECT symbol, seq, bid FROM last_snap" + OPEN), p.rows("SELECT symbol, seq, bid FROM last"
                     + OPEN), "after round " + round);
-            assertEquals(p.rows("SELECT symbol, seq, bid, lake_in_id FROM quote ORDER BY seq"), p.rows("SELECT symbol,"
-                    + " seq, bid, lake_batch_id FROM log ORDER BY seq"), "after round " + round);
+            assertEquals(p.rows("SELECT symbol, seq, bid, lake_in_id FROM quote ORDER BY seq, symbol"), p.rows("SELECT symbol,"
+                    + " seq, bid, lake_batch_id FROM log ORDER BY seq, symbol"), "after round " + round);
             assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log"));
             // each with the time of the batch it came in, as that batch's record has it
             assertEquals(List.of(String.valueOf(loaded)), p.rows("SELECT count(*) FROM log l JOIN batch_metadata m ON"
@@ -821,7 +821,8 @@ abstract class HistoryViews {
                     + " l.lake_append_time"));
             p.refresh("t::More");
             String logged = "SELECT symbol, seq, lake_batch_id, lake_append_time FROM ";
-            assertEquals(p.rows(logged + "log ORDER BY seq"), p.rows(logged + "log_again ORDER BY seq"), "round " + round);
+            assertEquals(p.rows(logged + "log ORDER BY seq, symbol"), p.rows(logged + "log_again ORDER BY seq,"
+                    + " symbol"), "round " + round);
         }
     }
 

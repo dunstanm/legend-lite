@@ -98,6 +98,16 @@ public final class ViewReads {
                 integer), of -> new TypedPlannedValue(after.apply(of), integer));
     }
 
+    /** {@code question}, resolved as a view's function is for {@link #landed}: each table it reads as it was at the batch
+     *  that the statement {@code batch} gives for its ingest answers. It reads no batches a view has not read yet. */
+    public static TypedSpec asOf(ModelContext model, TypedSpec question,
+            java.util.function.Function<String, SqlQuery> batch) {
+        return IngestReads.held(model, question, null, of -> new TypedPlannedValue(batch.apply(of), ExprType.one(
+                Type.Primitive.INTEGER)), of -> {
+                    throw new IllegalStateException("a question reads the batches a view has not read yet, of " + of);
+                });
+    }
+
     /** {@code function}, {@code view}'s as {@link #landed} is given it, held to what {@link #read} holds a view to,
      *  where a target that keeps no batches lands it. */
     public static void held(ModelContext model, IngestDefinition.View view, TypedSpec function) {

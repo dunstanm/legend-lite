@@ -784,11 +784,11 @@ lines::P.all()->graphFetch(#{lines::P{k,os{it}}}#)->serialize(#{lines::P{k,os{it
 @@q T explode_columns t::RT
 explode::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
-!! MappingResolutionException: runtime 't::RT' has 0 mappings binding class 'explode::P' (of 1 candidates); class-query dispatch needs exactly one; 't::M' failed to normalize this class: M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M
+!! MappingResolutionException: class 'explode::P' is not mapped in mapping 't::M' (M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M)
 @@q T explode_fetch t::RT
 explode::P.all()->graphFetch(#{explode::P{k,v}}#)->serialize(#{explode::P{k,v}}#)
 @@a
-!! MappingResolutionException: runtime 't::RT' has 0 mappings binding class 'explode::P' (of 1 candidates); class-query dispatch needs exactly one; 't::M' failed to normalize this class: M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M
+!! MappingResolutionException: class 'explode::P' is not mapped in mapping 't::M' (M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M)
 @@q T merge_columns t::RT
 merge::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
@@ -1625,11 +1625,11 @@ lines::P.all()->graphFetch(#{lines::P{k,os{it}}}#)->serialize(#{lines::P{k,os{it
 @@q J explode_columns t::RT
 explode::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
-!! MappingResolutionException: runtime 't::RT' has 0 mappings binding class 'explode::P' (of 1 candidates); class-query dispatch needs exactly one; 't::M' failed to normalize this class: M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M
+!! MappingResolutionException: class 'explode::P' is not mapped in mapping 't::M' (M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M)
 @@q J explode_fetch t::RT
 explode::P.all()->graphFetch(#{explode::P{k,v}}#)->serialize(#{explode::P{k,v}}#)
 @@a
-!! MappingResolutionException: runtime 't::RT' has 0 mappings binding class 'explode::P' (of 1 candidates); class-query dispatch needs exactly one; 't::M' failed to normalize this class: M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M
+!! MappingResolutionException: class 'explode::P' is not mapped in mapping 't::M' (M2M explosion 'k*' is a roadmap feature (index-aligned zip fan-out — one target instance per source element); mapping=t::M)
 @@q J merge_columns t::RT
 merge::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a

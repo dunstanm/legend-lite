@@ -176,6 +176,7 @@ Database types planned with it: H2.
 | `JARO_WINKLER` | spelled | `jaro_winkler_similarity` |  | 2 |
 | `DECODE_BASE64` | refused | `decodeBase64 reached H2, which has no from_base64()` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `listLength` |  | 27 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `reached a dialect without a list encoding` | `via AnsiSqlRenderer.listCall` | 0 |
@@ -385,6 +386,7 @@ Database types planned with it: Postgres.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `paddedBase64: convert_from(decode(…, 'base64'), 'UTF8')` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `keptText: current_user` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `listOf: cardinality(…)` |  | 27 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `collections over the jsonb carrier are leg P4 reached Postgres:` |  | 0 |
@@ -594,6 +596,7 @@ Database types planned with it: Snowflake.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | spelled | `base64_decode_string` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `COALESCE(SYS_CONTEXT('SNOWFLAKE$ORGANIZATION_SESSION','PRINCIPAL_NAME'), SYS_...` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | spelled | `array_size` |  | 52 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `ARRAYS_ZIP names its fields $1, $2 (the IR's are 1, 2) reached Snowflake:` | `via Snowflake.list` | 0 |
@@ -803,6 +806,7 @@ Database types planned with it: Trino.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `paddedBase64: from_utf8(from_base64(…))` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `list: cardinality(…)` |  | 52 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `composed in a block` | `via Trino.listCall` | 0 |
@@ -1012,6 +1016,7 @@ Database types planned with it: BigQuery.
 | `JARO_WINKLER` | refused | `BigQuery has no Jaro-Winkler similarity reached BigQuery:` |  | 2 |
 | `DECODE_BASE64` | emulated | `CAST(FROM_BASE64(…) AS STRING)` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `SESSION_USER` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | spelled | `ARRAY_LENGTH` |  | 36 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `list_zip names its struct fields by position, unmeasured reached BigQuery:` |  | 0 |
@@ -1221,6 +1226,7 @@ Database types planned with it: Databricks.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `CAST(unbase64(…) AS STRING)` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `list: array_size(…)` |  | 52 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | refused | `list_zip reached Databricks: arrays_zip names its fields` | `via Databricks.listCall` | 0 |
@@ -1430,6 +1436,7 @@ Database types planned with it: DuckDB.
 | `JARO_WINKLER` | spelled | `jaro_winkler_similarity` |  | 2 |
 | `DECODE_BASE64` | emulated | `decodeBase64` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `current_user` |  | 2 |
+| `ASKED_BEFORE` | emulated | `asked: CAST(getvariable('') AS BIGINT)` |  | 0 |
 | `LIST_LENGTH` | spelled | `len` |  | 52 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | spelled | `list_zip` | `via DuckDb.listCall` | 0 |
@@ -1639,6 +1646,7 @@ Database types planned with it: ClickHouse.
 | `JARO_WINKLER` | spelled | `jaroWinklerSimilarity` |  | 2 |
 | `DECODE_BASE64` | spelled | `base64Decode` |  | 4 |
 | `CURRENT_USER_FN` | spelled | `currentUser` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `list: toInt64(length(…))` |  | 52 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `composed in a block` | `via ClickHouse.listCall` | 0 |
@@ -1848,6 +1856,7 @@ Database types planned with it: SQLite.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `base64Decoded, unpaddedBase64` |  | 4 |
 | `CURRENT_USER_FN` | refused | `SQLite has no users reached SQLite:` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | spelled | `json_array_length` |  | 27 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `zip` | `via SQLite.lists` | 0 |
@@ -2057,6 +2066,7 @@ Database types planned with it: MariaDB.
 | `JARO_WINKLER` | emulated | `jaroWinkler` |  | 2 |
 | `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` |  | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` |  | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` |  | 27 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `zip` | `via MariaDb.lists` | 0 |
@@ -2266,6 +2276,7 @@ Database types planned with it: MySQL.
 | `JARO_WINKLER` | emulated | `jaroWinkler` | `as MariaDb` | 2 |
 | `DECODE_BASE64` | emulated | `unpaddedBase64: CONVERT(FROM_BASE64(CONCAT(…, REPEAT('=', MOD(4 - MOD(CHAR_LENGTH(…), 4), 4))...` | `as MariaDb` | 4 |
 | `CURRENT_USER_FN` | emulated | `SUBSTRING_INDEX(CURRENT_USER(), '@', 1)` | `as MariaDb` | 2 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` | `as MariaDb` | 0 |
 | `LIST_LENGTH` | spelled | `JSON_LENGTH` | `as MariaDb` | 27 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` | `as MariaDb` | 0 |
 | `LIST_ZIP` | emulated | `zip` | `as MariaDb, via MariaDb.lists` | 0 |
@@ -2475,6 +2486,7 @@ Database types planned with it: MongoDB.
 | `JARO_WINKLER` | emulated | `guarded` |  | 0 |
 | `DECODE_BASE64` | emulated | `guarded: {"$convert": {"input":,  {"$convert": {"input": {"$concat": [, , {"$substrCP": ["==", 0, {"$mod":,  [{"$subtract": [4, {"$mod": [{"$strLenCP": , }, 4]}]}, 4]}]}]}, "to":,  "binData", "format": "base64"}}, "to": "string", "format": "utf8"}}` |  | 0 |
 | `CURRENT_USER_FN` | refused | `currentUserId reached MongoDb, whose pipeline names no user` |  | 0 |
+| `ASKED_BEFORE` | refused | `a question that reads what the statement before it asked is written for DuckDB's Iceberg tables alone so far` |  | 0 |
 | `LIST_LENGTH` | emulated | `guardedOp: $size` |  | 0 |
 | `LIST_HOLDS_OTHER` | refused | `whether a given list holds another value, in a statement that is no function's, reached` |  | 0 |
 | `LIST_ZIP` | emulated | `{"$zip": {"inputs": […]}}` | `via MongoDb.listCall` | 0 |
@@ -2684,6 +2696,7 @@ Database types planned with it: Deephaven.
 | `JARO_WINKLER` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `DECODE_BASE64` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `CURRENT_USER_FN` | refused | `function reached Deephaven: no shape yet` |  | 0 |
+| `ASKED_BEFORE` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_LENGTH` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_HOLDS_OTHER` | refused | `function reached Deephaven: no shape yet` |  | 0 |
 | `LIST_ZIP` | refused | `function reached Deephaven: no shape yet` |  | 0 |

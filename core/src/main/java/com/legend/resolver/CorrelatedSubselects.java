@@ -115,7 +115,7 @@ final class CorrelatedSubselects {
             String mid = key.substring(0, dot);
             String fin = key.substring(dot + 1);
             AssociationJoins.AssocJoin midAj = assocMaterial.aggJoinMaterial(
-                    temporal, cs, mid, context, java.util.Set.of(),
+                    temporal, cs, mid, context, java.util.Set.of(SyntheticHeads.realHead(fin)),
                     java.util.Set.of());
             chainMidsOut.put(key, midAj);
             aggMaterials.put(key,
@@ -321,7 +321,7 @@ final class CorrelatedSubselects {
         // fallback for PK-less parents.
         List<String> pkKeys = RelationalRootForm.primaryKeyColumns(
                 cs.classFqn(), cs.pipeline(), cs.mappingFqn(),
-                sources.ctx());
+                sources.ctx(), sources);
         List<String> keyCols = !pkKeys.isEmpty() ? pkKeys
                 : parentEquiKeys(aj.condition(), aj.prefix());
         List<TypedLambda> allCorrs = new ArrayList<>();
@@ -485,7 +485,7 @@ private static @com.legend.base.Nullable List<String> parentEquiKeys(@com.legend
      *  PK-less parent (the caller falls back to the condition's keys). */
     private List<String> parentKeyColumns(ClassSource cs) {
         return RelationalRootForm.primaryKeyColumns(cs.classFqn(), cs.pipeline(),
-                cs.mappingFqn(), sources.ctx());
+                cs.mappingFqn(), sources.ctx(), sources);
     }
 
 
@@ -1095,7 +1095,7 @@ private static boolean referencesVar(TypedSpec n, String var) {
                 // first declared key column when it has one, else its first.
                 java.util.List<String> tpk = RelationalRootForm.primaryKeyColumns(
                         aj.target().classFqn(), aj.target().pipeline(), cs.mappingFqn(),
-                        sources.ctx());
+                        sources.ctx(), sources);
                 String tcol = tpk.isEmpty() ? aj.targetRow().columns().get(0).name() : tpk.get(0);
                 Type.Column tc = aj.targetRow().columns().stream()
                         .filter(c -> c.name().equals(tcol)).findFirst()
@@ -1938,15 +1938,8 @@ static TypedSpec predFilteredPipe(TypedSpec tPipe, ClassSource target,
                 Pipelines.slotAliases(target.pipeline()));
         unconverted.removeAll(slotPrefixes.keySet());
         Type.RelationType rowT = Type.requireRelationSchema(tPipe.info().type());
-        Map<String, Substitution.AssocSub> navAssocs = new LinkedHashMap<>();
-        for (var e : subNavs.entrySet()) {
-            var sn = e.getValue();
-            navAssocs.put(e.getKey(), new Substitution.AssocSub(
-                    sn.prefix(), sn.rowVar(), sn.bindings(),
-                    target.classFqn() + "." + e.getKey(),
-                    Set.of(), Map.of(), target.rowVar(), rowT,
-                    Map.of(), sn.children()));
-        }
+        Map<String, Substitution.AssocSub> navAssocs = Substitution.AssocSub.over(target, subNavs, target.rowVar(),
+                rowT);
         // the predicate's run-time type tests ($n->instanceOf(Sub),
         // ->cast(@Sub)) dispatch through the TARGET ROW's subtype
         // columns (its member witnesses) — registered from the row alone

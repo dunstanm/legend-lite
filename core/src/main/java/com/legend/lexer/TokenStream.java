@@ -17,9 +17,8 @@ import java.util.List;
  * {@link Lexer} typically over-allocates). Only indices {@code 0 ≤ i &lt; count()}
  * are valid. {@code types[i]} holds the ordinal of a {@link TokenType};
  * {@code starts[i]} and {@code ends[i]} are byte offsets into the
- * original source string. Token text is computed on demand by
- * {@code source.substring(starts[i], ends[i])} &mdash; no {@code String}
- * is allocated up front.
+ * original source string. Token text is computed on demand
+ * ({@link #name(int, int)}) &mdash; no {@code String} is allocated up front.
  *
  * <p>The arrays are handed off by reference from {@link Lexer} with no
  * {@code Arrays.copyOf} trim &mdash; matches engine's hot-path-and-tail
@@ -51,6 +50,8 @@ public final class TokenStream {
     /** How many lines above its place in the source this stream reports every position: 0 but for a range lexed to
      *  be read as upstream reads it ({@link #lexRange(int, int, int)}), and what is cut or lexed from one. */
     private final int linesUp;
+    /** The names of the source, which every slice of it shares. */
+    private final Names names;
 
     /** A section whose CONTENT the lexer raw-skipped (opaque DSL — e.g.
      *  Diagram color literals are unlexable Pure). Recorded, never silent:
@@ -96,12 +97,12 @@ public final class TokenStream {
     TokenStream(String source, int count, int[] types, int[] starts, int[] ends,
             java.util.List<SkippedSection> skippedSections,
             java.util.List<SectionHeader> sectionHeaders) {
-        this(source, count, types, starts, ends, skippedSections, sectionHeaders, 0);
+        this(source, count, types, starts, ends, skippedSections, sectionHeaders, 0, new Names(source));
     }
 
-    private TokenStream(String source, int count, int[] types, int[] starts, int[] ends,
+    TokenStream(String source, int count, int[] types, int[] starts, int[] ends,
             java.util.List<SkippedSection> skippedSections,
-            java.util.List<SectionHeader> sectionHeaders, int linesUp) {
+            java.util.List<SectionHeader> sectionHeaders, int linesUp, Names names) {
         this.source = source;
         this.count = count;
         this.types = types;
@@ -110,6 +111,7 @@ public final class TokenStream {
         this.skippedSections = java.util.List.copyOf(skippedSections);
         this.sectionHeaders = java.util.List.copyOf(sectionHeaders);
         this.linesUp = linesUp;
+        this.names = names;
     }
 
     /** The 1-based line on which the enclosing {@code ###name} section's
@@ -162,9 +164,14 @@ public final class TokenStream {
         return ends[i];
     }
 
-    /** Verbatim source slice for token at index {@code i}. Allocates one {@code String}. */
+    /** Verbatim source slice for token at index {@code i}: {@link #name} of its characters. */
     public String text(int i) {
-        return source.substring(starts[i], ends[i]);
+        return name(starts[i], ends[i]);
+    }
+
+    /** The source's characters from {@code start} to {@code end}, one {@code String} a name ({@link Names}). */
+    public String name(int start, int end) {
+        return names.of(source, start, end);
     }
 
     // ---- source positions -------------------------------------------------
@@ -339,9 +346,7 @@ public final class TokenStream {
         if (from < 0 || to > source.length() || from > to) {
             throw new IndexOutOfBoundsException("lexRange(" + from + ", " + to + ") outside the source");
         }
-        TokenStream lexed = Lexer.tokenizeRange(source, from, to);
-        TokenStream s = new TokenStream(source, lexed.count, lexed.types, lexed.starts, lexed.ends,
-                lexed.skippedSections, lexed.sectionHeaders, this.linesUp + linesUp);
+        TokenStream s = Lexer.tokenizeRange(source, from, to, this.linesUp + linesUp, names);
         s.lineStarts = lineStarts();
         return s;
     }
@@ -380,7 +385,7 @@ public final class TokenStream {
         // slice that forgot its ###section made parseSingle refuse a
         // Mapping that sat inside ###Mapping — ModelOrchestrator, LITE)
         TokenStream s = new TokenStream(source, len, tSlice, sSlice, eSlice,
-                skippedSections, sectionHeaders, linesUp);
+                skippedSections, sectionHeaders, linesUp, names);
         // SHARE the parent's line index: rebuilding it rescans the WHOLE source per
         // slice, and span-everywhere parsing made that quadratic (corpus-gate profile:
         // the lineStarts/tokenPositions BUILD dominated every sample). lineStarts

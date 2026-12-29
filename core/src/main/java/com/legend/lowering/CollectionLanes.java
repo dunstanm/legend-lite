@@ -232,6 +232,7 @@ final class CollectionLanes {
             case TypedJoinSlot ignored -> false;
             case com.legend.compiler.spec.typed.TypedViewRelation ignored -> false;
             case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
+            case com.legend.compiler.spec.typed.TypedDeployedRead ignored -> false;
             case TypedAsOfJoin ignored -> false;
             case TypedOver ignored -> false;
             case TypedWrite ignored -> false;
@@ -420,6 +421,14 @@ final class CollectionLanes {
     static com.legend.sql.SqlExpr compacted(TypedSpec spec, com.legend.sql.SqlExpr lowered) {
         return lowered instanceof com.legend.sql.SqlExpr.CompactList || holdsNoEmptySlot(spec) ? lowered
                 : new com.legend.sql.SqlExpr.CompactList(lowered);
+    }
+
+    /** Whether {@code element} of a written list is {@code if(condition, |x, |[])}: what a filter of the list leaves of an
+     *  element whose condition the database decides. A list with a row's cell in it keeps its empty slots, an empty cell
+     *  being data; the slot of a condition that does not hold is no cell, and a filtered list holds what was kept alone. */
+    static boolean underACondition(TypedSpec element) {
+        return element instanceof TypedIf i && i.elseBranch().map(PureSql::thunkBody).filter(none -> none instanceof
+                com.legend.compiler.spec.typed.TypedCollection c && c.elements().isEmpty()).isPresent();
     }
 
     /** The §5 rule at a VALUE-LANE consumer: positional/counting reads

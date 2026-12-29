@@ -297,12 +297,12 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::dropGraphFetch	same	wrong	legend-engine's graph fetch cuts and sorts each set of a union apart (F103)
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::dropTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsRecursiveTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationGraphFetch	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyGraphFetch	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsRecursiveTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::existsTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationGraphFetch	left out	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyGraphFetch	left out	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationIsEmptyTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterAssociationTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterGraphFetch	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterPropertyFromSuperTypeTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::filterTDS	same	same	
@@ -310,11 +310,11 @@ mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstor
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::firstTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByMultiAggTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::groupByTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleGraph	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleGraph	left out	answers	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::simpleTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sliceGraphFetch	same	wrong	legend-engine's graph fetch cuts and sorts each set of a union apart (F103)
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sliceTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortAssociationTDS	same	refused	a cross-store association between two unions; upstream's text gives the second set's people no firm
+mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortAssociationTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortGraphFetch	same	wrong	legend-engine's graph fetch cuts and sorts each set of a union apart (F103)
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::sortTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::crossstore::testcrossstoreUnionMapping::takeGraphFetch	same	wrong	legend-engine's graph fetch cuts and sorts each set of a union apart (F103)
@@ -518,56 +518,56 @@ mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMa
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::sortTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::takeGraphFetch	same	wrong	legend-engine's graph fetch cuts and sorts each set of a union apart (F103)
 mapping-feature	meta::relational::tests::mft::mapping::filter::testfilterUnionMapping::takeTDS	same	same	
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::distinctTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::dropGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::dropTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::distinctTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::dropGraphFetch	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::dropTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::existsRecursiveTDS	left out	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::existsTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::existsTDS	same	refused	a link of a ~groupBy set over a column it does not group by
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationIsEmptyGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationIsEmptyTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationIsEmptyTDS	same	refused	a link of a ~groupBy set over a column it does not group by
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterAssociationTDS	same	refused	a link of a ~groupBy set over a column it does not group by
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterGraphFetch	refused	extra	lite answers a query legend-engine refuses
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterPropertyFromSuperTypeTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::firstGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::firstTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::groupByMultiAggTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::groupByTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::filterTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::firstGraphFetch	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::firstTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::groupByMultiAggTDS	same	refused	a column of a ~groupBy set that it neither groups by nor aggregates
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::groupByTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::simpleGraph	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::simpleTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sliceGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sliceTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortAssociationTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::takeGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::takeTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::distinctTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::simpleTDS	same	refused	a column of a ~groupBy set that it neither groups by nor aggregates
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sliceGraphFetch	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sliceTDS	same	wrong	which rows a cut keeps where nothing orders them
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortAssociationTDS	same	refused	a link of a ~groupBy set over a column it does not group by
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortGraphFetch	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::sortTDS	same	same	
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::takeGraphFetch	refused	extra	lite answers a query legend-engine refuses
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByMapping::takeTDS	same	wrong	which rows a cut keeps where nothing orders them
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::distinctTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::dropGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::dropTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::existsRecursiveTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::existsTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::dropTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::existsRecursiveTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::existsTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationIsEmptyGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationIsEmptyTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationIsEmptyTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterAssociationTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterPropertyFromSuperTypeTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterPropertyFromSuperTypeTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::filterTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::firstGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::firstTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::groupByMultiAggTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::groupByTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::firstTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::groupByMultiAggTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::groupByTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::simpleGraph	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::simpleTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::simpleTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sliceGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sliceTDS	same	refused	an embedded mapping in a ~groupBy set
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sortAssociationTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sliceTDS	same	refused	a union of ~groupBy sets
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sortAssociationTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sortGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sortTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::sortTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::takeGraphFetch	refused	refused	out of the program's scope: no answer of legend-engine's
-mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::takeTDS	same	refused	an embedded mapping in a ~groupBy set
+mapping-feature	meta::relational::tests::mft::mapping::groupBy::testGroupByUnionMapping::takeTDS	same	refused	a union of ~groupBy sets
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::distinctTDS	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::dropGraphFetch	same	same	
 mapping-feature	meta::relational::tests::mft::mapping::modelChain::testmodelChainMapping::dropTDS	same	same	
@@ -714,11 +714,11 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::test
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesCauseDefects	same	refused	unnamed: MappingResolutionException: property 'i' of class 'meta::pure::mapping::modelToModel::test::dataQual
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::dataQuality::unmappedConstraintPropertiesViaQualifierCauseDefects	same	refused	unnamed: MappingResolutionException: property 'i' of class 'meta::pure::mapping::modelToModel::test::dataQual
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testBasicExplosion	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevel	same	refused	a model-to-model explosion (property*)
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelNotUsingAllProperties	same	refused	a model-to-model explosion (property*)
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionAtPropertyLevelWithNullResult	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testExplosionWithEnums	same	refused	a model-to-model explosion (property*)
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	unnamed: NotImplementedException: property 'firmEmployees' of 'meta::pure::mapping::modelToModel::test::alloy
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithExplosionAtPropertyLevel	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMappingWithSetsUsingAndNotUsingExplosion	same	same	
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testMultiplePropertyExplosion	same	refused	a model-to-model explosion (property*)
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::explosion::testTargetConstraintsViolatedWithExplosion	same	refused	a model-to-model explosion (property*)
@@ -837,8 +837,8 @@ model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubTy
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testMultipleSubTypes_noPropertyAccess_match_functionCall_checked	same	refused	unnamed: NotImplementedException: match arm 'meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::simple::withSubType::rootLevel::sourceRoot::testSingleSubType_Checked	same	refused	unnamed: NotImplementedException: instanceOf(meta::pure::graphFetch::tests::sourceTreeCalc::withSubType::Stre
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	typeName of a semi-structured value
-model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	typeName of a semi-structured value
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSource	same	refused	a model connection of objects as the source
+model-to-model	meta::pure::mapping::modelToModel::test::alloy::union::testUnionSubTypeSourceWithType	same	refused	a model connection of objects as the source
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitInSameMeasure	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitToUnitTypeAndValue	same	refused	a Measure's unit as a type
 model-to-model	meta::pure::mapping::modelToModel::test::alloy::units::testModelToModelMappingOfUnitTypeAndValueToUnit	same	refused	a Measure's unit as a type
@@ -874,7 +874,7 @@ model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSer
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForEmptyValues	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForPrimitivesAndEnumerations	same	refused	out of the program's scope: XML, a later family
 model-to-model	meta::pure::mapping::modelToModel::test::xmlStore::simple::xmlSupportForReplacementUnsupportedCharactersInNames	same	refused	out of the program's scope: XML, a later family
-semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	refused	a store function over an array of values, a null of which legend-engine counts
+semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionInFilter	same	same	
 semi-structured	meta::relational::tests::semistructured::arrayStore::testArrayFunctionsInMapping	same	refused	a store function over an array of values, a null of which legend-engine counts
 semi-structured	meta::relational::tests::semistructured::chain::testComplexChainInStoreLanguage	same	refused	the store functions over arrays (array_max and the like)
 semi-structured	meta::relational::tests::semistructured::composition::testEmbeddedMappingSemiStructuredAccess	same	same	
@@ -970,7 +970,7 @@ semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiS
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredPropertyAccessFromSingleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::multiBinding::testSemiStructuredRelOpWithJoinPropertyAccessFromMultipleBindingMapping	same	same	
 semi-structured	meta::relational::tests::semistructured::nested::testNestedExplode	same	refused	the store function explodeSemiStructured
-semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	a model connection of objects as the source
+semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	the store function parseJson
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
@@ -1026,7 +1026,7 @@ semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemi
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInFilter	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInProjectWithColSpecs	same	refused	typeName of a semi-structured value
 semi-structured	meta::relational::tests::semistructured::typeFunctions::testSemiStructuredTypeNameFunctionUsageInProjectWithFunctions	same	refused	typeName of a semi-structured value
-semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
-semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	unnamed: MappingResolutionException: operation 'test::model::Person' names member set 'Type_A', which mapping
+semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBinding	same	refused	a document taken whole out of another
+semi-structured	meta::relational::tests::semistructured::union::testSemiStructuredUnionMappingWithBindingAndFilter	same	refused	a document taken whole out of another
 semi-structured	meta::relational::tests::semistructured::unionFlatten::testSemiStructuredUnionFlattenWithAssociation	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::wildcard::testWildcardPathInStoreLanguage	same	refused	a store function over an array of values, a null of which legend-engine counts

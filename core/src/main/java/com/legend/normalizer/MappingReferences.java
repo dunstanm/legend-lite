@@ -7,7 +7,7 @@ import com.legend.compiler.ModelBuilder;
 import com.legend.error.CompileKind;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.AssociationDefinition;
 import com.legend.model.AssociationMapping;
 import com.legend.model.AssociationPropertyMapping;
@@ -36,7 +36,7 @@ import java.util.Set;
  * no relational set since the design's amendment of 2026-12-18): legend-engine's compiler binds every one. An M2M
  * set's {@code ~src} is a type in the user's code, resolved by the typer as {@code $src}'s type, platform types
  * included (the first audit of PR #332, M1): the compile route types that code. A SHAPE is checked where the expansion
- * would meet it, stopping where the expansion stops at a gap of lite's ({@code NotImplementedException}) first. A
+ * would meet it, stopping where the expansion stops at a gap of lite's ({@code UnsupportedMappingException}) first. A
  * join that names one table and no {@code {target}}, none, or more than two is the database's error, refused when the
  * database is checked
  * (phase F, {@code ModelIntegrity}, in legend-engine's words); in a mapping,
@@ -795,7 +795,6 @@ final class MappingReferences {
                 return predicate(rel.associationName(), ad, md.associationLines().own(position), md, model);
             }
             case AssociationMapping.Cross xs -> {
-                // synthesizeXStoreMapping / XStorePureEnds.synthesize: the same lines, either route
                 if (xs.propertyMappings2().isEmpty()) {
                     throw refused(xstoreNoLines(xs.associationName(), md.qualifiedName()));
                 }
@@ -820,10 +819,10 @@ final class MappingReferences {
                         }
                     }
                 }
-                return XStorePureEnds.resolve(xs, ad, first, md, model);
+                return AssociationConditions.crossStore(xs, ad, first, md);
             }
             case AssociationMapping.ModelJoin join -> {
-                return ModelJoinNesting.resolve(join, ad, md, model);
+                return AssociationConditions.modelJoin(join, ad, md, model);
             }
         }
     }

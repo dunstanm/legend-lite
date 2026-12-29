@@ -256,7 +256,8 @@ final class GraphEmission {
                     && !cs.bindings().containsKey(node.property())
                     && ctx.findAssociationOf(cs.classFqn(), node.property()).isPresent()) {
                 AssociationJoins.ParentSide ps = assocMaterial.associationParentSide(cs, node.property());
-                if (ps != null) {
+                // (a union's row always holds the properties a condition reads)
+                if (ps != null && !ps.properties()) {
                     pipeline = StackBuilder.demandForCondition(pipeline, ps.cond(), ps.parentParam());
                 }
             }
@@ -1948,6 +1949,9 @@ final class GraphEmission {
                     && com.legend.builtin.Pure.isToOneCall(tc1.callee().qualifiedName())) {
                 ei = tc1.args().get(0);
             }
+            if (ei instanceof com.legend.compiler.spec.typed.TypedRefusal refused) {
+                throw refused.atUse();
+            }
             if (ei instanceof TypedNewInstance subCtor) {
                 nested.add(inside.of(childClass, c, null).embeddedChild(cs, childClass, c, subCtor,
                         context, parentPipeline, null));
@@ -2391,7 +2395,7 @@ final class GraphEmission {
         var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
         List<com.legend.compiler.spec.typed.TypedSort.TypedSortKey> keys = new ArrayList<>();
         for (String pk : RelationalRootForm.primaryKeyColumns(hr.target().classFqn(), rel, hr.target().mappingFqn(),
-                ctx)) {
+                ctx, sources)) {
             hr.targetRow().columns().stream().map(Type.Column::name)
                     .filter(c -> c.equals(pk) || RelationalRootForm.stripQ(c).equals(pk)).findFirst()
                     .ifPresent(c -> keys.add(new com.legend.compiler.spec.typed.TypedSort.TypedSortKey(c, true, null)));
@@ -3075,6 +3079,7 @@ final class GraphEmission {
         TemporalFrame dates = frame.withEmbedded(chain, child, tree);
         TemporalContext tables = dates.behind(chain, raw.classFqn());
         Set<List<String>> reads = InnerDemand.rowReads(tree, child, ctx);
+        reads.addAll(assocMaterial.readsOfConditions(child, reads, InnerDemand.fetched(tree)));
         Pipelines.Materialized rows = Pipelines.materialize(child.pipeline(),
                 JoinDates.tablesOf(dates, child, chain, tables, reads).keySet(), child.classFqn());
         return new Pipelines.Materialized(dates.targetAt(parent, raw, chain, rows.pipeline(),
@@ -3370,13 +3375,13 @@ final class GraphEmission {
 
     /** The reference {@code root}'s objects are answered with: the class's
      * static prefix, and the row's primary key where the row shows it. */
-    static TypedSerializeGraph.ObjectReference objectReference(ModelContext mc, ClassSource cs,
-            TypedSerializeGraph root) {
+    static TypedSerializeGraph.ObjectReference objectReference(ModelContext mc, ClassSources sources,
+            ClassSource cs, TypedSerializeGraph root) {
         var rowType = Type.requireRelationSchema(root.source().info().type());
         TypedSpec row = new TypedVariable(root.rowVar(),
                 new ExprType(rowType, com.legend.compiler.element.type.Multiplicity.Bounded.ONE));
         List<TypedFuncCol> key = new ArrayList<>();
-        for (String pk : RelationalRootForm.primaryKeyColumns(cs.classFqn(), root.source(), cs.mappingFqn(), mc)) {
+        for (String pk : RelationalRootForm.primaryKeyColumns(cs.classFqn(), root.source(), cs.mappingFqn(), mc, sources)) {
             rowType.columns().stream()
                     .filter(c -> c.name().equals(pk) || RelationalRootForm.stripQ(c.name()).equals(pk))
                     .findFirst()

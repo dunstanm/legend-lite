@@ -701,7 +701,7 @@ public final class NameResolver {
      *  every scope, so a builder may hold one, and it becomes the full name the resolver leaves of it under the
      *  prelude; any other name a builder holds is one the resolver already left, and stays. */
     public static String builtTypeName(String name) {
-        return PRIMITIVE_TYPE_NAMES.contains(name) ? resolveName(name, QUERY_SCOPE) : name;
+        return PRIMITIVE_TYPES.containsKey(name) ? resolveName(name, QUERY_SCOPE) : name;
     }
 
     /** A BUILT call's names (L7 "resolve once", step 3; {@code com.legend.compiler.spec.Calls}): what the resolver
@@ -839,11 +839,18 @@ public final class NameResolver {
      * overload candidates and the Typer picks by signature (real pure's
      * function matching collects across imports).
      */
-    /** The M3 primitive type names (meta::pure::metamodel::type::*, the
-     * platform's {@code Type.Primitive} roster). */
-    private static final Set<String> PRIMITIVE_TYPE_NAMES = Set.of(
+    /** The M3 primitive types, reserved bare names, each to what it names under the prelude. */
+    private static final Map<String, List<String>> PRIMITIVE_TYPES = primitiveTypes(
             "Number", "Integer", "Float", "Decimal", "String", "Boolean",
             "Byte", "Date", "StrictDate", "DateTime", "LatestDate", "StrictTime");
+
+    private static Map<String, List<String>> primitiveTypes(String... names) {
+        Map<String, List<String>> types = new java.util.LinkedHashMap<>();
+        for (String name : names) {
+            types.put(name, List.of("meta::pure::metamodel::type::" + name));
+        }
+        return java.util.Collections.unmodifiableMap(types);
+    }
 
     private static List<String> resolveNameMulti(String name, Scope scope, String position) {
         if (name == null || name.isEmpty()) return java.util.Collections.singletonList(name);
@@ -858,12 +865,12 @@ public final class NameResolver {
         // reachable ONLY by its qualified name — never through a wildcard
         // import or the prelude fallback. The engine's own sources spell
         // those classes qualified for exactly this reason.
-        if (PRIMITIVE_TYPE_NAMES.contains(name)) {
+        List<String> primitive = PRIMITIVE_TYPES.get(name);
+        if (primitive != null) {
             // the prelude tier spells the m3 FQN (as it always did for the
             // primitive metaclasses); without it the bare name passes
             // through for the primitive fallback, unchanged
-            return scope.prelude()
-                    ? List.of("meta::pure::metamodel::type::" + name) : List.of(name);
+            return scope.prelude() ? primitive : List.of(name);
         }
         // PRECEDENCE (real pure; NAME_RESOLUTION_BUG.md remediation):
         // 1. the file's wildcards + the element's OWN package (implicit
@@ -1790,7 +1797,8 @@ public final class NameResolver {
 
     private static com.legend.protocol.Protocol.@com.legend.base.Nullable PDeploymentTarget resolveTarget(
             com.legend.protocol.Protocol.@com.legend.base.Nullable PDeploymentTarget t, Scope scope) {
-        return t == null ? null : t.withConnection(resolveName(t.connection(), scope));
+        return t == null ? null : t.withNames(resolveName(t.connection(), scope), t.catalog() == null ? null
+                : resolveName(t.catalog().connection(), scope));
     }
 
     private static com.legend.model.DataSpaceDefinition resolveDataSpace(

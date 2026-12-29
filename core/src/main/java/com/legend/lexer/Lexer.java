@@ -181,12 +181,12 @@ public final class Lexer {
     }
 
     /** {@link #tokenize} over {@code source}'s characters {@code [from, to)} only, in normal mode, every offset
-     *  the source's own; {@link TokenStream#lexRange} is the caller (it shares the line index). */
-    static TokenStream tokenizeRange(String source, int from, int to) {
+     *  the source's own; {@link TokenStream#lexRange} is the caller (it shares the line index and the names). */
+    static TokenStream tokenizeRange(String source, int from, int to, int linesUp, Names names) {
         Lexer lexer = new Lexer(source, from, to);
         lexer.run();
         return new TokenStream(source, lexer.count, lexer.types, lexer.starts,
-                lexer.ends, lexer.skippedSections, lexer.sectionHeaders);
+                lexer.ends, lexer.skippedSections, lexer.sectionHeaders, linesUp, names);
     }
 
     private void run() {

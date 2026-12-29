@@ -8,20 +8,26 @@ This page is that plan. The design it executes is `docs/designs/2026-12-23-mappi
 and 2), and for part 1's end state `docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md` (signed off).
 The places that need the user's word are marked **your word**.
 
-## Where we are (2026-12-27)
+## Where we are (2026-12-29)
 
-**Counts: 21 done, 1 in progress, 7 not started, 1 waiting on the user, 6 parked** (and 4.6, which comes at the end).
-Pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633 (`66ab6904`) and 662 (`1dc56fe6`) are on `main`, each timed by
-itself: level or faster in every case (below).
+**The switch is on `main`: pull request 742, `823b55c0`** (items 2.2 to 2.7), its story in `HANDOVER.md`, "The latest". One
+lite edit takes 9.4% less time on projects and 11.3% less on trading in Chromium, 9.9% less on both on the JVM;
+legend-engine's door is level or a little faster. Model joins came after it (item 2.9, pull request 743,
+`8cea8549f7`), and item 2.11 wrote them, and cross-store associations, over their two classes as any other Pure is (pull
+request 746, `d4e17e3c`): 8 to 16% faster in Chromium where there are model joins, and right where rows were lost.
 
-**Part 1: its 17 items are done.** What is left of it, in order:
+**Counts: 38 done, 0 in progress, 0 not started, 5 parked** (and 4.6, which comes at the end).
 
-1. Landing item 1.16, with the wrong answers of `main`'s it found: pull request 707.
-2. Landing item 1.17, stacked on 707: pull request 710.
-3. The timing: `main` before part 1 against the end of it, on the JVM and in Chromium (rule 4).
+**Part 1 is closed.** Its 17 items are done and on `main`: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633
+(`66ab6904`), 662 (`1dc56fe6`), 707 (`40efbc6d`) and 710 (`aa582f1c`), each timed by itself: level or faster in every case
+(below). Against the build before this work, legend-engine's door is 7 to 18% faster and lite's 40 to 58%: the first
+table under "The numbers".
 
-**Timing:** the benchmark of record is the first table under "The numbers"; no cell of it may be worse than `main`'s
-before part 1 lands.
+**Part 2 is closed;** what comes next is the user's to choose. It went as the design's amendment of 2026-12-27 orders it: items 2.1a and 2.1b are done, and so is 2.1c, a small one
+found on the way. Of the switch (2.2 to 2.7 together), item 2.2a, its first piece, and the start of item 2.6 are pull request
+741, and the rest pull request 742, both on `main`. Of 741, one edit at lite's door: -9.0% (0.5) on projects and -7.3% (0.5) on trading in Chromium, -5.1% (0.8) and -6.6%
+(0.8) on the JVM. Beside it item 3.2 is done and on `main` (`f04a4d50`, pull request 740): -4.7% (1.2) and -1.8% (1.5) on the
+JVM at lite's door, -1.4% (0.3) and level at legend-engine's, and in Chromium as its row says.
 
 ## How this plan is kept
 
@@ -144,13 +150,24 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | # | Item | Old mechanism that goes | Share of a lite-door check today (JVM profile, trading / projects) | Status |
 |---|---|---|---|---|
 | 2.1 | Set nodes in place of written Pure | the Pure the normalizer wrote, its name resolution, its overload search | (in pull request 601's numbers) | **done** `76640d2e`, pull request 601 |
-| 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | not started |
-| 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | not started |
-| 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | not started |
-| 2.5 | Unions, associations, model-to-model sets built typed | `SetTyper.call` on the other functions | 2.7% / 3.2% | not started |
-| 2.6 | A set that extends another is built from its parent's typed set by construction | `ExtendedSet` (comparing two functions as written); the normalizer's `extended` and `declaredAlike` | 4.1% / 2.4%, and 3.2% / 0% in the build | not started |
-| 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | not started |
-| 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **your word** (rule text) |
+| 2.1a | A line lite does not support refuses its own property, not its class (the design's amendment of 2026-12-27: the one answer that changes) | a set left unbound for one of its lines; a property routed under two classes refusing the model | none | **done** `6eeac914`, pull request 729 |
+| 2.1c | A row's columns say, when they are made, whether any of their types names a variable, and `resolve` hands back a row that names none. Found 2026-12-27 in a profile, in no plan before; the user: "Let's try to do it next" | the visit of every column at each call over the row | 1.0% / 3.4% | **done** `cd99da79`, pull request 736: timed level in all eight cases (2026-12-27; the clock shows nothing of the share sampled) |
+| 2.1b | What writes a mapping goes through one set of building operations and looks inside nothing it built; every generated function stays the same | nodes made in place, in 16 files; the eight places that look inside one | none | **done** `1ccdba83`, pull request 739: timed level in all eight cases |
+| 2.2a | A form lite writes itself is typed by a rule that states what its parts make known (a filter, an extent, a join, a link to another class, an association's condition, a comparison): what the switch's operations will do, put where those forms are typed today, so that it is timed alone and lands alone | the search for an overload, the solving of its variables and the closing of a function type, at each of those calls | within 2.2's share | **done**, pull request 741: 4.5% / 7.3% fewer calls and 7.4% / 13.2% fewer bytes in one check at lite's door (2.6's start counted in), -9.0% (0.5) / -7.3% (0.5) on the clock in Chromium |
+| 2.2 | A set's rows built typed: table reference, join hop, filter | those cases of `SetTyper.direct` | 9.5% / 11.6% for all of `SetTyper.direct` on class sets | **done** `823b55c0`, pull request 742 |
+| 2.3 | The construction and plain columns built typed; a field checked against its property where it is bound | `NewChecker.ofSet` as a separate pass | 5.9% / 4.8% | **done** `823b55c0`, pull request 742 |
+| 2.4 | A line's expression built typed | the expression cases of `SetTyper` | within 2.2's share | **done** `823b55c0`, pull request 742 |
+| 2.5 | Unions, associations, model-to-model sets built typed | `SetTyper.call` on the other functions | 2.7% / 3.2% | **done** `823b55c0`, pull request 742 |
+| 2.6 | A set that extends another is built from its parent's typed set by construction | `ExtendedSet` (comparing two functions as written); the normalizer's `extended` and `declaredAlike` | 4.1% / 2.4%, and 3.2% / 0% in the build | **done** `823b55c0`, pull request 742 |
+| 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | **done** `823b55c0`, pull request 742 |
+| 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **done** (the user, 2026-12-29: "Make the wording change") |
+| 2.9 | A model join is checked where it is typed. The user, 2026-12-28: "We want everyone to move to model joins going forward", "keep fixing it correctly without the double pass" | the search of every set for each join; the condition typed again over the classes, where the rows answer | none: the two large models hold two model joins between them | done, `8cea8549f7` |
+| 2.10 | A relation-function set's line is checked where it is typed (found 2026-12-28) | `RelationFunctionChecks.property`'s typing of each line apart from the set's function | 6 to 7% at 600 such classes | **done** `4a19f497`, pull request 748: about 6% at 600 such classes, JVM and Chromium, level elsewhere |
+| 2.11 | A model join and a cross-store line are written over their two classes, as any other Pure is (found 2026-12-28; HANDOVER.md, "The latest") | the condition over rows; the check's own typing; three wrong answers of `main`'s | 8 to 16% where there are model joins; right answers | **done** `d4e17e3c`, pull request 746 |
+
+Items 2.2 to 2.7 are one switch, in one pull request: a relational expression is a line's, a filter's, a view's or an
+association's alike, so what it is built as changes everywhere at once; and what a set shares with its parent is found by
+comparing the nodes that go.
 
 What is not known: how much of those shares goes. The design's spike measured typing at about a quarter of the cost
 where sets were built directly; that was scratch code on the plainest sets.
@@ -162,7 +179,7 @@ Each is its own small pull request, measured alone, after parts 1 and 2 so it is
 | # | Item | Where it is | Status |
 |---|---|---|---|
 | 3.1 | A table is resolved once for a set's column check | branch `claude/bind-once-1798210000`, tested | parked (1.10 may absorb it) |
-| 3.2 | One string a name in the tokenizer | same branch, tested | parked |
+| 3.2 | One string a name in the tokenizer, as the reader of a model's JSON has it | `lexer/Names`, one table a source | **done**, pull request 740: one edit in Chromium -5.2% (0.7) on projects and -3.4% (1.1) on trading at lite's door, -1.1% (0.5) and -1.2% (0.5) at legend-engine's |
 | 3.3 | Three name guards run only on calls a person wrote | same branch, not tested | parked (2.7 may make it moot) |
 | 3.4 | A set's class and main table found once for its lines | branch `claude/set-declared-once-1798160000` | parked (1.11 absorbs it) |
 | 3.5 | A condition of column equalities typed from the set's record | branch `claude/set-conditions-1798150000` | parked (2.2 absorbs it) |
@@ -178,25 +195,82 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | 4.1 | The one-seam scoreboard: the count of calls into the edition rows 144 to 145, for pull request 601: the set typer hands an expression a person wrote in a mapping to the type-checker (146 and one new chain end until `f4b893ab`, 2026-12-26: its table reads also asked for a case no mapping has) | **done** `3100dacf`, on the user's word (2026-12-26: "Yes on scoreboard count") |
 | 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` (2026-12-26), after five reviews |
 | 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **done** `adbb5548` (2026-12-26): reviewed five times, timed by itself, level with `main` or faster in every case |
-| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **in progress**: pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15 and is on `main` (`1dc56fe6`): timed by itself, its review found nothing. Items 1.16 and 1.17 are a pull request each. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral |
-| 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
+| 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **done** `aa582f1c` (2026-12-27). Pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15 and is on `main` (`1dc56fe6`): timed by itself, its review found nothing. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral. Items 1.16 and 1.17 are a pull request each, 707 (`40efbc6d`) and 710 (`aa582f1c`). The review of 710's whole diff found a crash, a filter whose condition takes a join of its own; it is fixed at its cause with one more place like it (`07e4e03a`, `24b197d3`), and the second look passed. The user's go for both, 2026-12-27, on the same three conditions |
+| 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | **done**: pull requests 739, 741, 742 and 743, each timed by itself |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 
 ## Recorded so it is not lost, not part of this plan
 
 - The front half of a compile (the tokenizer and the parser 15% to 18% of a lite-door check and 29% to 32% of an
-  engine-door compile; name resolution 4% and 7%; the model's elements 5% and 8% to 10%). Another session's pull
-  requests 612, 614 and 615 work there; they need the user's approving review.
+  engine-door compile; name resolution 4% and 7%; the model's elements 5% and 8% to 10%). Three pull
+  requests of another session's worked there. 614 (`702f64fd`) and 612 (`45424d54`) landed on 2026-12-27 on the user's
+  word, timed again ("The numbers"); 615, timed level twice, is closed on the user's word ("Okay merge and close").
+- `InferenceKernel.hasFreeTypeVars` looks through a row's columns as `resolve` did before item 2.1c. A model's check asks it
+  at most 4,108 times; its other caller, `UserCallInliner.resolveStamps`, is a query's. For the work on queries.
 - The design's step 3 (the mapping compile reads the protocol records): not signed off; measured again after parts 1
   and 2.
 - Pull request 497 (a class's lookup expands only the mappings that map it): held, the user declined to sign.
 
 ## The numbers
 
-### The benchmark of record (2026-12-27)
+### Pull requests 740 and 741, each against `main` (2026-12-28)
+
+`main` (`1ccdba83`) against `main` with one of them, one edit in Chromium, 240 compiles of each build a case, taking turns in
+one page. Compare within one table only.
+
+| Pull request | Model | Door | Before, ms | After, ms | Change |
+|---|---|---|---|---|---|
+| 740, one string a name | Projects | lite's, text | 433 | 411 | -5.2% (0.7) |
+| 740 | Trading | lite's, text | 500 | 483 | -3.4% (1.1) |
+| 740 | Projects | legend-engine's, JSON | 210 | 208 | -1.1% (0.5) |
+| 740 | Trading | legend-engine's, JSON | 207 | 205 | -1.2% (0.5) |
+| 741, the forms lite writes state their types | Projects | lite's, text | 413 | 376 | -9.0% (0.5) |
+| 741 | Trading | lite's, text | 417 | 387 | -7.3% (0.5) |
+
+741 does the same work as `main` at legend-engine's door, by count (0.00% and -0.03%), so it was not timed there.
+
+### Pull requests 614 and 612, the front half (2026-12-27)
+
+`main` before them (`cd99da79`) against `main` with both, one edit in Chromium, 240 compiles of each build a case, taking
+turns in one page. The machine was slower that evening than for the tables below: compare within one table only.
+
+| Model | Door | Before, ms | After, ms | Change |
+|---|---|---|---|---|
+| Projects | legend-engine's, JSON | 330 | 287 | -12.9% (1.6) |
+| Trading | legend-engine's, JSON | 336 | 310 | -7.7% (1.2) |
+| Projects | lite's, text | 550 | 517 | -6.0% (1.2) |
+| Trading | lite's, text | 460 | 434 | -5.6% (0.6) |
+
+614 gave most of it (-8.5%, -7.3%, -5.5% and -7.1% alone); 612 gave -2.9% on the projects model at legend-engine's door, is
+level on trading, and changes nothing at lite's. On the JVM 614 changes nothing, and 612 (timed with 615) is level at
+legend-engine's door: -0.9% (4.1) on projects, -1.7% (2.7) on trading.
+
+### The benchmark of record: part 1 closed (2026-12-27)
 
 **Legend-engine's door is measured on the model in JSON** (the user, 2026-12-26: "We have to measure against engine in
 json not grammar"): Studio sends it a model that way. Lite's door is measured on text, which its own pages send.
+Medians, in ms, of one run (five rounds on JSON, three on text):
+
+| Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` with part 1 (`aa582f1c`) | Change |
+|---|---|---|---|---|---|---|
+| Projects | legend-engine's, JSON | JVM | 165 | 102 | 97 | -7.4% |
+| Projects | legend-engine's, JSON | Chromium | | 259 | 253 | -6.8% (1.3) |
+| Trading | legend-engine's, JSON | JVM | 444 | 117 | 98 | -13.2% |
+| Trading | legend-engine's, JSON | Chromium | | 281 | 227 | -18.3% (0.9) |
+| Projects | lite's, text | JVM | | 264 | 169 | -39.9% |
+| Projects | lite's, text | Chromium | | 734 | 407 | -43.3% (1.4) |
+| Trading | lite's, text | JVM | | 338 | 161 | -52.5% |
+| Trading | lite's, text | Chromium | | 1,017 | 431 | -57.6% (0.8) |
+
+The change on the JVM is the middle of the rounds' own. In Chromium it is the two builds taking turns in one page
+(`scripts/pair.sh`; eight launches on JSON, three on text; the standard error over them in brackets), since a tab a build
+moves by several percent from one round to the next. On the JVM lite is 1.7 times faster than legend-engine on the
+projects model and 4.5 times on the trading model; in the browser it is twice as fast as legend-engine on the JVM on the
+trading model and takes 1.5 times as long on the projects model. legend-engine's 165 ms are 44 reading the JSON and 120
+compiling; its 444 ms are 38 and 402. Compare within one table only.
+
+### The run before 707 and 710 (2026-12-27)
+
 Medians, in ms, of one run (five rounds on JSON, three on text; the rest as the run below was taken):
 
 | Model | Door | Host | legend-engine 4.145.0 | Before this work (`b2525b6d`) | `main` (`1dc56fe6`: 601, 628, 633, 662) | With item 1.16 (`fedcd192`) |
@@ -294,6 +368,29 @@ Item 1.17 (`8cc9e0c0`) against item 1.16, which it stands on: faster in Chromium
 JSON projects 116 ms to 116 (+0.6%, 24 rounds) and trading 121 to 119 (-1.4%, 8), as text projects 195 to 193 (-1.6%, 8)
 and trading 200 to 195 (-1.7%, 8). Counted, one compile at `0f04e67a` allocates 3.7% (projects as JSON), 7.8% (trading as
 JSON), 6.1% (projects as text) and 4.5% (trading as text) fewer bytes than at item 1.16, in 0.5% to 2.6% fewer calls.
+
+Item 2.1a (`c5734da1`, 2026-12-27) against the `main` part 1 closed with (`aa582f1c`): level in all eight cases, as it changes an
+answer and not the work. On the JVM, 12 rounds, projects as JSON 92 ms to 90 (+0.3% by round), trading 89 to 88 (-2.5%), as
+text projects 150 to 149 (-0.2%) and trading 161 to 159 (-0.8%); in Chromium, three launches, projects as JSON 225 to 225
+(0.0% (1.1)), trading 217 to 216 (-0.4% (1.9)), as text projects 420 to 419 (-0.4% (1.2),
+six launches) and trading 425 to 425 (-0.2% (1.1)). Counted, one compile allocates 0.0% to 0.1% more bytes in 0.2% to 0.3% more calls.
+
+The same item at its head (`d98bbd81`, 2026-12-27), against the `main` merged into it (`ad488012`): level in all eight
+cases. The machine was slower and less even that day, so on the JVM both builds ran at the same moment, two cores each,
+the cores swapped every round: projects as JSON 174 ms to 177 (+0.9% by round, 36 rounds), trading 166 to 165 (-2.0%, 24),
+as text projects 249 to 245 (-1.5%, 12) and trading 293 to 279 (-3.5%, 12), standard errors 1.3 to 2.2. In Chromium, the
+two builds in turn in one tab: projects as JSON 283 to 283 (0.0% (1.8)), trading 353 to 354 (+0.4% (0.6)), as text
+projects 549 to 529 (-3.6% (3.3)) and trading 522 to 517 (-1.0% (1.9)). Counted, one compile allocates 0.0% to 0.1% more
+bytes in 0.2% to 0.3% more calls.
+
+Item 2.1b (pull request 739, `cb34e5f3`, 2026-12-27) against the `main` merged into it (`45424d54`): level in all eight
+cases, as it changes nothing a mapping's functions are. On the JVM, both builds at the same moment, mean of the rounds'
+own changes with its standard error: projects as text 187 ms to 174 (-3.2% (2.2), 16 rounds), trading 200 to 208 (+0.9%
+(2.4), 16), projects as JSON 107 to 108 (+1.9% (2.4), 24 rounds; a first run of 12 was too uneven to read), trading 132
+to 119 (-5.2% (3.4), 12). In Chromium, the two builds in turn in one tab, 192 compiles of each: projects as text 419 to
+418 (-0.4% (0.5)), trading 472 to 463 (-1.9% (1.0)), projects as JSON 241 to 240 (-0.2% (0.7)), trading 216 to 217
+(+0.2% (0.4)). Counted, one compile makes 0.4% fewer calls and allocates 0.5% fewer bytes at lite's door, 0.1% to 0.2%
+fewer calls and 0.0% to 0.1% more bytes at legend-engine's.
 
 A made-up model, a hundred mappings that each include one of a hundred inheritance sets, on the JVM at legend-engine's
 door: 628 level, 633 32 ms to 24.

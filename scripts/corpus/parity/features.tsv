@@ -107,7 +107,7 @@ m5-m2m-complex-property-passthrough	model-to-model	in	M5  M2M complex property p
 m5-m2m-derived-source-property	model-to-model	in	M5  M2M derived source property	tested	right	
 m5-m2m-enumeration-transform	model-to-model	in	M5  M2M enumeration transform	tested	right	
 m5-m2m-filter	model-to-model	in	M5  M2M ~filter	tested	right	
-m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	unnamed: MNM local mapping property '+localTag' collides with a declared property of 'sur
+m5-m2m-local-property	model-to-model	in	M5  M2M local property	tested	refused	unnamed: execute: property 'localTag' of 'surface::GapTgt' is not supported: MNM local ma
 m5-m2m-nested-set	model-to-model	in	M5  M2M nested set	tested	right	
 m5-m2m-target-instantiation	model-to-model	in	M5  M2M target instantiation	tested	right	
 m5-m2m-transform	model-to-model	in	M5  M2M transform	tested	right	

@@ -29,14 +29,15 @@ across `os.fork`: start child processes with multiprocessing's `spawn` method.
 ## Loading a deployment
 
 ```python
+ll.deploy(model_text, "trades::OnDuckDb")  # its tables, and its access points as views any tool that speaks SQL reads
 ll.load(model_text, "trades::OnDuckDb", "trades::Trades", {"TRADES": "trades.csv"}, request="eod-2026-12-22",
         attributes={"businessDate": "2026-12-22"})  # of the class its ingest names (batchAttributesType), or none
 ll.refresh(model_text, "trades::OnDuckDb", "trades::Views")  # its materialized views, from what has landed
-ll.deploy(model_text, "trades::OnDuckDb")  # its access points, as views any tool that speaks SQL reads
 ```
 
-Each runs the plan that the server's `load`, `refresh` and `deploy` commands run, all of it or nothing, and answers a
-row for each dataset, view or access point. A load or a refresh then refreshes the ingests marked `autoTrigger=true`
+Each runs the plan that the server's `deploy`, `load` and `refresh` commands run, all of it or nothing, and answers a
+row for each access point, dataset or view. A deploy comes first: it makes each table that is missing, and the other two
+make none. A load or a refresh then refreshes the ingests marked `autoTrigger=true`
 whose views read what it landed, each a refresh of its own, and their rows follow. Where one of them fails, what has
 landed stays: `ll.NotRefreshed` is raised once the rest has run, with the rows that landed (`rows`) and why each of the
 others is not refreshed (`failed`). One whose ingest's barrier does not hold waits, which is no failure: its rows say in
@@ -62,6 +63,21 @@ ll.load(model_text, "trades::OnSnowflake", "trades::Trades", addresses={"TRADES"
         request="eod-2026-12-22", opens=lambda: snowflake.connector.connect(connection_name="lake"))
 ```
 
+On a deployment whose tables are Iceberg ones in a catalog (`history: trades::Duck as Iceberg(catalog=trades::Lake, namespace='desk');`),
+the call is the same as on any DuckDB file. legend-lite opens the file the model names and signs it in to the catalog with an id
+and a secret, each in the environment variable that the model names (`auth: UserNamePassword { userNameVaultReference: 'LAKE_ID';
+passwordVaultReference: 'LAKE_SECRET'; };`):
+
+```python
+ll.load(model_text, "trades::OnDuckDB", "trades::Trades", {"TRADES": "trades.csv"})
+```
+
+A variable that is not set is refused by its name, before anything is opened. `opens=` still takes a DuckDB connection of your
+own: it is signed in the same way where it is not signed in already, and refused where it has something else attached by the
+catalog's name. DuckDB downloads what it needs for such tables the first time (its `iceberg` extension and two more). Once a
+load has landed, DuckDB compacts a table that has gathered twenty small files, rewriting them as fewer, larger ones; where it
+cannot, the load stands, and a Python warning says which table and why.
+
 Any other database is refused by name: the server's commands run those.
 
 ## Asking a database a query
@@ -74,6 +90,8 @@ rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datet
 ll.run_query(model_text, "{desk: String[1], day: StrictDate[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|($t.DESK == $desk) && ($t.DAY == $day))}",
              "trades::OnPostgres", {"desk": "FX", "day": date(2026, 12, 26)}, opens=...)
 ```
+
+`opens=` is the same as a load's, and so is the way to tables in a catalog.
 
 Give lite's server in place of a connection, and it plans and runs each of these itself, in any database it reaches, as
 whoever asks. This package then needs no database driver:

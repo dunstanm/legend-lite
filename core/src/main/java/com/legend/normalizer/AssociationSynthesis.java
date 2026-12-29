@@ -2,12 +2,12 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.SynthFqn;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
 import com.legend.model.AssociationDefinition;
@@ -345,8 +345,8 @@ final class AssociationSynthesis {
      *  model join, which pairs every set of the two classes. */
     static List<MappingDefinition.AssociationBinding.Ends> ends(AssociationDefinition ad,
             @com.legend.base.Nullable ResolvedAssociation resolved) {
-        if (resolved instanceof ResolvedAssociation.Cross cross) {
-            return cross.between();
+        if (resolved instanceof ResolvedAssociation.OfObjects of) {
+            return of.between();
         }
         AssociationPropertyMapping line = resolved instanceof ResolvedAssociation.Predicate predicate
                 ? predicate.line() : null;
@@ -369,19 +369,23 @@ final class AssociationSynthesis {
         AssociationMapping am = md.associationMappings().get(position);
         AssociationDefinition ad = java.util.Objects.requireNonNull(md.association(position),
                 "the association of an association mapping the record did not refuse");
+        String classA = ad.property1().targetClassFqn();
+        String classB = ad.property2().targetClassFqn();
         ResolvedAssociation.Predicate resolved;
         switch (am) {
             case AssociationMapping.ModelJoin mj -> {
-                return MappingNormalizer.synthesizeModelJoinMapping(md, mj, ad, resolved(md, position));
+                ResolvedAssociation.OfObjects join = resolved(md, position);
+                return function(md, mj, AssociationConditions.FIRST, classA, AssociationConditions.SECOND, classB,
+                        provenance(md, mj), b -> AssociationConditions.writtenModelJoin(b, join.condition().found(),
+                                md.qualifiedName()));
             }
             case AssociationMapping.Cross xs -> {
-                return MappingNormalizer.synthesizeXStoreMapping(md, xs, ad, resolved(md, position));
+                ResolvedAssociation.OfObjects cross = resolved(md, position);
+                return function(md, xs, AssociationConditions.FIRST, classA, AssociationConditions.SECOND, classB,
+                        provenance(md, xs), b -> AssociationConditions.written(b, cross.condition().found()));
             }
             case AssociationMapping.Relational rel -> resolved = resolved(md, position);
         }
-        String classA = ad.property1().targetClassFqn();
-        String classB = ad.property2().targetClassFqn();
-
         AssociationPropertyMapping firstAm = resolved.line();
         if (firstAm == null) {
             Set<String> written = new java.util.LinkedHashSet<>();
@@ -392,13 +396,17 @@ final class AssociationSynthesis {
                     + String.join(", ", written));
             return null;
         }
+        FunctionDefinition.Synthesized from = new FunctionDefinition.Synthesized(SynthHat.ASSOC, md.qualifiedName(),
+                am.associationName(), firstAm.propertyName()).ofRelationalLanguage();
         if (!(firstAm.body() instanceof PropertyMapping.Join firstJoin)) {
-            throw new NotImplementedException(
-                    "AssociationMapping property body kind "
-                  + firstAm.body().getClass().getSimpleName()
-                  + " not supported (only Join bodies are bridged); mapping="
-                  + md.qualifiedName()
-                  + ". See docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.");
+            return function(md, am, classA, classB, from, b -> {
+                throw new UnsupportedMappingException(
+                        "AssociationMapping property body kind "
+                      + firstAm.body().getClass().getSimpleName()
+                      + " not supported (only Join bodies are bridged); mapping="
+                      + md.qualifiedName()
+                      + ". See docs/MAPPING_LEGACY_TO_FUNCTION.md §5.6.");
+            });
         }
         // Multi-hop association: realized as per-end navigation injected into
         // the class realizing functions (Option A; see
@@ -424,8 +432,8 @@ final class AssociationSynthesis {
         // ENGINE RULE: an end written with a set id (prop[sourceId, targetId])
         // anchors on THAT set (RelationalValidator.validateAssociationId); an
         // end without one keeps the class rule below
-        EndAnchors anchors = resolved.anchors() == null ? null : resolved.anchors().get();
-        if (anchors == null) {
+        Found<EndAnchors> anchors = resolved.anchors();
+        if (anchors == null || anchors.value() == null && anchors.failure() == null) {
             // WITHHELD, with the reason recorded: navigating this association
             // is loud at resolve time, and before audit 2026-09-15 P3-3 the
             // wall had NO reason to read — the binding simply was not there
@@ -451,8 +459,6 @@ final class AssociationSynthesis {
             return null;
         }
 
-        SetNode.Row srcRow = new SetNode.Row("srcRow");
-        SetNode.Row tgtRow = new SetNode.Row("tgtRow");
         // A SELF-JOIN between two DIFFERENT classes over ONE table (the
         // store's single-table hierarchy: TableAlias -> Table, both rows of
         // relational_elements): the join's table-named side is the first
@@ -460,43 +466,48 @@ final class AssociationSynthesis {
         // set maps classB, {target} is classA's row. Same-class
         // self-associations keep the pinned convention (property1's
         // destination on tgtRow; the resolver reverses by property name).
-        boolean targetIsA = false;
-        if (!classA.equals(classB) && firstAm.sourceSetId() != null) {
-            ClassMapping srcSet = md.set(firstAm.sourceSetId());
-            targetIsA = srcSet != null && srcSet.className().equals(classB);
-        }
-        SetNode predicateBody = predicate(java.util.Objects.requireNonNull(resolved.landed(),
-                "the join of an association's predicate").found(), anchors.a().table(), srcRow, tgtRow, targetIsA, md);
+        ClassMapping srcSet = !classA.equals(classB) && firstAm.sourceSetId() != null
+                ? md.set(firstAm.sourceSetId()) : null;
+        boolean targetIsA = srcSet != null && srcSet.className().equals(classB);
+        Found<Landed> joined = java.util.Objects.requireNonNull(resolved.landed(),
+                "the join of an association's predicate");
+        // The condition is over the two ends' ROWS, whose tables the load knows: the call holds them, and the
+        // resolver reads them there instead of re-deriving them from the classes' mappings.
+        return function(md, am, classA, classB, from, b -> {
+            EndAnchors at = anchors.found();
+            Landed landed = joined.found();
+            boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(landed.on());
+            return b.linked(at.a().rows(b, md.views()), at.b().rows(b, md.views()),
+                    (src, tgt) -> predicate(b, landed, at.a().table(), swap ? tgt : src, swap ? src : tgt, md));
+        });
+    }
 
-        SetNode.Row a = new SetNode.Row("a");
-        SetNode.Row b = new SetNode.Row("b");
-        // The adapter lambda speaks ROW scope; its row types are knowable
-        // right here (the two ends' ~mainTable), so say them: the src/tgt
-        // Relation args bind the signature's S,T and the lambda's columns
-        // type through the ordinary kernel — no Any punt, no bespoke
-        // checker. The resolver reads the tables from the CALL instead of
-        // re-deriving them from the classes' mappings.
-        SetNode body = SetNodes.exact(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(
-                a, b,
-                anchors.a().rows(md.views()),
-                anchors.b().rows(md.views()),
-                new SetNode.Lambda(List.of(srcRow, tgtRow),
-                                         List.of(predicateBody))));
+    private static FunctionDefinition.Synthesized provenance(ResolvedMapping md, AssociationMapping am) {
+        return new FunctionDefinition.Synthesized(SynthHat.ASSOC, md.qualifiedName(), am.associationName());
+    }
 
-        FunctionDefinition.ParameterDefinition pA = new FunctionDefinition.ParameterDefinition(
-                "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
-        FunctionDefinition.ParameterDefinition pB = new FunctionDefinition.ParameterDefinition(
-                "b", new TypeExpression.NameRef(classB), Multiplicity.Concrete.PURE_ONE);
+    /** The function {@code am} is realized as: whether an object of each of its two classes, a and b, are linked. */
+    private static FunctionDefinition function(ResolvedMapping md, AssociationMapping am, String classA, String classB,
+            FunctionDefinition.Synthesized from, com.legend.compiler.spec.BodyWriter body) {
+        return function(md, am, "a", classA, "b", classB, from, body);
+    }
+
+    /** {@link #function}, its two objects under names of their own. */
+    private static FunctionDefinition function(ResolvedMapping md, AssociationMapping am, String first, String classA,
+            String second, String classB, FunctionDefinition.Synthesized from,
+            com.legend.compiler.spec.BodyWriter body) {
+        FunctionDefinition.ParameterDefinition a = new FunctionDefinition.ParameterDefinition(
+                first, new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
+        FunctionDefinition.ParameterDefinition b = new FunctionDefinition.ParameterDefinition(
+                second, new TypeExpression.NameRef(classB), Multiplicity.Concrete.PURE_ONE);
         return new FunctionDefinition(
                 SynthFqn.mappingAssoc(md.qualifiedName(), am.associationName()),
-                List.of(), List.of(), List.of(pA, pB),
+                List.of(), List.of(), List.of(a, b),
                 new TypeExpression.NameRef("meta::pure::metamodel::type::Boolean"),
                 Multiplicity.Concrete.PURE_ONE,
-                new com.legend.model.NodeBody(body),
+                body,
                 List.of(), List.of())
-                .withSynthesizedFrom(new FunctionDefinition.Synthesized(
-                        SynthHat.ASSOC, md.qualifiedName(), am.associationName(),
-                        firstAm.propertyName()).ofRelationalLanguage());
+                .withSynthesizedFrom(from);
     }
 
     /** What the record resolved of the association mapping at {@code position} of {@code md}, of the kind its
@@ -589,7 +600,7 @@ final class AssociationSynthesis {
             // the call declares tgtRow's row type as classB's ~mainTable; the
             // join must actually land there, or the lambda's column reads
             // would silently mistype
-            throw new NotImplementedException(
+            throw new UnsupportedMappingException(
                     "AssociationMapping join '" + joinName + "' lands on table '"
                   + targetTable + "' but the target end class '" + ad.property2().targetClassFqn()
                   + "' is mapped to ~mainTable '" + classBTable + "'; an "
@@ -600,18 +611,17 @@ final class AssociationSynthesis {
         return new Landed(on, targetTable);
     }
 
-    /** The predicate over the two ends' rows, {@code sourceTable} the first end's. {@code targetIsA}: on a self-join,
-     *  {@code {target}} is classA's row (the table-named side classB's) — see synthesizeAssociationMapping. */
-    private static SetNode predicate(Landed landed, String sourceTable, SetNode.Row srcRow, SetNode.Row tgtRow,
-            boolean targetIsA, ResolvedMapping md) {
-        boolean swap = targetIsA && MappingNormalizer.containsTargetColumnRef(landed.on());
-        SetNode.Row tableSide = swap ? tgtRow : srcRow;
-        SetNode.Row targetSide = swap ? srcRow : tgtRow;
-        Map<String, SetNode> condScope = new LinkedHashMap<>();
-        condScope.put(sourceTable, tableSide);
-        if (!landed.table().equals(sourceTable)) condScope.put(landed.table(), targetSide);
-        return RelOpTranslator.translate(landed.on(), condScope, targetSide, /*rowBind*/ null,
-                RelOpTranslator.PipelineView.outside(true, md.names()));
+    /** The condition an association's join {@code landed} makes: {@code named} the row of the table it names,
+     *  {@code sourceTable}, and {@code target} the row of its {@code {target}}. */
+    private static TypedSpec predicate(BodyBuilder b, Landed landed, String sourceTable, TypedSpec named, TypedSpec target,
+            ResolvedMapping md) {
+        Map<String, TypedSpec> tables = new LinkedHashMap<>();
+        tables.put(sourceTable, named);
+        if (!landed.table().equals(sourceTable)) {
+            tables.put(landed.table(), target);
+        }
+        return new RelOpTranslator(b, tables, target, null, RelOpTranslator.PipelineView.outside(true, md.names()))
+                .translate(landed.on());
     }
 
     /** The set whose table ANCHORS an association end in the predicate: the class's own

@@ -6,6 +6,7 @@
 #                                  7 minutes, nothing else running: `bazel shutdown` first)
 #   compare.sh --random <seed> <models> [<commit>]   asks both of random small models instead (random-models.py); 1,500
 #                                  take about two minutes
+#   compare.sh --gaps <seed> <models> [<commit>]     the same, with lines lite does not support in them (random-gaps.py)
 #
 # On the two large models (every project's text; the trading model), every generated function must type to the same
 # result and every failure at every edition must read the same; on four probes of good and refused sets, every answer
@@ -18,7 +19,9 @@ work="${COMPARE_DIR:-${TMPDIR:-/tmp}/legend-lite-compare}"
 timing=no
 if [ "${1:-}" = "--time" ]; then timing=yes; shift; fi
 random=""
+writer=random-models
 if [ "${1:-}" = "--random" ]; then random="$2 $3"; shift 3; fi
+if [ "${1:-}" = "--gaps" ]; then writer=random-gaps; random="$2 $3"; shift 3; fi
 base="$(git rev-parse --short=12 "${1:-HEAD}")"
 mkdir -p "$work"
 
@@ -93,9 +96,9 @@ if [ $timing = yes ]; then
 fi
 
 if [ -n "$random" ]; then
-  models="$work/random-${random// /-}.txt"
+  models="$work/$writer-${random// /-}.txt"
   # shellcheck disable=SC2086
-  python3 "$here/random-models.py" $random "$models"
+  python3 "$here/$writer.py" $random "$models"
   random_answers() {
     run "$1" "$2" 3g com.legend.compiler.spec.RandomAnswers "$models" "$work/$1/random.txt" > "$work/$1/random.log" 2>&1
   }

@@ -216,6 +216,7 @@ final class ConnectionEmitters {
             case Protocol.PKafkaSpec k -> kafkaSpec(b, k);
             case Protocol.PSimulatedSpec m -> simulatedSpec(b, m);
             case Protocol.PFilesSpec f -> filesSpec(b, f);
+            case Protocol.PIcebergSpec i -> icebergSpec(b, i);
             case Protocol.PDeephavenSpec dh -> deephavenSpec(b, dh);
             case Protocol.PH2EmbeddedSpec eh -> {
                 b.append("{\"_type\":\"h2Embedded\",\"autoServerMode\":")
@@ -517,6 +518,17 @@ final class ConnectionEmitters {
         srcInfo(b, m.sourceInformation());
         b.append(",\"world\":");
         str(b, m.world());
+        b.append('}');
+    }
+
+    /** An Iceberg datasource spec's JSON: lite's own, as Files'. */
+    private static void icebergSpec(StringBuilder b, Protocol.PIcebergSpec i) {
+        b.append("{\"_type\":\"iceberg\",\"sourceInformation\":");
+        srcInfo(b, i.sourceInformation());
+        b.append(",\"uri\":");
+        str(b, i.uri());
+        b.append(",\"warehouse\":");
+        str(b, i.warehouse());
         b.append('}');
     }
 

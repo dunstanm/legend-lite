@@ -100,7 +100,7 @@ class CodeShapeGuardrailTest {
             "ElementParser.nonPureRanges", "StoreResolver.elementsRef", "AssociationJoins.navMaterializer",
             "AssociationJoins.unionHeads", "MappingClosures.mappings",
             "MappingClosures.sets", "MappingClosures.unions", "MappingClosures.inheritances", "MappingClosures.roots",
-            "MappingClosures.enums", "MappingClosures.relationalSets",
+            "MappingClosures.enums",
             // (same date) A SESSION'S facts, learned once from its database: the decoding its driver needs (known at
             // check), its server's version; the test runner's shared session and the package it holds. (The next
             // query's minted stamp, JdbcStatements.reserved and ExecutionTrace.reserved, went with C1, 2026-11-12: the

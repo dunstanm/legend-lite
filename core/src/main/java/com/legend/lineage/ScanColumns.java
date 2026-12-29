@@ -154,6 +154,7 @@ public final class ScanColumns {
             case SqlSource.Table t -> out.add(t.alias());
             case SqlSource.Cte c -> out.add(c.alias());
             case SqlSource.Held h -> out.add(h.alias());
+            case SqlSource.Deployed d -> out.add(d.alias());
             case SqlSource.RawSql raw -> out.add(raw.alias());
             case SqlSource.GridReport g -> out.add(g.alias());
             case SqlSource.Catalog c -> out.add(c.alias());
@@ -240,6 +241,9 @@ public final class ScanColumns {
                     (col, ctx, o) -> { });
             // a table the session holds: its columns' stores are the statement's that made it, another step's
             case SqlSource.Held h -> env.put(h.alias(),
+                    (col, ctx, o) -> { });
+            // what a deploy made: the stores behind it are the deploy's statement's
+            case SqlSource.Deployed d -> env.put(d.alias(),
                     (col, ctx, o) -> { });
             case SqlSource.GridReport g -> env.put(g.alias(),
                     (col, ctx, o) -> { });

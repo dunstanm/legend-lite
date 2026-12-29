@@ -42,6 +42,7 @@ import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.function.BiFunction;
+import java.util.function.Function;
 import java.util.function.IntSupplier;
 import java.util.function.UnaryOperator;
 
@@ -456,7 +457,8 @@ final class QuestionPlanner {
         } else if (binding == null && ctx.findAssociationOf(own.classFqn(), real).isPresent()) {
             AssociationJoins.AssocJoin aj = joins.associationJoin(dates, own, real, context, true, Set.of());
             target = aj.target();
-            on = ofItsTables(Objects.requireNonNull(aj.condition()), target, aj.targetSlotPrefixes());
+            on = ofItsTables(ofItsTables(Objects.requireNonNull(aj.condition()), 1, target, aj.targetSlotPrefixes()::get),
+                    0, own, table -> Pipelines.tablePrefix(own.pipeline(), table).orElse(null));
         } else {
             return binding == null || !step.info().multiplicity().isMany()
                     || Type.asClassType(step.info().type()) instanceof Type.ClassType ? null
@@ -476,25 +478,26 @@ final class QuestionPlanner {
                 JoinDates.between(dates, own, null, dates.root(), prop, target.classFqn()));
     }
 
-    /** {@code on} with each column of a table joined to {@code target}'s own read of that table: {@code prefixes} are
-     *  what the tables' columns are called by in the row they were joined in. */
-    private static TypedLambda ofItsTables(TypedLambda on, ClassSource target, Map<String, String> prefixes) {
-        if (prefixes.isEmpty()) {
+    /** {@code on} with each column of a table joined to the rows of its {@code side}, {@code of}'s, read of that table:
+     *  {@code prefix} is what a table's columns are called by in the row they were joined in. */
+    private static TypedLambda ofItsTables(TypedLambda on, int side, ClassSource of,
+            Function<String, @Nullable String> prefix) {
+        Map<String, TypedJoinSlot> tables = Pipelines.joinSlots(of.pipeline());
+        if (tables.isEmpty()) {
             return on;
         }
-        String theirs = on.parameters().get(1);
-        TypedVariable row = new TypedVariable(theirs, ExprType.one(target.rowType()));
-        Map<String, TypedJoinSlot> tables = Pipelines.joinSlots(target.pipeline());
-        return new TypedLambda(on.parameters(), on.body().stream().map(b -> ofItsTables(b, row, prefixes, tables))
-                .toList(), ExprType.one(new Type.FunctionType(List.of(on.functionType().params().get(0),
-                        new Type.Param(target.rowType(), Multiplicity.Bounded.ONE)), on.functionType().result())));
+        TypedVariable row = new TypedVariable(on.parameters().get(side), ExprType.one(of.rowType()));
+        List<Type.Param> rows = new ArrayList<>(on.functionType().params());
+        rows.set(side, new Type.Param(of.rowType(), Multiplicity.Bounded.ONE));
+        return new TypedLambda(on.parameters(), on.body().stream().map(b -> ofItsTables(b, row, prefix, tables))
+                .toList(), ExprType.one(new Type.FunctionType(rows, on.functionType().result())));
     }
 
-    private static TypedSpec ofItsTables(TypedSpec n, TypedVariable row, Map<String, String> prefixes,
+    private static TypedSpec ofItsTables(TypedSpec n, TypedVariable row, Function<String, @Nullable String> prefixes,
             Map<String, TypedJoinSlot> tables) {
         if (n instanceof TypedPropertyAccess pa && pa.source() instanceof TypedVariable v && v.name().equals(row.name())) {
             for (var table : tables.entrySet()) {
-                String prefix = prefixes.get(table.getKey());
+                String prefix = pa.property().startsWith(table.getKey()) ? prefixes.apply(table.getKey()) : null;
                 if (prefix != null && pa.property().startsWith(prefix)) {
                     Type.RelationType of = Type.requireRelationSchema(table.getValue().target().info().type());
                     String column = pa.property().substring(prefix.length());

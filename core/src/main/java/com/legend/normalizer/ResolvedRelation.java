@@ -4,12 +4,13 @@ package com.legend.normalizer;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.ModelBuilder;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassDefinition;
 import com.legend.model.ClassMapping;
 import com.legend.model.EnumerationMapping;
 import com.legend.model.Function;
 import com.legend.model.FunctionDefinition;
+import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
 import com.legend.protocol.spec.ValueSpecification;
 
@@ -29,14 +30,14 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
      *  none, where the model holds no such function as one of no parameter and one expression. */
     record Rows(@Nullable ValueSpecification written, @Nullable String gap) {
         /** The relation, as the set's function reads it. */
-        com.legend.model.SetNode read() {
-            return new com.legend.model.SetNode.Pure(java.util.Objects.requireNonNull(orGap().written));
+        com.legend.compiler.spec.typed.TypedSpec read(com.legend.compiler.spec.BodyBuilder b) {
+            return b.written(java.util.Objects.requireNonNull(orGap().written));
         }
 
         /** These rows, their gap raised. */
         Rows orGap() {
             if (written == null) {
-                throw new NotImplementedException(java.util.Objects.requireNonNull(gap));
+                throw new UnsupportedMappingException(java.util.Objects.requireNonNull(gap));
             }
             return this;
         }
@@ -49,10 +50,6 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
     /** One line. */
     sealed interface Line {
         ClassMapping.RelationFunction.Col written();
-    }
-
-    /** A local of the mapping: no property of the class, so no field of the instance. */
-    record Local(ClassMapping.RelationFunction.Col written) implements Line {
     }
 
     /** An Inline line that returns to a set being spliced, which has no instance to end at: a gap of lite's. */
@@ -71,10 +68,13 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
 
     /**
      * A column or an expression. {@code document}: what is read of it through its Binding, null for a line of none.
-     * {@code enumeration}: the enumeration mapping it is read through, null where it names none.
+     * {@code enumeration}: the enumeration mapping it is read through, null where it names none. {@code stored}: the
+     * class's property, null for one of the set alone. {@code unread}: where the line has a Binding, the multiplicity
+     * its class declares of the property, an association's end too, for the rule of a line whose Binding is not read.
      */
     record Value(ClassMapping.RelationFunction.Col written, Found<ClassDefinition.PropertyDefinition> stored,
-            @Nullable Found<BoundDocument.Shape> document, @Nullable EnumerationMapping enumeration) implements Line {
+            @Nullable Found<BoundDocument.Shape> document, @Nullable Found<Multiplicity> unread,
+            @Nullable EnumerationMapping enumeration) implements Line {
     }
 
     /** {@code rf} resolved: each spliced set a Relation set of the mapping, each embedded block's property a
@@ -89,12 +89,8 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
         ClassDefinition owner = MappingReferences.linesClass(ownerFqn, model);
         List<Line> lines = new ArrayList<>(cols.size());
         for (ClassMapping.RelationFunction.Col c : cols) {
-            if (c.local()) {
-                lines.add(new Local(c));
-                continue;
-            }
             Found<ClassDefinition.PropertyDefinition> stored = Found.of(
-                    () -> owner == null ? null : model.knowledge().propertyDef(owner, c.property()));
+                    () -> owner == null || c.local() ? null : model.knowledge().propertyDef(owner, c.property()));
             if (c.inlineSetId() != null) {
                 ClassMapping.RelationFunction sibling = null;
                 for (ClassMapping cm : md.classMappings()) {
@@ -130,6 +126,7 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
                 continue;
             }
             Found<BoundDocument.Shape> document = null;
+            Found<Multiplicity> unread = null;
             if (c.binding() != null) {
                 // a line read through a Binding: legend-engine's rule, as a relational line's; its column is the
                 // binding's input, never typed against the property. An unknown owner or property is refused
@@ -145,6 +142,8 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
                         ? Found.failed(new IllegalStateException(
                                 "class unresolved on a hierarchy walk (a real model gap): " + ownerFqn))
                         : Found.of(() -> BoundDocument.shape(ownerFqn, c.property(), binding, model));
+                unread = Found.of(() -> owner == null || c.local() ? null
+                        : M2mTypings.multiplicity(owner, c.property(), model));
             }
             EnumerationMapping enumeration = null;
             if (c.enumMappingId() != null) {
@@ -155,7 +154,7 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
                 }
                 enumeration = decode.mapping();
             }
-            lines.add(new Value(c, stored, document, enumeration));
+            lines.add(new Value(c, stored, document, unread, enumeration));
         }
         return new Block(ownerFqn, owner, lines);
     }

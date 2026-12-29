@@ -25,6 +25,20 @@ TWO = "ID,SYMBOL,QTY,PX,AT\na,AAPL,10,190.25,\nb,MSFT,5,,\n"
 SETTINGS: dict[str, str | bool | int | float | list[str]] = {**_planned.FIXED_SETTINGS}
 
 
+class Watched:
+    """A connection of the caller's that tells ``sent`` of each statement as it is about to run."""
+
+    def __init__(self, connection, sent):
+        self._connection, self._sent = connection, sent
+
+    def execute(self, statement, *values):
+        self._sent(statement)
+        return self._connection.execute(statement, *values)
+
+    def __getattr__(self, name):
+        return getattr(self._connection, name)
+
+
 class OnAFile(unittest.TestCase):
     """A case with a folder of its own: its database, and the files delivered to it."""
 
@@ -76,7 +90,7 @@ class OnAFile(unittest.TestCase):
 
 
 class TheSharedCases(OnAFile):
-    """On a DuckDB file; test_deployment_postgres.py has them on a Postgres server."""
+    """On a DuckDB file; test_deployment_postgres.py has them on a Postgres server, test_deployment_iceberg.py in a catalog."""
 
     database_type = "DuckDB"
     # how a command is told to open its session: the file its model names, unless said
@@ -160,7 +174,7 @@ class TheSharedCases(OnAFile):
         )
         others = {f["digest"]: self.delivered(f["name"], handed[f["dataset"]]) for f in said}
         with contextlib.closing(self.session()) as database:
-            return _runs.run_command(plan, database, others, compiler.file_lines(self.database_type))
+            return _runs.run_command(plan, database, others, compiler.file_lines(self.database_type))[0]
 
     def landed(self, deployment, step, says):
         """What the step's run has landed, its own rows and then each refresh's; one that ends as failed says so, and why
@@ -184,6 +198,9 @@ class TheSharedCases(OnAFile):
             with self.subTest(case["name"]):
                 self.fresh()
                 deployment = case.get("deployment", DEPLOYMENT)
+                deployed = case.get("deployed", deployment)
+                if deployed is not None:
+                    self.answer(deployed, {"deploy": {}})
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
                     if "broken" in step:
@@ -203,6 +220,13 @@ class TheSharedCases(OnAFile):
 
 
 class ALoad(OnAFile):
+    def setUp(self):
+        super().setUp()
+        self.deploy()
+
+    def deploy(self, **more):
+        ll.deploy(self.model(), DEPLOYMENT, **more)
+
     def load(self, model=None, **more):
         files = {"TRADE": self.delivered("trades[2026].csv", TWO)}
         return ll.load(model or self.model(), DEPLOYMENT, "feed::Trades", files, **more)
@@ -213,12 +237,15 @@ class ALoad(OnAFile):
         self.assertEqual(self.load(), [{**landed, "already_landed": True, "updated": 0, "terminated": 0}])
 
     def test_the_session_a_program_opens_is_its_loads_alone_and_closed(self):
+        (self.folder / "history.duckdb").unlink()
         opened = []
 
         def opens():
             opened.append(duckdb.connect(self.folder / "own.duckdb", config=SETTINGS))
             return opened[-1]
 
+        self.deploy(opens=opens)
+        opened.clear()
         self.assertEqual(self.load(opens=opens)[0]["inserted"], 2)
         with self.assertRaisesRegex(duckdb.ConnectionException, "closed"):
             opened[0].execute("SELECT 1")
@@ -229,6 +256,7 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
+        (self.folder / "history.duckdb").unlink()
         cloud = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; };"
         model = FIXTURE["model"].replace("{CONNECTION}", cloud + " auth: GCPApplicationDefaultCredentials;")
         model = re.sub(r"deploys: \[ feed::Trades,[^\]]*\]", "deploys: [ feed::Trades ]", model)
@@ -244,6 +272,88 @@ class ALoad(OnAFile):
         shared = duckdb.connect(self.folder / "history.duckdb", config=SETTINGS)
         self.addCleanup(shared.close)
         self.all_land_at_once(shared.cursor)
+
+
+class AClash(OnAFile):
+    """A change that DuckDB refuses only because another came first: the cases that every runner is held to
+    (engine-client/test/fixtures/clashes.json)."""
+
+    def setUp(self):
+        super().setUp()
+        self.shared = json.loads(Path(os.environ["LEGEND_LITE_CLASHES"]).read_text(encoding="utf-8"))
+
+    def raised(self, words):
+        """The failure DuckDB raises in ``words``, by the kind that leads them."""
+        kinds = {
+            "TransactionContext Error": duckdb.TransactionException,
+            "Constraint Error": duckdb.ConstraintException,
+            "HTTP Error": duckdb.HTTPException,
+        }
+        return kinds[words.partition(": ")[0]](words)
+
+    def test_a_clash_is_told_from_another_failure(self):
+        for failure in self.shared["failures"]:
+            words, clash = failure["words"], failure["clash"]
+            self.assertEqual(_runs._clashed(self.raised(words)), clash, failure["says"])
+            if words.startswith("TransactionContext Error: "):
+                self.assertFalse(_runs._clashed(ValueError(words)), words)
+
+    def test_every_clash_that_duckdb_has_is_known_for_one(self):
+        for n, meeting in enumerate(self.shared["meetings"]["each"]):
+            with contextlib.closing(duckdb.connect(self.folder / f"meeting{n}.duckdb", config=SETTINGS)) as mine:
+                for statement in self.shared["meetings"]["tables"]:
+                    mine.execute(statement)
+                others = mine.cursor()
+                others.begin()
+                others.execute(meeting["others"])
+                mine.begin()
+                with self.assertRaises(duckdb.Error, msg=meeting) as refused:
+                    mine.execute(meeting["mine"])
+                    others.commit()
+                    mine.commit()
+                self.assertEqual(_runs._clashed(refused.exception), meeting["clash"], (meeting, refused.exception))
+
+    def test_a_plan_is_sent_again_as_often_as_by_every_runner(self):
+        def load(row, opens=None):
+            file = self.delivered("trades.csv", f"ID,SYMBOL,QTY,PX,AT\n{row},AAPL,1,,\n")
+            return ll.load(self.model(), DEPLOYMENT, "feed::Trades", {"TRADE": file}, opens=opens)
+
+        def ask(opens):
+            return ll.run_query(self.model(), "|#I{feed::Trades.TRADE}#->select(~[ID])", DEPLOYMENT, opens=opens)
+
+        ll.deploy(self.model(), DEPLOYMENT)
+        load("first")
+        for n, run in enumerate(self.shared["runs"]):
+            words, tries = self.shared["refusals"][run["refused"]], []
+            reads, joins = run["kind"] == "read", run["kind"] == "in the caller's transaction"
+
+            def refuses(
+                statement, run=run, words=words, tries=tries, its="FROM TRADE" if reads else "INSERT INTO TRADE"
+            ):
+                if its in statement:
+                    tries.append(statement)
+                    if len(tries) <= run["times"]:
+                        raise self.raised(words)
+
+            def opens(refuses=refuses, joins=joins):
+                connection = duckdb.connect(self.folder / "history.duckdb", config=SETTINGS)
+                if joins:
+                    connection.begin()
+                return Watched(connection, refuses)
+
+            before = self.held("SELECT id FROM trade ORDER BY id")
+            with self.subTest(run["says"]):
+                try:
+                    ask(opens) if reads else load(f"n{n}", opens)
+                    landed = True
+                except duckdb.TransactionException as refused:
+                    landed = False
+                    # a load is a transaction of its own, and refused in another before any of it is sent
+                    self.assertIn("within a transaction" if joins else words, str(refused))
+                self.assertEqual(landed, run["lands"])
+                self.assertEqual(len(tries), 0 if joins else run["tries"])
+                after = self.held("SELECT id FROM trade ORDER BY id")
+                self.assertEqual(after, sorted([*before, *([[f"n{n}"]] if run["lands"] else [])]))
 
 
 if __name__ == "__main__":

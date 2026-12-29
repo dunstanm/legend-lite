@@ -104,6 +104,8 @@ public final class KeyedPivot {
             }
             case SqlSource.Held h -> {
             }
+            case SqlSource.Deployed d -> {
+            }
             case SqlSource.Dual d -> {
             }
             case SqlSource.Values v -> {
@@ -136,8 +138,7 @@ public final class KeyedPivot {
         }
         SqlType keySlot = keyTyped.type();
         List<Type.Column> templates = templates(pivot, schema);
-        List<OutputCol> statics = pivot.outputs().stream()
-                .filter(oc -> !oc.name().contains(Type.RelationType.PIVOT_SEPARATOR)).toList();
+        List<OutputCol> statics = pivot.groups();
         // the key as the body binds it: its text, the database's own text of the value (the keys probe's _pct_t), and
         // a row is the key's where the database's text of its value is that text -- text against text, so the key
         // matches exactly the rows it was read from whatever the column's physical type (2026-10-31, the planner-driver
@@ -202,7 +203,7 @@ public final class KeyedPivot {
         List<SqlSelect.Projection> ps = new ArrayList<>();
         List<SqlExpr> group = new ArrayList<>();
         for (OutputCol oc : statics) {
-            SqlExpr g = SqlExpr.Column.of(pivot.source().alias(), oc);
+            SqlExpr g = pivot.ofSource(oc);
             group.add(g);
             ps.add(new SqlSelect.Projection(g, oc.name(), oc));
         }

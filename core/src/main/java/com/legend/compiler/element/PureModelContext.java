@@ -641,6 +641,11 @@ public final class PureModelContext implements ModelContext {
     }
 
     @Override
+    public boolean isOnHistoryOf(String deployment) {
+        return deployment.equals(onHistory);
+    }
+
+    @Override
     public PureModelContext onHistoryOf(String deployment) {
         return new PureModelContext(this, overlayRuntime, overlayConnection, connectionData,
                 Objects.requireNonNull(deployment, "deployment"), associations);

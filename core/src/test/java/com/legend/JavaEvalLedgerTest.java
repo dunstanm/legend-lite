@@ -882,6 +882,10 @@ class JavaEvalLedgerTest {
                     // catalog; model text and typed trees in, no row and no value: the database makes, checks and lists
                     // every one
                     "AccessPointPlanner.java",
+                    // 2026-12-29 (docs/designs/2026-12-28-who-makes-and-who-loads.md, points 1 and 2, signed by the user
+                    // the day before): the tables a deploy makes, HistoryPlanner's own making of them moved -- the model's
+                    // columns, types and keys in, no row and no value: the database makes, compares and refuses each
+                    "DeployedTables.java",
                     // 2026-12-24 (the same step; the lead's word that day, "build option B, one door for commands"): a
                     // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
                     // planner -- names and file digests in, no row and no value
@@ -912,6 +916,10 @@ class JavaEvalLedgerTest {
                     // right now"): how an ingest's files write their dates and times, read from its format's own settings
                     // into the fields a dialect writes; model text alone, no row and no value: the database reads every one
                     "WrittenTimes.java",
+                    // 2026-12-27 (docs/designs/2026-12-27-iceberg-tables.md, point 6): which columns of a view's statement hold
+                    // times its ingests keep to the nanosecond, so that the view's table keeps them so too; a planned
+                    // statement and the ingests' declared types in, no row and no value: the database keeps every time
+                    "FinestTimes.java",
                     // 2026-12-24 (the same design's step 2(f)): how an ingest's files are laid out, read from its format's
                     // own settings into the characters and the count a dialect writes into its reader's options; model
                     // text alone, no row and no value: the database parts every value
@@ -1118,7 +1126,13 @@ class JavaEvalLedgerTest {
                     // the column's spelled type and a sentence; it decides nothing about a value and changes none
                     // (tenet 2 of the six). RULED: the user 2026-12-06 ~19:50Z, "I guess land the PRs" (to the
                     // orchestrator's decision 4: the S128 wording, the S486 wording, and this register entry)
-                    "WholeResults.java");
+                    "WholeResults.java",
+                    // what a command answers beside its rows (2026-12-28, step 2 of
+                    // docs/designs/2026-12-27-iceberg-tables.md, point 7, signed by the user that day: "If the joining
+                    // fails for any other reason, the load's answer says so"): a table's name, the plan's own, and the
+                    // database's words for why its small files are not joined -- a record of two texts carried, no value of
+                    // an answer in it, nothing computed or compared
+                    "Unjoined.java");
 
     /** The other funnel packages (documented-debts 2026-08-18,
      * audit item 9's remainder): server and testdatagen could touch JDBC

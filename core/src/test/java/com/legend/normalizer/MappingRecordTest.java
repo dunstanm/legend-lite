@@ -4,6 +4,9 @@
 package com.legend.normalizer;
 
 import com.legend.Compiler;
+import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.spec.SpecCompiler;
+import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.error.LegendCompileException;
 import com.legend.error.ModelException;
 import org.junit.jupiter.api.DisplayName;
@@ -56,6 +59,16 @@ class MappingRecordTest {
 
     private static String model(String name, String join) {
         return MODEL.formatted(name, join);
+    }
+
+    /** The one refusal in the function of {@code w::Person}'s set, as a query that reads its {@code property} has it. */
+    private static String refused(String text, String property) {
+        ModelContext ctx = Compiler.compileModel(text);
+        SpecCompiler compiler = new SpecCompiler(ctx);
+        List<TypedRefusal> refusals = compiler.refusals(compiler.compile(
+                ctx.findFunction("w::M$class$w::Person").iterator().next()));
+        assertEquals(List.of(property), refusals.stream().map(TypedRefusal::property).toList());
+        return refusals.get(0).atUse().getMessage();
     }
 
     private static Compiler.BuiltModule module(String text) {
@@ -308,13 +321,13 @@ class MappingRecordTest {
                 + " @PersonFirm | FIRM.LEGAL)");
         Compiler.compileModel(gap);
         // and the set is refused when a query reads the class (the fourth audit of PR #323, nit 3)
-        String poison = module(gap).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
-        assertTrue(poison.contains("Relational mapping without ~mainTable or an inferable column binding"),
-                poison);
+        String reason = com.legend.testing.TypedCode.unwritten(module(gap).context()).get("w::M$class$w::Person");
+        assertTrue(reason != null
+                && reason.contains("Relational mapping without ~mainTable or an inferable column binding"), reason);
     }
 
     @Test
-    @DisplayName("a join between a view and the table it reads is a gap of lite's: the model compiles, the set is refused")
+    @DisplayName("a join between a view and the table it reads is a gap of lite's: the model compiles, the property is refused")
     void aJoinToAViewOfItsOwnTable() {
         // the second audit of PR #323, M1(a): legend-engine compiles the model; lite's view resolution leaves the
         // join's condition reading PERSON alone, which main refused at compile as the model's error
@@ -333,17 +346,17 @@ class MappingRecordTest {
                 )
                 """;
         Compiler.compileModel(text);
-        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
-        assertTrue(poison.contains("Join 'PersonToView' reads no table other than its source 'PERSON'"), poison);
+        String refused = refused(text, "manager");
+        assertTrue(refused.contains("Join 'PersonToView' reads no table other than its source 'PERSON'"), refused);
     }
 
     @Test
-    @DisplayName("an expression reading a table it never joins is a gap of lite's: the model compiles, the set is refused")
+    @DisplayName("an expression reading a table it never joins is a gap of lite's: the model compiles, the property is refused")
     void expressionReadingAnUnjoinedTable() {
         // legend-engine 4.145.0 compiles such a model (the record's probe expression-unjoined-table.pure)
         String text = model("concat([w::DB] PERSON.NAME, [w::DB] FIRM.LEGAL)", "PersonFirm");
         Compiler.compileModel(text);
-        String poison = module(text).context().mappingPoison("w::M", "w::Person").orElseThrow().reason();
-        assertTrue(poison.contains("ColumnRef references table 'FIRM' not in scope"), poison);
+        String refused = refused(text, "name");
+        assertTrue(refused.contains("ColumnRef references table 'FIRM' not in scope"), refused);
     }
 }

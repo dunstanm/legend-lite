@@ -13,7 +13,9 @@ import com.legend.protocol.spec.ValueSpecification;
 import com.legend.protocol.spec.Variable;
 
 import java.util.ArrayList;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Set;
 
 /**
  * A mapping's M2M property mappings as legend-engine's third pass checks them (ClassMappingThirdPassBuilder's
@@ -118,107 +120,86 @@ final class M2mTypings {
         return new com.legend.model.MappingExpansion.Program(src, List.of(expression));
     }
 
-    /** Each ModelJoin association mapping of the mapping: its parameters paired with the association's ends, then its
-     *  body as a program for each pair of sets (the sets of each end's class or a subtype of it, the mapping's own
-     *  then its includes', each with its local properties). */
+    /** Each ModelJoin association mapping of the mapping, whose body legend-engine types for each pair of sets (the sets
+     *  of each end's class or a subtype of it, the mapping's own then its includes', each with its local properties):
+     *  the association's function is that typing where the sets are of the two classes themselves and their local
+     *  properties those it reads; each other pair is a program of its own. */
     static List<com.legend.model.MappingExpansion.ModelJoinTyping> modelJoins(ResolvedMapping pp, ModelBuilder model) {
         List<com.legend.model.MappingExpansion.ModelJoinTyping> out = new ArrayList<>();
-        for (com.legend.model.AssociationMapping am : pp.associationMappings()) {
-            if (!(am instanceof com.legend.model.AssociationMapping.ModelJoin mj)) {
-                continue;
-            }
-            AssociationDefinition ad = MissProbe.knownMiss(model.findAssociation(mj.associationName()));
-            if (ad == null) {
+        java.util.Map<String, Set<JoinSet>> sets = null;
+        Set<String> functions = new java.util.HashSet<>();
+        for (int at = 0; at < pp.associationMappings().size(); at++) {
+            if (!(pp.associationMappings().get(at) instanceof com.legend.model.AssociationMapping.ModelJoin mj)
+                    || !(pp.resolvedAssociation(at) instanceof ResolvedAssociation.OfObjects join)) {
                 // an association the model lacks is refused by its name elsewhere
                 continue;
             }
-            LambdaFunction lambda = mj.lambda();
-            if (lambda.parameters().size() != 2) {
-                out.add(unpaired(mj, com.legend.error.CompileKind.MODEL_JOIN_TWO_PARAMETERS));
+            String function = com.legend.compiler.SynthFqn.mappingAssoc(pp.qualifiedName(), mj.associationName());
+            // (of two mappings of one association, the function at the path is the first's)
+            boolean its = functions.add(function);
+            ResolvedAssociation.Condition condition = join.condition().value();
+            if (condition == null) {
+                // the function says what its parameters are refused for
+                out.add(new com.legend.model.MappingExpansion.ModelJoinTyping(function, true, List.of()));
                 continue;
             }
-            // legend-engine pairs the property each direction maps: the first end's, then the second's
-            Pairing first = pair(lambda, ad.property2(), ad.property1(), model);
-            Pairing second = first.unpaired() != null ? first : pair(lambda, ad.property1(), ad.property2(), model);
-            if (second.unpaired() != null) {
-                out.add(new com.legend.model.MappingExpansion.ModelJoinTyping(mj, second.unpaired(), List.of()));
-                continue;
+            if (sets == null) {
+                sets = joinSets(pp, model);
             }
-            // the body, for each pair of sets the first direction maps (a set of the second end's class, and one of
-            // the first end's), over each set's class and its local properties
+            AssociationDefinition ad = java.util.Objects.requireNonNull(pp.association(at), "a resolved association's");
+            Set<JoinSet> firsts = setsRead(ad.property1(), condition.first(), condition.written(), sets);
+            Set<JoinSet> seconds = setsRead(ad.property2(), condition.second(), condition.written(), sets);
+            JoinSet first = read(ad.property1().targetClassFqn(), condition.first().own(), condition.first().variable(),
+                    condition.written());
+            JoinSet second = read(ad.property2().targetClassFqn(), condition.second().own(),
+                    condition.second().variable(), condition.written());
+            boolean itself = false;
             List<com.legend.model.MappingExpansion.Program> programs = new ArrayList<>();
-            for (JoinSet source : joinSets(pp, head(ad.property2().targetClass()), model)) {
-                for (JoinSet target : joinSets(pp, head(ad.property1().targetClass()), model)) {
-                    programs.add(joinProgram(lambda, first.names(), source, target));
+            for (JoinSet b : seconds) {
+                for (JoinSet a : firsts) {
+                    if (its && a.equals(first) && b.equals(second)) {
+                        itself = true;
+                    } else {
+                        programs.add(joinProgram(mj.lambda(), List.of(condition.second().variable(),
+                                condition.first().variable()), b, a));
+                    }
                 }
             }
-            out.add(new com.legend.model.MappingExpansion.ModelJoinTyping(mj, null, programs));
+            out.add(new com.legend.model.MappingExpansion.ModelJoinTyping(function, itself, programs));
         }
         return out;
     }
 
-    /** A ModelJoin's parameters paired with two ends: their names, this end's first; or the refusal, as data. */
-    private record Pairing(List<String> names, com.legend.model.MappingExpansion.@com.legend.base.Nullable Unpaired unpaired) {
-    }
-
-    private static com.legend.model.MappingExpansion.ModelJoinTyping unpaired(
-            com.legend.model.AssociationMapping.ModelJoin mj, com.legend.error.CompileKind kind, String... operands) {
-        return new com.legend.model.MappingExpansion.ModelJoinTyping(mj,
-                new com.legend.model.MappingExpansion.Unpaired(kind, List.of(operands)), List.of());
-    }
-
-    private static Pairing refused(com.legend.error.CompileKind kind, String... operands) {
-        return new Pairing(List.of(), new com.legend.model.MappingExpansion.Unpaired(kind, List.of(operands)));
-    }
-
-    /** The lambda's parameters paired with {@code thisEnd} and {@code thatEnd} (legend-engine's
-     *  resolveLambdaParamNames): by type where both are typed and the ends are of two classes, else by name. */
-    private static Pairing pair(LambdaFunction lambda, AssociationDefinition.AssociationEndDefinition thisEnd,
-            AssociationDefinition.AssociationEndDefinition thatEnd, ModelBuilder model) {
-        Variable p0 = lambda.parameters().get(0);
-        Variable p1 = lambda.parameters().get(1);
-        String thisType = head(thisEnd.targetClass());
-        String thatType = head(thatEnd.targetClass());
-        boolean self = thisType != null && thisType.equals(thatType);
-        String t0 = p0.type() == null ? null : head(p0.type());
-        String t1 = p1.type() == null ? null : head(p1.type());
-        String srcName = thisEnd.propertyName();
-        String tgtName = thatEnd.propertyName();
-        if (!self && t0 != null && t1 != null) {
-            boolean p0IsThis = subtype(thisType, t0, model);
-            boolean p1IsThat = subtype(thatType, t1, model);
-            boolean p0IsThat = subtype(thatType, t0, model);
-            boolean p1IsThis = subtype(thisType, t1, model);
-            if (p0IsThis && p1IsThat) {
-                return new Pairing(List.of(p0.name(), p1.name()), null);
-            }
-            if (p0IsThat && p1IsThis) {
-                return new Pairing(List.of(p1.name(), p0.name()), null);
-            }
-            return refused(com.legend.error.CompileKind.MODEL_JOIN_PARAMETER_TYPES, simple(thisType), simple(thatType),
-                    p0.name(), t0, p1.name(), t1);
+    /** The sets an end goes to, each by what {@code condition} reads of it: one of those it reads alike. */
+    private static Set<JoinSet> setsRead(AssociationDefinition.AssociationEndDefinition end,
+            ResolvedAssociation.End object, ValueSpecification condition, java.util.Map<String, Set<JoinSet>> sets) {
+        Set<JoinSet> out = new LinkedHashSet<>();
+        String cls = head(end.targetClass());
+        for (JoinSet set : cls == null ? Set.<JoinSet>of() : sets.getOrDefault(cls, Set.of())) {
+            out.add(read(set.className(), set.locals(), object.variable(), condition));
         }
-        if (p0.name().equals(srcName) && p1.name().equals(tgtName)) {
-            return new Pairing(List.of(p0.name(), p1.name()), null);
-        }
-        if (p0.name().equals(tgtName) && p1.name().equals(srcName)) {
-            return new Pairing(List.of(p1.name(), p0.name()), null);
-        }
-        if (self) {
-            return refused(com.legend.error.CompileKind.MODEL_JOIN_SELF_NAMES, srcName, tgtName, p0.name(), p1.name());
-        }
-        return refused(com.legend.error.CompileKind.MODEL_JOIN_UNPAIRED, p0.name(), p1.name(), srcName, tgtName,
-                simple(thisType), simple(thatType));
+        return out;
     }
 
-    /** Whether {@code child} is {@code parent} or a subtype of it (Pure's Type.subTypeOf). */
-    private static boolean subtype(@com.legend.base.Nullable String child, String parent, ModelBuilder model) {
-        return child != null && (child.equals(parent) || model.knowledge().isSubtype(child, parent));
+    /** A set of {@code className} by those of its local properties that {@code condition} reads of {@code variable}. */
+    private static JoinSet read(String className, java.util.Map<String, ResolvedAssociation.Own> locals,
+            String variable, ValueSpecification condition) {
+        if (locals.isEmpty()) {
+            return new JoinSet(className, locals);
+        }
+        java.util.Map<String, ResolvedAssociation.Own> read = new java.util.LinkedHashMap<>(locals);
+        Set<String> names = new LinkedHashSet<>();
+        propertiesOf(variable, condition, names);
+        read.keySet().retainAll(names);
+        return new JoinSet(className, read);
     }
 
-    /** A class by its name alone, as legend-engine's getTypeNameOrPlaceholder writes an end's type. */
-    private static String simple(@com.legend.base.Nullable String path) {
-        return path == null ? "Type" : com.legend.protocol.Protocol.splitFqn(path)[1];
+    private static void propertiesOf(String variable, ValueSpecification condition, Set<String> into) {
+        if (condition instanceof com.legend.protocol.spec.AppliedProperty ap && ap.receiver() instanceof Variable v
+                && v.name().equals(variable)) {
+            into.add(ap.property());
+        }
+        condition.children().forEach(c -> propertiesOf(variable, c, into));
     }
 
     /** The ModelJoin's body as a program over {@code source}'s class and {@code target}'s (the parameters named
@@ -235,16 +216,14 @@ final class M2mTypings {
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(0), new TypeExpression.NameRef(source.className()), ONE));
         parameters.add(new com.legend.model.FunctionDefinition.ParameterDefinition(names.get(1), new TypeExpression.NameRef(target.className()), ONE));
         parameters.addAll(locals.values());
-        java.util.Map<String, com.legend.model.SetNode.View> views = new java.util.LinkedHashMap<>();
         // a local property of a parameter's set is the parameter that stands for it; any other is the class's own
+        java.util.Map<String, java.util.Map<String, String>> reads = new java.util.LinkedHashMap<>();
         byParam.forEach((name, set) -> {
-            java.util.Map<String, com.legend.model.SetNode> reads = new java.util.LinkedHashMap<>();
-            set.locals().keySet().forEach(local ->
-                    reads.put(local, new com.legend.model.SetNode.Row(localName(name, local))));
-            views.put(name, new com.legend.model.SetNode.View(new com.legend.model.SetNode.Row(name), true, reads,
-                    java.util.Map.of()));
+            java.util.Map<String, String> held = new java.util.LinkedHashMap<>();
+            set.locals().keySet().forEach(local -> held.put(local, localName(name, local)));
+            reads.put(name, held);
         });
-        return new com.legend.model.MappingExpansion.Program(parameters, List.of(), views, lambda.body());
+        return new com.legend.model.MappingExpansion.Program(parameters, List.of(), reads, lambda.body());
     }
 
     /** The parameter a read of the local property {@code local} of the parameter {@code of} is. */
@@ -258,11 +237,11 @@ final class M2mTypings {
             java.util.Map<String, com.legend.model.FunctionDefinition.ParameterDefinition> locals) {
         if (vs instanceof com.legend.protocol.spec.AppliedProperty ap && ap.receiver() instanceof Variable v
                 && byParam.get(v.name()) != null) {
-            ClassMapping.Pure.LocalType local = byParam.get(v.name()).locals().get(ap.property());
+            ResolvedAssociation.Own local = byParam.get(v.name()).locals().get(ap.property());
             if (local != null) {
                 String name = localName(v.name(), ap.property());
                 locals.putIfAbsent(name, new com.legend.model.FunctionDefinition.ParameterDefinition(name,
-                        new TypeExpression.NameRef(local.type()), local.multiplicity()));
+                        local.type(), local.multiplicity()));
                 return;
             }
         }
@@ -270,39 +249,20 @@ final class M2mTypings {
     }
 
     /** A set's class and its local properties' declared types, by name. */
-    private record JoinSet(String className, java.util.Map<String, ClassMapping.Pure.LocalType> locals) {
+    private record JoinSet(String className, java.util.Map<String, ResolvedAssociation.Own> locals) {
     }
 
-    /** The sets of {@code classFqn} or a subtype of it, the mapping's own then its includes', with their local
-     *  properties. */
-    private static List<JoinSet> joinSets(ResolvedMapping pp, @com.legend.base.Nullable String classFqn,
-            ModelBuilder model) {
-        List<JoinSet> out = new ArrayList<>();
-        if (classFqn == null) {
-            return out;
-        }
+    /** The mapping's sets, its own then its includes', with their local properties: each under its class and every
+     *  class above it, and one of those a condition reads alike. */
+    private static java.util.Map<String, Set<JoinSet>> joinSets(ResolvedMapping pp, ModelBuilder model) {
+        java.util.Map<String, Set<JoinSet>> out = new java.util.HashMap<>();
         List<ClassMapping> sets = new ArrayList<>(pp.classMappings());
         sets.addAll(pp.includedSets().values());
         for (ClassMapping cm : sets) {
-            if (!cm.className().equals(classFqn) && !model.knowledge().isSubtype(cm.className(), classFqn)) {
-                continue;
+            JoinSet set = new JoinSet(cm.className(), AssociationConditions.ownOfPure(cm));
+            for (String each : model.knowledge().selfAndSupertypes(cm.className())) {
+                out.computeIfAbsent(each, k -> new LinkedHashSet<>()).add(set);
             }
-            java.util.Map<String, ClassMapping.Pure.LocalType> locals = new java.util.LinkedHashMap<>();
-            if (cm instanceof ClassMapping.Pure p) {
-                for (ClassMapping.Pure.PropertyBinding pb : p.propertyBindings()) {
-                    if (pb.local() && pb.localType() != null) {
-                        locals.putIfAbsent(pb.propertyName(), pb.localType());
-                    }
-                }
-            } else if (cm instanceof ClassMapping.RelationFunction rf) {
-                // a relation function's mapping-local columns (+key: Integer[1]: KEY), the keys a ModelJoin joins on
-                for (ClassMapping.RelationFunction.Col c : rf.columns()) {
-                    if (c.local() && c.localType() != null) {
-                        locals.putIfAbsent(c.property(), c.localType());
-                    }
-                }
-            }
-            out.add(new JoinSet(cm.className(), java.util.Collections.unmodifiableMap(locals)));
         }
         return out;
     }
@@ -346,67 +306,23 @@ final class M2mTypings {
         return fn instanceof LambdaFunction lf ? lf.body() : List.of(fn);
     }
 
-    /** Each property of the mapping's relation-function sets as a program over the set's relation: the relation mapped
-     *  by a lambda over its row ({@code src}) whose body reads the property's column or expression, as the
-     *  expansion's own function reads it (MappingNormalizer.synthRelationFunction); with the property's declared
-     *  multiplicity. A set whose function the model does not hold as one zero-parameter expression has none. */
-    static List<com.legend.model.MappingExpansion.RelationTyping> relationTypings(ResolvedMapping pp,
-            ModelBuilder model) {
-        List<com.legend.model.MappingExpansion.RelationTyping> out = new ArrayList<>();
+    /** The path of the function each relation-function set of the mapping is written as. */
+    static List<String> relationFunctions(ResolvedMapping pp) {
+        List<String> out = new ArrayList<>();
+        ResolvedMapping view = pp.expansionView();
+        java.util.Map<String, Long> setsPerClass = MappingNormalizer.setsPerClass(view);
         for (ClassMapping cm : pp.classMappings()) {
-            if (!(cm instanceof ClassMapping.RelationFunction rf)) {
-                continue;
-            }
-            // a set whose function the model does not hold as one of no parameter and one expression has none: the
-            // record's and the type-checker's own refusals say why
-            ValueSpecification pipeline = ResolvedRelation.rows(rf, model).written();
-            if (pipeline != null) {
-                relationColumns(rf.columns(), rf.className(), pipeline, model, out);
+            if (cm instanceof ClassMapping.RelationFunction rf) {
+                out.add(MappingNormalizer.classFunctionFqn(view.qualifiedName(), rf,
+                        MappingNormalizer.setDiscriminated(setsPerClass, rf)));
             }
         }
         return out;
     }
 
-    private static void relationColumns(List<ClassMapping.RelationFunction.Col> cols, String ownerFqn,
-            ValueSpecification pipeline, ModelBuilder model, List<com.legend.model.MappingExpansion.RelationTyping> out) {
-        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerFqn));
-        if (owner == null) {
-            return;
-        }
-        for (ClassMapping.RelationFunction.Col c : cols) {
-            if (c.local() || c.inlineSetId() != null) {
-                continue;
-            }
-            if (c.isEmbedded()) {
-                if (model.knowledge().propertyType(owner, c.property()) instanceof TypeExpression.NameRef nr) {
-                    relationColumns(c.embedded(), nr.name(), pipeline, model, out);
-                }
-                continue;
-            }
-            // a line whose Binding lite does not read through: the set's function leaves the property out
-            // (MappingNormalizer.putRelationCols), so this program alone reads its column, whatever the property is (an association's
-            // end too: legend-engine's MappingValidator checks every line's multiplicity, a transformer's included)
-            boolean ownRead = c.binding() != null
-                    && BoundDocument.shape(ownerFqn, c.property(), c.binding(), model) == null;
-            Multiplicity mult = ownRead ? multiplicity(owner, c.property(), model)
-                    : model.knowledge().propertyMultiplicity(owner, c.property());
-            if (!(mult instanceof Multiplicity.Concrete declared)) {
-                continue;
-            }
-            com.legend.model.SetNode.Row row = MappingNormalizer.relationRow();
-            com.legend.model.SetNode read = c.expr() != null ? new com.legend.model.SetNode.Pure(c.expr())
-                    : c.column() == null ? null : new com.legend.model.SetNode.Read(row, c.column());
-            if (read != null) {
-                out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared,
-                        MappingNormalizer.mapOver(new com.legend.model.SetNode.Pure(pipeline),
-                                new com.legend.model.SetNode.Lambda(List.of(row), List.of(read))), ownRead));
-            }
-        }
-    }
-
     /** The property's declared multiplicity: a stored property's (the class's or a supertype's), else an association
      *  end's that the class owns. */
-    private static @com.legend.base.Nullable Multiplicity multiplicity(ClassDefinition owner, String property,
+    static @com.legend.base.Nullable Multiplicity multiplicity(ClassDefinition owner, String property,
             ModelBuilder model) {
         Multiplicity stored = model.knowledge().propertyMultiplicity(owner, property);
         if (stored != null) {

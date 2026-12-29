@@ -7,7 +7,9 @@ import com.legend.sql.SqlDdl;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Objects;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /** {@link DeployedViews} on DuckDB: a view, and for a function a table macro. Making either is undone with its
  *  transaction. A name is read in any case. */
@@ -24,6 +26,17 @@ final class DuckDbDeployedViews extends DeployedViews {
 
     DuckDbDeployedViews(DuckDb dialect) {
         super(dialect);
+    }
+
+    /** {@inheritDoc} DuckDB has no accounts: whoever opens the file reads it all. */
+    @Override
+    public boolean ownersRights() {
+        return false;
+    }
+
+    @Override
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of();
     }
 
     @Override
@@ -61,13 +74,30 @@ final class DuckDbDeployedViews extends DeployedViews {
     }
 
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas, List<SqlDdl.CreateTable> tables) {
         List<String> rows = known(made, unmade, c -> c);
         String path = "regexp_extract(o.c, " + MARKED + ", 1)";
-        rows.add("SELECT " + rows.size() + ", " + path + ", o.s || '.' || o.n, 'left over ' || o.k FROM " + HELD
-                + " AS o WHERE lower(o.s) IN (" + schemas.stream().map(this::lower).collect(Collectors.joining(", "))
-                + ") AND regexp_matches(o.c, " + MARKED + ") AND " + path + " NOT IN (" + paths(made) + ")");
+        rows.add(row(rows.size(), path, "o.s || '.' || o.n", "'left over ' || o.k", c -> c) + " FROM " + HELD
+                + " AS o WHERE lower(o.s) IN (" + lowered(schemas.stream()) + ") AND regexp_matches(o.c, " + MARKED + ") AND "
+                + path + " NOT IN (" + paths(made) + ")");
+        rows.add(row(rows.size(), "NULL", "t.schema_name || '.' || t.table_name", literal(STRAY), c -> c)
+                + " FROM duckdb_tables() AS t WHERE NOT t.internal AND NOT t.temporary AND (" + tables.stream().map(t -> t.quoting()
+                        .in()).filter(Objects::nonNull).distinct().map(in -> "t.database_name = " + literal(in.name()) + " AND "
+                                + isIn(tables.stream().filter(t -> in.equals(t.quoting().in())), Stream.of()) + " OR ")
+                        .collect(Collectors.joining()) + "t.database_name = current_database() AND " + isIn(tables.stream()
+                                .filter(t -> t.quoting().in() == null), schemas.stream()) + ")");
         return "SELECT a." + ANSWER.get(0) + ", a." + ANSWER.get(1) + ", a." + ANSWER.get(2) + " FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.ord, a." + ANSWER.get(1);
+    }
+
+    /** Whether the table {@code t} is in a schema of {@code tables} or of {@code schemas} and is none of {@code tables}. */
+    private String isIn(Stream<SqlDdl.CreateTable> tables, Stream<String> schemas) {
+        List<SqlDdl.CreateTable> all = tables.toList();
+        return "lower(t.schema_name) IN (" + lowered(Stream.concat(schemas, all.stream().map(this::heldSchema)))
+                + ") AND lower(t.schema_name || '.' || t.table_name) NOT IN (" + lowered(all.stream().map(this::heldName)) + ")";
+    }
+
+    private String lowered(Stream<String> names) {
+        return listed(names.map(n -> n.toLowerCase(Locale.ROOT)));
     }
 }

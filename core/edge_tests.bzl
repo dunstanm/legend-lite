@@ -46,6 +46,8 @@ EDGE_TEST_SRCS = [
     "src/test/java/com/legend/normalizer/M2mValueRuleByEditionTest.java",
     # views follow the edition (2026-12-20): a store view checked as each edition checks one
     "src/test/java/com/legend/normalizer/ViewsByEditionTest.java",
+    # a relation function's line held to its property's multiplicity, on each edition's compile check
+    "src/test/java/com/legend/normalizer/RelationLinesByEditionTest.java",
     # a data quality rule by edition (docs/designs/2026-12-24-data-quality-rules.md, 2026-12-26): legend-engine's own
     # compiler tests in its edition, and what lite's edition says besides
     "src/test/java/com/legend/compiler/spec/DataQualityRulesByEditionTest.java",

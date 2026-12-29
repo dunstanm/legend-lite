@@ -13,6 +13,7 @@ import com.legend.executionplan.DataStores;
 import com.legend.json.Json;
 import com.legend.planner.DeploymentCommand;
 import com.legend.result.Output;
+import com.legend.result.Unjoined;
 
 import java.io.IOException;
 import java.io.PrintStream;
@@ -81,18 +82,18 @@ public final class CommandRun {
     }
 
     /** {@code command} run on {@code deployment}, its {@code files} by their digests, then what follows it: each answer
-     *  printed on {@code out} as it lands, and what fails after the command itself on {@code err}. Whether all of it
+     *  printed on {@code out} as it lands, and what goes wrong after the command itself on {@code err}. Whether all of it
      *  landed; a failure of the command's own is thrown, and nothing follows it. */
     static boolean run(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
             Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
         DeploymentCommand.Next next = DeploymentCommand.next(ctx, deployment, command);
-        print(ctx, deployment, command, files, environment, out);
+        print(ctx, deployment, command, files, environment, out, err);
         if (next.refused() != null) {
             err.println("ERROR: " + next.refused());
             return false;
         }
         List<Follower> commands = next.commands().stream().map(f -> new Follower(f.name(), f.after(),
-                () -> print(ctx, deployment, f.command(), DataStores.none(), environment, out))).toList();
+                () -> print(ctx, deployment, f.command(), DataStores.none(), environment, out, err))).toList();
         return goOn(commands, (name, why) -> err.println("ERROR: " + name + " is not refreshed: "
                 + why.message()));
     }
@@ -100,7 +101,9 @@ public final class CommandRun {
     /** {@code deployment/run}'s answer: the command its request names, run as {@code who}, who asks, with the files they
      *  {@code sent}; then what follows it, the same way: {@code {rows, next}}, the command's own rows, then each {@code
      *  {name, rows}} or, where one failed, {@code {name, failed, raise?}}, its raise's kind as a refusal has it ({@link
-     *  LiteV1Api.Refusal}); and {@code {failed}} alone where the run could go on to none. What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
+     *  LiteV1Api.Refusal}); and {@code {failed}} alone where the run could go on to none. Beside {@code rows} is {@code
+     *  unjoined}, each {@code {table, why}}, where the small files of a table that command changed could not be joined after.
+     *  What landed stays landed, so an answer whose {@code next} says {@code failed} is an answer all the same; a
      *  failure of the command's own is thrown, and nothing follows it. */
     static String answer(String body, Caller who, SentFiles sent, RunControl control) {
         LiteV1Api.Request in = LiteV1Api.read(body, "a deployment/run request", Set.of(), "model", "deployment", "command");
@@ -115,12 +118,12 @@ public final class CommandRun {
                 went.add("{\"failed\":" + Json.toCompact(next.refused()) + "}");
             } else {
                 goOn(next.commands().stream().map(f -> new Follower(f.name(), f.after(), () -> went.add("{\"name\":"
-                        + Json.toCompact(f.name()) + ",\"rows\":" + rows(ctx, deployment, f.command(), DataStores.none(), who,
+                        + Json.toCompact(f.name()) + "," + rows(ctx, deployment, f.command(), DataStores.none(), who,
                                 control) + "}"))).toList(), (name, why) -> went.add("{\"name\":" + Json.toCompact(name)
                                         + ",\"failed\":" + Json.toCompact(why.message()) + (why.raise() == null ? ""
                                                 : ",\"raise\":" + Json.toCompact(why.raise())) + "}"));
             }
-            return "{\"rows\":" + rows + ",\"next\":[" + String.join(",", went) + "]}";
+            return "{" + rows + ",\"next\":[" + String.join(",", went) + "]}";
         } catch (IllegalArgumentException e) {
             // the planner's refusal of the command, in its words
             throw new LiteV1Api.MalformedRequest(String.valueOf(e.getMessage()), e);
@@ -129,19 +132,24 @@ public final class CommandRun {
         }
     }
 
+    /** The members of an answer that say what {@code command} did: its {@code rows}, and the tables it left {@code unjoined}. */
     private static String rows(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
             Caller who, RunControl control) throws IOException {
         StringWriter rows = new StringWriter();
-        Execution.command(ctx, deployment, command, files, new SignIn.Asking(who), new Output.JsonRows(rows), control);
-        return rows.toString();
+        List<Unjoined> unjoined = Execution.command(ctx, deployment, command, files, new SignIn.Asking(who),
+                new Output.JsonRows(rows), control);
+        return "\"rows\":" + rows + (unjoined.isEmpty() ? "" : ",\"unjoined\":" + Json.toCompact(unjoined.stream().map(u ->
+                new java.util.TreeMap<>(Map.of("table", u.table(), "why", u.why()))).toList()));
     }
 
     private static void print(ModelContext ctx, String deployment, DeploymentCommand command, DataStores files,
-            Map<String, String> environment, PrintStream out) throws IOException {
+            Map<String, String> environment, PrintStream out, PrintStream err) throws IOException {
         StringWriter answer = new StringWriter();
-        Execution.command(ctx, deployment, command, files, new SignIn.Environment(environment), new Output.Csv(answer),
-                new RunControl());
+        List<Unjoined> unjoined = Execution.command(ctx, deployment, command, files,
+                new SignIn.Environment(environment), new Output.Csv(answer), new RunControl());
         out.print(answer);
         out.flush();
+        unjoined.forEach(u -> err.println("WARNING: the small files of the table " + u.table() + " are not compacted: "
+                + u.why()));
     }
 }

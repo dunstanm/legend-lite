@@ -135,6 +135,14 @@ class KerberosDeploymentPostgresTest {
                 StandardCharsets.UTF_8);
     }
 
+    private static final Map<String, Object> DEPLOY = Map.of("deploy", Map.of());
+
+    /** {@code deployment} deployed by alice, who then owns every table that a load of it lands in. */
+    private static void deployed(String model, String deployment) throws Exception {
+        HttpResponse<String> made = run(model, deployment, DEPLOY, as(alice));
+        assertEquals(200, made.statusCode(), made.body());
+    }
+
     /** A load of {@code ingest} of the one file {@code bytes}, as a request says it. */
     private static Map<String, Object> load(String ingest, String dataset, byte[] bytes) {
         return Map.of("load", Map.of("ingest", ingest, "files", List.of(file(dataset, bytes))));
@@ -176,6 +184,10 @@ class KerberosDeploymentPostgresTest {
     private static void answers(Json.Obj one) throws Exception {
         String database = database();
         String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
+        String first = DeploymentCasesCheck.deployed(one, deployment);
+        if (first != null) {
+            deployed(on(database), first);
+        }
         for (Json.Node n : one.getArr("steps").items()) {
             Json.Obj step = (Json.Obj) n;
             String says = one.getString("name") + " -- " + step.getString("says");
@@ -262,6 +274,7 @@ class KerberosDeploymentPostgresTest {
     @Test
     void eachMayWhatTheDatabaseLetsThemAlone() throws Exception {
         String database = database();
+        deployed(on(database), "feed::Deployed");
         assertEquals(200, sendFile(TWO, as(alice)).statusCode());
         HttpResponse<String> landed = run(on(database), "feed::Deployed", TRADES, as(alice));
         assertEquals("{\"rows\":[{\"dataset\":\"TRADE\",\"batch\":1,\"already_landed\":false,\"incoming\":2,\"inserted\":2,"
@@ -269,20 +282,21 @@ class KerberosDeploymentPostgresTest {
         assertEquals(List.of(List.of("alice")), realm.asked(database, "SELECT tableowner FROM pg_tables WHERE tablename = 'trade'"));
         assertEquals(200, sendFile(TWO, as(bob)).statusCode());
         refused(422, "permission denied", run(on(database), "feed::Deployed", TRADES, as(bob)));
-        refused(422, "permission denied", run(on(database), "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
+        refused(422, "permission denied", run(on(database), "feed::Deployed", DEPLOY, as(bob)));
         assertEquals(List.of(List.of("2")), realm.asked(database, "SELECT count(*) FROM trade"));
         assertEquals(0, realm.sessions());
     }
 
     /** The ordinary case: a person who may write to the tables that stand and may make none. Their load lands, and a view of it
-     *  is refreshed; an ingest whose tables nobody has made yet, and a deploy, are refused in Postgres's words, and leave
-     *  nothing. */
+     *  is refreshed; an ingest that nobody has deployed yet is refused by name, one they were given nothing on and a deploy in
+     *  Postgres's words, and each leaves nothing. */
     @Test
     void whoeverMayMakeNoTableLoadsIntoThoseThatStand() throws Exception {
         String database = database();
         String model = on(database).replaceFirst("(Ingest feed::Trades [^\n]*)", "$1 datasetGroup=desk")
                 .replaceFirst("Ingest feed::Views", "Ingest feed::Views datasetGroup=views");
         Map<String, Object> refresh = Map.of("refresh", Map.of("ingest", "feed::Views"));
+        deployed(model, "feed::Deployed");
         assertEquals(200, sendFile(TWO, as(alice)).statusCode());
         assertEquals(200, run(model, "feed::Deployed", TRADES, as(alice)).statusCode());
         assertEquals(200, run(model, "feed::Deployed", refresh, as(alice)).statusCode());
@@ -304,9 +318,14 @@ class KerberosDeploymentPostgresTest {
         List<List<String>> before = realm.asked(database, made);
         byte[] rate = "ID,N\nr,1\n".getBytes(StandardCharsets.UTF_8);
         assertEquals(200, sendFile(rate, as(bob)).statusCode());
-        refused(422, "permission denied for schema public", run(model, "feed::Deployed", load("feed::Rates", "RATE", rate),
-                as(bob)));
-        refused(422, "permission denied", run(model, "feed::Deployed", Map.of("deploy", Map.of()), as(bob)));
+        refused(422, "permission denied", run(model, "feed::Deployed", load("feed::Rates", "RATE", rate), as(bob)));
+        String newer = model.replaceFirst("Ingest feed::Rates ", "Ingest feed::Newer Delta<CSV(parseHeader=true)>"
+                + " writeMode=AppendOnly [ NEWER( ID: Varchar(8)[1], N: BigInt[1] ); ]\nIngest feed::Rates ")
+                .replaceFirst("deploys: \\[ feed::Trades,", "deploys: [ feed::Newer, feed::Trades,");
+        assertEquals(200, sendFile(rate, as(bob)).statusCode());
+        refused(422, "feed::Newer has no table NEWER yet: deploy feed::Deployed first", run(newer, "feed::Deployed",
+                load("feed::Newer", "NEWER", rate), as(bob)));
+        refused(422, "permission denied", run(model, "feed::Deployed", DEPLOY, as(bob)));
         assertEquals(before, realm.asked(database, made));
     }
 
@@ -316,6 +335,7 @@ class KerberosDeploymentPostgresTest {
     void whatABatchSaysOfItselfComesWithItsLoad() throws Exception {
         String database = database();
         String model = on(database);
+        deployed(model, "feed::Deployed");
         assertEquals(200, loaded(model, alice, "feed::Fills", "FILL", "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
                 "2026-12-23").statusCode());
         realm.changeIn(database, "GRANT SELECT, INSERT, UPDATE ON ALL TABLES IN SCHEMA public TO bob");
@@ -346,6 +366,7 @@ class KerberosDeploymentPostgresTest {
                 .replaceFirst("(Ingest feed::Sells [^\n]*)", "$1 datasetGroup=sells")
                 .replaceFirst("Ingest feed::Net", "Ingest feed::Net datasetGroup=net")
                 .replaceFirst("Ingest feed::Seen", "Ingest feed::Seen datasetGroup=seen");
+        deployed(model, "feed::Deployed");
         assertEquals(200, loaded(model, alice, "feed::Buys", "BUY", "ID,N\na,1\n".getBytes(StandardCharsets.UTF_8),
                 "2026-12-23").statusCode());
         String first = loaded(model, alice, "feed::Sells", "SELL", "ID,N\ns,1\n".getBytes(StandardCharsets.UTF_8), "2026-12-23")
@@ -380,6 +401,7 @@ class KerberosDeploymentPostgresTest {
     @Test
     void aLoadPastTheServersTimeLimitLeavesNothing() throws Exception {
         String database = database();
+        deployed(on(database), "feed::Deployed");
         assertEquals(200, sendFile(TWO, as(alice)).statusCode());
         assertEquals(200, run(on(database), "feed::Deployed", TRADES, as(alice)).statusCode());
         byte[] one = "ID,SYMBOL,QTY,PX,AT\nc,AAPL,1,,\n".getBytes(StandardCharsets.UTF_8);
@@ -416,6 +438,7 @@ class KerberosDeploymentPostgresTest {
     @Test
     void aFileIsItsSendersForOneRun() throws Exception {
         String model = on(database());
+        deployed(model, "feed::Deployed");
         assertEquals(200, sendFile(TWO, as(alice)).statusCode());
         refused(400, "the file a.csv of TRADE is not here: send it first (PUT " + LegendHttpServer.FILES + digest(TWO),
                 run(model, "feed::Deployed", TRADES, as(bob)));
@@ -438,7 +461,7 @@ class KerberosDeploymentPostgresTest {
         refused(401, "a file is kept for the person who sends it", sendFile(TWO));
         refused(401, "forged", sendFile(TWO, "Authorization", "Negotiate bGV0IG1lIGlu"));
         refused(401, "carried no Kerberos ticket", run(model, "feed::Deployed", TRADES));
-        refused(401, "carried no Kerberos ticket", run(model, "feed::Deployed", Map.of("deploy", Map.of())));
+        refused(401, "carried no Kerberos ticket", run(model, "feed::Deployed", DEPLOY));
         // a ticket that is not handed on says who sends a file, and opens no database
         String[] kept = {"Authorization", EmbeddedKerberosPostgres.ticket(alice, "HTTP", false)};
         assertEquals(200, sendFile(TWO, kept).statusCode());

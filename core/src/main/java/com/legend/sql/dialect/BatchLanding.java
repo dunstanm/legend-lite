@@ -33,11 +33,67 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing: here by {@code IF NOT EXISTS}.
-     *  A database that refuses even that to whoever may make none asks for nothing where it is there, so that whoever may
-     *  write to the tables that stand lands a delivery in them. */
+    /** What makes {@code what}, a table or a schema a deploy leaves, where it is missing: here by {@code IF NOT EXISTS}. A
+     *  database that refuses even that to whoever may make none asks for nothing where it is there. */
     public String whereMissing(SqlDdl what) {
         return dialect.render(what);
+    }
+
+    /** A table that a deploy makes where it is missing, and a load and a refresh only ask for. */
+    public sealed interface Deployed {
+
+        SqlDdl.CreateTable table();
+
+        /** A dataset's or a view's, refused where it is there with other columns. {@code sorted}: what it is kept sorted by,
+         *  or none. {@code open}: how one that keeps a key's every version tells the current ones, or null. */
+        record Rows(SqlDdl.CreateTable table, List<Part> sorted, @Nullable OpenRows open) implements Deployed {
+            public Rows {
+                sorted = List.copyOf(sorted);
+            }
+        }
+
+        /** Lite's own. */
+        record Own(SqlDdl.CreateTable table) implements Deployed {
+        }
+
+        /** Lite's own, of one row that begins at 0: what an ingest's batches take their turns at. */
+        record Turns(SqlDdl.CreateTable table) implements Deployed {
+        }
+    }
+
+    /** A table that a load or a refresh needs: {@code ingest}'s, which a deploy of {@code deployment} makes. */
+    public record Needed(Deployed what, String ingest, String deployment) {
+    }
+
+    /** The raise that tells that no deploy has made {@code needed}. */
+    final String undeployed(Needed needed) {
+        return raise(RaiseKind.TABLE_NOT_DEPLOYED, needed.ingest(), told(needed.what().table()), needed.deployment());
+    }
+
+    /** {@code table} as a person is told of it. */
+    static String told(SqlDdl.CreateTable table) {
+        return table.schema() == null ? table.table() : table.schema() + "." + table.table();
+    }
+
+    /** The catalog the tables it keeps are in, where that is not its connection's own database; or null. What is in one is
+     *  made before a deploy's transaction, each table in a commit of its own, since the catalog takes no table's making beside
+     *  another change; a commit that changes any row of a table refuses every other of that table, so each ingest has lite's own
+     *  tables to itself; and a table keeps no key there, so an ingest's record says it. */
+    public com.legend.sql.NameQuoting.@Nullable Catalog catalog() {
+        return null;
+    }
+
+    /** The statement that asks {@code number} ahead of a question, whose statement reads the answer as the {@code n}th it
+     *  asked ({@link com.legend.sql.SqlFn#ASKED_BEFORE}). Only for tables in a {@link #catalog}, which a statement looks up
+     *  one by one as it comes to each: elsewhere one statement reads them all as they are at one moment. */
+    public String asking(int n, com.legend.sql.SqlQuery number) {
+        throw new IllegalStateException("one statement reads every table as it is at one moment here");
+    }
+
+    /** The statement that joins the small files of {@code table}, which a batch has changed, where enough have gathered: sent
+     *  once the batch has landed. Null where its database keeps its tables in good order by itself. */
+    public @Nullable String joining(SqlDdl.CreateTable table) {
+        return null;
     }
 
     /** Which whitespace a file's texts are read without: what stands before a text's first other character, and what
@@ -113,9 +169,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                     case FLOAT, DOUBLE, REAL -> FLOATING;
                     case BIT -> TRUTH;
                     case DATE -> DAY;
-                    case TIMESTAMP -> TIME;
+                    case TIMESTAMP, TIMESTAMP_NS -> TIME;
                     case VARCHAR, JSON -> TEXT;
-                    case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                    case TIME, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                             throw new IllegalStateException("no dataset has a column of the type " + p.kind());
                 };
             };
@@ -240,7 +296,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  its key: {@code made} is a temporary table of the model's own columns. A table is made once, so one whose key the
      *  model has since changed is refused as one whose columns it has changed is. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
-        String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
+        String name = told(table);
         return dialect.collectingRaises(() -> {
             int past = made.columns().size() + 1;
             StringBuilder sql = new StringBuilder("SELECT CASE min(CASE WHEN t.name IS NULL THEN m.place WHEN m.name IS NULL"
@@ -266,6 +322,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     /** {@code table}'s name as its statements write it. */
     final String named(SqlDdl.CreateTable table) {
         return dialect.ddlQualified(table.schema(), table.table(), table.quoting());
+    }
+
+    /** The type of {@code c} as its table's making writes it. */
+    public final String typeOf(SqlDdl.Column c) {
+        return dialect.ddlType(c.type());
     }
 
     final String literal(String text) {
@@ -301,8 +362,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                     RaiseKind.FILE_TEXT_TOO_LONG, String.valueOf(s.size()));
             case SqlDdl.ColumnType.Scaled s -> null;
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
-                case DATE, TIMESTAMP -> dated(c, text, file);
-                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                case DATE, TIMESTAMP, TIMESTAMP_NS -> dated(c, text, file);
+                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, TIME, TIMESTAMP_FINEST,
                         JSON, VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> null;
             };
         };
@@ -343,11 +404,38 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         if (zone != null) {
             value = inUtc(value, literal(zone));
         }
-        String within = value + (day ? " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'"
-                : " BETWEEN " + time("0001-01-01 00:00:00") + " AND " + time("9999-12-31 23:59:59."
-                        + "9".repeat(dialect.timestampColumnDigits())));
+        String within = day ? value + " BETWEEN DATE '0001-01-01' AND DATE '9999-12-31'" : holdsTime(c, value);
         return either("CASE WHEN " + text + " IS NULL THEN true WHEN " + asWritten + " THEN " + within + " ELSE false END",
                 value, c, file, RaiseKind.FILE_DATE_WRITTEN_OTHERWISE, written.words());
+    }
+
+    /** Whether {@code c}, a column of times, keeps the time {@code value} as it is: one of the years every database keeps. */
+    String holdsTime(SqlDdl.Column c, String value) {
+        return value + " BETWEEN " + time("0001-01-01 00:00:00") + " AND " + time("9999-12-31 23:59:59."
+                + "9".repeat(dialect.timestampColumnDigits()));
+    }
+
+    /** The digits of a second that {@code c}, a column of times, keeps. */
+    public int secondDigits(SqlDdl.Column c) {
+        return dialect.timestampColumnDigits();
+    }
+
+    /** What a refusal of a time says beside how one is written or kept, where {@code c}, a column of times, keeps fewer years than
+     *  1 to 9999. */
+    public String yearsKept(SqlDdl.Column c) {
+        return "";
+    }
+
+    /** Whether its tables keep some times finer than others. */
+    public boolean keepsFinerTimes() {
+        return false;
+    }
+
+    /** {@code table}, as the model declares it, each column of the type this landing's tables keep it in. {@code finest}:
+     *  its columns written {@code Timestamp}, but those that say when a row holds; where a database keeps some times finer
+     *  than others, those are. */
+    public SqlDdl.CreateTable keeping(SqlDdl.CreateTable table, java.util.Set<String> finest) {
+        return table;
     }
 
     /** A JSON file's member as {@code c}'s value: no value where its object has it not, or has it as {@code null}
@@ -369,11 +457,11 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
                 case VARCHAR -> otherwise(c, file, QUOTED);
                 case FLOAT, DOUBLE, REAL -> otherwise(c, file, NUMBER);
                 case BIT -> otherwise(c, file, TRUTH);
-                case DATE, TIMESTAMP -> otherwise(c, file, Objects.requireNonNull(file.dates().get(c.name())).words());
+                case DATE, TIMESTAMP, TIMESTAMP_NS -> otherwise(c, file, Objects.requireNonNull(file.dates().get(c.name())).words());
                 case BIGINT, INTEGER, SMALLINT, TINYINT -> raise(RaiseKind.FILE_NUMBER_NOT_WHOLE, file.name(), c.name());
                 // a document is a value of any kind
                 case JSON -> otherwise(c, file, DOCUMENT);
-                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case TIME, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         };
@@ -399,9 +487,9 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             case SqlDdl.ColumnType.Scaled s -> throw new IllegalStateException("a decimal is no text: " + c.name());
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
                 case VARCHAR -> rest;
-                case DATE, TIMESTAMP -> dated(c, text, file, Objects.requireNonNull(file.dates().get(c.name())));
-                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, JSON, TIME, TIMESTAMP_NS,
-                        TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case DATE, TIMESTAMP, TIMESTAMP_NS -> dated(c, text, file, Objects.requireNonNull(file.dates().get(c.name())));
+                case BIGINT, INTEGER, SMALLINT, TINYINT, FLOAT, DOUBLE, REAL, BIT, JSON, TIME, TIMESTAMP_FINEST,
+                        OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("a column of the type " + p.kind() + " holds no text: " + c.name());
             };
         };
@@ -411,7 +499,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
     static boolean writtenAsText(SqlDdl.Column c) {
         return c.type() instanceof SqlDdl.ColumnType.Sized || c.type() instanceof SqlDdl.ColumnType.Plain p
                 && (p.kind() == SqlDdl.ColumnType.Kind.VARCHAR || p.kind() == SqlDdl.ColumnType.Kind.DATE
-                        || p.kind() == SqlDdl.ColumnType.Kind.TIMESTAMP);
+                        || p.kind() == SqlDdl.ColumnType.Kind.TIMESTAMP || p.kind() == SqlDdl.ColumnType.Kind.TIMESTAMP_NS);
     }
 
     /** The time {@code written}, of no zone, as a column of times holds one. */
@@ -434,8 +522,8 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
             case SqlDdl.ColumnType.Plain p -> switch (p.kind()) {
                 case VARCHAR -> quoted(c);
                 case FLOAT, DOUBLE, REAL -> digits(name(c));
-                case BIGINT, INTEGER, SMALLINT, TINYINT, BIT, DATE, TIMESTAMP, JSON -> asText(c);
-                case TIME, TIMESTAMP_NS, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
+                case BIGINT, INTEGER, SMALLINT, TINYINT, BIT, DATE, TIMESTAMP, TIMESTAMP_NS, JSON -> asText(c);
+                case TIME, TIMESTAMP_FINEST, OTHER, DISTINCT, ARRAY, OBJECT ->
                         throw new IllegalStateException("no dataset has a column of the type " + p.kind());
             };
         }).toList()));
@@ -484,7 +572,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         String kept = "CAST(" + name(c) + " AS " + type + ")";
         boolean document = c.type() instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
         return document ? kept : either(keeps(kept, c), kept, c, raise(RaiseKind.VIEW_VALUE_CHANGED, view, c.name(),
-                type));
+                type + yearsKept(c)));
     }
 
     /** Whether {@code kept}, the value named as {@code c} is as its column's type has it, is that value as it was. */

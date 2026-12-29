@@ -20,13 +20,18 @@ const [chosen, button, said] = ['chosen', 'load', 'said'].map((id) => document.g
 const module = await load('./classes.wasm', { stackDeobfuscator: { enabled: false },
   installImports: (i: Record<string, unknown>) => { i.teavmConsole = { putcharStdout() {}, putcharStderr() {} }; } }) as PlannerModule;
 const planner = new WasmGrammar({ ask: async (request) => answer(module, request) });
+const runs = runsOnSnowflake({ signIn: served.signIn, link: served.link }, planner);
+{
+  const { model, deployment } = await served.loads();
+  await runs.deploymentRun(model, deployment, { deploy: {} });
+}
 
 button.addEventListener('click', async () => {
   said.textContent = '';
   const file = chosen.files![0]!;
   const { model, deployment, ingest, dataset } = await served.loads();
   try {
-    const { rows } = await runsOnSnowflake({ signIn: served.signIn, link: served.link }, planner).deploymentRun(model, deployment,
+    const { rows } = await runs.deploymentRun(model, deployment,
       { load: { ingest, files: [{ dataset, name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) }] } });
     said.textContent = JSON.stringify(rows);
   } catch (e) {

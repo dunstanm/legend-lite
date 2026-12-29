@@ -800,11 +800,18 @@ Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
 @@q R1 us t::RT
 t::T.all()->project(~[n: t|$t.n, v: t|$t.us.unm])
 @@a
-!! NotImplementedException: property 'us' of class 't::T', which its association maps for some of the sets of a union alone, 'b', is not supported yet
+[1, null]
+[2, null]
+[3, p]
+[3, s]
+[4, r]
 @@q R1 us_fetch t::RT
 t::T.all()->graphFetch(#{t::T{n,us{unm}}}#)->serialize(#{t::T{n,us{unm}}}#)
 @@a
-!! NotImplementedException: property 'us' of class 't::T', which its association maps for some of the sets of a union alone, 'b', is not supported yet
+[{"n":1,"us":[]}]
+[{"n":2,"us":[]}]
+[{"n":3,"us":[{"unm":"p"},{"unm":"s"}]}]
+[{"n":4,"us":[{"unm":"r"}]}]
 @@seed D
 S|1|a
 S|2|b
@@ -1232,7 +1239,7 @@ t::T.all()->graphFetch(#{t::T{lb}}#)->serialize(#{t::T{lb}}#)
 @@q W2 t t::RT
 t::U.all()->project(~[u: u|$u.uid, v: u|$u.t.lb])
 @@a
-!! MappingResolutionException: class 't::T' set 'w' is not mapped in mapping 't::M' (Operation union member set 'a' of class 't::T' is a Pure (M2M) set — the mixed-kind union extent synthesizes at the resolver; mapping=t::M)
+!! NotImplementedException: property 't' of class 't::U' leads to the sets 'w', 'b' of 't::T', which no union of the mapping 't::M' puts together: that is not supported yet
 @@seed W3
 S|1|x|5
 S|2|y|null

@@ -69,6 +69,7 @@ import com.legend.error.ModelException;
 import com.legend.error.NotImplementedException;
 import com.legend.sql.Conditions;
 import com.legend.sql.OutputCol;
+import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlAgg;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -296,7 +297,7 @@ public final class Lowerer {
                 return body;
             }
             String name = SqlWith.SHARED_PREFIX + frame.written.size();
-            frame.written.add(new SqlWith.Cte(name, body));
+            frame.written.add(new SqlWith.Cte(name, SharedRelations.unframed(body)));
             if (!SaidColumns.ofATable(body, frame.said)) {
                 frame.said.add(name);
             }
@@ -1041,7 +1042,7 @@ public final class Lowerer {
         // its declared key noted under its alias (keyed: KeyedCounts, PR #81's final review, 2026-11-09)
         SqlSource.Table table = keyed(t, new SqlSource.Table(t.table(), nextAlias(),
                 OutputCol.declaredQuoted(outputsOf(t.info(), OutputCol.Origin.PHYSICAL), t.quotedColumns()), t.call(),
-                t.storedTypes(), new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable())));
+                t.storedTypes(), quotingOf(t)));
         if (!swaps.isEmpty()) {
             SqlQuery rows = TableSwaps.rows(t, swaps.peek());
             if (rows != null) {
@@ -1062,7 +1063,7 @@ public final class Lowerer {
     }
 
     private static com.legend.sql.NameQuoting quotingOf(TypedTableReference t) {
-        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable());
+        return new com.legend.sql.NameQuoting(t.quotedSchema(), t.quotedTable(), t.in());
     }
 
     private static java.util.Set<String> quotedOf(TypedTableReference t, List<String> columns) {
@@ -1544,6 +1545,8 @@ public final class Lowerer {
             case TypedViewRelation v -> relation(v.body());
             // an access point's read: inlined at G½, never here
             case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
+            case com.legend.compiler.spec.typed.TypedDeployedRead read -> SqlSelect.starOf(DeployedReads.source(this,
+                    unswapped(read, "what is deployed for an access point"), List.copyOf(enclosing)));
 
             case com.legend.compiler.spec.typed.TypedRawSqlRelation raw -> rawGrid(unswapped(raw, "a raw SQL relation"));
             case com.legend.compiler.spec.typed.TypedCatalogGrid g -> catalogGrid(unswapped(g, "a catalog grid"));
@@ -2616,10 +2619,13 @@ public final class Lowerer {
     }
 
     /** The list literal a collection lowers to — ONE construction site;
-     *  the element lowering is the caller's channel (plain or window). */
+     *  the element lowering is the caller's channel (plain or window). What a filter left out of a written list is no
+     *  element of it, in any channel; an operator's operand that is empty stays one, and makes the operator's value. */
     static SqlExpr listLiteral(TypedCollection c,
             java.util.function.Function<TypedSpec, SqlExpr> element) {
-        return new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        SqlExpr written = new SqlExpr.ArrayLit(c.elements().stream().map(element).toList());
+        return !c.operatorRun() && c.elements().stream().anyMatch(CollectionLanes::underACondition)
+                ? new SqlExpr.CompactList(written) : written;
     }
 
     /** A statement's WHERE with {@code predicate} appended: conjunct order is no answer's. (The style's merge until
@@ -4227,7 +4233,10 @@ public final class Lowerer {
             // an expected present null cell (C5 step C): lite's null-cell marker, which the judges' canon reads as null
             case TypedCBoolean c -> new SqlExpr.BoolLit(c.value());
             // a value a planned statement answers (B2d.2, 2026-11-11): its statement, read where the value stands
-            case com.legend.compiler.spec.typed.TypedPlannedValue v -> new SqlExpr.ScalarSubquery(v.statement());
+            // (what was asked before the statement stands as itself: a database skips files by a value, not by a subquery)
+            case com.legend.compiler.spec.typed.TypedPlannedValue v -> v.statement() instanceof SqlSelect s
+                    && s.projections().size() == 1 && s.projections().getFirst().expr() instanceof SqlExpr.Call c
+                    && c.fn() == SqlFn.ASKED_BEFORE ? c : new SqlExpr.ScalarSubquery(v.statement());
             // B8: exact digits emit as DecimalLit under the Float label (see CFloat)
             case TypedCFloat c -> c.exact() != null
                     ? new SqlExpr.DecimalLit(c.exact())
@@ -4330,26 +4339,18 @@ public final class Lowerer {
                 // HETEROGENEOUS Pair elements (Pair<String,String> with
                 // Pair<String,Integer>: LUB Pair<String,Any>): every element
                 // CASTS to the LUB's struct shape or the array cannot type
-                if (c.info().type() instanceof Type.GenericType lubG
-                        && PlatformTypes
-                                .isPairCarrier(lubG)) {
-                    boolean uniform = c.elements().stream()
-                            .allMatch(e -> e.info().type().equals(c.info().type()));
-                    if (!uniform) {
-                        // rebuild each struct with per-field COERCION to the
-                        // LUB: Any-typed slots take the variant carrier
-                        // (to_json), never a text CAST
-                        yield new SqlExpr.ArrayLit(c.elements().stream()
-                                .map(e -> (SqlExpr) VariantShapes.pairToLub(scalar(e, columns),
-                                        e.info().type(), lubG))
-                                .toList());
-                    }
-                }
+                boolean uniform = !(c.info().type() instanceof Type.GenericType lubG && PlatformTypes.isPairCarrier(lubG))
+                        || c.elements().stream().allMatch(e -> e.info().type().equals(c.info().type()));
                 // C1 collapse ([x] = x); consumers read stamps honestly.
-                if (ValueCollections.c1Singleton(c)) {
+                if (uniform && ValueCollections.c1Singleton(c)) {
                     yield scalar(c.elements().get(0), columns);
                 }
-                SqlExpr arr = listLiteral(c, e -> scalar(e, columns));
+                // else rebuild each struct with per-field COERCION to the
+                // LUB: Any-typed slots take the variant carrier
+                // (to_json), never a text CAST
+                SqlExpr arr = listLiteral(c, e -> uniform ? scalar(e, columns) : VariantShapes.pairToLub(scalar(e, columns),
+                        e.info().type(), (Type.GenericType) c.info().type(), e.info().multiplicity() instanceof
+                                com.legend.compiler.element.type.Multiplicity.Bounded b && b.lower() == 0));
                 // pure LITERAL FLATTENING at CONSTRUCTION (audit-of-R1:
                 // consumer-site compaction was whack-a-mole — head/tail/
                 // drop/take/makeString all read raw slots): an element
@@ -4360,7 +4361,7 @@ public final class Lowerer {
                 // testSelfJoinPropertyMapping): a ROW-cells list
                 // ($r.values / hand-written property reads) keeps its
                 // NULL cells — TDSNull is DATA on the grid convention.
-                yield MixedEncoding.compacts(c) ? new SqlExpr.CompactList(arr) : arr;
+                yield MixedEncoding.compacts(c) && !(arr instanceof SqlExpr.CompactList) ? new SqlExpr.CompactList(arr) : arr;
             }
             // an enum value's `.name` IS the value (TypedEnumValue's name string)
             case TypedPropertyAccess pa when pa.property().equals("name")
@@ -5153,10 +5154,8 @@ public final class Lowerer {
      * a static one. A name that is neither is refused.
      *
      * <p>The keys the cast names are the pivot's NAMED values ({@link SqlSource.Pivot#named}, the plan path program's
-     * step 9, 2026-10-19), each the ON key's typed literal: a dialect without a native dynamic PIVOT (H2, Postgres,
-     * SQLite, MariaDB, Trino, ClickHouse, Snowflake, Databricks, BigQuery, MongoDB) pivots on them as on a static
-     * IN, with no row pinned; DuckDB runs the dynamic form. A key whose slot has no literal spelling here is refused
-     * by name.
+     * step 9, 2026-10-19), each the ON key's typed literal: a dialect pivots on them as on a static IN, with no row
+     * pinned. A key whose slot has no literal spelling here is refused by name.
      */
     private SqlSelect castOverDynamicPivot(SqlSelect base, Map<String, Type.Column> src, Type.RelationType tgtRow) {
         List<SqlSource.Pivot> dynamic = KeyedPivot.pivots(base).stream().filter(p -> p.in().isEmpty()).toList();
@@ -5188,8 +5187,10 @@ public final class Lowerer {
                 return s == pivot ? withNamed : s;
             }
         }.rewrite(base);
-        SqlSelect isolated = isolate(renamed);
-        String alias = ((SqlSource.Subselect) isolated.from()).alias();
+        // a star over the pivot and nothing more gives way to the columns that the cast names
+        SqlSelect over = renamed.projections().isEmpty() && renamed.from() == withNamed && renamed.where() == null
+                && renamed.orderBy().isEmpty() && Fold.projectionFolds(renamed) ? renamed : isolate(renamed);
+        String alias = over.from().alias();
         List<SqlSelect.Projection> projs = new ArrayList<>();
         for (Type.Column tc : tgtRow.columns()) {
             Type.Column known = src.get(tc.name());
@@ -5201,12 +5202,7 @@ public final class Lowerer {
                     throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
                             + known.name() + "' has no typed slot in the pivot's source");
                 }
-                OutputCol.Origin origin = sc.origin();
-                if (origin == null) {
-                    throw new IllegalStateException("cast(@Relation<...>): the pivot's static column '"
-                            + known.name() + "' carries no origin in the pivot's source");
-                }
-                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), origin);
+                read = SqlExpr.Column.of(alias, known.name(), typed.type(), typed.nullable(), OutputCol.Origin.DERIVED);
                 out = new OutputCol(tc.name(), typed.type(), typed.nullable());
             } else {
                 String physical = physicalPivotName(tc.name());
@@ -5224,7 +5220,7 @@ public final class Lowerer {
             }
             projs.add(new SqlSelect.Projection(read, tc.name(), out));
         }
-        return isolated.withProjections(projs);
+        return over.withProjections(projs);
     }
 
     /** A generated column's PHYSICAL name from the one a cast spells (the engine's label carries the quotes). */

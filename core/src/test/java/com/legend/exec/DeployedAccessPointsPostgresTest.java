@@ -45,6 +45,11 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         return new Db(body, "t", null);
     }
 
+    @Override
+    boolean keepsPairsOfTwoKindsOfNumber() {
+        return false;
+    }
+
     private Fixture server() {
         return Fixture.on(databases.getLast());
     }
@@ -115,47 +120,6 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
     }
 
     @Override
-    Map<String, String> settings(Project p) {
-        Map<String, String> all = new java.util.LinkedHashMap<>();
-        server().texts("SELECT name, category FROM pg_settings WHERE context IN ('user', 'superuser')").forEach(r ->
-                all.put(r.get(0), r.get(1)));
-        return all;
-    }
-
-    @Override
-    Map<String, List<String>> changeNoAnswer() {
-        return Map.of(
-                "a part of a number's or a date's text that a locale writes: the patterns lite writes hold none", List.of(
-                        "lc_numeric", "lc_time", "lc_monetary"),
-                "a text lite writes searches no text, holds no XML and reads no index of its own making", List.of(
-                        "default_text_search_config", "xmlbinary", "xmloption", "gin_fuzzy_search_limit"),
-                "how the server talks to its client, the characters and the words of a message: no answer", List.of(
-                        "client_encoding", "client_min_messages", "icu_validation_level", "lc_messages"),
-                "what a statement that makes or maintains something is given: a read makes nothing", List.of(
-                        "check_function_bodies", "createrole_self_grant", "default_table_access_method", "default_tablespace",
-                        "default_toast_compression", "temp_tablespaces", "gin_pending_list_limit", "vacuum_failsafe_age",
-                        "vacuum_freeze_min_age", "vacuum_freeze_table_age", "vacuum_multixact_failsafe_age",
-                        "vacuum_multixact_freeze_min_age", "vacuum_multixact_freeze_table_age", "lo_compat_privileges",
-                        "local_preload_libraries", "session_preload_libraries", "dynamic_library_path"),
-                "a transaction's kind, and whether or how long a statement may run: a read answers the same or fails", List.of(
-                        "default_transaction_deferrable", "default_transaction_isolation", "default_transaction_read_only",
-                        "transaction_deferrable", "transaction_isolation", "transaction_read_only", "session_replication_role",
-                        "statement_timeout", "lock_timeout", "idle_in_transaction_session_timeout", "idle_session_timeout",
-                        "restrict_nonsystem_relation_kind", "row_security"),
-                "the order of rows that no sort puts in one, which is no answer", List.of("synchronize_seqscans"),
-                "how the server connects, plans, uses memory and disk, logs, counts and debugs its own work", List.of(
-                        "Connections and Authentication / Authentication", "Connections and Authentication / TCP Settings",
-                        "Developer Options", "Error Handling", "Lock Management", "Query Tuning / Genetic Query Optimizer",
-                        "Query Tuning / Other Planner Options", "Query Tuning / Planner Cost Constants",
-                        "Query Tuning / Planner Method Configuration", "Replication / Sending Servers",
-                        "Reporting and Logging / Process Title", "Reporting and Logging / What to Log",
-                        "Reporting and Logging / When to Log", "Resource Usage / Asynchronous Behavior",
-                        "Resource Usage / Cost-Based Vacuum Delay", "Resource Usage / Disk", "Resource Usage / Memory",
-                        "Statistics / Cumulative Query and Index Statistics", "Statistics / Monitoring",
-                        "Write-Ahead Log / Settings"));
-    }
-
-    @Override
     String named(String name, String value) {
         return name + " => " + value;
     }
@@ -203,6 +167,87 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         }
         new Project(database, SECOND).deploy();
         refused("permission denied for view trades", () -> read(p, reader, UTC, its));
+    }
+
+    /** A person given the product and nothing else reads each kind of its access points through lite, whatever a query does
+     *  with it, and gets what its owner gets; what the product reads stays closed to them. */
+    @Test
+    void aReaderGivenTheProductAloneReadsItThroughLite() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "GRANT USAGE ON SCHEMA t__desk TO " + reader, "GRANT SELECT ON "
+                + p.deployed("trades") + " TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("at")
+                        + "(VARCHAR, DATE) TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("every")
+                                + "(BIGINT, DOUBLE PRECISION, BOOLEAN, TIMESTAMP) TO " + reader);
+        Map<String, List<String>> asked = ofTheProduct(database.own());
+        Project theirs = signedIn(database);
+        for (Map.Entry<String, List<String>> one : asked.entrySet()) {
+            assertEquals(one.getValue(), p.query(one.getKey()), one.getKey());
+            assertEquals(one.getValue(), through(theirs, reader, one.getKey(), Map.of()), one.getKey());
+        }
+        assertEquals(List.of("3"), p.query("|#I{t::Trades.TRADE}#->latest()->filter(t|($t.VENUE == []) && ($t.DAY >="
+                + " %2026-01-01))->select(~[ID])"));
+        com.legend.planner.RuleCheck rule = com.legend.planner.RuleCheck.of(theirs.ctx, "t::Rules", 5, "t::On");
+        assertEquals(List.of("1,2.5,more than three,53f2e7fe959050845a2dc4c7e049f86b,1"), through(theirs, reader, rule.query(), Map.of()), "a rule on the product");
+        String given = "{venue: String[1]|#P{t::Desk.at($venue, %2026-01-01)}#->select(~[ID, VENUE])}";
+        assertEquals(List.of("2,XNYS"), through(theirs, reader, given, Map.of("venue", "XNYS")));
+        refused("permission denied for table trade", () -> through(theirs, reader, "|#I{t::Trades.TRADE}#->latest()",
+                Map.of()));
+    }
+
+    /** A product that is not deployed, or that its reader may not read, is refused by its access point's name and the one an
+     *  administrator gives rights on, with what to do and the database's own words: of who has every table too. */
+    @Test
+    void whatIsNotDeployedOrNotTheirsIsRefusedByTheProductsName() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        String view = "t::Desk.trades (t__desk.trades)";
+        String function = "t::Desk.at (t__desk.at(VARCHAR, DATE))";
+        String trades = "|#P{t::Desk.trades}#->size()";
+        String at = "|#P{t::Desk.at('XLON', %2026-01-01)}#->size()";
+        String notThere = " is not there as this model has it: deploy " + p.deployment() + " first. The database says: ERROR: ";
+        refused(view + notThere + "relation \"t__desk.trades\" does not exist", () -> p.query(trades));
+        refused(function + notThere + "schema \"t__desk\" does not exist", () -> p.query(at));
+        refused("the database refused a statement that reads " + view + " and something else: one of them is not there (deploy "
+                + p.deployment() + " first), or this account may not use it (ask for access to it). The database says: ERROR: ",
+                () -> p.query("|#P{t::Desk.trades}#->select(~[ID])->concatenate(#I{t::Trades.TRADE}#->latest()->select(~[ID]))"));
+        p.deploy();
+        assertEquals(List.of("3"), p.query(trades));
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "REVOKE EXECUTE ON FUNCTION " + p.deployed("at")
+                + "(VARCHAR, DATE) FROM PUBLIC");
+        Project theirs = signedIn(database);
+        for (String named : List.of(view, function)) {
+            refused("this account may not read " + named + ": ask for access to it. The database says: ERROR: permission denied"
+                    + " for schema t__desk", () -> through(theirs, reader, named.equals(view) ? trades : at, Map.of()));
+        }
+        p.change("GRANT USAGE ON SCHEMA t__desk TO " + reader);
+        refused("this account may not read " + view + ": ask for access to it. The database says: ERROR: permission denied for"
+                + " view trades", () -> through(theirs, reader, trades, Map.of()));
+        refused("this account may not read " + function + ": ask for access to it. The database says: ERROR: permission denied"
+                + " for function at", () -> through(theirs, reader, at, Map.of()));
+    }
+
+    /** The project on {@code database} as whoever signs in reads it. */
+    private Project signedIn(Db database) {
+        return new Project(new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'ITS_'; userNameVaultReference: 'READER'; passwordVaultReference: 'PASSWORD'; };"), "t", null), FIRST);
+    }
+
+    /** {@code query} answered by lite as a server answers it for {@code user}, given {@code values}. */
+    private static List<String> through(Project theirs, String user, String query, Map<String, ?> values)
+            throws java.io.IOException {
+        java.io.StringWriter out = new java.io.StringWriter();
+        com.legend.Execution.runOnProjectDatabases(com.legend.Compiler.query(theirs.ctx, query), theirs.deployment(), null, values,
+                new com.legend.caller.SignIn.Environment(Map.of("ITS_READER", user, "ITS_PASSWORD", "none is asked")),
+                new com.legend.result.Output.Csv(out), new com.legend.base.RunControl());
+        return out.toString().lines().skip(1).toList();
     }
 
     /** A reader whose session writes a date another way reads the text lite answers: the view's text says the digits. The

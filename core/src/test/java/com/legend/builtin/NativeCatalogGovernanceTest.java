@@ -210,7 +210,9 @@ class NativeCatalogGovernanceTest {
         // property's values in a document at its declared multiplicity, which the normalizer's JSON set and the store
         // resolver's JSON frame both write (each wrote the read out in full before); legend-engine reads a document in
         // Java and has no function for it
-        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 42,
+        // 42 -> 41 (2026-12-29, the mapping compile's plan, item 2.11): legacyLocalProperty is deleted. A property a set
+        // maps for itself alone is read of the object, as any other
+        assertTrue(Pure.INTERNAL_DESUGAR.size() <= 41,
                 "INTERNAL_DESUGAR grew: " + Pure.INTERNAL_DESUGAR);
         // +4 2026-08-16: lessThan/lessThanEqual/greaterThan/
         // greaterThanEqual Any-shims — engine DynaFunc ordering

@@ -453,9 +453,7 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQuery
 1	DOOR_REFUSES	DialectCapability: nested checked defects reached a dialect without list lambdas
     meta::relational::graphFetch::tests::simple::testCheckedWithCircularConstraints
-1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
-    meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
-1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::crossM
+1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' set 'trade_set' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRe
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossMappingJsonToDBWithExplosion
 1	DOOR_REFUSES	NotImplementedException: class query under TypedMap is not resolvable yet (H2 vocabulary)
     meta::pure::lineage::scanColumns::test::testNonDataTypeProperty

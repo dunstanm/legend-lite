@@ -14,7 +14,7 @@ import { connectDuckDbInTab, type DuckDbInTab } from '../src/duckdb-tab.ts';
 import { unfold, WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import type { TablesSource } from '../src/planner-sources.ts';
 import { PlanRefusal, runPlanRows } from '../src/plan-runner.ts';
-import { DEPLOYMENT, MODEL, modelOn, sharedCases, trades, TWO } from './deployment-cases.ts';
+import { DEPLOY, DEPLOYMENT, MODEL, modelOn, sharedCases, trades, TWO } from './deployment-cases.ts';
 import { startNodeDuckDb } from './node-database.ts';
 import { loadPlannerPort } from './planner.ts';
 import { asTest, unplanned } from './unplanned.ts';
@@ -72,6 +72,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
   it('starts nothing more once it is stopped: what has landed stays, and no view follows it', async () => {
     const { tab } = await opened();
     const runs = runsInTab(tab, tab.engine, planner);
+    await runs.deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     const fills = { load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
       files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } };
     await assert.rejects(runs.deploymentRun(MODEL, DEPLOYMENT, fills, AbortSignal.abort(new Error('stopped'))), /^Error: stopped$/);
@@ -88,6 +89,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
 
   it('says that the history ends with the tab, and a query on the deployment reads what has landed', async () => {
     const { tab } = await opened();
+    await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     const landed = await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO));
     assert.deepEqual(landed.columns.map((c) => c.name), ['dataset', 'batch', 'already_landed', 'incoming', 'inserted', 'updated', 'terminated']);
     assert.match(landed.kept ?? '', /in this tab's memory: it is gone when the tab is closed or reloaded/);
@@ -100,6 +102,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
     const { tab } = await opened();
     const quote = (bid: string): PageCommand => ({ load: { ingest: 'feed::Quotes', files: [{ dataset: 'QUOTE', name: 'quotes.json',
       bytes: new TextEncoder().encode(`{"SYMBOL": "A", "BID": ${bid}, "OPEN": true, "GONE": "N"}\n`) }] } });
+    await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, quote('1.5'));
     await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, quote('2.5'));
     const lite = runsInTab(tab, tab.engine, planner);
@@ -113,6 +116,7 @@ describe("a deployment's commands on the page's own DuckDB", () => {
   it("leaves the caller's bytes as they were: the same file is loaded again", async () => {
     const { tab } = await opened();
     const again = trades(TWO);
+    await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     assert.deepEqual((await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, again)).rows, [['TRADE', 1, false, 2, 2, 0, 0]]);
     assert.deepEqual((await runsInTab(tab, tab.engine, planner).deploymentRun(MODEL, DEPLOYMENT, again)).rows, [['TRADE', 1, true, 2, 2, 0, 0]]);
   });
@@ -137,13 +141,14 @@ describe("a deployment's commands on the page's own DuckDB", () => {
 describe("the histories a page's own DuckDB keeps", () => {
   const FILE = (name: string, path: string): string =>
     `RelationalDatabaseConnection feed::${name} { store: feed::DB; type: DuckDB; specification: DuckDB { path: '${path}'; }; auth: Test; }\n`;
-  const TWIN = `${MODEL}\n###Lakehouse\nDeployment feed::Twin { deploys: [ feed::Trades ]; history: feed::Elsewhere; }\nDeployment feed::Again { deploys: [ feed::Trades ]; history: feed::Same; }\n###Connection\n${FILE('Elsewhere', 'elsewhere.duckdb')}${FILE('Same', './history.duckdb')}`;
+  const TWIN = `${MODEL}\n###Lakehouse\nDeployment feed::Twin { deploys: [ feed::Trades, feed::Views ]; history: feed::Elsewhere; }\nDeployment feed::Again { deploys: [ feed::Trades ]; history: feed::Same; }\n###Connection\n${FILE('Elsewhere', 'elsewhere.duckdb')}${FILE('Same', './history.duckdb')}`;
   const trade = (id: string): ReturnType<typeof trades> => trades(`ID,SYMBOL,QTY,PX,AT\n${id},AAPL,10,190.25,\n`);
 
   it('with what a batch says of itself, which a query on the deployment reads', async () => {
     const { tab } = await opened();
     const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
     const history = await door.of(MODEL, DEPLOYMENT);
+    await history.deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     await history.deploymentRun(MODEL, DEPLOYMENT, { load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24' },
       files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
     const day = "->extend(~DAY: r|$r.additional_metadata->get('batch_attributes')->to(@feed::BatchInfo).businessDate)->select(~[table_batch_id, DAY])";
@@ -158,6 +163,7 @@ describe("the histories a page's own DuckDB keeps", () => {
     assert.notEqual(model, MODEL);
     const door = new HistoryDoor({ databaseType: tab.engine.databaseType, engine: tab.engine, connect: tab.connect, data: tab.data }, planner, { landed });
     const history = await door.of(model, DEPLOYMENT);
+    await history.deploymentRun(model, DEPLOYMENT, DEPLOY);
     await history.deploymentRun(model, DEPLOYMENT, { load: { ingest: 'feed::Fills', attributes: { businessDate: '2026-12-24', ticket: 9007199254740993n },
       files: [{ dataset: 'FILL', name: 'fills.csv', bytes: new TextEncoder().encode('ID,N\na,1\n') }] } });
     for (const dataset of ['feed::Fills.FILL', 'feed::Filled.FILLED']) {
@@ -174,16 +180,19 @@ describe("the histories a page's own DuckDB keeps", () => {
     const [one, twin] = await Promise.all([door.of(TWIN, DEPLOYMENT), door.of(TWIN, 'feed::Twin')]);
     const read = async (on: 'feed::Twin' | 'feed::Deployed', query: string): Promise<unknown> =>
       (await (on === 'feed::Twin' ? twin : one).queryRun(TWIN, await planner.queryParse(query), on)).rows;
+    await one.deploymentRun(TWIN, DEPLOYMENT, DEPLOY);
     await one.deploymentRun(TWIN, DEPLOYMENT, trade('a'));
     assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);
-    // nothing has landed in the other's, and neither a view, an access point nor the record of its batches answers DuckDB's words
-    for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
+    assert.deepEqual(await read('feed::Deployed', '|#I{feed::Views.BY_SYMBOL}#'), [], 'deployed, and nothing has landed in it');
+    // the other is not deployed yet, and neither a view, an access point nor the record of its batches answers DuckDB's words
+    for (const [on, query, table] of [['feed::Twin', '|#I{feed::Trades.TRADE}#', 'feed::Trades.TRADE'], ['feed::Twin', '|#I{feed::Views.BY_SYMBOL}#', 'feed::Views.BY_SYMBOL'],
       ['feed::Twin', "|#P{feed::desk.trades}#", 'feed::Trades.TRADE'], ['feed::Twin', '|#I{feed::Trades.TRADE|metadata}#', 'feed::Twin']] as const) {
       await assert.rejects(read(on, query), (e: Error) => {
-        assert.equal(e.message, `${table} holds nothing yet: no load or refresh of ${on} has landed in it. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
+        assert.equal(e.message, `${table} has no table yet: deploy ${on} first. This history is in this tab's memory: it is gone when the tab is closed or reloaded.`);
         return true;
       });
     }
+    await twin.deploymentRun(TWIN, 'feed::Twin', DEPLOY);
     await twin.deploymentRun(TWIN, 'feed::Twin', trade('b'));
     assert.deepEqual(await read('feed::Twin', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['b']]);
     assert.deepEqual(await read('feed::Deployed', '|#I{feed::Trades.TRADE}#->select(~[ID])'), [['a']]);

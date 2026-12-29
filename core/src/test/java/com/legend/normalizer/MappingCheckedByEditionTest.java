@@ -458,6 +458,27 @@ class MappingCheckedByEditionTest {
         assertAnswers("the child's one line", replaces, List.of(NAMES, AGES));
     }
 
+    @Test
+    @DisplayName("a grouped set that writes one property on two of its lines is refused as a compile error, and its child's own one line answers")
+    void aGroupedSetsTwoLinesAreRefusedAndItsChildsOneLineAnswers() {
+        String name = "name: [w::DB] PERSON.NAME";
+        String sum = "age: sum([w::DB] PERSON.AGE)";
+        Map<List<String>, String> twice = Map.of(
+                List.of(name, sum, "age: max([w::DB] PERSON.AGE)"), "duplicate column 'age' in ~[…]",
+                List.of(name, "name: max([w::DB] PERSON.NAME)", sum), "the column 'name' already exists");
+        twice.forEach((lines, words) -> {
+            String at = String.join(" and ", lines);
+            String grouped = "Relational\n  {\n    ~groupBy([w::DB] PERSON.NAME)\n    ~mainTable [w::DB] PERSON\n    "
+                    + String.join(",\n    ", lines) + "\n  }\n";
+            String alone = placed("  *w::Person: " + grouped, FIRM_SET);
+            assertEquals(List.of(), MappingCheckedAsPureTest.compileRoute(alone, Edition.ENGINE), at);
+            assertRefused(at, alone, List.of(NAMES, AGES), "in function 'w::M$class$w::Person': " + words);
+            // each child's own line replaces both its parent wrote for that property
+            assertAnswers(at, placed("  w::Person[p0]: " + grouped + "  *w::Person[c0] extends [p0]: Relational\n  {\n    "
+                    + (words.contains("'age'") ? sum : name) + "\n  }\n", FIRM_SET), List.of(NAMES, AGES));
+        });
+    }
+
     /** The clean model with the firm's address a class of its own, on a table of its own, and joins to it from the
      *  person's table (for a firm embedded in the person's row) and from the firm's. */
     private static String withAddress(String personSets, String firmSets) {
@@ -625,13 +646,10 @@ class MappingCheckedByEditionTest {
             assertTrue(failures.get(0).contains("the join 'Other' does not join the table 'FIRM'"),
                     edition + ": " + failures);
         }
-        // on legend-engine's edition a query that reads the firm's set is refused, in the rule's words: the line is
-        // the set's, and the expansion cannot write the set (no wrong answer, and more refused than the line: a
-        // refusal on the line alone would need the expansion to refuse one property, which only the typer does); a
-        // query that reads the person's set answers
-        assertAnswers("staff", model, List.of(AGES));
+        // on legend-engine's edition a query that reads the line is refused, in the rule's words, and no other
+        assertAnswers("staff", model, List.of(AGES, FIRMS));
         assertRefused("staff", model,
-                List.of("|w::Firm.all()->project(~[n: f|$f.staff.name])->from(w::M, w::RT)", FIRMS),
+                List.of("|w::Firm.all()->project(~[n: f|$f.staff.name])->from(w::M, w::RT)"),
                 "the join 'Other' does not join the table 'FIRM', which its chain has reached; PM='staff'");
     }
 

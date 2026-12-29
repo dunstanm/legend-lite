@@ -15,9 +15,8 @@ import java.util.List;
  * A relation-function set's rules that type a value, held by the type-checker's compile check
  * ({@link SpecCompiler#checkEveryBody}): its primary key as legend-engine's third pass checks it
  * (ClassMappingThirdPassBuilder at the pin: each column the set's {@code ~primaryKey} names is one its function's
- * relation returns, its function typed), then each property's expression of a multiplicity the property's subsumes
- * (legend-engine's MappingValidator, legend-pure's RelationFunctionInstanceSetImplementationValidator). The set's other
- * rules are the model's ({@code ModelIntegrity}).
+ * relation returns, its function typed), then what the writing of its function found of its lines ({@link
+ * RelationLines}). The set's other rules are the model's ({@code ModelIntegrity}).
  */
 final class RelationFunctionChecks {
 
@@ -25,9 +24,10 @@ final class RelationFunctionChecks {
     }
 
     /** Refuse {@code md}'s first relation-function set whose primary key names a column its relation lacks, then its
-     *  first property whose expression's multiplicity the property's does not subsume ({@code record}'s programs). */
+     *  first property whose line's multiplicity the property's does not subsume. {@code functions}: those of the
+     *  mapping's functions at a path that this check types. */
     static void check(LegacyMappingDefinition md, @com.legend.base.Nullable com.legend.model.MappingExpansion record,
-            ModelBuilder model, SpecCompiler specs) {
+            ModelBuilder model, SpecCompiler specs, java.util.function.Function<String, List<TypedFunction>> functions) {
         for (ClassMapping cm : md.classMappings()) {
             if (cm instanceof ClassMapping.RelationFunction rf && !rf.primaryKey().isEmpty()) {
                 // each set's key, and each property below, a program of its own (SpecCompiler.program)
@@ -37,34 +37,13 @@ final class RelationFunctionChecks {
         if (record == null) {
             return;
         }
-        for (com.legend.model.MappingExpansion.RelationTyping typing : record.relationTypings()) {
-            specs.program(() -> property(md, typing, specs));
-        }
-    }
-
-    /** The rule over one of {@code md}'s relation-function set's properties ({@code typing}). */
-    private static void property(LegacyMappingDefinition md, com.legend.model.MappingExpansion.RelationTyping typing,
-            SpecCompiler specs) {
-        com.legend.compiler.element.type.Multiplicity body;
-        try {
-            if (!(specs.typeNode(typing.program()) instanceof com.legend.compiler.spec.typed.TypedMap rows)
-                    || rows.mapper().body().isEmpty()) {
-                return;
+        for (String path : record.relationFunctions()) {
+            for (TypedFunction set : functions.apply(path)) {
+                RelationLines lines = specs.relationLines(set);
+                if (lines != null) {
+                    lines.rules().forEach(specs::program);
+                }
             }
-            body = rows.mapper().body().get(rows.mapper().body().size() - 1).info().multiplicity();
-        } catch (LegendCompileException e) {
-            // the expression's own refusal: the mapping's function is refused where it is typed, but for a line
-            // no other program reads (one read through a Binding): its refusal is this one
-            if (typing.ownRead()) {
-                throw e;
-            }
-            return;
-        }
-        if (body instanceof com.legend.compiler.element.type.Multiplicity.Bounded b
-                && !subsumes(typing.declared(), b)) {
-            throw new ModelException(LegendCompileException.Phase.MAPPING,
-                    CompileKind.RELATION_PROPERTY_MULTIPLICITY,
-                    List.of(typing.property(), text(typing.declared()), b.text()), md.qualifiedName());
         }
     }
 
@@ -107,18 +86,6 @@ final class RelationFunctionChecks {
                         md.qualifiedName());
             }
         }
-    }
-
-    /** Whether {@code declared} subsumes {@code actual} (legend-pure's Multiplicity.subsumes). */
-    private static boolean subsumes(com.legend.protocol.Multiplicity.Concrete declared,
-            com.legend.compiler.element.type.Multiplicity.Bounded actual) {
-        return declared.lowerBound() <= actual.lower() && (declared.upperBound() == null
-                || actual.upper() != null && actual.upper() <= declared.upperBound());
-    }
-
-    /** {@code m} as legend-pure prints a multiplicity ({@code [1]}, {@code [0..1]}, {@code [*]}, {@code [1..*]}). */
-    private static String text(com.legend.protocol.Multiplicity.Concrete m) {
-        return new com.legend.compiler.element.type.Multiplicity.Bounded(m.lowerBound(), m.upperBound()).text();
     }
 
     /** The function {@code ref} names, by path or by signature id, or null. */

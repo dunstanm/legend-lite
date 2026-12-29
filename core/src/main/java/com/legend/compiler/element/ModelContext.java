@@ -296,6 +296,10 @@ public interface ModelContext extends StoreLookups {
      *  {@link #withConnectionData}'s. */
     ModelContext onHistoryOf(String deployment);
 
+    /** Whether this is {@link #onHistoryOf} {@code deployment}: what it lands and makes is planned here, so that its own
+     *  data products are read as the tables behind them. */
+    boolean isOnHistoryOf(String deployment);
+
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/
      *  ModelChain) — defined, but carrying no database type, so dialect
      *  selection skips rather than refuses it. No default: a context that
@@ -401,13 +405,13 @@ public interface ModelContext extends StoreLookups {
     /** The functions the model itself declares or lifts (its functions, derived properties, constraints, service
      *  queries, views), expanding no mapping: a legacy mapping's generated functions are left out, whatever has been
      *  expanded. The compile check types these, and a mapping's functions written in the user's Pure
-     *  ({@code MappingExpansion#check}). */
+     *  ({@code MappingExpansion#functionsOfPure}). */
     default java.util.Set<String> declaredFunctionFqns() {
         return functionFqns();
     }
 
     /** This context's index, read by the compile check for each mapping's record, whose functions written in the
-     *  user's Pure it types and never indexes ({@code MappingExpansion#check}); empty for a context with none. */
+     *  user's Pure it types and never indexes ({@code MappingExpansion#functionsOfPure}); empty for a context with none. */
     default java.util.Optional<com.legend.compiler.ModelBuilder> index() {
         return java.util.Optional.empty();
     }

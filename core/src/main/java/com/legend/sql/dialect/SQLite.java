@@ -1930,6 +1930,7 @@ public class SQLite extends AnsiSqlRenderer {
                     + " substr(hex(randomblob(2)), 2) || '-' || substr('89ab', 1 + (abs(random()) % 4), 1) ||"
                     + " substr(hex(randomblob(2)), 2) || '-' || hex(randomblob(6)))");
             case FORMAT -> format(writer, a);
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> throw wall(c.fn(), "SQLite has no users");
 
             // ---- temporal

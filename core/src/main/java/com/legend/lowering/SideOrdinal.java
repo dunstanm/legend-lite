@@ -419,6 +419,7 @@ public final class SideOrdinal {
             case SqlSource.Table t -> t.alias() != null && out.add(t.alias());
             case SqlSource.Subselect sub -> sub.alias() != null && out.add(sub.alias());
             case SqlSource.Values v -> v.alias() != null && out.add(v.alias());
+            case SqlSource.Deployed d -> out.add(d.alias());
             default -> false;
         };
     }

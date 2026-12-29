@@ -25,10 +25,10 @@ import java.util.List;
 import java.util.Map;
 
 /**
- * The server program's {@code deploy}: a deployment's access points put in its history target's database, each as a
- * view, or as a function where it takes parameters ({@link Execution#command}), so that any tool that speaks SQL reads
- * them. It reads its command line and prints what it deployed. A command and no route of the server's, as
- * {@link LoadCommand} is: whoever runs it is the caller.
+ * The server program's {@code deploy}: the tables a deployment's loads and refreshes land in made in its history target's
+ * database, and its access points put there, each as a view, or as a function where it takes parameters ({@link
+ * Execution#command}), so that any tool that speaks SQL reads them. It reads its command line and prints what it deployed.
+ * A command and no route of the server's, as {@link LoadCommand} is: whoever runs it is the caller.
  */
 final class DeployCommand {
 
@@ -39,10 +39,16 @@ final class DeployCommand {
     static final String USAGE = """
             legend-lite deploy --model PATH... --deployment NAME [--duckdb-library FILE] [--help]
               --model PATH         the model: a .pure file, or a folder with every .pure file under it; repeatable
-              --deployment NAME    the deployment whose data products' access points are deployed, on its history target:
-                                   DuckDB, Postgres or Snowflake
+              --deployment NAME    the deployment: its tables, and its data products' access points, on its history
+                                   target: DuckDB, Postgres or Snowflake, or its tables alone on BigQuery
               --duckdb-library FILE  as the server's
-            Each access point becomes a view, or a function where it takes parameters, in a schema named for its data
+            First it makes each table that is missing: one for each dataset and each materialized view of the ingests the
+            deployment deploys, and beside them the record of their batches, their locks and their business dates. A load
+            and a refresh make none, so a deployment is deployed before its first load, and again when its model has a new
+            dataset. A table that is there stays as it is, with its rows; where its columns or its key are not the
+            model's, the deploy is refused by its name (a dataset whose columns or key must change takes a new name). A
+            table is never dropped.
+            Then each access point becomes a view, or a function where it takes parameters, in a schema named for its data
             product (trades::Desk.positions is trades__desk.positions). It answers what legend-lite answers for
             #P{trades::Desk.positions}# on that deployment, and legend-lite's own reads do not use it.
               SELECT * FROM trades__desk.positions
@@ -67,17 +73,19 @@ final class DeployCommand {
             Prints, as CSV, a line for each access point: its path, the name it is deployed under, and view or function.
             One whose target is another engine is left out, and says so. A view or a function of an earlier deploy whose
             access point the model no longer has, or no longer has here, stays where it is, and is listed as left over; one
-            of a data product the deployment no longer deploys stays too, and is not listed.
+            of a data product the deployment no longer deploys stays too, and is not listed. Last, but on BigQuery, a line
+            for each table in the deployment's schemas that none of its ingests has.
             Deploying again replaces each one. A view or a function of the same name that legend-lite did not deploy is
-            refused, and left as it was. On DuckDB and Postgres a deploy happens whole or not at all; on Snowflake each
-            view and function is replaced by itself, and running it again finishes one that broke.
-            The tables behind an access point are there once each of its ingests has been loaded once (legend-lite load).
+            refused, and left as it was. On DuckDB and Postgres a deploy happens whole or not at all, but for tables in a
+            catalog, which are made before the rest; on Snowflake and BigQuery each table, view and function is made by
+            itself, and running it again finishes one that broke.
             legend-lite gives nobody a right: a reader needs one on the schema and on the view or the function, and none
             on the tables behind it. Rights already given stay; on Postgres, unless its columns or its parameters changed.
             Exits with 0 where every access point is deployed, 1 where the deploy is refused or fails, 2 where this command
             line is wrong.
             It signs in as legend-lite load does (legend-lite load --help), and the user must be allowed to make schemas,
-            views and functions in the database. A DuckDB file is one program's at a time, as it is for a load.""";
+            tables, views and functions in the database. A schema that is there already is not asked for. A DuckDB file is
+            one program's at a time, as it is for a load.""";
 
     private DeployCommand() {
     }

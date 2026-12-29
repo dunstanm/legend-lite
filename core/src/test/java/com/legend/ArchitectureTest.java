@@ -1770,12 +1770,11 @@ final class ArchitectureTest {
     static final java.util.Set<String> EXPANSION_CLASSES = java.util.Set.of(
             "com.legend.normalizer.MappingNormalizer", "com.legend.normalizer.AssociationSynthesis",
             "com.legend.normalizer.JoinChainEmission", "com.legend.normalizer.RelOpTranslator",
-            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.XStorePureEnds",
+            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.AssociationConditions",
             "com.legend.normalizer.ViewRelation", "com.legend.normalizer.GroupBySynthesis",
-            "com.legend.normalizer.ModelJoinNesting", "com.legend.normalizer.RelationReads",
             "com.legend.normalizer.AggregateViewLift", "com.legend.normalizer.M2mRouteGuards",
             "com.legend.normalizer.DeclaredCoercions", "com.legend.normalizer.MilestoningFacts",
-            "com.legend.normalizer.Pipeline");
+            "com.legend.normalizer.Pipeline", "com.legend.compiler.spec.BodyBuilder");
 
     /** The methods of the expansion's classes that may raise a model error, by class (a nested class by its binary
      *  name), each with why. Moves only with a dated justification naming the task (AGENTS.md, guard files). */
@@ -1800,11 +1799,9 @@ final class ArchitectureTest {
                     // record)
             java.util.Map.entry("com.legend.normalizer.MappingNormalizer$LegacyExpansion", java.util.Set.of(
                     // places a residue's model error at its mapping, as a strict build places it
-                    "expand",
-                    // 2026-12-18, the normalizer on demand, the compile route checks what legend-pure checks (the
-                    // design's amendment of that day): the compile route's twin of expand, for the functions written
-                    // in the user's Pure alone; it places the same residue's error at its mapping, as expand does
-                    "check")),
+                    // (2026-12-28, the mapping compile's items 2.2 to 2.7: check, the compile route's twin of expand,
+                    // left this list with the method; functionsOfPure, in its place, raises no model error)
+                    "expand")),
                     // (2026-12-27, the mapping compile's plan, item 1.17: JoinChainEmission's emitJoinChain, the view
                     // lift's hop with no mapping, left this list with the method: a chain's joins are found at load)
                     // (2026-12-21, the third audit of PR #386, S2: RelOpTranslator's columnRead, translate and gap
@@ -1814,6 +1811,13 @@ final class ArchitectureTest {
                     // (2026-12-21, the third audit of PR #386, S1: ViewRelation's viewRelationExpr left this list. A
                     // view's filter that reads a table the view does not join is the view's record's to find, before
                     // the lift (compiler.element.ViewRecord), and the lift raises no model error of its own)
+            // 2026-12-29, the mapping compile's plan, item 2.11 (an association's condition is written over its two
+            // classes): a model join is written once, by its own function
+            java.util.Map.entry("com.legend.normalizer.AssociationConditions", java.util.Set.of(
+                    // the load step's: a model join's parameters paired with its ends, a refusal kept with what it finds
+                    "refused",
+                    // the type of what the condition gives, known where the function is typed, on every route
+                    "writtenModelJoin")),
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
                     // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
                     // by the query whichever it is, so what is left to refuse is a set the mapping does not write
@@ -1870,6 +1874,35 @@ final class ArchitectureTest {
             .check(CORE_PROD_CLASSES);
     }
 
+    /** The kinds of typed node a generated function's body is made of. */
+    private static final com.tngtech.archunit.base.DescribedPredicate<com.tngtech.archunit.core.domain.JavaClass>
+            NODE_KINDS = com.tngtech.archunit.base.DescribedPredicate.describe("are a kind of typed node",
+                    c -> c.getBaseComponentType().getPackageName().equals("com.legend.compiler.spec.typed")
+                            && !c.getBaseComponentType().getName().equals("com.legend.compiler.spec.typed.TypedSpec"));
+
+    /**
+     * <strong>The writing of a mapping's functions never looks inside what it wrote</strong> (2026-12-27, the mapping
+     * compile's plan, item 2.1b: docs/designs/2026-12-23-mapping-compile.md, section 3). A body is written by {@code
+     * BodyBuilder}'s operations, each of which answers a node; what writes hands that on. So no class of the normalizer
+     * names a kind of node or asks a node anything. The number is zero and stays zero. (2026-12-28, items 2.2 to 2.7:
+     * the operations answer typed nodes, so the kinds are the typed ones, which the resolver reads as it reads any
+     * function's: the rule is the normalizer's alone.)
+     */
+    @Test
+    void theWritingOfAMappingNeverLooksInsideWhatItWrote() {
+        for (String kind : java.util.List.of("com.legend.compiler.spec.typed.TypedMap",
+                "com.legend.compiler.spec.typed.TypedNewInstance")) {
+            org.junit.jupiter.api.Assertions.assertTrue(NODE_KINDS.test(CORE_PROD_CLASSES.get(kind)), kind);
+        }
+        noClasses().that().resideInAPackage("com.legend.normalizer..")
+                .should().dependOnClassesThat(NODE_KINDS)
+                .orShould().callMethodWhere(com.tngtech.archunit.base.DescribedPredicate.describe("asks a node",
+                        call -> call.getTargetOwner().getName().equals("com.legend.compiler.spec.typed.TypedSpec")))
+                .because("a mapping's functions are written by BodyBuilder's operations, and what these answer is"
+                        + " handed on, never read")
+                .check(CORE_PROD_CLASSES);
+    }
+
     /** The model's index: what finds an element, a table, a join, a property or a set by its name. */
     private static final java.util.Set<String> MODEL_INDEX = java.util.Set.of("com.legend.compiler.ModelBuilder",
             "com.legend.compiler.KnowledgeLayer", "com.legend.compiler.SymbolTable");
@@ -1878,9 +1911,11 @@ final class ArchitectureTest {
      * <strong>The writing of a mapping's functions looks nothing up by name</strong> (2026-12-27, the mapping
      * compile's plan, item 1.17: docs/designs/2026-12-25-a-mapping-is-resolved-once-at-load.md, its guard). Loading a
      * mapping finds every name it writes, once, and keeps what it found ({@code ResolvedSet} and its siblings); its
-     * functions are written on demand from that. So no code that writing one reaches, from the two entries that
-     * write ({@code LegacyExpansion.expand} and {@code check}) through every call and method reference of lite's own,
-     * asks {@link #MODEL_INDEX} for anything. A method of the index that is static holds no model: it is a rule about
+     * functions are written on demand from that. So no code that writing one reaches, from the entries that write
+     * ({@code LegacyExpansion.expand} and {@code functionsOfPure}, and each {@code write} of a {@code BodyWriter}:
+     * 2026-12-28, items 2.2 to 2.7, a function is written where it is compiled) through every call and method
+     * reference of lite's own, asks {@link #MODEL_INDEX} for anything. The walk ends at the type-checker
+     * ({@code compiler.spec}), whose operations the writing is made of. A method of the index that is static holds no model: it is a rule about
      * a name's spelling, and is no lookup. What the type-checker asks of a mapping (its property typings and their
      * siblings) writes no function, and is not held here. The number is zero and stays zero: a name the writing needs
      * is found at load, never looked up again.
@@ -1892,7 +1927,14 @@ final class ArchitectureTest {
         java.util.Map<com.tngtech.archunit.core.domain.JavaCodeUnit, com.tngtech.archunit.core.domain.JavaCodeUnit>
                 reachedFrom = new java.util.LinkedHashMap<>();
         java.util.Deque<com.tngtech.archunit.core.domain.JavaCodeUnit> next = new java.util.ArrayDeque<>();
-        for (String entry : java.util.List.of("expand", "check")) {
+        CORE_PROD_CLASSES.stream().filter(c -> c.getPackageName().equals("com.legend.normalizer")
+                        && c.isAssignableTo("com.legend.compiler.spec.BodyWriter"))
+                .flatMap(c -> c.getMethods().stream()).filter(m -> m.getName().equals("write")).forEach(m -> {
+                    reachedFrom.put(m, null);
+                    next.add(m);
+                });
+        org.junit.jupiter.api.Assertions.assertFalse(next.isEmpty(), "nothing in the normalizer writes a function");
+        for (String entry : java.util.List.of("expand", "functionsOfPure")) {
             java.util.List<com.tngtech.archunit.core.domain.JavaMethod> entries = CORE_PROD_CLASSES
                     .get("com.legend.normalizer.MappingNormalizer$LegacyExpansion").getMethods().stream()
                     .filter(m -> m.getName().equals(entry)).toList();
@@ -1913,7 +1955,9 @@ final class ArchitectureTest {
             for (com.tngtech.archunit.core.domain.JavaCodeUnitAccess<?> use : uses) {
                 com.tngtech.archunit.core.domain.JavaClass owner = use.getTargetOwner();
                 com.tngtech.archunit.core.domain.JavaCodeUnit target = use.getTarget().resolveMember().orElse(null);
-                if (target == null || !target.getOwner().getName().startsWith("com.legend.")) {
+                if (target == null || !target.getOwner().getName().startsWith("com.legend.")
+                        || target.getOwner().getPackageName().equals("com.legend.compiler.spec")
+                        || target.getOwner().getPackageName().startsWith("com.legend.compiler.spec.")) {
                     continue;
                 }
                 if (MODEL_INDEX.contains(target.getOwner().getName())) {

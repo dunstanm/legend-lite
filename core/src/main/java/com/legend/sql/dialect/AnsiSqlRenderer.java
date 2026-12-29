@@ -165,12 +165,45 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             return render.get();
         }
         raiseSites = new java.util.ArrayList<>();
+        touched.clear();
         try {
             T out = render.get();
+            raiseSites.addAll(refusals(raiseSites.size()));
             return attach.apply(out, List.copyOf(raiseSites));
         } finally {
             raiseSites = null;
         }
+    }
+
+    /** What the render under way reads that a database can refuse, and {@link #WRITTEN} where it writes. */
+    private final List<SqlSource> touched = new java.util.ArrayList<>();
+
+    /** What a statement writes, which its database can refuse as it can what it reads. */
+    private static final SqlSource WRITTEN = new SqlSource.Dual();
+
+    /** What the database's refusals of the statement rendered say of what it reads as it is deployed, numbered after its
+     *  {@code raises}: those that say the same with the same codes are one, of each access point they say it of. */
+    private List<RaiseSite> refusals(int raises) {
+        List<SqlSource.Deployed> asDeployed = touched.stream().filter(SqlSource.Deployed.class::isInstance)
+                .map(SqlSource.Deployed.class::cast).toList();
+        if (asDeployed.isEmpty()) {
+            return List.of();
+        }
+        boolean alone = asDeployed.size() == touched.size();
+        DeployedViews views = java.util.Objects.requireNonNull(deployedViews());
+        java.util.Map<DeployedViews.Refusal, List<SqlSource.Deployed>> of = new java.util.LinkedHashMap<>();
+        for (SqlSource.Deployed d : asDeployed) {
+            for (DeployedViews.Refusal r : views.refusals(d)) {
+                of.computeIfAbsent(alone ? r : new DeployedViews.Refusal(
+                        com.legend.sql.RaiseKind.PRODUCT_AMONG_OTHERS, r.codes()), k -> new java.util.ArrayList<>()).add(d);
+            }
+        }
+        List<RaiseSite> sites = new java.util.ArrayList<>();
+        of.forEach((refusal, reads) -> sites.add(new RaiseSite(raises + sites.size() + 1, refusal.kind(), List.of(
+                new SqlExpr.StringLit(reads.stream().map(views::said).distinct().collect(Collectors.joining(", "))),
+                new SqlExpr.StringLit(reads.stream().map(SqlSource.Deployed::deployment).distinct()
+                        .collect(Collectors.joining(", "))), new SqlExpr.NullLit()), refusal.codes())));
+        return sites;
     }
 
     /** Set while the text under way is one that a stranger reads, a session that lite did not set up; else null. One render at
@@ -209,87 +242,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         return stranger != null;
     }
 
-    /** The forms this dialect writes into a text its database keeps: {@link KeptForms}. None, where it keeps none. */
-    protected KeptForms keptForms() {
-        return KeptForms.NONE;
-    }
-
-    /** The forms the stranger reads on each database lite deploys views on: comparisons, arithmetic, a number's functions and
-     *  its bits, texts, the clock, a date's parts, its arithmetic and its text, a member of a document, a text read as a
-     *  number, a group's aggregates, functions over a window, joins, unions, a pivot whose values are written. And the one that answers each reader with
-     *  their own name: the user who is querying. */
-    protected static final KeptForms READ_BY_A_STRANGER = new KeptForms(
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.AND, SqlFn.OR, SqlFn.NOT, SqlFn.EQUAL, SqlFn.NULL_SAFE_EQUAL, SqlFn.NULL_SAFE_NOT_EQUAL,
-                    SqlFn.LESS, SqlFn.LESS_EQUAL, SqlFn.GREATER, SqlFn.GREATER_EQUAL, SqlFn.IN, SqlFn.IS_NULL,
-                    SqlFn.IS_NOT_NULL, SqlFn.COALESCE, SqlFn.ERROR, SqlFn.PLUS, SqlFn.MINUS, SqlFn.TIMES, SqlFn.DIVIDE,
-                    SqlFn.INT_DIVIDE, SqlFn.MOD, SqlFn.REM, SqlFn.ABS, SqlFn.ROUND, SqlFn.CEILING, SqlFn.FLOOR, SqlFn.SQRT,
-                    SqlFn.POW, SqlFn.EXP, SqlFn.LN, SqlFn.LOG10, SqlFn.SIGN, SqlFn.CONCAT, SqlFn.LENGTH, SqlFn.UPPER,
-                    SqlFn.LOWER, SqlFn.SUBSTRING, SqlFn.TRIM, SqlFn.REPLACE, SqlFn.STARTS_WITH, SqlFn.ENDS_WITH,
-                    SqlFn.STRPOS, SqlFn.REVERSE_STRING, SqlFn.LPAD, SqlFn.RPAD, SqlFn.BOOL_TO_TEXT, SqlFn.DECIMAL_TO_TEXT,
-                    SqlFn.FLOAT_TO_TEXT, SqlFn.DATETIME_TO_TEXT, SqlFn.STRFTIME, SqlFn.TODAY, SqlFn.NOW, SqlFn.EXTRACT,
-                    SqlFn.DATE_TRUNC, SqlFn.DATE_TRUNC_DAY, SqlFn.ADD_INTERVAL, SqlFn.DATE_DIFF, SqlFn.TIME_BUCKET,
-                    SqlFn.EPOCH_MS, SqlFn.MAKE_DATE, SqlFn.MAKE_TIMESTAMP, SqlFn.VARIANT_GET, SqlFn.PARSE_INT,
-                    SqlFn.RTRIM, SqlFn.LTRIM, SqlFn.LEFT, SqlFn.RIGHT, SqlFn.PURE_SPLIT_PART, SqlFn.REPEAT_STR,
-                    SqlFn.UC_FIRST, SqlFn.LC_FIRST, SqlFn.ASCII_CODE, SqlFn.CHR, SqlFn.SIN, SqlFn.COS, SqlFn.TAN,
-                    SqlFn.ATAN, SqlFn.ATAN2, SqlFn.COT, SqlFn.SINH, SqlFn.COSH, SqlFn.TANH, SqlFn.CBRT, SqlFn.DEGREES,
-                    SqlFn.RADIANS, SqlFn.PI, SqlFn.BIT_AND, SqlFn.BIT_OR, SqlFn.BIT_XOR, SqlFn.BIT_NOT,
-                    SqlFn.BIT_SHIFT_LEFT, SqlFn.BIT_SHIFT_RIGHT, SqlFn.GREATEST, SqlFn.LEAST,
-                    SqlFn.ADD_INTERVAL_TEMPORAL, SqlFn.ENCODE_BASE64, SqlFn.DECODE_BASE64, SqlFn.ASIN_IN_DOMAIN,
-                    SqlFn.ACOS_IN_DOMAIN)),
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlAgg.Fn.COUNT, SqlAgg.Fn.SUM, SqlAgg.Fn.AVG, SqlAgg.Fn.MIN,
-                    SqlAgg.Fn.MAX, SqlAgg.Fn.MEDIAN, SqlAgg.Fn.QUANTILE_CONT, SqlAgg.Fn.QUANTILE_DISC, SqlAgg.Fn.STDDEV_SAMP,
-                    SqlAgg.Fn.STDDEV_POP, SqlAgg.Fn.VAR_SAMP, SqlAgg.Fn.VAR_POP, SqlAgg.Fn.CORR, SqlAgg.Fn.COVAR_SAMP,
-                    SqlAgg.Fn.COVAR_POP, SqlAgg.Fn.ARG_MAX, SqlAgg.Fn.ARG_MIN, SqlAgg.Fn.STRING_AGG, SqlAgg.Fn.MODE)),
-            java.util.Set.of(SqlExpr.Column.class, SqlExpr.Star.class, SqlExpr.Call.class, SqlExpr.Case.class, SqlExpr.Cast.class, SqlExpr.PlanParam.class,
-                    SqlAgg.Reducer.class, SqlExpr.RaiseText.class, SqlExpr.IntLit.class, SqlExpr.FloatLit.class,
-                    SqlExpr.DecimalLit.class, SqlExpr.StringLit.class, SqlExpr.BoolLit.class, SqlExpr.DateLit.class,
-                    SqlExpr.TimestampLit.class, SqlExpr.DatePartLit.class, SqlExpr.FormatLit.class, SqlExpr.NullLit.class,
-                    SqlExpr.WindowCall.class, SqlExpr.Exists.class, SqlExpr.InSubquery.class, SqlExpr.ScalarSubquery.class,
-                    SqlExpr.Membership.class, SqlExpr.ArrayLit.class, SqlExpr.Group.class),
-            java.util.Set.of("BIGINT to DOUBLE", "BIGINT to VARCHAR", "BIGINT to BIGINT", "DOUBLE to BIGINT", "DOUBLE to DOUBLE", "Decimal to VARCHAR",
-                    "VARCHAR to VARCHAR", "DATE to VARCHAR", "TIMESTAMP to VARCHAR", "TIMESTAMP to DATE", "JSON to DOUBLE", "JSON to VARCHAR",
-                    "HUGEINT to VARCHAR", "BIGINT to Decimal", "DOUBLE to Decimal", "Decimal to DOUBLE", "VARCHAR to DOUBLE",
-                    "VARCHAR to Decimal", "a ROUND to Decimal", "a ROUND to BIGINT"),
-            java.util.Set.of("EXTRACT by YEAR", "EXTRACT by QUARTER", "EXTRACT by MONTH", "EXTRACT by WEEK", "EXTRACT by DAY",
-                    "EXTRACT by DAY_OF_YEAR", "EXTRACT by ISO_DAY_OF_WEEK", "EXTRACT by HOUR", "EXTRACT by MINUTE",
-                    "EXTRACT by SECOND", "DATE_TRUNC by YEAR", "DATE_TRUNC by QUARTER", "DATE_TRUNC by MONTH",
-                    "DATE_TRUNC by WEEK", "DATE_TRUNC by DAY", "ADD_INTERVAL_TEMPORAL by DAY", "ADD_INTERVAL by YEAR", "ADD_INTERVAL by MONTH",
-                    "ADD_INTERVAL by WEEK", "ADD_INTERVAL by DAY", "ADD_INTERVAL by HOUR", "ADD_INTERVAL by MINUTE",
-                    "ADD_INTERVAL by SECOND", "ADD_INTERVAL by MILLISECOND", "DATE_DIFF by YEAR", "DATE_DIFF by MONTH", "DATE_DIFF by DAY",
-                    "TIME_BUCKET by DAY", "TIME_BUCKET by HOUR", "TIME_BUCKET by MINUTE"),
-            java.util.Set.of("a Table", "a Subselect", "a WITH", "a Cte", "a table of written texts and whole numbers", "a Join INNER", "a Join LEFT", "a Join RIGHT", "a Join FULL",
-                    "a Join ASOF_LEFT", "a Pivot", "a union of all rows", "distinct rows", "a group", "a filter of groups",
-                    "a filter of a window", "a sort", "a limit", "an offset", "an ordered QUANTILE_CONT",
-                    "COUNT over a window", "SUM over a window", "AVG over a window", "MIN over a window", "MAX over a window",
-                    "STDDEV_SAMP over a window", "STDDEV_POP over a window", "VAR_SAMP over a window", "VAR_POP over a window",
-                    "CORR over a window", "COVAR_SAMP over a window", "COVAR_POP over a window", "STRING_AGG over a window",
-                    "MEDIAN over a window", "MODE over a window", "QUANTILE_CONT over a window", "QUANTILE_DISC over a window",
-                    "ROW_NUMBER over a window", "RANK over a window", "DENSE_RANK over a window",
-                    "PERCENT_RANK over a window", "CUME_DIST over a window", "NTILE over a window", "LAG over a window",
-                    "LEAD over a window", "FIRST_VALUE over a window", "LAST_VALUE over a window", "NTH_VALUE over a window",
-                    "a window framed by ROWS of a number", "a window framed by ROWS", "a window framed by RANGE of a number",
-                    "a window framed by RANGE of DAYS", "a window framed by RANGE of WEEKS",
-                    "a window framed by RANGE of MONTHS", "a window framed by RANGE of YEARS", "a given list counted", "a given list held to written texts"),
-            java.util.Collections.unmodifiableSet(java.util.EnumSet.of(SqlFn.CURRENT_USER_FN)));
-
     /** A text the database keeps, and whether it asks who is reading it: one that does shows each reader other rows, so
      *  its dialect makes it as the kind its database lets no reader see behind. */
     protected record KeptText(String sql, boolean asksItsReader) {
-    }
-
-    /** {@code c} in a text the database keeps: refused by name where it holds an instant, which each session reads in
-     *  its own time zone. */
-    private SqlExpr.Call keptCall(SqlExpr.Call c) {
-        keptInstant(c);
-        c.args().forEach(this::keptInstant);
-        return c;
-    }
-
-    private void keptInstant(SqlExpr e) {
-        if (inASessionsZone(e)) {
-            throw new DialectCapability("an instant in a view's or a function's text: each session reads it in its own time"
-                    + " zone on " + product() + ", and a form that does not is not built");
-        }
     }
 
     /** Whether {@code e} is an instant, which each session reads in its own time zone. */
@@ -298,9 +253,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     }
 
     /** {@code c} in a text the database keeps: where it turns a date or a time into text, or text into one, as
-     *  this dialect writes that for every session ({@link #keptTextCast}); any other cast as it is. */
+     *  this dialect writes that for any session ({@link #keptTextCast}); any other cast as it is. */
     private SqlWriter keptCast(SqlWriter writer, SqlExpr.Cast c) {
-        keptInstant(c.value());
         // a value that is no value (NULL) is the same text and the same date in every session
         if (c.value().type() instanceof com.legend.sql.TypeFact.Bottom) {
             return runCast(writer, c);
@@ -322,12 +276,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 || type == com.legend.sql.SqlType.Scalar.TIMESTAMPTZ || type == com.legend.sql.SqlType.Scalar.TIME;
     }
 
-    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds
-     *  none), in a text the database keeps: written so that no session's settings decide it, or refused by name. */
+    /** A cast between text and a date or a time ({@code from}: the value's type, null where the tree holds none), in a
+     *  text the database keeps: by a format of its own where this dialect has one, whatever its session's settings. */
     protected SqlWriter keptTextCast(SqlWriter writer, SqlExpr.Cast c, @com.legend.base.Nullable com.legend.sql.SqlType from) {
-        throw new DialectCapability("a cast of " + (from == null ? "a value of no known type" : from) + " to " + c.target()
-                + " in a view's or a function's text: how " + product() + " writes or reads it can follow the session that"
-                + " reads the text, and a form that does not is not built");
+        return runCast(writer, c);
     }
 
     /** A cast as a statement of a run writes it. */
@@ -344,13 +296,6 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         if (stranger != null) {
             throw new IllegalStateException("a kept text written inside another");
         }
-        KeptForms forms = KeptForms.of(body);
-        List<String> beyond = forms.beyond(keptForms());
-        if (!beyond.isEmpty()) {
-            throw new DialectCapability(String.join(", ", beyond) + " in a view's or a function's text: not yet shown to"
-                    + " answer the same for a reader of other settings on " + product() + "; a query through lite still"
-                    + " runs " + (beyond.size() == 1 ? "it" : "them"));
-        }
         RenderedStatement written = forAStranger(new Kept(parameters, raises), () -> renderStatement(
                 parameters.isEmpty() ? body : withArguments(body)));
         if (!written.binds().isEmpty() || !written.regions().isEmpty()) {
@@ -358,7 +303,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                     + " be handed " + written.binds().stream().map(RenderedStatement.Bind::parameter).distinct().toList()
                     + " when it runs");
         }
-        return new KeptText(written.sql(), forms.asksItsReader(keptForms()));
+        return new KeptText(written.sql(), asksItsReader(body));
+    }
+
+    /** Whether {@code body} asks who is reading it. */
+    static boolean asksItsReader(SqlQuery body) {
+        return StatementForms.of(body).functions().contains(SqlFn.CURRENT_USER_FN);
     }
 
     /** A function's body as this database takes one that reads its arguments: as it is. */
@@ -622,12 +572,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // (raw, a raw statement as written, the spelling arm the tests' harness's dialects overrode: deleted by the setup-SQL
     // build, 2026-12-05, with SqlDialect.raw)
 
-    /** Whether this dialect reads a column STORED as {@code t} other than as the database holds
-     *  it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
+    /** Whether this dialect reads a column STORED as {@code t}, of the table {@code named} so, other than as the
+     *  database holds it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
      *  {@code DISTINCT}) is a Pure String, read as text; every other type is read as held -- a
      *  nested value ({@code JSON}, {@code ARRAY}, {@code OBJECT}) included, as the database
      *  holds it (ruled 2026-10-02). */
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return readsAsText(t);
     }
 
@@ -990,15 +940,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // ==================================================================
 
     protected SqlWriter source(SqlWriter writer, SqlSource src, int depth) {
+        if (src instanceof SqlSource.Deployed || src instanceof SqlSource.Table || src instanceof SqlSource.RawSql
+                || src instanceof SqlSource.SourceUrl || src instanceof SqlSource.GridReport || src instanceof SqlSource.Catalog) {
+            touched.add(src);
+        }
         return switch (src) {
             case SqlSource.Dual d -> throw new IllegalStateException(
                     "Dual renders as FROM-clause omission — caller bug");
             case SqlSource.Table t -> {
-                // a tabular function is CALLED (upstream: schema.fn())
-                String schema = !keptText() || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
-                        ? null : keptSchema();
-                writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
-                        .append(t.call() ? "()" : "");
+                table(writer, t);
                 if (t.alias() != null) {
                     writer.append(" AS ").append(aliasIdent(t.alias()));
                 }
@@ -1011,6 +961,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlSource.Held h -> throw new DialectCapability("a table its session holds (a relation let made by"
                     + " a step of its own) reached " + getClass().getSimpleName() + ": its database keeps no made table"
                     + " current, and a relation let is spliced into its readers there");
+            case SqlSource.Deployed d -> deployed(writer, d).append(" AS ").append(aliasIdent(d.alias()));
             case SqlSource.Subselect sub -> subselectSource(writer, sub, depth);
             // a cross-store plan variable is legend-engine's plan text (its VarSetPlaceHolder, a FreeMarker splice at its
             // execution): written by the compatibility edge's engine-text dialect until A2 (2026-11-19, CP-4), refused
@@ -1046,6 +997,38 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 yield writer;
             }
         };
+    }
+
+    /** {@code t} by its own name, no alias after it. */
+    protected SqlWriter table(SqlWriter writer, SqlSource.Table t) {
+        // a tabular function is CALLED (upstream: schema.fn())
+        String schema = !keptText() || t.call() || t.storedTypes().isEmpty() || t.name().indexOf('.') > 0
+                ? null : keptSchema();
+        return writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
+                .append(t.call() ? "()" : "");
+    }
+
+    /** What is deployed for an access point, no alias after it ({@link SqlSource.Deployed}): refused here, written by a
+     *  dialect whose database reads it with its owner's rights ({@link DeployedViews#ownersRights}). */
+    protected SqlWriter deployed(SqlWriter writer, SqlSource.Deployed d) {
+        throw new DialectCapability("a read of what is deployed for " + d.accessPoint() + " is not built on " + product());
+    }
+
+    /** {@code d}'s name, and for a function its arguments, each of the type its parameter was made with: a database
+     *  finds a function by them. */
+    protected final SqlWriter called(SqlWriter writer, SqlSource.Deployed d) {
+        writer.append(keptName(d.schema(), d.name()));
+        String before = "(";
+        for (SqlSource.Deployed.Argument a : d.arguments()) {
+            argued(writer.append(before), a);
+            before = ", ";
+        }
+        return d.arguments().isEmpty() ? writer : writer.append(")");
+    }
+
+    /** One argument of {@link #called}, of its parameter's type. */
+    protected SqlWriter argued(SqlWriter writer, SqlSource.Deployed.Argument a) {
+        return writer.append("CAST(").expr(a.value(), 0).append(" AS ").append(argumentType(a.type())).append(")");
     }
 
     /** A CTE's name, at its head and wherever a {@link SqlSource.Cte} reads it: as written. A dialect whose unquoted
@@ -1436,10 +1419,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlExpr.StructLit s -> structLit(writer, s);
             case SqlExpr.StructGet g -> structGet(writer, g);
             // a function's list counted: the one thing beside membership asked of it
-            case SqlExpr.Call c when KeptForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
+            case SqlExpr.Call c when StatementForms.countsAGiven(c) && takesLists() -> countOfGiven(writer, (SqlExpr.PlanParam) c.args().get(0));
             case SqlExpr.Call c when c.fn() == SqlFn.LIST_HOLDS_OTHER && takesLists() -> holdsOther(writer,
                     listOfGiven((SqlExpr.PlanParam) c.args().get(0)), c.args().subList(1, c.args().size()));
-            case SqlExpr.Call c -> call(writer, raised(anySession() ? keptCall(c) : c), parentPrec);
+            case SqlExpr.Call c -> call(writer, raised(c), parentPrec);
             case SqlExpr.Case c -> caseExpr(writer, c);
             case SqlExpr.Exists ex -> {
                 writer.append("EXISTS (");
@@ -3005,6 +2988,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      */
     protected String tableName(String name, com.legend.sql.NameQuoting quoting) {
         int dot = name.indexOf('.');
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), dot <= 0 ? null : name.substring(0, dot), name.substring(dot + 1));
+        }
         if (dot <= 0) {
             // a name the store declared quoted ({@code Table "Orders"}) keeps its case: delimited
             return quoting.table() ? delimited(name) : ident(name);
@@ -3091,7 +3077,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case com.legend.sql.SqlDdl.CreateTable ct -> {
                 // a TEMPORARY table: the one ANSI spelling every target here accepts
                 // (H2: CREATE [LOCAL] TEMPORARY TABLE; DuckDB: CREATE TEMPORARY TABLE)
-                StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : "Create Table ")
+                StringBuilder sb = new StringBuilder(ct.temporary() ? "Create Temporary Table " : ddlMakesTable())
                         .append(ct.ifNotExists() ? "if not exists " : "")
                         .append(ddlQualified(ct.schema(), ct.table(), ct.quoting())).append("(")
                         .append(ddlColumns(ct.columns()));
@@ -3148,7 +3134,13 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** A schema's creation ({@link com.legend.sql.SqlDdl.CreateSchema}): the ANSI statement here; a database whose
      *  creation does more than create writes its own (Snowflake's moves the session into the new schema). */
     protected String createSchema(com.legend.sql.SqlDdl.CreateSchema cs) {
-        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + storedName(cs.schema(), cs.quoted()) + ";";
+        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + (cs.in() != null
+                ? inCatalog(cs.in(), cs.schema(), null) : storedName(cs.schema(), cs.quoted())) + ";";
+    }
+
+    /** The words that make a table of the database's own, before its name. */
+    protected String ddlMakesTable() {
+        return "Create Table ";
     }
 
     /** What a CREATE TABLE writes after its columns, before its ';': nothing here (a dialect whose database needs a
@@ -3247,7 +3239,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     @Override
     public RenderedStatement renderStatement(com.legend.sql.SqlDml dml) {
-        return collectingRaises(() -> dmlStatement(dml));
+        return collectingRaises(() -> {
+            touched.add(WRITTEN);
+            return dmlStatement(dml);
+        });
     }
 
     private RenderedStatement dmlStatement(com.legend.sql.SqlDml dml) {
@@ -3294,6 +3289,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         throw unmeasuredWrite("a MERGE");
     }
 
+    /** {@link com.legend.sql.SqlFn#ASKED_BEFORE} where no question is answered in more statements than one. */
+    static DialectCapability askedNothingBefore() {
+        return new DialectCapability("a question that reads what the statement before it asked is written for DuckDB's Iceberg"
+                + " tables alone so far");
+    }
+
     private DialectCapability unmeasuredWrite(String what) {
         return new DialectCapability(what + " on " + getClass().getSimpleName() + ": no spelling measured on its"
                 + " database (the store writes run on DuckDB, H2 and Postgres, the writes design's leg 2)");
@@ -3310,7 +3311,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** The standard {@code UPDATE t AS alias SET c = value, ... [WHERE condition]} (an assigned column unqualified,
      *  as every measured database requires; the values and the condition read the row through the alias). */
     protected final SqlWriter standardUpdate(com.legend.sql.SqlDml.Update u) {
-        SqlSelect read = storedReadsOver(u.table(), u.alias(), u.storedTypes(),
+        SqlSelect read = storedReadsOver(u.table(), u.quoting(), u.alias(), u.storedTypes(),
                 u.assignments().stream().map(com.legend.sql.SqlDml.Update.Assignment::value).toList(), u.where());
         SqlWriter writer = newWriter().append("UPDATE ").append(ddlQualified(u.schema(), u.table(), u.quoting()))
                 .append(" AS ").append(aliasIdent(u.alias())).append(" SET ");
@@ -3327,7 +3328,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** The standard {@code DELETE FROM t AS alias [WHERE condition]}. */
     protected final SqlWriter standardDeleteWhere(com.legend.sql.SqlDml.DeleteWhere dw) {
-        SqlSelect read = storedReadsOver(dw.table(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
+        SqlSelect read = storedReadsOver(dw.table(), dw.quoting(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
         SqlWriter writer = newWriter().append("DELETE FROM ").append(ddlQualified(dw.schema(), dw.table(), dw.quoting()))
                 .append(" AS ").append(aliasIdent(dw.alias()));
         if (read.where() != null) {
@@ -3341,7 +3342,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  other than as held is read so at every reference, as in a query; the other passes rewrite a query's shape and
      *  have nothing to rewrite in a column's value or a row's condition), its projections and condition read back in
      *  order. */
-    private SqlSelect storedReadsOver(String table, String alias,
+    private SqlSelect storedReadsOver(String table, com.legend.sql.NameQuoting quoting, String alias,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, List<SqlExpr> values,
             @com.legend.base.Nullable SqlExpr where) {
         List<SqlSelect.Projection> ps = new java.util.ArrayList<>();
@@ -3352,7 +3353,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             ps.add(new SqlSelect.Projection(new SqlExpr.IntLit(1), "__v", null));
         }
         SqlSelect scope = SqlSelect.starOf(new com.legend.sql.SqlSource.Table(table, alias, List.of(), false, storedTypes,
-                com.legend.sql.NameQuoting.BARE)).withProjections(ps).withWhere(where);
+                quoting)).withProjections(ps).withWhere(where);
         return (SqlSelect) new StoredReads(this::readsStored).rewriteRoot(scope);
     }
 
@@ -3456,9 +3457,20 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  statement that creates or fills a table and the query that reads it name one table; the default schema spells
      *  bare. */
     final String ddlQualified(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting) {
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), schema, table);
+        }
         return schema == null || schema.isEmpty() || "default".equals(schema)
                 ? storedName(table, quoting.table())
                 : storedName(schema, quoting.schema()) + "." + storedName(table, quoting.table());
+    }
+
+    /** The name of {@code table} in {@code schema} of the catalog {@code in}, or in the catalog's own where {@code schema}
+     *  is null; of that schema alone where {@code table} is null. Refused here: a dialect whose database reads a
+     *  catalog beside its own writes it. */
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        throw new DialectCapability("a table of the catalog " + in.name() + " is not read on " + product());
     }
 
     /** {@inheritDoc} A declared-quoted name delimited by this dialect's quote character, its case kept; a bare one by

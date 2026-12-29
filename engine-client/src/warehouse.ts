@@ -29,7 +29,8 @@ import { SessionExpired } from './warehouse-session.ts';
 import type { PlannedSql } from './planned-sql.ts';
 import type { PlanValue } from './requests.ts';
 import type { Site } from './declared-raises.ts';
-import { failure, raiseIn } from './raised.ts';
+import { failure, PlanRaise, raiseIn } from './raised.ts';
+import { refusedWith } from './refusals.ts';
 import { sending } from './run-frame.ts';
 
 // a signed-in session and a catalog's object: records since the C5-T last round's T1 (warehouse-session.ts), read here
@@ -55,9 +56,18 @@ class StatementFailed extends Error {
 }
 
 /** `cause`, met as a query's `sql` was run, as the error its reader is given: a raise in lite's words, by the plan's
- *  `sites`; the warehouse's own refusal by its code and its words. */
-const worded = (cause: unknown, sql: string, sites?: readonly Site[]): QueryError => (cause instanceof StatementFailed && raiseIn(cause.error.message) !== undefined
-  ? failure(cause.error.message, sql, { cause }, sites) : new QueryError(cause instanceof Error ? cause.message : String(cause), sql, { cause }));
+ *  `sites`, one that the database's refusal tells among them; the warehouse's own refusal by its code and its words. */
+function worded(cause: unknown, sql: string, sites?: readonly Site[]): QueryError {
+  if (cause instanceof StatementFailed) {
+    const { message } = cause.error;
+    if (raiseIn(message) !== undefined) return failure(message, sql, { cause }, sites);
+    // the words of a Postgres that a catalog is
+    const postgres = /ERROR: {2}(.*)/.exec(message)?.[1] ?? '';
+    const told = failure(postgres, sql, { cause }, sites, refusedWith(postgres));
+    if (told instanceof PlanRaise) return told;
+  }
+  return new QueryError(cause instanceof Error ? cause.message : String(cause), sql, { cause });
+}
 
 /** Whether `error`, or anything in its cause chain, is a statement refused only because another transaction changed the
  *  same thing first: run again, it may pass. */

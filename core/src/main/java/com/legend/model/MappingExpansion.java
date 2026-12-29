@@ -15,9 +15,9 @@ import java.util.Objects;
  * and a route that reads no mapping expands none.
  *
  * <p>The expansion is lowering only: it raises no model error, because the record refused every model it would refuse
- * (phase E's pre-pass). Where lite cannot expand a shape yet, the set or association is poisoned and refused when a query
- * needs it; where it cannot expand the mapping at all, {@link #expand} throws the gap, and the index refuses the mapping
- * when it is used.
+ * (phase E's pre-pass). Where lite cannot write a set or an association yet, its function says so when it is compiled,
+ * and a query that needs it is refused; where it cannot expand the mapping at all, {@link #expand} throws the gap, and
+ * the index refuses the mapping when it is used.
  *
  * <p>Its result is a function of the model alone, so the index runs it at most once a model.
  */
@@ -50,15 +50,14 @@ public interface MappingExpansion {
     /**
      * The mapping's functions written in the user's Pure, for a compile check that types them without expanding the
      * mapping (the normalizer on demand, the design's amendment of 2026-12-18,
-     * {@code docs/designs/2026-12-16-normalizer-on-demand.md}): the function {@link #expand} writes for each set and
+     * {@code docs/designs/2026-12-16-normalizer-on-demand.md}): the function {@link #expand} answers for each set and
      * association whose code is the user's Pure -- an M2M set, a relation-function set, an association joined over
-     * Pure -- as it writes it, never indexed, and expanding nothing. A relational set, a union or an inheritance of
-     * sets, and an association mapped through joins are written in the relational language: their names are the
-     * record's, checked where the model is built, and their functions are typed when a query first reads them, or
-     * by a check that expands the mapping. A set or an association lite cannot expand yet is left out: a gap,
-     * refused when a query needs it.
+     * Pure -- never indexed, and expanding nothing. A relational set, a union or an inheritance of sets, and an
+     * association mapped through joins are written in the relational language: their names are the record's, checked
+     * where the model is built, and their functions are typed when a query first reads them, or by a check that
+     * expands the mapping.
      */
-    Checked check();
+    List<FunctionDefinition> functionsOfPure();
 
     /**
      * The mapping's first refusal under LEGEND-PURE'S STRUCTURE RULES for a relational mapping, over the mapping as
@@ -96,17 +95,17 @@ public interface MappingExpansion {
     /**
      * A program the type-checker types ({@code SpecCompiler.typeProgram}): {@code statements}, written by a person in
      * a mapping, read with each of {@code parameters} in scope at its declared type and multiplicity, each of
-     * {@code derived} at the type of the values another program gives, and each of {@code views} a parameter whose
-     * properties a set reads its own way ({@link SetNode.View}). Stated as data: no Pure is built around the
-     * statements to say what they read, and none of them is re-written.
+     * {@code derived} at the type of the values another program gives; {@code reads} names, of a parameter, each
+     * property that another of the parameters stands for. Stated as data: no Pure is built around the statements to
+     * say what they read, and none of them is re-written.
      */
     record Program(List<FunctionDefinition.ParameterDefinition> parameters, List<Derived> derived,
-            java.util.Map<String, SetNode.View> views,
+            java.util.Map<String, java.util.Map<String, String>> reads,
             List<com.legend.protocol.spec.ValueSpecification> statements) {
         public Program {
             parameters = List.copyOf(parameters);
             derived = List.copyOf(derived);
-            views = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(views));
+            reads = java.util.Collections.unmodifiableMap(new java.util.LinkedHashMap<>(reads));
             statements = List.copyOf(statements);
         }
 
@@ -149,30 +148,22 @@ public interface MappingExpansion {
     /**
      * Each ModelJoin association mapping of the mapping (its own, in order), as legend-engine compiles it
      * (HelperMappingBuilder's processModelJoinAssociationMapping and PropertyMappingBuilder at the pin): its lambda's
-     * two parameters paired with the association's ends, by type or by name; then its body as a program for each pair
-     * of sets it is compiled over (findAllSetsForClassOrSubtypes: the sets of each end's class or a subtype of it, the
-     * mapping's own and its includes'), the parameters typed by the sets' classes and each set's local properties read
-     * as values of their declared types. The type-checker types each program, a Boolean[1]
-     * ({@code compiler.spec.ModelJoinChecks}). legend-pure has no ModelJoin, so every edition holds them.
+     * two parameters paired with the association's ends, by type or by name; then its body, a Boolean[1], typed for
+     * each pair of sets it is compiled over (findAllSetsForClassOrSubtypes: the sets of each end's class or a subtype
+     * of it, the mapping's own and its includes'), the parameters typed by the sets' classes and each set's local
+     * properties read as values of their declared types ({@code compiler.spec.ModelJoinChecks}). legend-pure has no
+     * ModelJoin, so every edition holds them.
      */
     List<ModelJoinTyping> modelJoins();
 
-    /** A ModelJoin association mapping: the parameters it could not pair ({@code unpaired}, its refusal's kind and
-     *  operands), or the programs its body is typed as, one for each pair of sets. */
-    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, @com.legend.base.Nullable Unpaired unpaired,
-            List<Program> programs) {
+    /** A ModelJoin association mapping. {@code function}: the path of the function it is written as, which refuses
+     *  parameters it cannot pair. {@code itself}: that function's own typing answers for a pair of sets, or refuses.
+     *  {@code programs}: the body for each pair of sets it does not answer for, which differ in their class or in the
+     *  local properties the body reads. */
+    record ModelJoinTyping(String function, boolean itself, List<Program> programs) {
         public ModelJoinTyping {
-            Objects.requireNonNull(mapping, "mapping");
+            Objects.requireNonNull(function, "function");
             programs = List.copyOf(programs);
-        }
-    }
-
-    /** A ModelJoin's parameters that pair with no end: the refusal's kind and its operands, as data (the record
-     *  constructs no error; the type-checker raises it). */
-    record Unpaired(com.legend.error.CompileKind kind, List<String> operands) {
-        public Unpaired {
-            Objects.requireNonNull(kind, "kind");
-            operands = List.copyOf(operands);
         }
     }
 
@@ -184,32 +175,7 @@ public interface MappingExpansion {
      */
     List<Program> aggregateTypings();
 
-    /**
-     * Each property a relation-function set of the mapping maps (its columns, an embedded column's too), as
-     * legend-engine's MappingValidator and legend-pure's RelationFunctionInstanceSetImplementationValidator check it:
-     * {@code program}, the set's relation mapped by a lambda over its row ({@code src}) whose body reads the
-     * property's column or expression, and {@code declared}, the property's multiplicity, which must subsume the
-     * body's ({@code compiler.spec.RelationFunctionChecks}).
-     */
-    List<RelationTyping> relationTypings();
-
-    /** One property of a relation-function set: its program and its declared multiplicity. {@code ownRead}: the
-     *  line's column is read by no other program (a line read through a Binding, which the set's function leaves
-     *  out), so a program that does not type is the line's own refusal, never left to the set's function. */
-    record RelationTyping(String property, com.legend.protocol.Multiplicity.Concrete declared,
-            SetNode program, boolean ownRead) {
-        public RelationTyping {
-            Objects.requireNonNull(property, "property");
-            Objects.requireNonNull(declared, "declared");
-            Objects.requireNonNull(program, "program");
-        }
-    }
-
-    /** What the check reads: the functions to type, and the model error writing them raised, if one did (the
-     *  expansion's first, as a strict build's expansion raises it). */
-    record Checked(List<FunctionDefinition> functions, @com.legend.base.Nullable RuntimeException failure) {
-        public Checked {
-            functions = List.copyOf(functions);
-        }
-    }
+    /** The path of the function each relation-function set of the mapping is written as, in the sets' order: typing it
+     *  answers for its lines ({@code compiler.spec.RelationLines}). */
+    List<String> relationFunctions();
 }

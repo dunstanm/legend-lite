@@ -152,6 +152,7 @@ describe("a page's commands on a Snowflake account", () => {
     await asked(`CREATE SCHEMA ${OWN}`);
     await asked(`CREATE STAGE ${OWN}.LANDING`);
     await Promise.all([file('day/trades.csv', "('a', 'AAPL', 10), ('b', 'MSFT', 5), ('c', 'AAPL', 1)"), file('day/trades.csv_old', "('z', 'IBM', 9)")]);
+    await runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
   });
   after(async () => {
     await asked(`DROP DATABASE ROLE IF EXISTS ${OWN}_OWNER`);
@@ -159,7 +160,7 @@ describe("a page's commands on a Snowflake account", () => {
     for (const folder of [`legend-lite/${OWN}`, OWN]) await asked(`REMOVE '@~/${folder}'`);
   });
 
-  it('land a file where it is, once, refresh the views of it, and deploy them for any tool to read', async () => {
+  it('land a file where it is, once, refresh the views of it, and deploy them again for any tool to read', async () => {
     const command = (address: string, request: string) => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`,
       { load: { ingest: `${OWN}::Trades`, request, files: [{ dataset: 'TRADE', address }] } });
     const landed = await command('@LANDING/day/trades.csv', 'eod');
@@ -196,8 +197,7 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(refreshed.rows.map((r) => r.slice(0, 5)), [['BY_SYMBOL', 1, false, 2, 2]]);
     const deploy = () => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
     // a name the second product needs is somebody else's: its own check says so, of the two that a deploy of two makes
-    await asked(`CREATE SCHEMA ${OWN}__RISK`);
-    await asked(`CREATE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
+    await asked(`CREATE OR REPLACE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
     await assert.rejects(deploy(), (e: Error) => e.message.startsWith(`the access point ${OWN}::Risk.trades is deployed as ${OWN.toUpperCase()}__RISK.TRADES, and a view or a function of that name is`));
     await asked(`DROP VIEW ${OWN}__RISK.TRADES`);
     assert.deepEqual((await deploy()).rows, [[`${OWN}::Desk.symbols`, `${OWN.toUpperCase()}__DESK.SYMBOLS`, 'view'],
@@ -205,6 +205,18 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await asked(`SELECT SYMBOL, QTY FROM ${OWN}__DESK.SYMBOLS ORDER BY 1`), [['AAPL', '11'], ['MSFT', '5']]);
     assert.deepEqual(await asked(`SELECT QTY FROM TABLE(${OWN}__DESK.HELD('AAPL'))`), [['11']]);
   });
+
+  for (const [point, deployed] of [['later', 'LATER'], ["lately('a')", 'LATELY(VARCHAR)']] as const) {
+    it(`say a data product's name where ${deployed} is not deployed for it, however its query is sent`, async () => {
+      const its = MODEL.replace("    symbols (", `    later ('Not deployed'): LH(|#I{${OWN}::Trades.TRADE}#), lately ('Nor this'): LH(id: String[1]|#I{${OWN}::Trades.TRADE}#->filter(t|$t.ID == $id)),\n    symbols (`);
+      const read = `#P{${OWN}::Desk.${point}}#`;
+      for (const [text, values] of [[`|${read}->select(~[ID])`, {}], [`|${read}->select(~[ID])->extend(~[DAY: t|'2026-12-01'->parseDate()])`, {}], [`{n: Integer[1]|${read}->filter(t|$t.QTY > $n)}`, { n: 1 }]] as const) {
+        const said = await runsOnSnowflake(on, planner).queryRun(its, await planner.queryParse(text), `${OWN}::OnSnowflake`, values).then(() => 'answered', (e: Error) => e.message);
+        const begins = `${OWN}::Desk.${point.replace(/\(.*/, '')} (${OWN.toUpperCase()}__DESK.${deployed}) is not there as this model has it, or this account may not read it: deploy ${OWN}::OnSnowflake first, or ask for access to it. The database says: SQL compilation error:`;
+        assert.ok(said.startsWith(begins), `${text}: ${said}`);
+      }
+    });
+  }
 
   it('land a file the person chose, sent to where Snowflake reads it, and leave nothing of it there', async () => {
     // the store is the stage itself: what the page sends by its link is written there as it is
@@ -256,7 +268,7 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await there(), [left, theirs], 'landed before, refused, landed of another kind and stopped, it is gone');
     // a day later, by the statement each of these loads sent first: over this test's files alone, and a day ahead
     const { plan } = await planner.deploymentPlan(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Lines`, files: [{ dataset: 'LINE', name, size: 9, digest: 'a'.repeat(64), folder: randomUUID() }] } });
-    const cleared = (JSON.parse(plan) as { root: { steps: { steps: { sql: string }[] }[] } }).root.steps[0]!.steps[0]!.sql;
+    const cleared = (JSON.parse(plan) as { root: { steps: { steps?: { sql: string }[] }[] } }).root.steps.find((step) => step.steps !== undefined)!.steps![0]!.sql;
     const later = cleared.replace("LIST '@~/legend-lite/'", `LIST '@~/legend-lite/${OWN}/'`).replace('DATEADD(DAY, -1,', 'DATEADD(DAY, 1,');
     assert.equal(later.length - cleared.length, OWN.length);
     await asked(later);

@@ -30,6 +30,7 @@ final class DatasourceReader {
             Map.entry("kafka", DatasourceReader::kafka),
             Map.entry("files", DatasourceReader::files),
             Map.entry("simulated", DatasourceReader::simulated),
+            Map.entry("iceberg", DatasourceReader::iceberg),
             Map.entry("h2Embedded", DatasourceReader::h2Embedded),
             Map.entry("static", DatasourceReader::staticSpec),
             Map.entry("snowflake", DatasourceReader::snowflake),
@@ -134,6 +135,21 @@ final class DatasourceReader {
             }
         }
         return new Protocol.PFilesSpec(w.need(location, "location"), pos);
+    }
+
+    private static Protocol.PDatasourceSpec iceberg(Fields w) {
+        String uri = null;
+        String warehouse = null;
+        SourceInfo pos = null;
+        for (String k; (k = w.next()) != null; ) {
+            switch (k) {
+                case "uri" -> uri = w.str();
+                case "warehouse" -> warehouse = w.str();
+                case "sourceInformation" -> pos = w.span();
+                default -> throw w.unknown();
+            }
+        }
+        return new Protocol.PIcebergSpec(w.need(uri, "uri"), w.need(warehouse, "warehouse"), pos);
     }
 
     private static Protocol.PDatasourceSpec simulated(Fields w) {

@@ -113,6 +113,7 @@ class LoadCommandTest {
 
     @Test
     void aDeliveryLandsOnceAndSaysSo() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         List<String> monday = args("desk::OnFile", "ID,QTY\na,1\nb,2\n", "ID\n");
         String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\n"
                 + "Late notes,1,%1$s,0,0,0,0\r\nTRADES,1,%1$s,2,2,0,0\r\n";
@@ -136,6 +137,7 @@ class LoadCommandTest {
                 [ NOTED( ID: Varchar(20)[1] ) pk=[ ID ]; ]
                 Deployment desk::NotedOnFile { deploys: [ desk::Noted ]; history: desk::File; }
                 """);
+        DeployCommandTest.deployed(model, "desk::NotedOnFile");
         List<String> noted = List.of("--model", model.toString(), "--deployment", "desk::NotedOnFile", "--ingest",
                 "desk::Noted", "--file", "NOTED=" + file("noted.csv", "ID\na\n"));
         String said = "dataset,batch,already_landed,incoming,inserted,updated,terminated\r\nNOTED,1,%s,1,1,0,0\r\n";
@@ -155,6 +157,7 @@ class LoadCommandTest {
     /** A snapshot without a row lands where the command says that its dataset may have none, each by its name. */
     @Test
     void anEmptySnapshotLandsWhereItMay() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         String some = file("some.csv", "ID\n1\n2\n").toString();
         String none = file("none.csv", "ID\n").toString();
         List<String> held = List.of("--model", model.toString(), "--deployment", "desk::OnFile", "--ingest", "desk::Held");
@@ -185,6 +188,9 @@ class LoadCommandTest {
         file("gone.csv", "ID,QTY\n");
         refused(LoadCommand.REFUSED, "one file for each dataset the deployment desk::OnFile lands of it", Map.of(), two);
         assertFalse(Files.exists(dir.resolve("history.duckdb")), "no session was opened");
+        refused(LoadCommand.REFUSED, "desk::Trades has no table TRADES yet: deploy desk::OnFile first", Map.of(),
+                args("desk::OnFile", "ID,QTY\na,1\n", "ID\n"));
+        DeployCommandTest.deployed(model, "desk::OnFile");
         refused(LoadCommand.REFUSED, "its header is not the columns the model declares, in order: ID, QTY", Map.of(),
                 args("desk::OnFile", "ID,PX\na,1\n", "ID\n"));
 

@@ -100,6 +100,11 @@ final class MongoDbPipeline {
                 + " there");
     }
 
+    private static DialectCapability deployed() {
+        return new DialectCapability("a read of what is deployed for an access point reached MongoDb, where none is"
+                + " deployed");
+    }
+
     private static @com.legend.base.Nullable String baseOf(SqlSource src) {
         return switch (src) {
             case SqlSource.Table t -> collectionName(t);
@@ -110,6 +115,7 @@ final class MongoDbPipeline {
             case SqlSource.Dual d -> null;
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
             case SqlSource.Held h -> throw held();
+            case SqlSource.Deployed d -> throw deployed();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"
@@ -408,6 +414,7 @@ final class MongoDbPipeline {
             }
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
             case SqlSource.Held h -> throw held();
+            case SqlSource.Deployed d -> throw deployed();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"
@@ -430,10 +437,9 @@ final class MongoDbPipeline {
      * A static pivot (its values given, so its columns are known) as two groups and a projection: the source's rows
      * grouped by the pivot's keys and its ON column, each USING aggregate accumulated as a group stage does; the
      * groups regrouped by the keys alone, the ON value and the aggregates pushed; and each pivot column projected
-     * as the pushed aggregate of its value (null where no row had the value). The keys are the pivot's outputs that
-     * are no pivot column (a name without the separator); a pivot column's name spells its value and its USING
-     * alias (Type.RelationType.presentPivotName). A dynamic pivot (no values given) is refused by name: its columns
-     * exist only once the database is asked. One ON column: a static pivot's values are one column's.
+     * as the pushed aggregate of its value (null where no row had the value). A pivot column's name spells its value and
+     * its USING alias (Type.RelationType.presentPivotName). A dynamic pivot (no values given) is refused by name: its
+     * columns exist only once the database is asked. One ON column: a static pivot's values are one column's.
      */
     private void pivot(SqlWriter w, SqlSource.Pivot p, Stages st, Shape shape) {
         // a dynamic pivot a cast names pivots on the named values (SqlSource.Pivot.values, step 9, 2026-10-19)
@@ -448,8 +454,8 @@ final class MongoDbPipeline {
         // the source's row wrapped under its alias: the ON column and the aggregates' arguments are qualified by it
         source(w, p.source(), st, Shape.WRAPPED);
         String separator = PIVOT_SEPARATOR;
-        List<OutputCol> keys = p.outputs().stream().filter(c -> !c.name().contains(separator)).toList();
-        List<OutputCol> pivoted = p.outputs().stream().filter(c -> c.name().contains(separator)).toList();
+        List<OutputCol> keys = p.groups();
+        List<OutputCol> pivoted = p.outputs().subList(keys.size(), p.outputs().size());
         if (pivoted.isEmpty() && p.in().isEmpty()) {
             // a dynamic pivot a cast names: its columns are the named values' by each USING, the cast reads them by
             // their bare names (step 9, 2026-10-19)

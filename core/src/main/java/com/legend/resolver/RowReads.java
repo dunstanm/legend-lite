@@ -19,6 +19,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.Function;
+import java.util.function.UnaryOperator;
 
 /**
  * What a class's rows are read through: each property's value, by {@link #name} each column of the row itself, for
@@ -54,6 +55,7 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
     private final Type.RelationType row;
     private final String prefix;
     private final @com.legend.base.Nullable Record whole;
+    private final UnaryOperator<TypedSpec> joined;
 
     /** {@code bindings}, read of the row {@code rowVar}, a record's where theirs is. */
     RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix) {
@@ -62,11 +64,25 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
 
     RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix,
             @com.legend.base.Nullable Record whole) {
+        this(bindings, rowVar, row, prefix, whole, UnaryOperator.identity());
+    }
+
+    private RowReads(Map<String, TypedSpec> bindings, String rowVar, Type.RelationType row, String prefix,
+            @com.legend.base.Nullable Record whole, UnaryOperator<TypedSpec> joined) {
         this.lines = Collections.unmodifiableMap(new LinkedHashMap<>(bindings));
         this.rowVar = rowVar;
         this.row = row;
         this.prefix = prefix;
         this.whole = whole;
+        this.joined = joined;
+    }
+
+    /** The reads of {@code source}'s rows, each, by a column's name too, as {@code joined} has it. */
+    static RowReads of(ClassSource source, UnaryOperator<TypedSpec> joined) {
+        Map<String, TypedSpec> values = new LinkedHashMap<>();
+        source.bindings().forEach((property, value) -> values.put(property, joined.apply(value)));
+        return new RowReads(values, source.rowVar(), source.rowType(), source.composedPrefix(),
+                source.bindings() instanceof RowReads of ? of.whole : null, joined);
     }
 
     @Override
@@ -134,7 +150,7 @@ final class RowReads extends AbstractMap<String, TypedSpec> {
             read = new TypedPropertyAccess(read, column, new ExprType(c.type(), c.multiplicity()));
             at = Type.relationSchema(c.type()) instanceof Type.RelationType r ? r : at;
         }
-        return read;
+        return joined.apply(read);
     }
 
     @Override

@@ -73,6 +73,7 @@ class ThroughTheServer(test_deployment.TheSharedCases):
         self.fresh()
         bob = lite(os.environ["BOBS_TICKETS"])
         trades = {"TRADE": self.delivered("trades.csv", TWO)}
+        ll.deploy(self.model(), DEPLOYMENT, server=lite())
         ll.load(self.model(), DEPLOYMENT, "feed::Trades", trades, server=lite())
         query = "|#I{feed::Trades.TRADE}#->select(~[ID, QTY])->sort(~ID->ascending())"
 

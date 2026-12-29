@@ -99,12 +99,41 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
 
     /** {@inheritDoc} Its server signs in to no such database, so on the suite's session. */
     @Override
-    void answer(Project p, String query, Output output) throws IOException {
+    void answer(Project p, String deployment, String query, Output output) throws IOException {
         account();
         try (Sessions.Session held = session(p)) {
-            Execution.run(Compiler.query(p.ctx, query), p.deployment(), SessionSource.given(held), PlanSessions.refusing("a read"),
+            Execution.run(Compiler.query(p.ctx, query), deployment, SessionSource.given(held), PlanSessions.refusing("a read"),
                     ProductRun.Establish.AS_GIVEN, output);
         }
+    }
+
+    /** {@inheritDoc} A function's Decimal has eighteen digits after its point here, and so has what is worked out from it. */
+    @Override
+    String worked(String value) {
+        return value + "." + "0".repeat(18);
+    }
+
+    /** A value handed to a query is handed on to the function, a constant to it where one alone is taken. */
+    @org.junit.jupiter.api.Test
+    void aQuerysOwnParameterIsGivenToTheFunction() throws Exception {
+        Project p = new Project(database(), FIRST + ", nth: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->extend(over("
+                + "ascending(~ID)), ~[A: {p,w,r|$p->nth($w, $r, $n).VENUE}])->select(~[ID, A]))");
+        p.load(TRADES);
+        p.deploy();
+        assertEquals(List.of("2,XNYS"), given(p, "{venue: String[1], since: StrictDate[1]|#P{" + p.point("at") + "($venue, $since)}#"
+                + "->select(~[ID, VENUE])}", Map.of("venue", "XNYS", "since", java.time.LocalDate.of(2026, 1, 1))));
+        assertEquals(List.of("1,", "2,XNYS", "3,XNYS"), inOrder(given(p, "{n: Integer[1]|#P{" + p.point("nth") + "($n)}#}",
+                Map.of("n", 2L))));
+    }
+
+    private List<String> given(Project p, String query, Map<String, ?> values) throws IOException {
+        java.io.StringWriter out = new java.io.StringWriter();
+        try (Sessions.Session held = session(p)) {
+            ProductRun.run(Compiler.query(p.ctx, query).executionPlan(p.deployment()), SessionSource.given(held), PlanSessions.refusing(
+                    "a read"), ProductRun.Establish.AS_GIVEN, values, new Output.Csv(out), com.legend.result.Batcher.DEFAULT_CAPACITY,
+                    UUID.randomUUID());
+        }
+        return out.toString().lines().skip(1).toList();
     }
 
     @Override
@@ -212,11 +241,14 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         Project p = new Project(database(), points());
         loadPoints(p, "TS,SYMBOL,DATA\n2026-12-22 09:30:00,XLON,\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":1.5}\"\n2026-12-22 09:31:00,CD,"
                 + "\"{\"\"name\"\":\"\"a name\"\",\"\"o\"\":{\"\"b\"\":1,\"\"a\"\":[1.50,null]},\"\"l\"\":[\"\"x y\"\",{\"\"c\"\":true}],\"\"px\"\":2.5}\"\n");
+        p.deploy();
         com.legend.compiler.element.ModelContext classes = classes(p.database);
+        // of a product what is deployed, and, on a deployment that does not deploy it, what its own query asks of the tables
+        String asDeployed = "as it is deployed ";
         java.util.function.Function<String, com.legend.executionplan.ExecutionPlan.Sql> planned = query ->
-                ((com.legend.executionplan.ExecutionPlan.TdsResult) (query.contains(".all()")
-                        ? Compiler.query(classes, query).plan(p.database.own() + "::Classes")
-                        : Compiler.query(p.ctx, query).plan(p.deployment())).plan().root()).sql();
+                query.startsWith(asDeployed) ? sql(p, p.deployment(), query.substring(asDeployed.length())) : query.contains(".all()")
+                        ? ((com.legend.executionplan.ExecutionPlan.TdsResult) Compiler.query(classes, query).plan(p.database.own()
+                                + "::Classes").plan().root()).sql() : sql(p, p.database.own() + "::Tables", query);
         List<String> asked = new java.util.ArrayList<>();
         // one that holds a table written in it is sent after its session's settings, as before
         read().entrySet().stream().filter(e -> !e.getKey().equals("written")).forEach(e -> asked.add("|#P{" + p.point(e.getKey()) + (e.getKey().equals("up_to") ? "(2)" : "") + "}#->select(~["
@@ -227,6 +259,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                 "->filter(t|$t.ticks->exists(k|$k.symbol == 'XLON'))->project(~[id: t|$t.id, n: t|$t.ticks.symbol->count()])")) {
             asked.add("|" + p.database.own() + "::Trade.all()" + query);
         }
+        asked.addAll(List.copyOf(asked).stream().filter(query -> query.startsWith("|#P{")).map(asDeployed::concat).toList());
         com.legend.sql.dialect.SqlDialect dialect = com.legend.database.Databases.dialect(type());
         java.util.Set<Object> read = new java.util.LinkedHashSet<>();
         Map<String, List<List<String>>> lites = new java.util.LinkedHashMap<>();
@@ -239,7 +272,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
             sent.put(query, rows);
             lites.put(query, account().texts(rows));
             assertTrue(!lites.get(query).getFirst().getFirst().equals("0"), query);
-            read.addAll(all(com.legend.sql.dialect.KeptForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
+            read.addAll(all(com.legend.sql.dialect.StatementForms.of(com.legend.sql.dialect.PassedTrees.passed(dialect,
                     java.util.Objects.requireNonNull(sql.tree())))));
         });
         for (String zone : ZONES) {
@@ -253,15 +286,81 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         // as groups
         read.addAll(List.of(com.legend.sql.SqlExpr.PlanParam.class, com.legend.sql.SqlFn.DATETIME_TO_TEXT, "a Pivot",
                 "a given list counted", "a given list held to written texts", "a table of written texts and whole numbers"));
+        // what is drawn is another at each reading: whatIsDrawnAtRandomIsDrawnAfreshAtEachReading's strangers read both
+        read.addAll(List.of(com.legend.sql.SqlFn.RANDOM, com.legend.sql.SqlFn.GUID));
         assertEquals(java.util.Set.of(), difference(all(com.legend.sql.dialect.PassedTrees.goingAlone()), read),
                 "a form that a statement may hold and go alone, which none here holds");
+    }
+
+    private static com.legend.executionplan.ExecutionPlan.Sql sql(Project p, String deployment, String query) {
+        return ((com.legend.executionplan.ExecutionPlan.TdsResult) Compiler.query(p.ctx, query).plan(deployment).plan().root())
+                .sql();
+    }
+
+    /** What lite sends for a product names what is deployed for it and none of its tables, nor the record of their batches: a
+     *  right on the product is enough, which one user cannot show. Before it is deployed it is refused by its name, of a
+     *  reader who has the tables. */
+    @org.junit.jupiter.api.Test
+    void aProductIsReadByWhatIsDeployedForItAlone() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        String own = p.database.own();
+        String desk = own.toUpperCase(Locale.ROOT) + "__DESK.";
+        for (Map.Entry<String, String> one : Map.of("trades}#", own + "::Desk.trades (" + desk + "TRADES)", "at('XLON', %2026-01-01)}#",
+                own + "::Desk.at (" + desk + "AT(VARCHAR, DATE))").entrySet()) {
+            String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                    p.query("|#P{" + own + "::Desk." + one.getKey())).getMessage());
+            assertTrue(said.startsWith(one.getValue() + " is not there as this model has it, or this account may not read it: deploy "
+                    + p.deployment() + " first, or ask for access to it. The database says: SQL compilation error:"), said);
+        }
+        p.deploy();
+        ofTheProduct(own).forEach((query, rows) -> {
+            String sent = sql(p, p.deployment(), query).statement().toUpperCase(Locale.ROOT).replace("\"", "");
+            assertTrue(sent.contains(desk), sent);
+            // its tables are in the schema named as the test's own package
+            assertTrue(!sent.replace(desk, "").contains(own.toUpperCase(Locale.ROOT)) && !sent.contains("BATCH_METADATA"), sent);
+            try {
+                assertEquals(rows, p.query(query), query);
+            } catch (IOException e) {
+                throw new java.io.UncheckedIOException(e);
+            }
+        });
+    }
+
+    /** Whoever may not use the database the product is in is told the product's name all the same: here a session of the one
+     *  user's without their roles. */
+    @org.junit.jupiter.api.Test
+    void aReaderWhoMayNotUseTheDatabaseIsToldTheProductsName() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String own = p.database.own();
+        account();
+        try (Sessions.Session held = session(p)) {
+            Fixture theirs = Fixture.on(held);
+            String role = theirs.texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
+            theirs.executeAll("USE ROLE PUBLIC", "USE SECONDARY ROLES NONE");
+            try {
+                for (String read : List.of("trades", "at('XLON', %2026-01-01)")) {
+                    String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                            Execution.run(Compiler.query(p.ctx, "|#P{" + own + "::Desk." + read + "}#"), p.deployment(),
+                                    SessionSource.given(held), PlanSessions.refusing("a read"), ProductRun.Establish.AS_GIVEN,
+                                    new Output.Csv(new java.io.StringWriter()))).getMessage());
+                    assertTrue(said.startsWith(own + "::Desk." + read.replaceAll("\\(.*", "") + " (" + own.toUpperCase(Locale.ROOT)
+                            + "__DESK.") && said.contains("or this account may not read it: deploy " + p.deployment()
+                            + " first, or ask for access to it. The database says: "), said);
+                }
+            } finally {
+                theirs.executeAll("USE ROLE " + role, "USE SECONDARY ROLES ALL");
+            }
+        }
     }
 
     /** What a grid asks of the trades: its rows, its groups by each of its aggregates, and its window columns. */
     private static List<String> aGridsQueries() {
         String trades = "|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])";
         String byOk = "->extend(over(~OK, ascending(~ID)), ~[r: {p,w,r|";
-        return List.of(trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
+        return List.of(trades + "->select(~[ID])->extend(~[WHO: t|currentUserId()])", trades + "->sort(ascending(~DAY))->limit(2)", trades + "->sort(descending(~VENUE))->slice(1, 3)",
                 trades + "->concatenate(" + trades.substring(1) + "->filter(t|$t.DAY == %%2026-12-23))",
                 trades + "->join(" + trades.substring(1) + "->select(~[ID, PX])->filter(t|$t.ID > 1)->rename(~ID, ~other)->rename(~PX, ~its),"
                         + " JoinKind.LEFT, {a, b|$a.ID == $b.other})",
@@ -420,17 +519,17 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
             TWO_DIGIT_CENTURY_START UNSUPPORTED_DDL_ACTION USE_CACHED_RESULT WEEK_OF_YEAR_POLICY WEEK_START
             """.strip().split("\\s+"));
 
-    /** {@inheritDoc} The documented ones: the stranger's own setting of each it has shows the account knows it. */
-    @Override
-    Map<String, String> settings(Project p) {
-        Map<String, String> all = new java.util.LinkedHashMap<>();
-        DOCUMENTED.forEach(name -> all.put(name, ""));
-        return all;
+    /** Every setting Snowflake documents is one that {@link #strangers} has another way, so that a statement which goes alone is
+     *  seen to answer the same under it, or one that changes no answer. */
+    @org.junit.jupiter.api.Test
+    void everySettingAStatementThatGoesAloneCanMeetIsAccountedFor() {
+        List<String> said = new java.util.ArrayList<>(strangers(UTC).keySet());
+        CHANGE_NO_ANSWER.values().forEach(said::addAll);
+        assertEquals(DOCUMENTED.stream().sorted().toList(), said.stream().sorted().toList());
     }
 
-    @Override
-    Map<String, List<String>> changeNoAnswer() {
-        return Map.of(
+    /** The settings that change no answer of a statement lite writes: each list of names under why. */
+    private static final Map<String, List<String>> CHANGE_NO_ANSWER = Map.of(
                 "what a client's driver does with rows, bound values and files, how many rows it is sent, and how its"
                         + " session is kept", List.of(
                         "CLIENT_ENABLE_LOG_INFO_STATEMENT_PARAMETERS", "CLIENT_MEMORY_LIMIT",
@@ -456,7 +555,6 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
                 "a view's text names the schema of all it reads", List.of("SEARCH_PATH"),
                 "the account a shared view is read from, which a text lite writes does not ask", List.of(
                         "SIMULATED_DATA_SHARING_CONSUMER"));
-    }
 
     @Override
     String called(String name, String... arguments) {

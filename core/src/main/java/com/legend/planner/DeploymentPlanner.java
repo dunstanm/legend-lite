@@ -925,6 +925,11 @@ public final class DeploymentPlanner {
             if (!paired(c.get(), "live target")) {
                 return null;
             }
+            if (live.format() != null) {
+                problems.add(where + "'s live target " + live.connection() + " says as " + live.format().word() + ": a live"
+                        + " target keeps what is asked now in tables of its own, and a history target alone keeps them so");
+                return null;
+            }
             Target target = targetOf(c.get());
             if (target == null) {
                 problems.add(where + "'s live target " + live.connection() + " is a " + c.get().databaseType()
@@ -964,12 +969,65 @@ public final class DeploymentPlanner {
                         + " keeps no history yet");
                 return null;
             }
+            if (history.format() != null && !keepsSo(history, target + " says as " + history.format().word(),
+                    c.get().databaseType())) {
+                return null;
+            }
             if (inMemory(ConnectionPlans.of(c.get()).specification(), c.get().databaseType())) {
                 problems.add(where + "'s " + target + " is a database in the memory of the program that opens it, gone"
                         + " when it ends: name the file it is kept in (path: '...')");
                 return null;
             }
             return d.live() != null || queried("history target") ? c.get() : null;
+        }
+
+        /** Whether lite keeps the tables of {@code history}, a {@code type} database, in the format and the catalog it says:
+         *  Snowflake in its own, DuckDB in one that takes several tables in one commit, as a load of it changes its
+         *  tables, its record and its lock together. Where it does not, a problem named. */
+        private boolean keepsSo(Protocol.PDeploymentTarget history, String says, ConnectionDefinition.DatabaseType type) {
+            com.legend.sql.dialect.SqlDialect dialect = com.legend.database.Databases.dialect(type);
+            Protocol.PTableCatalog in = history.catalog();
+            String its = where + "'s " + says + (in == null ? "" : "(catalog=" + in.connection() + ")") + ", and is a " + type
+                    + " connection";
+            if (in == null) {
+                if (dialect.icebergLanding() != null) {
+                    return true;
+                }
+                problems.add(its + (dialect.landingInACatalog() != null ? ", whose Iceberg tables are in a catalog it names (as"
+                        + " Iceberg(catalog=a::Lake, namespace='desk'))" : "") + ": with no catalog named, "
+                        + "lite keeps Iceberg tables on Snowflake alone so far");
+                return false;
+            }
+            if (dialect.landingInACatalog() == null) {
+                problems.add(its + ": " + (dialect.icebergLanding() != null ? "it keeps Iceberg tables in its own catalog (as"
+                        + " Iceberg, with no catalog named)" : "lite keeps no tables of it in a catalog"));
+                return false;
+            }
+            String named = where + "'s catalog " + in.connection();
+            Optional<ConnectionDefinition> c = ctx.findConnection(in.connection());
+            if (c.isEmpty()) {
+                problems.add(named + " is no connection the model declares");
+                return false;
+            }
+            if (!paired(c.get(), "catalog")) {
+                return false;
+            }
+            if (!(c.get().specification() instanceof com.legend.model.ConnectionSpecification.Iceberg lake)) {
+                problems.add(named + " is a " + c.get().databaseType() + " connection"
+                        + (com.legend.database.Databases.answersQueries(c.get().databaseType())
+                                && com.legend.database.Databases.dialect(c.get().databaseType()).icebergLanding() != null
+                        ? ": its catalog takes one table in a commit from a program outside it, and a load lands all of its"
+                                + " tables in one, so " + type + " loads nothing there (it loads its own: history: "
+                                + in.connection() + " as Iceberg)"
+                        : ", and no catalog of tables (type: Iceberg)"));
+                return false;
+            }
+            String wrong = ConnectionPlans.noCatalog(lake, c.get().authentication(), in.namespace());
+            if (wrong != null) {
+                problems.add(named + " " + wrong);
+                return false;
+            }
+            return true;
         }
 
         /** Whether {@code on} is a database in the memory of the program that opens it: one that names no file, or a
@@ -995,6 +1053,7 @@ public final class DeploymentPlanner {
                 }
             }
             Map<String, String> tables = new LinkedHashMap<>();
+            com.legend.sql.dialect.BatchLanding on = HistoryPlanner.landing(ctx, history);
             for (Deployed deployed : ingests) {
                 IngestDefinition ingest = deployed.ingest();
                 try {
@@ -1010,12 +1069,12 @@ public final class DeploymentPlanner {
                         continue;
                     }
                     String of = ingest.qualifiedName() + "." + dataset.name();
-                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, type)
-                            : HistoryPlanner.unkept(ingest, dataset, type);
+                    String unkept = view ? HistoryPlanner.unkeptView(ingest, dataset, on, type)
+                            : HistoryPlanner.unkept(ingest, dataset, on, type);
                     if (unkept != null) {
                         problems.add(where + (view ? "'s materialized view " : "'s dataset ") + of + " " + unkept);
                     }
-                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, connection), of);
+                    String other = tables.putIfAbsent(HistoryPlanner.tableOf(ingest, dataset, on, connection), of);
                     if (other != null) {
                         problems.add(where + " keeps the datasets " + other + " and " + of + " in one table: put one in a"
                                 + " dataset group of its own (datasetGroup=...)");

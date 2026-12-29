@@ -13,7 +13,7 @@ import java.util.stream.Collectors;
 import java.util.stream.IntStream;
 
 /** DuckDB's {@link BatchLanding}: it reads the file itself. */
-final class DuckDbBatchLanding extends LandingInSteps {
+class DuckDbBatchLanding extends LandingInSteps {
 
     DuckDbBatchLanding(DuckDb dialect) {
         super(dialect);
@@ -22,8 +22,24 @@ final class DuckDbBatchLanding extends LandingInSteps {
     /** {@inheritDoc} None: a transaction that changes what another has changed is refused, and another program that
      *  has the file open refuses the whole session. */
     @Override
-    public List<String> locks(String ingest, List<SqlDdl.CreateTable> tables) {
+    public List<String> locks(String ingest) {
         return List.of();
+    }
+
+    @Override
+    public List<String> locksADeploy() {
+        return List.of();
+    }
+
+    @Override
+    String isThere(SqlDdl.CreateTable table) {
+        return isListed("current_database()", table.schema() == null ? "current_schema()" : literal(table.schema()), table);
+    }
+
+    /** Whether {@code database} has a table of {@code table}'s name in {@code schema}, each of those two written as SQL. */
+    final String isListed(String database, String schema, SqlDdl.CreateTable table) {
+        return "EXISTS (SELECT 1 FROM duckdb_tables() WHERE database_name = " + database + " AND lower(schema_name) = lower("
+                + schema + ") AND lower(table_name) = lower(" + literal(table.table()) + "))";
     }
 
     /** {@inheritDoc} It would read the whole index of a table into memory to add a row, and write every new row's key into
@@ -36,8 +52,13 @@ final class DuckDbBatchLanding extends LandingInSteps {
     /** {@inheritDoc} The key is written as a check of its columns, which no row is looked up for and the catalog lists: a
      *  table keeps one where it keeps versions, by the batch each came in, so a check that names it is the key's. */
     @Override
-    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
-        return List.of(withoutAnIndex(table), withoutAnIndex(made));
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable model, @Nullable OpenRows open) {
+        return List.of(withoutAnIndex(table), modelled(model));
+    }
+
+    @Override
+    public String modelled(SqlDdl.CreateTable model) {
+        return withoutAnIndex(model);
     }
 
     private String withoutAnIndex(SqlDdl.CreateTable table) {

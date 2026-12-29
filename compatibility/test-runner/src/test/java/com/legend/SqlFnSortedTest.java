@@ -74,6 +74,10 @@ class SqlFnSortedTest {
             // guard, written by lowering.Scalars -- product code alone writes them: PRODUCT, by the standing rule
             "ACOS_IN_DOMAIN",
             "ADD_INTERVAL", "ADD_INTERVAL_TEMPORAL", "ALL_DISTINCT", "AND", "ASCII_CODE", "ASIN", "ASIN_IN_DOMAIN",
+            // ASKED_BEFORE (2026-12-28, Iceberg tables with DuckDB, docs/designs/2026-12-27-iceberg-tables.md, point 5): the
+            // last batch asked ahead of a question, written by planner.HistoryPlanner -- product code alone writes it:
+            // PRODUCT, by the user's standing rule of 2026-11-23 (dated here and reported)
+            "ASKED_BEFORE",
             "ATAN", "ATAN2", "BINARY_COLLATE", "BIT_AND", "BIT_NOT", "BIT_OR", "BIT_SHIFT_LEFT", "BIT_SHIFT_RIGHT",
             "BIT_XOR", "BOOL_TO_TEXT",
             // CAST_INT, CAST_FLOAT (2026-11-26, the edition program's step 5): the database's own cast of a text, written
@@ -250,6 +254,10 @@ class SqlFnSortedTest {
             // deleted; a list prints Pure's [a, b] in every edition, written by the core's TaggedLists.print and
             // Scalars.bracketed, and the product's writers keep theirs)
             Map.entry("CONCAT", Set.of(
+                    // 2026-12-27 (docs/designs/2026-12-23-access-points-as-views.md, amended that day): it names the functions a
+                    // Snowflake statement may hold and go without its session's settings (a reader, never a writer of one); the list
+                    // stood in AnsiSqlRenderer, a renderer, which this does not read
+                    "com.legend.sql.dialect.SnowflakeLoneStatements",
                     // 2026-12-25, the same page's step 4: an ingest's barrier -- what a refresh waits for, one text a batch, joined by the database
                     "com.legend.planner.IngestBarrier",
                     "com.legend.lowering.PureTexts",   // 2026-12-03, L4 (census C08): legend-pure's texts as the core's functions, moved from the edge's EdgePureOnlyTexts as they stood
@@ -302,6 +310,8 @@ class SqlFnSortedTest {
             // IS_NULL: + lowering.AsWritten (2026-11-28, step 6B's slice 7, as EQUAL above): a door's equality against
             // the written [] is the other side's absence, a line that stood in the shared equality rule
             Map.entry("IS_NULL", Set.of(
+                    // 2026-12-27, as CONCAT above: a reader, never a writer of one
+                    "com.legend.sql.dialect.SnowflakeLoneStatements",
                     // 2026-12-26 (docs/designs/2026-12-26-bitemporal-milestoning.md, step 2): a day of a file that no kept
                     // period holds, a join's missing side
                     "com.legend.planner.Timeline",
@@ -362,6 +372,8 @@ class SqlFnSortedTest {
             // okay": the test-data generator's timestamp to the second, written by legend-engine's and legend-pure's
             // code, a fact of its edition -- the edge's EnginePlans wrote it until then)
             Map.entry("STRFTIME", Set.of(
+                    // 2026-12-27, as CONCAT above: a reader, never a writer of one
+                    "com.legend.sql.dialect.SnowflakeLoneStatements",
                     "com.legend.lowering.DateCtorRule", "com.legend.lowering.DateShifts", "com.legend.lowering.Fold",
                     "com.legend.lowering.LiteralSpelling", "com.legend.lowering.Scalars",
                     "com.legend.sql.dialect.DateTimeCanonText", "com.legend.sql.dialect.DateTimeText",

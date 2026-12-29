@@ -175,6 +175,7 @@ class CheckCommandTest {
      *  right, none and a code of 0. */
     @Test
     void aCheckCountsWhatBreaksEachValidationAndPrintsTheRowsAskedFor() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         load("1,10,RATES\n2,-5,FX\n3,7,\n4,0,RATES\n6,,FX\n");
         List<String> rule = args("--rule", "desk::TradeRules", "--deployment", "desk::OnFile");
         String counts = COUNTS + "quantityIsPositive,3\r\neveryTradeHasADesk,1\r\n";
@@ -204,6 +205,7 @@ class CheckCommandTest {
      *  a dataset as it was against a data product's access point. */
     @Test
     void aComparisonPrintsWhatEachSideHolds() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         load("1,10,RATES\n2,-5,FX\n3,7,\n");
         List<String> rule = args("--rule", "desk::SinceTheFirst", "--deployment", "desk::OnFile");
         assertEquals(new Answer(CheckCommand.CLEAN, COUNTS + "SinceTheFirst,0\r\n", ""), check(rule));
@@ -224,6 +226,7 @@ class CheckCommandTest {
      *  class is mapped over the dataset, so the deployment is where it says it runs. */
     @Test
     void aRuleOnAClassPrintsTheObjectsThatBreakIt() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         load("1,10,RATES\n2,-5,\n3,7,\n6,,FX\n");
         List<String> rule = args("--rule", "desk::TradeObjects");
         List<String> rows = new ArrayList<>(rule);

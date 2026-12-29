@@ -110,7 +110,10 @@ WHOLE_LANE_WAITS = {"deephaven": ("product",)}
 WHOLE_LANE_PARTS = {
     "deephaven": {
         "deephaven_desk": ("//datacube:deephaven_desk_test",),
-        "deephaven_grids": ("//datacube:deephaven_board_test", "//datacube:deephaven_cube_test"),
+        # and the browser's own test, whose gestures have budgets too: run beside the lane's others it read up to 253 ms
+        # against 150, and 281 against 250
+        "deephaven_grids": ("//datacube:deephaven_board_test", "//datacube:deephaven_cube_test",
+                            "//datacube:deephaven_test"),
     },
     "warehouse": {"warehouse_datacube": ("//datacube:",)},
 }

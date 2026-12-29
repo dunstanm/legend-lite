@@ -9,6 +9,7 @@ import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
@@ -47,8 +48,12 @@ public abstract class DeployedViews {
         }
     }
 
-    /** An access point that is not deployed here, and why in a word or two. */
-    public record Unmade(String path, String why) {
+    /** What is not deployed here, and why in a word or two: an access point, by its {@code path}, or what no access point is,
+     *  by its {@code name}. */
+    public record Unmade(@Nullable String path, @Nullable String name, String why) {
+        public String kind() {
+            return "left out: " + why;
+        }
     }
 
     /** How the comment of what lite deployed for the access point {@code path} ends. */
@@ -61,20 +66,38 @@ public abstract class DeployedViews {
         return description == null || description.strip().isEmpty() ? mark(path) : description.strip() + " " + mark(path);
     }
 
-    /** The forms a view's and a function's text may hold here ({@link KeptForms}). */
-    public final KeptForms mayHold() {
-        return dialect.keptForms();
-    }
-
     /** Whether {@code body}, a view's or a function's, asks who reads it. */
     public final boolean asksItsReader(SqlQuery body) {
-        return KeptForms.of(body).asksItsReader(dialect.keptForms());
+        return AnsiSqlRenderer.asksItsReader(body);
     }
 
     /** The statements that raise where the database would tell a view no user: each of {@code asking} asks who reads
      *  it, and would then answer nobody's rows. Their schemas are there by then. None where a view is always told one. */
     public List<RenderedStatement> readerTold(List<Made> asking) {
         return List.of();
+    }
+
+    /** Whether a view and a function read what is behind them with the rights of whoever made them, so that a reader
+     *  needs a right on the one alone. */
+    public abstract boolean ownersRights();
+
+    /** Codes the database refuses a statement with, each a SQLSTATE or a number of its own, and what they say of a view or a
+     *  function that the statement reads. */
+    public record Refusal(RaiseKind kind, List<String> codes) {
+        public Refusal {
+            codes = List.copyOf(codes);
+        }
+    }
+
+    /** How a statement that reads {@code read} is refused where that is not there, and where its reader may not read it. */
+    abstract List<Refusal> refusals(SqlSource.Deployed read);
+
+    /** {@code read}'s access point, and in brackets what whoever gives rights on it calls it: its name as the database's
+     *  catalog holds it, a function's with its parameters' types. */
+    final String said(SqlSource.Deployed read) {
+        String types = read.arguments().stream().map(a -> dialect.argumentType(a.type())).collect(Collectors.joining(", "));
+        return read.accessPoint() + " (" + held(read.schema()) + "." + held(read.name())
+                + (read.arguments().isEmpty() ? "" : "(" + types + ")") + ")";
     }
 
     /** {@code name}, a bare one, as the database's catalog holds it. */
@@ -98,9 +121,11 @@ public abstract class DeployedViews {
 
     /** The statement that answers {@link #ANSWER}: a row for each of {@code made} and of {@code unmade}, in their
      *  order, then one for each view and function {@code schemas} hold whose comment ends in the mark of an access
-     *  point that is none of {@code made}'s, which no deploy makes any more. {@code schemas}: every deployed product's,
-     *  one that holds nothing made here too, which the database may not have. */
-    public abstract String answer(List<Made> made, List<Unmade> unmade, List<String> schemas);
+     *  point that is none of {@code made}'s, which no deploy makes any more, and one for each table there, or in a schema
+     *  that one of {@code tables} is in, that none of those is. {@code schemas}: every deployed product's, one that holds
+     *  nothing made here too, which the database may not have. {@code tables}: every one a load or a refresh lands in, its
+     *  schema said. */
+    public abstract String answer(List<Made> made, List<Unmade> unmade, List<String> schemas, List<SqlDdl.CreateTable> tables);
 
     // ---- what the three share
 
@@ -119,6 +144,22 @@ public abstract class DeployedViews {
 
     final String heldName(Made m) {
         return held(m.schema()) + "." + held(m.name());
+    }
+
+    /** The schema {@code table} is in, as the database's catalog holds it. */
+    final String heldSchema(SqlDdl.CreateTable table) {
+        String schema = java.util.Objects.requireNonNull(table.schema());
+        return table.quoting().schema() ? schema : held(schema);
+    }
+
+    final String heldName(SqlDdl.CreateTable table) {
+        return heldSchema(table) + "." + (table.quoting().table() ? table.table() : held(table.table()));
+    }
+
+    /** {@code names} as a list of literals, for an {@code IN}: of one that nothing is named, where there are none. */
+    final String listed(java.util.stream.Stream<String> names) {
+        String all = names.distinct().map(this::literal).collect(Collectors.joining(", "));
+        return all.isEmpty() ? literal("") : all;
     }
 
     final String literal(String text) {
@@ -142,12 +183,20 @@ public abstract class DeployedViews {
             rows.add(row(rows.size(), literal(m.path()), literal(heldName(m)), literal(m.kind()), column));
         }
         for (Unmade u : unmade) {
-            rows.add(row(rows.size(), literal(u.path()), "NULL", literal("left out: " + u.why()), column));
+            rows.add(row(rows.size(), orNull(u.path()), orNull(u.name()), literal(u.kind()), column));
         }
         return rows;
     }
 
-    private static String row(int order, String path, String name, String kind,
+    private String orNull(@Nullable String text) {
+        return text == null ? "NULL" : literal(text);
+    }
+
+    /** What the answer calls a table that none of the deployment's ingests has. */
+    static final String STRAY = "table of no ingest it deploys";
+
+    /** What a row of the answer selects; {@code column}: how its columns are named. */
+    static String row(int order, String path, String name, String kind,
             java.util.function.UnaryOperator<String> column) {
         return "SELECT " + order + " AS " + column.apply("ord") + ", " + path + " AS " + column.apply(ANSWER.get(0)) + ", "
                 + name + " AS " + column.apply(ANSWER.get(1)) + ", " + kind + " AS " + column.apply(ANSWER.get(2));
@@ -155,6 +204,6 @@ public abstract class DeployedViews {
 
     /** {@code made}'s paths, as a list of literals. */
     final String paths(List<Made> made) {
-        return made.stream().map(m -> literal(m.path())).collect(Collectors.joining(", "));
+        return listed(made.stream().map(Made::path));
     }
 }

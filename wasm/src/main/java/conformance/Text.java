@@ -179,6 +179,63 @@ final class Text {
         return out.toString();
     }
 
+    /** A builder's whole numbers, its searches and two strings joined: a number of every count of digits and both
+     *  signs appended after text; a string of one character looked for from every start, before the first character
+     *  and past the last, and one of none or several from every start within the text; two strings of the corpus
+     *  joined, the empty one among them. */
+    static String builder() {
+        Out out = new Out();
+        Rng r = new Rng(37);
+        int[] edges = {0, 1, 9, 10, 11, 99, 100, 999, 1000, 9999, 10000, 99999, 100000, 999999, 1000000, 9999999,
+            10000000, 99999999, 100000000, 999999999, 1000000000, 1000000001, Integer.MAX_VALUE - 1,
+            Integer.MAX_VALUE, -1, -9, -10, -99, -100, -999999999, -1000000000, Integer.MIN_VALUE + 1,
+            Integer.MIN_VALUE};
+        for (int i = 0; i < edges.length; i++) {
+            out.add("append edge " + i, new StringBuilder(r.below(4)).append('[').append(edges[i]).append(']')
+                    .toString());
+        }
+        for (int round = 0; round < 400; round++) {
+            StringBuilder b = new StringBuilder(r.below(4));
+            for (int step = 0; step < 12; step++) {
+                int k = r.below(4);
+                b.append(k == 0 ? edges[r.below(edges.length)] : k == 1 ? (int) (r.next() >> r.below(64))
+                        : k == 2 ? r.below(1000) : (int) r.next());
+                if (r.below(3) == 0) {
+                    b.append(CORPUS[r.below(CORPUS.length)]);
+                }
+            }
+            out.add("append " + round, b.length() + " " + b);
+        }
+        for (int round = 0; round < 400; round++) {
+            String s = CORPUS[r.below(CORPUS.length)] + CORPUS[r.below(CORPUS.length)] + "a::b";
+            StringBuilder b = new StringBuilder(s);
+            int at = r.below(s.length());
+            StringBuilder answers = new StringBuilder();
+            for (String one : new String[] {s.substring(at, at + 1), "a", ":", "\u0000", "\ud83d", "~"}) {
+                answers.append(b.indexOf(one)).append(';');
+                for (int from = -2; from <= s.length() + 2; from++) {
+                    answers.append(b.indexOf(one, from)).append(',');
+                }
+                answers.append(' ');
+            }
+            for (String several : new String[] {"", s.substring(at, Math.min(at + 2, s.length())), "::", "a::b", s}) {
+                for (int from = 0; from <= s.length(); from++) {
+                    answers.append(b.indexOf(several, from)).append(',');
+                }
+                answers.append(' ');
+            }
+            out.add("indexOf " + round, answers.toString());
+        }
+        for (int round = 0; round < 400; round++) {
+            String a = r.below(8) == 0 ? "" : CORPUS[r.below(CORPUS.length)];
+            String b = r.below(8) == 0 ? "" : CORPUS[r.below(CORPUS.length)];
+            String joined = a.concat(b);
+            out.add("concat " + round, joined.length() + " " + joined.hashCode() + " " + joined.equals(a + b) + " "
+                    + joined);
+        }
+        return out.toString();
+    }
+
     /** A character sequence that is neither a string nor a builder. */
     private record Chars(String text) implements CharSequence {
         @Override

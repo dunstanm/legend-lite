@@ -19,14 +19,14 @@ import java.util.Map;
  * @param several the properties navigated through routes, each route into the function of the set it goes to
  * @param dropped the properties the set's function leaves out, each with why: a line names a set lite cannot tell.
  *                A query that reads one is refused
- * @param gap     a gap of lite's that ends the routes: a property routed under two classes, or one whose class is
+ * @param gaps    the properties lite cannot route, each with why: one routed under two classes, or one whose class is
  *                mapped by an inheritance set some member of which lite cannot stack
  * @param refusal an Inline splice that returns to itself
  */
-record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullable String gap,
+record Routes(Map<String, Several> several, Map<String, String> dropped, Map<String, String> gaps,
         @Nullable String refusal) {
 
-    static final Routes NONE = new Routes(Map.of(), Map.of(), null, null);
+    static final Routes NONE = new Routes(Map.of(), Map.of(), Map.of(), null);
 
     /** The {@link Route#member} of a route to the root or only set of its property's class. */
     private static final int ROOT = -1;
@@ -50,14 +50,19 @@ record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullab
 
     /**
      * The routes of the lines {@code named}, by property. {@code unnamed}: the lines of the same properties that
-     * name no set. {@code targets}: the class each property holds, where the model has it.
+     * name no set. {@code targets}: the class each property holds, where the model has it. {@code twoClasses}: the
+     * properties routed under two classes, each with why it is not routed.
      */
     static Routes of(Map<String, List<Way>> named, Map<String, List<ResolvedSet.Chain>> unnamed,
-            Map<String, String> targets, ResolvedMapping md, ModelBuilder model) {
+            Map<String, String> targets, Map<String, String> twoClasses, ResolvedMapping md, ModelBuilder model) {
         Map<String, Several> several = new LinkedHashMap<>();
         Map<String, String> dropped = new LinkedHashMap<>();
+        Map<String, String> gaps = new LinkedHashMap<>(twoClasses);
         for (Map.Entry<String, List<Way>> routed : named.entrySet()) {
             String property = routed.getKey();
+            if (twoClasses.containsKey(property)) {
+                continue;
+            }
             String target = targets.get(property);
             ClassMapping.Union union = md.unionOf(target);
             ClassMapping.Inheritance hierarchy = target == null || union != null ? null : md.inheritanceOf(target);
@@ -65,7 +70,8 @@ record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullab
             if (hierarchy != null) {
                 UnionSynthesis.Members found = md.members(hierarchy, model);
                 if (found.gap() != null) {
-                    return new Routes(several, dropped, found.gap(), null);
+                    gaps.put(property, found.gap());
+                    continue;
                 }
                 members = found.ids();
             }
@@ -83,7 +89,8 @@ record Routes(Map<String, Several> several, Map<String, String> dropped, @Nullab
                 several.put(property, new Several(routes, parted(routes)));
             }
         }
-        return several.isEmpty() && dropped.isEmpty() ? NONE : new Routes(several, dropped, null, null);
+        return several.isEmpty() && dropped.isEmpty() && gaps.isEmpty() ? NONE
+                : new Routes(several, dropped, gaps, null);
     }
 
     /** {@code named} and, each with the set it goes to, the property's lines that name none: the one of its class's

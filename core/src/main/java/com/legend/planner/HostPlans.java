@@ -35,7 +35,7 @@ public final class HostPlans {
             case ExecutionPlan.TdsResult r -> new ExecutionPlan.TdsResult(r.shape(), r.columns(), handed(r.sql()));
             case ExecutionPlan.Keyed k -> new ExecutionPlan.Keyed(handed(k.keys()), k.keysOf(), k.admitted(), k.keyFields(),
                     k.outputs(), k.perKeyAt(), handed(k.body()), k.snapshot(), k.maxColumns(), k.shape());
-            case ExecutionPlan.Sequence s -> new ExecutionPlan.Sequence(steps(s.steps(), query, runtime));
+            case ExecutionPlan.Sequence s -> new ExecutionPlan.Sequence(s.first(), steps(s.steps(), query, runtime), s.after());
             case ExecutionPlan.Update u -> u;
             case ExecutionPlan.Check c -> c;
             case ExecutionPlan.Effect e -> e;

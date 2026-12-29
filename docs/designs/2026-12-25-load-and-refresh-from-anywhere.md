@@ -221,8 +221,9 @@ grid page until a page's runner uses it, and that pull request measures it first
 ## What a person is granted
 
 The user, 2026-12-25: "Obviously some lakehouse service identity is going to create the views, users are not going to be
-able to create stuff". So whoever runs the lakehouse makes each table: they load each ingest once, refresh each ingest's
-views once, and deploy. From then on a person who loads or refreshes makes nothing. On Postgres and on Snowflake they need:
+able to create stuff". So whoever runs the lakehouse deploys, which makes each table (amended 2026-12-28,
+docs/designs/2026-12-28-who-makes-and-who-loads.md: until then the first load of each ingest did). A person who loads or
+refreshes makes nothing. On Postgres and on Snowflake they need:
 
 | | On its schema | On its tables |
 |---|---|---|
@@ -233,13 +234,12 @@ views once, and deploy. From then on a person who loads or refreshes makes nothi
 On Snowflake also `USAGE` on the database, on the warehouse and on the stage a file is read from (`READ` on a stage of
 Snowflake's own, and `WRITE` for the load to take away a file it was sent). On Postgres also `CONNECT` and `TEMPORARY` on the
 database, which everybody has there unless it was taken away: a file's rows wait in a temporary table. What else a load makes is
-its session's own too, and needs no more. A table that nobody has made yet is asked for, and refused in the database's own
-words, and nothing of that load stays.
+its session's own too, and needs no more. A table that nobody has made yet is named, with the deployment
+to deploy, and nothing of that load stays.
 
-So a load asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`). It asked for
-each with `IF NOT EXISTS` before, which both databases refuse to whoever may make none, though it is there. Measured on the
-Snowflake account, the middle of 12: a load takes 6.9 s and took 7.1 s, a refresh 5.9 s and 6.1 s. It asks with
-`IF NOT EXISTS` still for a schema on BigQuery, and for both on Databricks: whether they refuse that too is not tried.
+A deploy asks the database to make a table or a schema only where it is missing (`BatchLanding.whereMissing`), since
+Postgres and Snowflake refuse `IF NOT EXISTS` to whoever may make none, though it is there. On BigQuery it asks with
+`IF NOT EXISTS` for a schema, and on Databricks for both: whether they refuse that too is not tried.
 
 ## What it will not do
 

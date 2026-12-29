@@ -832,6 +832,24 @@ class MappingCheckedAsPureTest {
                     false, null,
                     "    ~mainTable [w::DB] PERSON\n",
                     "    ~groupBy([w::DB] @PersonFirm | FIRM.LEGAL)\n"
+                        + "    ~mainTable [w::DB] PERSON\n",
+                    "    name: [w::DB] PERSON.NAME,\n"
+                        + "    age: [w::DB] PERSON.AGE,\n"
+                        + "    born: [w::DB] PERSON.BORN,\n"
+                        + "    kind: EnumerationMapping KM: [w::DB] PERSON.K,\n",
+                    "    name: max([w::DB] PERSON.NAME),\n"),
+            new Probe("u0_unsupported", "a line lite does not write yet (a control)",
+                    false, null,
+                    "    age: [w::DB] PERSON.AGE,\n",
+                    "    age: length(chr([w::DB] PERSON.AGE)),\n"),
+            new Probe("u1_beside_unsupported", "a line of another type than its property, beside one lite does not write yet",
+                    false, null,
+                    "    age: [w::DB] PERSON.AGE,\n    born: [w::DB] PERSON.BORN,\n",
+                    "    age: length(chr([w::DB] PERSON.AGE)),\n    born: [w::DB] PERSON.NAME,\n"),
+            new Probe("g3_groupby_line_not_grouped", "a line of a ~groupBy set that is neither a key nor an aggregate",
+                    false, null,
+                    "    ~mainTable [w::DB] PERSON\n",
+                    "    ~groupBy([w::DB] @PersonFirm | FIRM.LEGAL)\n"
                         + "    ~mainTable [w::DB] PERSON\n"),
             // a bare Boolean column is no condition either: legend-pure's grammar and legend-engine's compiler both
             // refuse it (until 2026-12-18 lite typed the filter and compiled this one, the column being a Boolean)
@@ -875,7 +893,9 @@ class MappingCheckedAsPureTest {
             "t9_join_unknown_fn", "unknown function 'noSuchFn'",
             "t10b_filter_unknown_fn", "unknown function 'noSuchFn'",
             "r4_enum_mapping_other_enumeration", "property 'kind' of 'w::Person': expected w::Kind, got w::Other",
-            "r10_column_of_other_table", "relation has no column 'LEGAL'");
+            "r10_column_of_other_table", "relation has no column 'LEGAL'",
+            "g3_groupby_line_not_grouped", "relation has no column 'name'",
+            "u1_beside_unsupported", "property 'born' of 'w::Person': expected StrictDate, got String");
 
     /** Lite's own compile check: its edition's. */
     private static List<String> compileRoute(String model) {
@@ -1210,5 +1230,15 @@ class MappingCheckedAsPureTest {
         List<String> column = compileRoute(RELATION_BINDING_MODEL.replace(": PROFILE_JSON", ": NO_SUCH_JSON"));
         assertEquals(1, column.size(), column.toString());
         assertTrue(column.get(0).contains("NO_SUCH_JSON"), column.get(0));
+    }
+
+    /** A line that a set has for itself alone names a column of its function's as any other does, read or not. */
+    @Test
+    void aRelationFunctionsLineOfItsOwnNamesAColumnOfIt() {
+        String own = RELATION_BINDING_MODEL.replace("name: NAME,", "name: NAME, +key: String[1]: NAME,");
+        assertEquals(List.of(), compileRoute(own));
+        List<String> missing = compileRoute(own.replace("[1]: NAME", "[1]: NOPE"));
+        assertEquals(1, missing.size(), missing.toString());
+        assertTrue(missing.get(0).contains("relation has no column 'NOPE'"), missing.get(0));
     }
 }

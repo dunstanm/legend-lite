@@ -117,6 +117,7 @@ public abstract class SqlRewriter {
             case SqlSource.Table t -> t;
             case SqlSource.Cte c -> c;
             case SqlSource.Held h -> h;   // a table the session holds: a leaf
+            case SqlSource.Deployed d -> d.with(this::rewriteExpr);
             case SqlSource.SourceUrl u -> u;
             case SqlSource.RawSql r -> r;   // carried text: a leaf
             // a raw grid's report: its grid is a lowered query, rewritten as any subselect is (the seam program's

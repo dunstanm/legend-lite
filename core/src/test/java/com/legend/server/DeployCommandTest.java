@@ -46,6 +46,13 @@ class DeployCommandTest {
         return new Answer(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
     }
 
+    /** {@code deployment} of {@code model} deployed, for a test of another command: a load and a refresh land in the tables a
+     *  deploy made. */
+    static void deployed(Path model, String deployment) {
+        Answer answer = deploy(Map.of(), List.of("--model", model.toString(), "--deployment", deployment));
+        assertEquals(DeployCommand.DEPLOYED, answer.code(), answer.err());
+    }
+
     private Path file(String name, String text) throws IOException {
         Path file = dir.resolve(name);
         Files.createDirectories(file.getParent());
@@ -106,20 +113,20 @@ class DeployCommandTest {
         assertTrue(answer.err().startsWith("ERROR: ") && answer.err().contains(words), words + " in: " + answer.err());
     }
 
-    /** Before any load the database's own refusal names the table that is missing; after one, each access point is
-     *  deployed and said, again and again. */
+    /** Each access point is deployed and said: before any load, which lands in the tables the first of them made, and again
+     *  and again after one. */
     @Test
     void aDeploySaysWhatItMade() throws Exception {
-        refused(DeployCommand.REFUSED, "TRADES", Map.of(), args("desk::OnFile"));
+        String said = "access_point,name,kind\r\ndesk::Desk.trades,desk__Desk.trades,view\r\n"
+                + "desk::Desk.trades_at,desk__Desk.trades_at,function\r\n"
+                + "desk::Desk.ticking,,left out: its target is Deephaven\r\n";
+        assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
         Path trades = file("trades.csv", "ID,VENUE,QTY\na,XLON,1\nb,XNYS,2\n");
         ByteArrayOutputStream nowhere = new ByteArrayOutputStream();
         assertEquals(LoadCommand.LANDED, LoadCommand.run(new String[] {"load", "--model", model.toString(), "--deployment",
             "desk::OnFile", "--ingest", "desk::Trades", "--file", "TRADES=" + trades}, Map.of(), new PrintStream(nowhere, true,
                     StandardCharsets.UTF_8), new PrintStream(nowhere, true, StandardCharsets.UTF_8)), nowhere.toString(
                             StandardCharsets.UTF_8));
-        String said = "access_point,name,kind\r\ndesk::Desk.trades,desk__Desk.trades,view\r\n"
-                + "desk::Desk.trades_at,desk__Desk.trades_at,function\r\n"
-                + "desk::Desk.ticking,,left out: its target is Deephaven\r\n";
         assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
         assertEquals(new Answer(DeployCommand.DEPLOYED, said, ""), deploy(Map.of(), args("desk::OnFile")));
     }
@@ -134,7 +141,7 @@ class DeployCommandTest {
         // the user and the password are the values of the variables the model names
         refused(DeployCommand.REFUSED, "connection 'desk::Server' signs in with the environment variable LAKE_USER, which is"
                 + " not set", Map.of(), args("desk::OnServer"));
-        // what a view's text cannot say whoever reads it, in words that name the access point
+        // what the database does not hold, in words that name the access point
         file("model/desk/own.pure", """
                 ###Lakehouse
                 Deployment desk::OwnOnFile { deploys: [ desk::Own ]; history: desk::File; }
@@ -144,13 +151,12 @@ class DeployCommandTest {
                 {
                   title: 'Own'
                   accessPoints: [
-                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~X: t|parseDate('2026-12-26'))) ]
+                    tables ('Its tables') [ mine: LH(|#I{desk::Trades.TRADES}#->extend(~X: t|%2026-12-01T10:00:00.1234567->adjust(1, DurationUnit.HOURS))) ]
                   ]
                 }
                 """);
-        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: PARSE_DATE in a"
-                + " view's or a function's text: not yet shown to answer the same for a reader of other settings on DuckDB;"
-                + " a query through lite still runs it", Map.of(),
+        refused(DeployCommand.REFUSED, "the access point desk::Own.mine is not deployed on DuckDB: the date-time"
+                + " 2026-12-01T10:00:00.1234567 has a digit past the microsecond", Map.of(),
                 args("desk::OwnOnFile"));
     }
 

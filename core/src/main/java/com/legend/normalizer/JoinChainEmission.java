@@ -2,14 +2,13 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.DynaFn;
-import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.ModelBuilder.IndexedJoin;
 import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.ClassMapping;
 import com.legend.model.DatabaseDefinition;
 import com.legend.model.FilterMapping;
@@ -84,6 +83,7 @@ final class JoinChainEmission {
         String prevAlias = null;
         String prevTable = mainTable;
         boolean held = fromTable != FromTable.NO && mainTable != null;
+        RelationalOperation link = null;
         for (int i = 0; i < hops.size(); i++) {
             if (i == chain.joins().size()) {
                 if (chain.refusal() != null) {
@@ -167,59 +167,58 @@ final class JoinChainEmission {
             if (prevAlias == null) {
                 collectColumnsOf(p.main.table(), joinCond, p.joinKeys);
             }
+            if (p.groupKeys != null && propName != null) {
+                if (!emitNavigate || several != null) {
+                    throw GroupBySynthesis.notOneLink(propName, Objects.requireNonNull(md));
+                }
+                GroupBySynthesis.requireKeys(joinCond, p.main.table(), p.groupKeys, propName,
+                        Objects.requireNonNull(md));
+                link = joinCond;
+                joinCond = GroupBySynthesis.overKeys(joinCond, p.main.table(), p.groupKeys);
+            }
             String targetTable = place.table();
 
-            SetNode.Row s = new SetNode.Row("s");
-            SetNode.Row t = new SetNode.Row("t");
             Joined joined = new Joined(hop.joinName(), joinCond, prevTable, prevAlias, targetTable,
                     RelOpTranslator.PipelineView.outside(md != null, p.names));
-
+            String slot = Objects.requireNonNull(slotAlias, "slotAlias");
+            Routes.Several ways = several;
             if (emitNavigate) {
-                SetNode.Col slot = new SetNode.Col(Objects.requireNonNull(slotAlias, "slotAlias"),
-                        new SetNode.Lambda(List.of(), List.of(SetNodes.platform("getAll", List.of(new SetNode.Element(Objects
-                                        .requireNonNull(targetClassFqn)))))), null);
-                // The condition speaks TABLE-row scope while the slot's
-                // thunk is the CLASS extent — spell the target's table row
-                // into the call so the cond lambda's T types (the same
-                // conform-by-emission cure as legacyAssocPredicate).
-                if (several != null) {
-                    // LEGACY ROUTES AS COMPOSITION: one navigate step carrying
-                    // every route the author wrote — each names the target
-                    // SET'S OWN FUNCTION, its rows (a per-arm chain's mids
-                    // joined inside the route) and its join as written. The
-                    // union publishes nothing; the navigator composed it.
-                    p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            List.of(p.expr, slot, new SetNode.Many(routeList(p, several,
-                                    propName, prevTable, prevAlias, s, t, Objects.requireNonNull(md)))));
-                } else {
-                    SetNode on = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
-                    SetNode rows = rows(p, hopDb, place);
-                    p.expr = SetNodes.exact(Pure.Lite.LEGACY_NAVIGATE,
-                            pin == null || com.legend.model.SetId.isDefault(pin.setId(), targetClassFqn)
-                                    ? List.of(p.expr, slot, rows, on)
-                                    : List.of(p.expr, slot, rows, on, new SetNode.Text(pin.setId())));
-                }
-                p.classSlots.add(slotAlias);
+                String target = Objects.requireNonNull(targetClassFqn);
+                String set = pin == null || com.legend.model.SetId.isDefault(pin.setId(), target) ? null : pin.setId();
+                p.make(new Hop(slot, target, ways != null ? ways : set, joined.on(), joined.fromTable(),
+                        joined.fromAlias(), targetTable, hopDb, place.view()), () -> ways != null
+                        ? p.b.navigate(p.rows(), slot, target, routes(p, ways, propName, joined.fromTable(),
+                                joined.fromAlias(), Objects.requireNonNull(md)))
+                        : p.b.navigate(p.rows(), slot, target, rows(p, hopDb, place),
+                                (row, found) -> joined.on(p.b, row, found), set));
+                p.classSlots.add(slot);
             } else {
-                SetNode on = new SetNode.Lambda(List.of(s, t), List.of(joined.on(s, t)));
-                // a VIEW hop carries the frame identity in the spare
-                // alias channel — the checker lifts it onto the slot
-                SetNode.Col slot = new SetNode.Col(java.util.Objects.requireNonNull(slotAlias, "slotAlias"),
-                        new SetNode.Lambda(List.of(), List.of(rows(p, hopDb, place))),
-                        null, place.view() == null ? null : targetTable);
-                p.expr = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(p.expr, slot, on));
-                p.slotOfStep.put(step, slotAlias);
-                p.joined.put(slotAlias, joined);
+                p.make(new Hop(slot, null, null, joined.on(), joined.fromTable(), joined.fromAlias(), targetTable, hopDb,
+                        place.view()), () -> p.b.join(p.rows(), slot, place.view() == null ? null : targetTable,
+                                rows(p, hopDb, place), (row, found) -> joined.on(p.b, row, found)));
+                p.slotOfStep.put(step, slot);
+                p.joined.put(slot, joined);
             }
-            p.aliasToTargetTable.put(slotAlias, targetTable);
+            p.aliasToTargetTable.put(slot, targetTable);
             prevTable = targetTable;
-            prevAlias = slotAlias;
+            prevAlias = slot;
+        }
+        if (pipeline != null && pipeline.groupKeys != null && propName != null && link == null) {
+            throw GroupBySynthesis.notOneLink(propName, Objects.requireNonNull(md));
         }
     }
 
+    /** All that decides what a hop makes of the rows before it: its slot; the class a link goes to and, where it names
+     *  one, the set or the routes; its condition, the table it leaves and the slot that is in, and where it lands. */
+    private record Hop(String slot, @com.legend.base.Nullable String target, @com.legend.base.Nullable Object to,
+            RelationalOperation on, @com.legend.base.Nullable String fromTable,
+            @com.legend.base.Nullable String fromSlot, String table, @com.legend.base.Nullable String db,
+            DatabaseDefinition.@com.legend.base.Nullable ViewDefinition view) {
+    }
+
     /** The rows a hop of {@code db} lands on. */
-    private static SetNode rows(Pipeline p, String db, Landing.Place place) {
-        return place.view() != null ? p.views.body(place.view()) : SetNodes.tableRead(db, place.table());
+    private static TypedSpec rows(Pipeline p, String db, Landing.Place place) {
+        return place.view() != null ? p.views.rows(p.b, place.view()) : p.b.table(db, place.table());
     }
 
     /** One physical hop's join: from the table it leaves, in the row itself or in the sub-row {@code fromAlias}, to
@@ -228,23 +227,23 @@ final class JoinChainEmission {
             @com.legend.base.Nullable String fromAlias, String toTable, RelOpTranslator.PipelineView view) {
 
         /** The join's own condition, between {@code row} and the {@code target} it looks for. */
-        SetNode on(SetNode.Row row, SetNode.Row target) {
-            return condition(row, target, null);
+        TypedSpec on(BodyBuilder b, TypedSpec row, TypedSpec target) {
+            return condition(b, row, target, null);
         }
 
         /** Whether {@code row} found its {@code target}. */
-        SetNode found(SetNode.Row row, SetNode target) {
-            return condition(row, target, row);
+        TypedSpec found(BodyBuilder b, TypedSpec row, TypedSpec target) {
+            return condition(b, row, target, row);
         }
 
-        private SetNode condition(SetNode.Row row, SetNode target,
-                @com.legend.base.Nullable SetNode.Row rowBind) {
-            Map<String, SetNode> scope = new LinkedHashMap<>();
-            scope.put(fromTable, fromAlias == null ? row : new SetNode.Read(row, fromAlias));
+        private TypedSpec condition(BodyBuilder b, TypedSpec row, TypedSpec target,
+                @com.legend.base.Nullable TypedSpec rowBind) {
+            Map<String, TypedSpec> scope = new LinkedHashMap<>();
+            scope.put(fromTable, fromAlias == null ? row : b.read(row, fromAlias));
             if (!toTable.equals(fromTable)) {
                 scope.put(toTable, target);
             }
-            return RelOpTranslator.translate(on, scope, target, rowBind, view);
+            return new RelOpTranslator(b, scope, target, rowBind, view).translate(on);
         }
 
         boolean readsWhatItLeaves(RelationalOperation op) {
@@ -282,21 +281,17 @@ final class JoinChainEmission {
      *  names is the one the joins end at, where that one has its plain name (as legend-engine reads it: a chain may
      *  come back to the main table, or to a table the main view reads), before any other. {@code through}: the
      *  filter's chain, which {@code p} carries; {@code kept}: the condition read so ({@link ResolvedSet#kept}). */
-    static SetNode filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
-            ResolvedSet.@com.legend.base.Nullable Condition kept, SetNode.Row row) {
+    static TypedSpec filterThroughJoins(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
+            ResolvedSet.@com.legend.base.Nullable Condition kept, TypedSpec row) {
         Objects.requireNonNull(kept, "the condition of a chain that lands").joins().forEach(p::navigates);
         RelationalOperation condition = kept.read().found();
         List<JoinChainElement> joins = filter.joins();
         String terminal = p.slotAfter(through, joins.size());
-        SetNode terminalRow = new SetNode.Read(row, terminal);
-        Map<String, SetNode> scope = new LinkedHashMap<>();
-        scope.put(Objects.requireNonNull(p.aliasToTargetTable.get(terminal)), terminalRow);
-        scope.putIfAbsent(p.main.table(), row);
-        MappingNormalizer.seedAliasScope(scope, p, row, p.main.table());
-        SetNode out = RelOpTranslator.translate(condition, scope, terminalRow, row, p.view());
+        String table = Objects.requireNonNull(p.aliasToTargetTable.get(terminal));
+        TypedSpec out = p.over(row, table, p.b.read(row, terminal)).translate(condition);
         boolean found = needs(condition, op -> op instanceof RelationalOperation.TargetColumnRef
                 || op instanceof RelationalOperation.ColumnRef c
-                        && terminalRow.equals(scope.get(MappingNormalizer.canonicalTable(c.table()))));
+                        && MappingNormalizer.canonicalTable(c.table()).equals(table));
         for (int i = joins.size() - 1; i >= 0; i--) {
             String slot = p.slotAfter(through, i + 1);
             Joined join = Objects.requireNonNull(p.joined.get(slot));
@@ -308,7 +303,7 @@ final class JoinChainEmission {
                 if (!needs(join.on(), join::readsWhatItFinds)) {
                     throw notHeldToItsJoin(filter, join, "whose condition may hold of a row it does not find");
                 }
-                out = SetNodes.platform("and", List.of(out, join.found(row, new SetNode.Read(row, slot))));
+                out = p.b.call("and", out, join.found(p.b, row, p.b.read(row, slot)));
                 found = true;
             }
             found = found && needs(join.on(), join::readsWhatItLeaves);
@@ -321,9 +316,9 @@ final class JoinChainEmission {
                 : filter.joins().get(join).joinType() == com.legend.model.JoinType.INNER;
     }
 
-    private static NotImplementedException notHeldToItsJoin(FilterMapping.JoinMediated filter, Joined join,
+    private static UnsupportedMappingException notHeldToItsJoin(FilterMapping.JoinMediated filter, Joined join,
             String which) {
-        return new NotImplementedException(CatalogFeature.FILTER_VIA_JOIN, "~filter '" + filter.filter().name()
+        return new UnsupportedMappingException(CatalogFeature.FILTER_VIA_JOIN, "~filter '" + filter.filter().name()
                 + "', which a null passes, through (INNER) join '" + join.joinName() + "', " + which + ", is not supported yet");
     }
 
@@ -366,7 +361,7 @@ final class JoinChainEmission {
     static String navSlotFor(Pipeline p, String propName) {
         String slot = p.navSlotByProp.get(propName);
         if (slot == null) {
-            throw new NotImplementedException("class-typed property '" + propName
+            throw new UnsupportedMappingException("class-typed property '" + propName
                     + "' has no navigate slot on this pipeline — its join was never emitted");
         }
         return slot;
@@ -386,11 +381,12 @@ final class JoinChainEmission {
      * The set's function is named by the mapping that DEFINES the set: a
      * plain function reference, resolved under the queried mapping.
      */
-    private static List<SetNode> routeList(Pipeline p, Routes.Several several, @com.legend.base.Nullable String propName,
-            @com.legend.base.Nullable String prevTable, @com.legend.base.Nullable String prevAlias,
-            SetNode.Row s, SetNode.Row t, ResolvedMapping md) {
+    private static List<BodyBuilder.Route> routes(Pipeline p, Routes.Several several,
+            @com.legend.base.Nullable String propName, @com.legend.base.Nullable String prevTable,
+            @com.legend.base.Nullable String prevAlias, ResolvedMapping md) {
         String mainTable = p.main.table();
-        List<SetNode> out = new ArrayList<>(several.routes().size());
+        List<BodyBuilder.Route> out = new ArrayList<>(several.routes().size());
+        RelOpTranslator.PipelineView outside = RelOpTranslator.PipelineView.outside(true, p.names);
         for (Routes.Route route : several.routes()) {
             ResolvedSet.Chain chain = route.chain();
             NamedSet to = route.to();
@@ -400,18 +396,18 @@ final class JoinChainEmission {
             // has no table to root at — loud
             Found<ResolvedRelation.Rows> function = to == null ? null : to.rows();
             if (to == null || function == null && !(to.set() instanceof ClassMapping.Relational)) {
-                throw new NotImplementedException("route '" + propName + "[" + route.setId()
+                throw new UnsupportedMappingException("route '" + propName + "[" + route.setId()
                         + "]' targets a set that is not Relational; mapping=" + md.qualifiedName());
             }
             StoreRelation memberMain = to.main();
             if (function == null && memberMain == null) {
-                throw new NotImplementedException("route '" + propName + "[" + route.setId()
+                throw new UnsupportedMappingException("route '" + propName + "[" + route.setId()
                         + "]' targets a set with no main table; mapping=" + md.qualifiedName());
             }
             int last = chain.written().size() - 1;
             boolean inArm = several.parted() && last > 0;
             if (inArm && function != null) {
-                throw new NotImplementedException("route '" + propName + "[" + route.setId()
+                throw new UnsupportedMappingException("route '" + propName + "[" + route.setId()
                         + "]' pushes a chain into a ~func member; mapping=" + md.qualifiedName());
             }
             int at = inArm ? 0 : last;
@@ -422,26 +418,17 @@ final class JoinChainEmission {
             if (inArm || prevAlias == null) {
                 collectColumnsOf(mainTable, join.on(), p.joinKeys);   // each route starts from the set's table
             }
-            SetNode rows;
-            SetNode cond;
+            // a ROOT route beside others names the root set's own function
+            // (its class-level function); the queried mapping resolves it
             if (inArm) {
-                StoreRelation of = Objects.requireNonNull(memberMain);
-                List<UnionSynthesis.LiftMidStep> steps = UnionSynthesis.inboundArmSteps(
-                        chain, Objects.requireNonNull(propName), of, md);
-                rows = of.rows(p.views);
-                for (UnionSynthesis.LiftMidStep st : steps) {
-                    rows = SetNodes.exact(Pure.Lite.JOIN_SLOT, List.of(rows,
-                            new SetNode.Col(st.alias(), new SetNode.Lambda(List.of(),
-                                    List.of(st.view() != null ? p.views.body(st.view())
-                                            : SetNodes.tableRead(st.db(), st.table()))), null),
-                            st.cond()));
-                }
-                UnionSynthesis.LiftMidStep landing = steps.get(steps.size() - 1);
-                Map<String, SetNode> scope = new LinkedHashMap<>();
-                scope.put(mainTable, s);
-                scope.put(landing.table(), new SetNode.Read(t, landing.alias()));
-                cond = RelOpTranslator.translate(on, scope, t, null,
-                        RelOpTranslator.PipelineView.outside(true, p.names));
+                UnionSynthesis.Arm arm = UnionSynthesis.inboundArm(p, chain, Objects.requireNonNull(propName),
+                        Objects.requireNonNull(memberMain), md);
+                out.add(new BodyBuilder.Route(to.function(), arm.rows(), (s, t) -> {
+                    Map<String, TypedSpec> scope = new LinkedHashMap<>();
+                    scope.put(mainTable, s);
+                    scope.put(arm.table(), p.b.read(t, arm.alias()));
+                    return new RelOpTranslator(p.b, scope, t, null, outside).translate(on);
+                }));
             } else {
                 String rPrev = java.util.Objects.requireNonNull(prevTable);
                 if (join.navigates()) {
@@ -455,21 +442,10 @@ final class JoinChainEmission {
                             propName, last + 1, md.qualifiedName());
                 }
                 DatabaseDefinition.ViewDefinition view = land == null ? null : land.view(join, tgt);
-                rows = function != null ? function.found().read()
-                        : view != null ? p.views.body(view) : SetNodes.tableRead(db, tgt);
-                Map<String, SetNode> scope = new LinkedHashMap<>();
-                scope.put(rPrev, prevAlias == null ? s : new SetNode.Read(s, prevAlias));
-                if (!tgt.equals(rPrev)) {
-                    scope.put(tgt, t);
-                }
-                cond = RelOpTranslator.translate(on, scope, t, null,
-                        RelOpTranslator.PipelineView.outside(true, p.names));
+                Joined joined = new Joined(chain.written().get(at).joinName(), on, rPrev, prevAlias, tgt, outside);
+                out.add(new BodyBuilder.Route(to.function(), function != null ? function.found().read(p.b)
+                        : view != null ? p.views.rows(p.b, view) : p.b.table(db, tgt), (s, t) -> joined.on(p.b, s, t)));
             }
-            // a ROOT route beside others names the root set's own function
-            // (its class-level function); the queried mapping resolves it
-            SetNode target = SetNodes.exact(to.function(), List.of());
-            out.add(SetNodes.exact(Pure.Lite.ROUTE, List.of(target, rows,
-                    new SetNode.Lambda(List.of(s, t), List.of(cond)))));
         }
         return out;
     }
@@ -595,23 +571,14 @@ final class JoinChainEmission {
      * row its joins find, with the table's own columns alone: a join a column writes is another join. {@code through}
      * and {@code kept}: the filter's chain, and its condition over the rows that finds.
      */
-    static SetNode rowsKept(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
+    static TypedSpec rowsKept(Pipeline p, FilterMapping.JoinMediated filter, ResolvedSet.Chain through,
             ResolvedSet.@com.legend.base.Nullable Condition kept,
             @com.legend.base.Nullable ResolvedMapping md) {
-        SetNode.Row r = new SetNode.Row("irow");
         walkChain(p, through, null, null, p.main.table(), md, FromTable.NO);
-        SetNode src = SetNodes.platform("filter", List.of(p.expr,
-                new SetNode.Lambda(List.of(r), List.of(filterThroughJoins(p, filter, through, kept, r)))));
+        TypedSpec rows = p.b.filter(p.rows(), "irow", row -> filterThroughJoins(p, filter, through, kept, row));
         // every base column under its original name: a table's columns, or
         // a view's declared columns (the frame's row)
-        List<String> baseNames = p.main.columns();
-        SetNode.Row vd = new SetNode.Row("vd");
-        List<SetNode.Col> baseCols = new ArrayList<>(baseNames.size());
-        for (String name : baseNames) {
-            baseCols.add(new SetNode.Col(name,
-                    new SetNode.Lambda(List.of(vd), List.of(new SetNode.Read(vd, name))), null));
-        }
-        return SetNodes.platform("project", List.of(src,
-                new SetNode.Cols(baseCols)));
+        return p.b.project(rows, "vd", row -> p.main.columns().stream()
+                .map(name -> new BodyBuilder.Column(name, p.b.read(row, name))).toList());
     }
 }

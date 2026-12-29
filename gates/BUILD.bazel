@@ -481,7 +481,9 @@ test_suite(
         # its Python bindings: the planner differential corpus, the bindings' own suite, the frames and the engine
         "//python:bindings_test",
         # a load, a refresh and a deploy from Python, held to the runners' shared cases, on the embedded Postgres 16 and on a
-        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md)
+        # DuckDB file, and what it sends to Snowflake (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md); and with their
+        # tables in an embedded Polaris, a catalog of Iceberg tables (docs/designs/2026-12-27-iceberg-tables.md, step 2)
+        "//python:deployment_iceberg_test",
         "//python:deployment_postgres_test",
         "//python:deployment_snowflake_test",
         "//python:deployment_test",
@@ -667,7 +669,7 @@ test_suite(
 #
 # the embedded database servers (MariaDB, MySQL, ClickHouse and MongoDB ship x86 builds only, each test's
 # target_compatible_with; Trino's server is Java, and starts on Linux and macOS alone: LINUX_AND_MACOS, 2026-12-11):
-# PCT channels A and B on each, and their own tests
+# PCT channels A and B on each, and their own tests; and Polaris, a catalog of tables, with its own
 test_suite(
     name = "servers",
     tags = ["manual"],
@@ -677,6 +679,9 @@ test_suite(
         # a data: source on every embedded server database, each by its declared delivery (2026-11-11, the user: "we
         # need to make json work everywhere"; core/BUILD.bazel's data_source_servers_test)
         "//core:data_source_servers_test",
+        # DuckDB's loads into the tables of an embedded Polaris, a catalog of Iceberg tables (2026-12-28,
+        # docs/designs/2026-12-27-iceberg-tables.md, step 2)
+        "//core:history_loads_iceberg_test",
         # the MongoDB v0 end to end on the embedded MongoDB 8.0 (docs/MONGODB_PLAN_2026_10_16.md §11, 2026-10-17)
         "//core:mongodb_plan_test",
         # #TS's documents and replay on the embedded ClickHouse against DuckDB (docs/TS_DECISIONS_2026_11_07.md item 9)
@@ -760,11 +765,11 @@ test_suite(
 # (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its third unit) the cube's and the board's tests,
 # their base checks passing on the session's counts (phase 5's second unit), out of //gates:heavy, which keeps the
 # benches and hand tools. Every pull request runs them, in a job of their own beside the others (tools/ci/shards.py
-# WHOLE_LANES), the desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test), and the cube and the
-# board in a third, a part of their own, where each runs alone, one after the other (Bazel's "exclusive", as datacube's
-# timed browser test does: each judges budgets of time on screen): the user, 2026-12-18, of the trial nights first
-# planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads no
-# piece of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS,
+# WHOLE_LANES), the desk in a second job, a part of the lane (WHOLE_LANE_PARTS: its longest test), and the cube, the
+# board and the browser's own test in a third, a part of their own, where each runs alone, one after the other (Bazel's
+# "exclusive", as datacube's timed browser test does: each judges budgets of time on screen): the user, 2026-12-18, of
+# the trial nights first planned, "17 we need to get it in to PR CI without increasing wall time". The corpus test reads
+# no piece of the build stage: the lane's job waits for the product job by choice (tools/ci/shards.py WHOLE_LANE_WAITS,
 # which says why) and its jobs are analysed as the product is, with the C toolchain, so their tests read core from the
 # cache, and the browser's tests the WebAssembly planner, a piece of the stage they need the product job for (with
 # --config=no-c the job compiled the planner again: two of its five minutes, measured 2026-12-18). The tests' own code
@@ -895,14 +900,18 @@ test_suite(
         # that the nightly runs, gated on Linux x86_64, and that PR shards don't"): nightly_reports
         "//core:arrow_scorecard_timing_test",
         # a deployment's access points deployed as views on a Snowflake account: its credentials and its cost
+        "//core:deployed_access_points_snowflake_iceberg_test",
         "//core:deployed_access_points_snowflake_test",
         # an ingest's files landed as history on a cloud account: its credentials and its cost
+        "//core:history_desk_loads_snowflake_iceberg_test",
         "//core:history_desk_loads_snowflake_test",
         "//core:history_loads_bigquery_test",
         "//core:history_loads_databricks_test",
+        "//core:history_loads_snowflake_iceberg_test",
         "//core:history_loads_snowflake_test",
         "//core:history_milestoned_loads_bigquery_test",
         "//core:history_milestoned_loads_databricks_test",
+        "//core:history_milestoned_loads_snowflake_iceberg_test",
         "//core:history_milestoned_loads_snowflake_test",
         # the identifier escaping measured on a live cloud (core/BUILD.bazel's identifier_escaping_cloud_probe, the
         # orchestrator's item 4, 2026-11-13): manual, external and local, a measurement run by hand -- an account's
@@ -1329,6 +1338,18 @@ test_suite(
     tests = [
         ":cloud_bigquery_history_loads",
         ":cloud_bigquery_history_milestoned",
+    ],
+)
+
+# Snowflake's history loads and its data products' access points again, every table a load keeps an Iceberg one
+test_suite(
+    name = "cloud_snowflake_iceberg",
+    tags = ["manual"],
+    tests = [
+        "//core:deployed_access_points_snowflake_iceberg_test",
+        "//core:history_desk_loads_snowflake_iceberg_test",
+        "//core:history_loads_snowflake_iceberg_test",
+        "//core:history_milestoned_loads_snowflake_iceberg_test",
     ],
 )
 

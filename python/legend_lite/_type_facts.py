@@ -187,6 +187,12 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s has a column the model does not declare', 'slots': [], 'shape': 'TEMPLATE'},
         {'arity': 3, 'emptySlot': -1, 'template': 'the table %1$s has no column %2$s of type %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'TABLE_NOT_DEPLOYED': [
+        {'arity': 3, 'emptySlot': -1, 'template': '%1$s has no table %2$s yet: deploy %3$s first', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'TABLE_NOT_ICEBERG': [
+        {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s is there already and is no Iceberg table, and its deployment says \'as Iceberg\': a table is never turned into one, so give the ingest a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'FILE_HEADER_DIFFERS': [
         {'arity': 2, 'emptySlot': -1, 'template': 'the file \'%1$s\': its header is not the columns the model declares, in order: %2$s', 'slots': [], 'shape': 'TEMPLATE'},
     ],
@@ -264,6 +270,18 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
     ],
     'DEPLOYED_NAME_TAKEN': [
         {'arity': 2, 'emptySlot': -1, 'template': 'the access point %1$s is deployed as %2$s, and a view or a function of that name is there that legend-lite did not deploy for it: it is left as it was', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'PRODUCT_NOT_DEPLOYED': [
+        {'arity': 3, 'emptySlot': -1, 'template': '%1$s is not there as this model has it: deploy %2$s first. The database says: %3$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'PRODUCT_NOT_ALLOWED': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'this account may not read %1$s: ask for access to it. The database says: %3$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'PRODUCT_NOT_FOUND': [
+        {'arity': 3, 'emptySlot': -1, 'template': '%1$s is not there as this model has it, or this account may not read it: deploy %2$s first, or ask for access to it. The database says: %3$s', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
+    'PRODUCT_AMONG_OTHERS': [
+        {'arity': 3, 'emptySlot': -1, 'template': 'the database refused a statement that reads %1$s and something else: one of them is not there (deploy %2$s first), or this account may not use it (ask for access to it). The database says: %3$s', 'slots': [], 'shape': 'TEMPLATE'},
     ],
     'READER_UNKNOWN': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the database tells a view no user here, so an access point that asks who reads it would answer nobody\'s rows (%1$s): none is deployed', 'slots': [], 'shape': 'TEMPLATE'},

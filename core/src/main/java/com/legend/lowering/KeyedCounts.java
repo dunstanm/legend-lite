@@ -762,6 +762,7 @@ final class KeyedCounts {
                 case SqlSource.Table t -> out.add(t.alias());
                 case SqlSource.Subselect sub -> out.add(sub.alias());
                 case SqlSource.Cte c -> out.add(c.alias());
+                case SqlSource.Deployed d -> out.add(d.alias());
                 default -> {
                 }
             }

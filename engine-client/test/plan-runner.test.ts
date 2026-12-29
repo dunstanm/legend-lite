@@ -1064,13 +1064,13 @@ describe('a raise, worded', () => {
   it('reads each envelope of the shared fixture as Java and Python read it', () => {
     const fixture = looseJson(readFileSync(runfileFromEnv('RAISE_FIXTURE'), 'utf8')) as {
       statement: string; sites: Site[];
-      cases: { name: string; message: string; words?: string; kind?: string; where?: string; refused?: boolean }[] };
+      cases: { name: string; message: string; words?: string; kind?: string; where?: string; refused?: boolean; sqlstate?: string; number?: number }[] };
     // the sites are the statement's (PlanJson v56): declared first, as a plan read does
     declareStatementSites(fixture.statement, fixture.sites);
     const cases = fixture.cases;
     assert.ok(cases.length > 5);
     for (const c of cases) {
-      const e = failure(c.message, fixture.statement, {});
+      const e = failure(c.message, fixture.statement, {}, undefined, c.number?.toString() ?? c.sqlstate);
       assert.ok(e instanceof QueryError, c.name);
       if (c.refused === true) {
         assert.ok(!(e instanceof PlanRaise), c.name);

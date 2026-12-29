@@ -33,7 +33,7 @@ interface Step {
 interface Fixture {
   readonly model: string;
   readonly deployment: string;
-  readonly cases: readonly { readonly name: string; readonly deployment?: string; readonly steps: readonly Step[] }[];
+  readonly cases: readonly { readonly name: string; readonly deployment?: string; readonly deployed?: string | null; readonly steps: readonly Step[] }[];
 }
 
 const FIXTURE = JSON.parse(readFileSync(runfileFromEnv('DEPLOYMENT_CASES'), 'utf8')) as Fixture;
@@ -45,6 +45,8 @@ export const CASES = FIXTURE.cases.length;
 export const modelOn = (connection: string): string => FIXTURE.model.replace('{CONNECTION}', connection);
 export const MODEL = modelOn("type: DuckDB; specification: DuckDB { path: 'history.duckdb'; }; auth: Test;");
 export const DEPLOYMENT = FIXTURE.deployment;
+/** The command that makes a deployment's tables, which each load and refresh lands in. */
+export const DEPLOY: PageCommand = { deploy: {} };
 
 /** A load of the trades in `text`, as a page gives it, and one such text. */
 export const trades = (text: string): PageCommand =>
@@ -114,6 +116,8 @@ export function sharedCases(by: string, planner: () => DeploymentSource & RuleSo
       it(one.name, async () => {
         const deployment = one.deployment ?? DEPLOYMENT;
         const at = await opened();
+        const { deployed = deployment } = one;
+        if (deployed !== null) await at.command(deployed, DEPLOY);
         for (const step of one.steps) {
           if (step.check !== undefined) {
             if (step.broken !== undefined) assert.deepEqual(await broken(at, planner(), step.check), step.broken, step.says);

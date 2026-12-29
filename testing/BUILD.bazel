@@ -1,4 +1,4 @@
-load("//tools/java:defs.bzl", "legend_java_library")
+load("//tools/java:defs.bzl", "legend_java_binary", "legend_java_library")
 load("//tools/guards:defs.bzl", "guards_package")
 load("//tools/platforms:defs.bzl", "compatible_with")
 load("@rules_python//python:defs.bzl", "py_binary")
@@ -41,6 +41,26 @@ legend_java_library(
         # driver is the client, on every JVM that starts the server (the warehouse's live tests have no other)
         "@postgresql//jar",
     ],
+)
+
+# the embedded Polaris for a test in another language, which starts it and reads its address
+legend_java_binary(
+    name = "polaris",
+    testonly = True,
+    data = [
+        "@embedded_polaris//:polaris",
+        "@embedded_polaris//:polaris/POLARIS_ROOT",
+    ],
+    jvm_flags = [
+        "-Xmx64m",
+        "-Dembedded.polaris.root=$(rlocationpath @embedded_polaris//:polaris/POLARIS_ROOT)",
+    ],
+    main_class = "com.legend.testing.EmbeddedPolaris",
+    # Polaris is a download of 425 MB
+    tags = ["manual"],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    visibility = ["//python:__pkg__"],
+    runtime_deps = [":testing"],
 )
 
 # a person's Python script asking lite's server a question, signed in by Kerberos

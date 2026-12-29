@@ -393,15 +393,16 @@ final class IngestReads {
      * own or a class's, is of the rows current at the batch, and so is a class's read of what is known now; a class's
      * read at a date looks its batch up among those up to the held one; any other read of a dataset's history is of the
      * table as it stood; and the record of batches is of those up to it, or, of the view's {@code own} ingest, of those
-     * before it: its own is recorded after its rows. A read of the batches the view has not read yet ({@code |incoming})
+     * before it: its own is recorded after its rows. (A question's is read so too, where it is told its batches first; it is
+     * no view, and has no {@code own}.) A read of the batches the view has not read yet ({@code |incoming})
      * is of those after the batch that {@code after} gives the ingest.
      */
-    static TypedSpec held(ModelContext model, TypedSpec resolved, String own, BatchOf batch, BatchOf after) {
+    static TypedSpec held(ModelContext model, TypedSpec resolved, @Nullable String own, BatchOf batch, BatchOf after) {
         return resolved.rewriteNodes(n -> true, n -> n instanceof TypedTableReference table
                 ? held(model, table, own, batch, after) : n);
     }
 
-    private static TypedSpec held(ModelContext model, TypedTableReference table, String own, BatchOf batch,
+    private static TypedSpec held(ModelContext model, TypedTableReference table, @Nullable String own, BatchOf batch,
             BatchOf after) {
         TypedTableReference.Versions asked = table.versions();
         if (table.historyOf() == null && asked == null) {
@@ -515,6 +516,26 @@ final class IngestReads {
                 CallNodes.platformFunction(model, Pure.EQUAL__ANY_MANY__ANY_MANY), List.of(new TypedPropertyAccess(
                         new TypedVariable("r", ExprType.one(row)), IngestWords.LAKE_OUT_ID, integer), new TypedCInteger(
                                 IngestWords.OPEN_BATCH_ID, integer)), ExprType.one(Type.Primitive.BOOLEAN), null));
+    }
+
+    /** Whether {@code predicate} keeps no row that a batch has closed: what {@code latest()} asks, or {@code asOf}, which asks
+     *  it first. */
+    static boolean keepsTheOpen(TypedLambda predicate) {
+        return predicate.body().size() == 1 && keepsTheOpen(predicate.body().getFirst(), predicate.parameters().getFirst());
+    }
+
+    private static boolean keepsTheOpen(TypedSpec holds, String row) {
+        if (!(holds instanceof TypedNativeCall call)) {
+            return false;
+        }
+        com.legend.model.FunctionId asks = call.callee().id();
+        if (asks.equals(com.legend.model.FunctionId.of(Pure.AND__BOOLEAN_1__BOOLEAN_1))) {
+            return call.args().stream().anyMatch(each -> keepsTheOpen(each, row));
+        }
+        return asks.equals(com.legend.model.FunctionId.of(Pure.EQUAL__ANY_MANY__ANY_MANY))
+                && call.args().get(0) instanceof TypedPropertyAccess read && read.property().equals(IngestWords.LAKE_OUT_ID)
+                && read.source() instanceof TypedVariable of && of.name().equals(row)
+                && call.args().get(1) instanceof TypedCInteger open && open.value().longValue() == IngestWords.OPEN_BATCH_ID;
     }
 
     /** {@code table}, a dataset's: each version known at some time from {@code start} to {@code end}. */

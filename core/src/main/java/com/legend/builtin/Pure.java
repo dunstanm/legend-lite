@@ -403,7 +403,6 @@ public final class Pure {
          * wrote it. Only ever an element of legacyNavigate's route list. */
         public static final String ROUTE = PKG + "route";
         public static final String LEGACY_ASSOC_PREDICATE = PKG + "legacyAssocPredicate";
-        public static final String LEGACY_LOCAL_PROPERTY = PKG + "legacyLocalProperty";
         public static final String OTHERWISE = PKG + "otherwise";
         public static final String PARSE_DATE_FORMAT = PKG + "parseDateFormat";
         public static final String CONVERT_DATE_FORMAT = PKG + "convertDateFormat";
@@ -1037,7 +1036,7 @@ public final class Pure {
     public static final java.util.Set<String> INTERNAL_DESUGAR =
             java.util.stream.Stream.of(Lite.CAST_AS_DECLARED,
                     Lite.TYPE_AS_DECLARED, Lite.LEGACY_NAVIGATE, Lite.ROUTE,
-                    Lite.LEGACY_ASSOC_PREDICATE, Lite.LEGACY_LOCAL_PROPERTY,
+                    Lite.LEGACY_ASSOC_PREDICATE,
                     Lite.OTHERWISE, Lite.JOIN_SLOT, Lite.TDS,
                     Lite.ADJUST_TEMPORAL, Lite.TRUST_ONE, Lite.CELL_TEXT, Lite.TYPE_RAISE, Lite.ASSERT_RAISE,
                     Lite.ASOR_PK_VALUE, Lite.ASOR_DECODE_PK_MAP,
@@ -2543,18 +2542,6 @@ public final class Pure {
             "meta::legend::lite::legacyAssocPredicate";
 
     public static final NativeFunctionDefinition LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyAssocPredicate<A,B,S,T>(a:A[1], b:B[1], src:meta::pure::metamodel::relation::Relation<S>[1], tgt:meta::pure::metamodel::relation::Relation<T>[1], cond:meta::pure::metamodel::function::Function<{S[1],T[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::type::Boolean[1];");
-    /** PROPERTY-SPACE overload (XStore route A): a Pure-set end has no
-     * relation at normalize time, so the emission pins the two SETS by id
-     * and keeps the condition in property space over the END CLASSES —
-     * the resolver substitutes it through the sets' composed bindings. */
-    public static final NativeFunctionDefinition LEGACY_ASSOC_PREDICATE__A_1__B_1__STRING_1__STRING_1__FUNCTION_1 = signature("native function meta::legend::lite::legacyAssocPredicate<A,B>(a:A[1], b:B[1], srcSet:meta::pure::metamodel::type::String[1], tgtSet:meta::pure::metamodel::type::String[1], cond:meta::pure::metamodel::function::Function<{A[1],B[1]->meta::pure::metamodel::type::Boolean[1]}>[1]):meta::pure::metamodel::type::Boolean[1];");
-    /** A set-LOCAL (+prop) read inside a property-space XStore condition:
-     * locals are not class properties, so {@code $row.local} cannot type —
-     * the emission spells {@code legacyLocalProperty($row, 'local')} and
-     * the resolver substitutes the set's binding (conform-by-emission). */
-    public static final String LEGACY_LOCAL_PROPERTY_FQN =
-            "meta::legend::lite::legacyLocalProperty";
-    public static final NativeFunctionDefinition LEGACY_LOCAL_PROPERTY__ANY_1__STRING_1 = signature("native function meta::legend::lite::legacyLocalProperty(row:meta::pure::metamodel::type::Any[1], prop:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Any[1];");
     public static final NativeFunctionDefinition LENGTH__STRING_1 = signature("native function meta::pure::functions::string::length(str:meta::pure::metamodel::type::String[1]):meta::pure::metamodel::type::Integer[1];");
     public static final NativeFunctionDefinition LESS_THAN_EQUAL__DATE_0_1__DATE_0_1 = signature("native function meta::pure::functions::boolean::lessThanEqual(left:meta::pure::metamodel::type::Date[0..1], right:meta::pure::metamodel::type::Date[0..1]):meta::pure::metamodel::type::Boolean[1];");
     public static final NativeFunctionDefinition LESS_THAN_EQUAL__DATE_0_1__DATE_1 = signature("native function meta::pure::functions::boolean::lessThanEqual(left:meta::pure::metamodel::type::Date[0..1], right:meta::pure::metamodel::type::Date[1]):meta::pure::metamodel::type::Boolean[1];");
@@ -3340,8 +3327,7 @@ public final class Pure {
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_JOIN_SLOT = com.legend.model.FunctionId.ofAll(JOIN_SLOT__RELATION_1__FUNC_COL_SPEC_1__FUNCTION_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_JOIN_WITH_PREFIX = com.legend.model.FunctionId.ofAll(JOIN_WITH_PREFIX__RELATION_1__RELATION_1__JOIN_KIND_1__FUNCTION_1__STRING_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEAST_KEEPING_TIES = com.legend.model.FunctionId.ofAll(LEAST_KEEPING_TIES__T_MANY, LEAST_KEEPING_TIES__T_1_MANY);
-    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_ASSOC_PREDICATE = com.legend.model.FunctionId.ofAll(LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1, LEGACY_ASSOC_PREDICATE__A_1__B_1__STRING_1__STRING_1__FUNCTION_1);
-    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY = com.legend.model.FunctionId.ofAll(LEGACY_LOCAL_PROPERTY__ANY_1__STRING_1);
+    public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_ASSOC_PREDICATE = com.legend.model.FunctionId.ofAll(LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LEGACY_NAVIGATE = com.legend.model.FunctionId.ofAll(LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__RELATION_1__FUNCTION_1__STRING_1, LEGACY_NAVIGATE__RELATION_1__FUNC_COL_SPEC_1__ANY_MANY);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN = com.legend.model.FunctionId.ofAll(LESS_THAN_ANY__ANY_1__ANY_1);
     public static final List<com.legend.model.FunctionId> AT_LEGEND_LITE_LESS_THAN_AS_WRITTEN = com.legend.model.FunctionId.ofAll(LESS_THAN_AS_WRITTEN__ANY_0_1__ANY_0_1);

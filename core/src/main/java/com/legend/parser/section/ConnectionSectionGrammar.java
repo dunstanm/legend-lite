@@ -50,10 +50,10 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
     /** The database types legend-lite adds to the referee's: four databases (SQLite, MariaDB and MySQL,
      *  docs/CLOUD_BACKENDS_PCT_2026_10_11.md §12-13; a Deephaven server, docs/DEEPHAVEN_PLAN_2026_10_22.md §4; the
      *  register's S48) and three connections no query runs on, where an ingest's rows come from (Kafka, Files,
-     *  Simulated; the register's kafka-connection, drop-location-connection, simulated-source-connection). Declared
-     *  lite extensions, refused on the drop-in surface. */
+     *  Simulated; the register's kafka-connection, drop-location-connection, simulated-source-connection), and a catalog
+     *  of Iceberg tables (iceberg-connection). Declared lite extensions, refused on the drop-in surface. */
     private static final java.util.Set<String> LITE_DATABASE_TYPES = java.util.Set.of("SQLite", "MariaDB", "MySQL",
-            "Deephaven", "Kafka", "Files", "Simulated");
+            "Deephaven", "Kafka", "Files", "Simulated", "Iceberg");
 
     private ConnectionSectionGrammar() {
     }
@@ -909,6 +909,7 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
             case "Kafka" -> parseKafkaSpec(c, keywordTok);
             case "Files" -> parseFilesSpec(c, keywordTok);
             case "Simulated" -> parseSimulatedSpec(c, keywordTok);
+            case "Iceberg" -> parseIcebergSpec(c, keywordTok);
             case "Snowflake" -> parseSnowflakeSpec(c, keywordTok);
             case "Redshift" -> parseRedshiftSpec(c, keywordTok);
             case "Trino" -> parseTrinoSpec(c, keywordTok);
@@ -1259,6 +1260,35 @@ public final class ConnectionSectionGrammar implements LexableSectionGrammar {
             throw TokenStreamCursor.throwAt(c.tokens(), keywordTok, "Simulated needs a world");
         }
         return new Protocol.PSimulatedSpec(world, c.spanOf(keywordTok, c.pos() - 1));
+    }
+
+    /** The Iceberg datasource spec, lite's own: {@code Iceberg { uri: 'https://...'; warehouse: 'desk'; }}, both
+     *  required. */
+    private static Protocol.PDatasourceSpec parseIcebergSpec(TokenStreamCursor c, int keywordTok) {
+        if (c.dialect().refusesLiteExtensions()) {
+            throw c.error("unsupported datasource specification: Iceberg");
+        }
+        c.expect(TokenType.BRACE_OPEN);
+        String uri = null;
+        String warehouse = null;
+        java.util.Set<String> seen = new java.util.HashSet<>();
+        while (!c.atEnd() && c.peek() != TokenType.BRACE_CLOSE) {
+            String key = c.parseIdentifier();
+            TokenStreamCursor.once(seen, key, c);
+            c.expect(TokenType.COLON);
+            switch (key) {
+                case "uri" -> uri = SectionParse.stringValue(c);
+                case "warehouse" -> warehouse = SectionParse.stringValue(c);
+                default -> throw c.error("unknown Iceberg key: " + key);
+            }
+            c.expect(TokenType.SEMI_COLON);
+        }
+        c.expect(TokenType.BRACE_CLOSE);
+        c.expect(TokenType.SEMI_COLON);
+        if (uri == null || warehouse == null) {
+            throw TokenStreamCursor.throwAt(c.tokens(), keywordTok, "Iceberg needs a uri and a warehouse");
+        }
+        return new Protocol.PIcebergSpec(uri, warehouse, c.spanOf(keywordTok, c.pos() - 1));
     }
 
     /** {@code PreSharedKey { keyVaultReference: '...'; }} -- a DECLARED lite

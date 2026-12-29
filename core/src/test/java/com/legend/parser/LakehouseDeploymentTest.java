@@ -46,9 +46,24 @@ class LakehouseDeploymentTest {
                   deploys: [ t::Feed ];
                   history: t::Lake;
                 }
+                Deployment t::Open
+                {
+                  deploys: [ t::Feed ];
+                  history: t::Lake as Iceberg keep [ appended: all ];
+                }
+                Deployment t::LeastOpen
+                {
+                  deploys: [ t::Feed ];
+                  history: t::Lake as Iceberg;
+                }
+                Deployment t::Elsewhere
+                {
+                  deploys: [ t::Feed ];
+                  history: t::Duck as Iceberg(namespace='the desk\\'s', catalog=t::Lake) keep [ appended: all ];
+                }
                 """;
         List<Protocol.Element> elements = parse(full);
-        assertEquals(2, elements.size());
+        assertEquals(5, elements.size());
         for (Protocol.Element e : elements) {
             String json = ProtocolEmitter.emitElement(e);
             assertEquals(json, ProtocolEmitter.emitElement(ModelReader.readElement(json)));
@@ -63,6 +78,11 @@ class LakehouseDeploymentTest {
                 new Protocol.PKeep("milestoned", new Protocol.PKeepCurrent()),
                 new Protocol.PKeep("NEWS", new Protocol.PKeepFor("PT8H"))), d.live().keep());
         assertTrue(ProtocolEmitter.emitElement(d).startsWith("{\"_type\":\"lakehouseDeployment\""));
+        assertEquals(java.util.Arrays.asList(null, null, Protocol.PTableFormat.ICEBERG, Protocol.PTableFormat.ICEBERG,
+                Protocol.PTableFormat.ICEBERG),
+                elements.stream().map(e -> ((Protocol.PDeployment) e).history().format()).toList());
+        assertEquals(java.util.Arrays.asList(null, null, null, null, new Protocol.PTableCatalog("t::Lake", "the desk's")),
+                elements.stream().map(e -> ((Protocol.PDeployment) e).history().catalog()).toList());
     }
 
     private static void grammarRefused(String body, String message) {
@@ -80,6 +100,13 @@ class LakehouseDeploymentTest {
                 "appended");
         grammarRefused("deploys: [ t::Feed ]; live: t::Server keep [ appended: Forever ];", "Forever");
         grammarRefused("deploys: [ t::Feed ]; elsewhere: t::Server;", "elsewhere");
+        grammarRefused("deploys: [ t::Feed ]; history: t::Lake as Delta;", "unknown table format 'Delta' (Iceberg)");
+        for (var said : java.util.Map.of("(warehouse='w')", "unknown Iceberg setting 'warehouse' (catalog, namespace)",
+                "(catalog=t::A, catalog=t::B)", "catalog", "()", "Iceberg(...) says the catalog its tables are in",
+                "(catalog=t::A)", "and the namespace of it", "(namespace='n')", "Iceberg(...) says the catalog",
+                "(catalog=t::A, namespace=' ')", "and the namespace of it").entrySet()) {
+            grammarRefused("deploys: [ t::Feed ]; history: t::Lake as Iceberg" + said.getKey() + ";", said.getValue());
+        }
     }
 
     /** What the text refuses the JSON refuses too: a deployment that deploys nothing, or names no target. */
@@ -101,5 +128,12 @@ class LakehouseDeploymentTest {
                 "{\"_type\":\"lakehouseDeployment\",\"deploys\":[\"t::Feed\"],\"name\":\"D\",\"package\":\"t\","
                         + "\"sources\":[]}"));
         assertTrue(none.getMessage().contains("names no target"), none.getMessage());
+        RuntimeException format = assertThrows(RuntimeException.class, () -> ModelReader.readElement(json.replace(
+                "\"connection\":\"t::Lake\"", "\"connection\":\"t::Lake\",\"format\":\"Delta\"")));
+        assertTrue(format.getMessage().contains("a table format 'Delta' (Iceberg)"), format.getMessage());
+        RuntimeException catalog = assertThrows(RuntimeException.class, () -> ModelReader.readElement(json.replace(
+                "\"connection\":\"t::Lake\"",
+                "\"catalog\":{\"connection\":\"t::C\",\"namespace\":\"n\"},\"connection\":\"t::Lake\"")));
+        assertTrue(catalog.getMessage().contains("a target's catalog without the format of its tables"), catalog.getMessage());
     }
 }

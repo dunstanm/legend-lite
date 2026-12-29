@@ -191,6 +191,7 @@ final class LevelsListed {
             case SqlSource.Table t -> true;
             case SqlSource.Cte c -> true;
             case SqlSource.Held h -> true;
+            case SqlSource.Deployed d -> true;
             case SqlSource.Values v -> true;
             case SqlSource.Subselect level -> says(level.inner());
             default -> false;

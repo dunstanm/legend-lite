@@ -11,6 +11,7 @@ import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlannedSql;
 import com.legend.result.Batcher;
 import com.legend.result.ResultSink;
+import com.legend.result.Unjoined;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -79,14 +80,14 @@ public final class PlanRunner {
     }
 
     /** {@link #stream} of a plan that may load {@code files} (null: its caller handed it none, and its plan loads
-     *  nothing). */
-    static void stream(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
+     *  nothing): the tables whose small files it did not join. */
+    static List<Unjoined> stream(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
             com.legend.executionplan.@Nullable DataStores files, ResultSink sink, int capacity,
             java.util.UUID execution, com.legend.base.RunControl control) throws IOException {
         // the runtime wall (the deep audit, 2026-11-05): while the plan runs, nothing on this thread plans
         try (var run = com.legend.base.RunScope.enter(execution, control)) {
             bound(plan, control);
-            streamRun(plan, values, sessions, files, sink, capacity);
+            return streamRun(plan, values, sessions, files, sink, capacity);
         } catch (com.legend.error.DataError e) {
             com.legend.base.RunControl.Stopped stopped = control.stoppedBy(e);
             if (stopped != null) {
@@ -151,7 +152,7 @@ public final class PlanRunner {
     private static void targets(ExecutionPlan.Node node, java.util.List<ExecutionPlan.Target> out) {
         switch (node) {
             case ExecutionPlan.Sequence s -> {
-                for (ExecutionPlan.Node step : s.steps()) {
+                for (ExecutionPlan.Node step : s.all()) {
                     targets(step, out);
                 }
             }
@@ -186,12 +187,13 @@ public final class PlanRunner {
         return e;
     }
 
-    private static void streamRun(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
+    private static List<Unjoined> streamRun(ExecutionPlan plan, Map<String, ?> values, PlanSessions.Source sessions,
             com.legend.executionplan.@Nullable DataStores files, ResultSink sink, int capacity) throws IOException {
         // (the execution's id told to the sink here before anything else: gone 2026-12-03, the one-edition program's L7,
         // census C35 -- the id is a fact of the answer, told once where its writer is made, result.Output#writerFor)
         Map<String, PlanParameters.Checked> checked = executionsBound(admitSources(PlanParameters.check(
                 plan.parameters(), values), List.of(plan.root()), sessions.admitted()), List.of(plan.root()));
+        List<Unjoined> unjoined = List.of();
         switch (plan.root()) {
             case ExecutionPlan.TdsResult tds -> {
                 if (reported(tds)) {
@@ -201,7 +203,7 @@ public final class PlanRunner {
                             st.reportedBatches(statement, tds.sql().slots(), bound, streamed::columns, capacity,
                                     streamed));
                     streamed.end();
-                    return;
+                    return unjoined;
                 }
                 Streamed streamed = new Streamed(tds.columns(), sink);
                 send(tds.sql(), checked, sessions, (st, statement, bound) ->
@@ -213,7 +215,7 @@ public final class PlanRunner {
                 // a plan of several steps: exec's one walker (step 9's S8, 2026-11-30), after the product door's own
                 // rules for one
                 productSequence(sequence, files != null);
-                ProgramRunner.sequence(plan.parameters(), sequence, values, sessions,
+                unjoined = ProgramRunner.sequence(plan.parameters(), sequence, values, sessions,
                         files == null ? com.legend.executionplan.DataStores.none() : files, sink, capacity);
             }
             case ExecutionPlan.Constant constant -> {
@@ -233,6 +235,7 @@ public final class PlanRunner {
             case ExecutionPlan.Load seeds -> throw new IllegalStateException("a plan whose root is a seed step: a"
                     + " program's step, run by the program runner (ProgramRunner.run)");
         }
+        return unjoined;
     }
 
     /** A load on the graph's system database is the system store's own (the planner's {@code SystemCatalog.seeds}): the
@@ -457,9 +460,13 @@ public final class PlanRunner {
      *  it files ({@code loadsFiles}), its own at their places; its steps name one target, so they run on one session,
      *  in one transaction. Each refused by name, as before. */
     private static void productSequence(ExecutionPlan.Sequence sequence, boolean loadsFiles) {
+        if (!sequence.after().isEmpty() && !loadsFiles) {
+            throw new IllegalStateException("a plan with statements after its changes is a command's: nobody else is told"
+                    + " which it could not join");
+        }
         int results = 0;
         ExecutionPlan.Target target = null;
-        for (ExecutionPlan.Node step : sequence.steps()) {
+        for (ExecutionPlan.Node step : sequence.all()) {
             if (step instanceof ExecutionPlan.TdsResult || step instanceof ExecutionPlan.Keyed
                     || step instanceof ExecutionPlan.Constant) {
                 results++;
@@ -799,6 +806,7 @@ public final class PlanRunner {
     static void result(ExecutionPlan.TdsResult t, Map<String, PlanParameters.Checked> values, Statements st,
             Held held) throws IOException {
         PlannedSql statement = t.sql().planned();
+        before(t.sql(), st);
         StatementOrigin.sent(st.mark(), statement.text());
         KeyedSink into = heldSink(held);
         if (reported(t)) {
@@ -914,6 +922,7 @@ public final class PlanRunner {
         unstamped(keyed.keys());
         unstamped(keyed.body());
         ExecutionPlan.Sql probe = keyed.keys();
+        before(probe, st);
         if (keyed.keysOf() == ExecutionPlan.Keyed.KeysOf.COLUMNS) {
             // a raw grid's: each column its result reports a key, its label the key's one cell (the seam program's
             // S3c, 2026-10-30) -- read when the plan runs, never at planning
@@ -1106,10 +1115,19 @@ public final class PlanRunner {
                 values.add(value(checked, sql, sql.slots().get(i), i + 1));
             }
             PlannedSql statement = sql.planned();
+            before(sql, st);
             // counted here alone, for every session kind (a session sends, the runner counts: JdbcStatements counted
             // each statement a second time, 2026-10-21)
             StatementOrigin.sent(st.mark(), statement.text());
             ask.of(st, statement, values);
+        }
+    }
+
+    /** The statements that {@code sql} has sent just before it, on its own session: their answers stay with the connection. */
+    private static void before(ExecutionPlan.Sql sql, Statements st) {
+        for (PlannedSql asked : sql.plannedBefore()) {
+            StatementOrigin.sent(st.mark(), asked.text());
+            st.execute(asked);
         }
     }
 
@@ -1184,7 +1202,7 @@ public final class PlanRunner {
             case ExecutionPlan.Keyed k -> List.of(k.keys(), k.body());
             case ExecutionPlan.Sequence s -> {
                 List<ExecutionPlan.Sql> all = new ArrayList<>();
-                for (ExecutionPlan.Node step : s.steps()) {
+                for (ExecutionPlan.Node step : s.all()) {
                     all.addAll(statementsOf(step));
                 }
                 yield all;

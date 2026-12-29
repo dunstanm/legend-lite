@@ -136,7 +136,7 @@ final class ObjectReferenceDecode {
             String mappingFqn, String classFqn) {
         ClassSource cs = sources.get(mappingFqn, classFqn, StoreResolver.Context.NONE);
         return RelationalRootForm.primaryKeyColumns(classFqn, cs.pipeline(),
-                mappingFqn, ctx);
+                mappingFqn, ctx, sources);
     }
 
     private static void collect(ModelContext ctx, ClassSources sources, String mappingFqn,
@@ -151,9 +151,9 @@ final class ObjectReferenceDecode {
         for (var cb : m.classBindings()) {
             // the declared ~primaryKey, else the set's TABLE key (the
             // engine's resolvePrimaryKey: a set without a declared key
-            // takes its main table's primary key columns)
+            // takes its main table's primary key columns); a set lite does not support has no rows to refer to
             List<String> pks = !cb.primaryKeyColumns().isEmpty() ? cb.primaryKeyColumns()
-                    : cb instanceof com.legend.model.MappingDefinition.ClassBinding.Relational
+                    : cb instanceof com.legend.model.MappingDefinition.ClassBinding.Relational && sources.written(cb)
                             ? tableKey(sources, ctx, mappingFqn, cb.classFqn()) : List.of();
             if (pks.isEmpty()) {
                 continue;

@@ -200,7 +200,10 @@ class HarnessDisciplineTest {
             // HistoryPlanner (2026-12-22, the load command's review, M1): a delivery's files, each digest with its
             // table's name, sorted before they are hashed into the id of a load given none, so that the order the
             // model writes its datasets in changes no id (names, not a result)
-            Map.entry("HistoryPlanner.java", 1),
+            // 1 -> 2 (2026-12-28, PR #738's review, a changed key): the names of a key's columns, sorted as the text of a
+            // table's key is planned, so that the order the model writes them in makes no other key of it (names, not a
+            // result)
+            Map.entry("HistoryPlanner.java", 2),
             // BatchDocument (2026-12-25, a batch's document's review, its must-fix): the members of what a command says of
             // its batch, sorted by name as it is planned, so that the order its class declares them in changes no
             // delivery's document (a command's own words, not a result)

@@ -13,6 +13,7 @@ import com.legend.compiler.element.TypedParameter;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedSpec;
 
 import java.util.ArrayDeque;
 import java.util.ArrayList;
@@ -956,6 +957,7 @@ public final class InferenceKernel {
             // dynamicColumns (pivot templates) RIDE resolution — rebuilding
             // without them silently degraded downstream pivot column typing
             // to SQL-type derivation (audit finding).
+            case Type.RelationType r when !r.namesVariable() -> r;
             case Type.RelationType r -> {
                 List<Type.Column> columns = each(r.columns(), c -> resolveColumn(c, b));
                 yield columns == r.columns() ? r : new Type.RelationType(columns, r.dynamicColumns());
@@ -993,7 +995,7 @@ public final class InferenceKernel {
     }
 
     /** {@code items} with {@code resolved} applied to each: the list itself where it changes none, so that resolving
-     *  a type that names no variable (a table's row, most often) builds nothing. */
+     *  a type that names no variable builds nothing. */
     private static <E> List<E> each(List<E> items, java.util.function.UnaryOperator<E> resolved) {
         List<E> out = null;
         for (int i = 0; i < items.size(); i++) {
@@ -1021,6 +1023,48 @@ public final class InferenceKernel {
         return type == p.type() && mult == p.multiplicity() ? p : new Type.Param(type, mult);
     }
 
+    /** {@code row} with {@code column} beside its own, none of which may be {@linkplain #sameColumn the same}. */
+    static Type.RelationType beside(Type.RelationType row, Type.Column column) {
+        requireNew(row, column);
+        return row.with(column);
+    }
+
+    private static void requireNew(Type.RelationType row, Type.Column column) {
+        String name = stripColQ(column.name());
+        List<Type.Column> held = row.columns();
+        for (int i = 0; i < held.size(); i++) {
+            if (stripColQ(held.get(i).name()).equals(name)) {
+                throw new SchemaInvariantException("the column '" + column.name()
+                        + "' already exists in the relation " + row.typeName());
+            }
+        }
+    }
+
+    /** The columns of {@code left} and then those of {@code right}, none of which {@code left} may hold: legend-pure
+     *  refuses a name that collides (an extend, a rename, a join or a grouping that adds a column there already is). */
+    static Type.RelationType union(Type.RelationType left, Type.RelationType right) {
+        if (right.columns().size() == 1) {
+            return beside(left, right.columns().get(0));
+        }
+        List<Type.Column> columns = new ArrayList<>(left.columns().size() + right.columns().size());
+        columns.addAll(left.columns());
+        for (Type.Column column : right.columns()) {
+            requireNew(left, column);
+            columns.add(column);
+        }
+        // the left operand's pivot templates ride through (an extend over a pivot keeps its dynamic columns)
+        return new Type.RelationType(columns, left.dynamicColumns());
+    }
+
+    /** The row of {@code table}, an operand that must be a table; refused where it is none. */
+    static Type.RelationType rowOf(TypedSpec table) {
+        Type.RelationType row = Type.relationSchema(table.info().type());
+        if (row == null) {
+            throw new TypeInferenceException("expected a Relation, got " + table.info().type().typeName());
+        }
+        return row;
+    }
+
     /** {@code T+V} (union of schemas) and {@code T-Z} (drop named columns). */
     private Type resolveSchemaAlgebra(Type.SchemaAlgebra sa, Bindings b) {
         Type left = resolve(sa.left(), b);
@@ -1031,21 +1075,8 @@ public final class InferenceKernel {
         Type right = resolve(sa.right(), b);
         switch (sa.op()) {
             case UNION -> {
-                List<Type.Column> cols = new ArrayList<>(lr.columns());
-                if (right instanceof Type.RelationType rr) {
-                    for (Type.Column c : rr.columns()) {
-                        // Real legend-pure errors on a name collision (extend/rename/join/
-                        // groupBy adding a column that already exists) — never silent.
-                        if (lr.columns().stream().anyMatch(e -> sameColumn(e.name(), c.name()))) {
-                            throw new SchemaInvariantException("the column '" + c.name()
-                                    + "' already exists in the relation " + lr.typeName());
-                        }
-                        cols.add(c);
-                    }
-                }
-                // The LEFT operand's pivot templates ride through schema
-                // UNION (extend over a pivot keeps its dynamic columns).
-                return new Type.RelationType(cols, lr.dynamicColumns());
+                return right instanceof Type.RelationType rr ? union(lr, rr)
+                        : new Type.RelationType(lr.columns(), lr.dynamicColumns());
             }
             case DIFFERENCE -> {
                 Set<String> drop = new LinkedHashSet<>();

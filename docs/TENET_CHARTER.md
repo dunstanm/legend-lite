@@ -284,21 +284,30 @@ wins.
       - Plan text, counted as the session's (C4, 2026-11-12). Code: `SqlDialect.databaseSettings`,
         `JdbcStatements.verifySettings`.
       - Whether the product needs these settings at all is being measured in D (the edge may own them).
-  - **(d) A clashed write's rerun: the plan's own statements, sent again from the first.**
-    - What: requests share one open DuckDB file, and DuckDB makes no write wait for another. Where two change the same
-      row at once, it refuses the second and rolls its transaction back whole. Exec then runs that plan again from its
-      start, in a new transaction, after a short pause: six times at most, 0.3 to 1.3 s of pauses in all. A write still
-      clashing then is refused in DuckDB's words.
-    - Only this: a plan that changes its database, in a transaction exec opened, refused by DuckDB for a clash, told by
-      DuckDB's own kind for the error and, since a COMMIT that failed for any reason carries that kind, by the words it
-      opens with, from a closed list (`DuckException.clash`; proposed by the contributor, awaiting the owner's ruling).
-      Not a read, not another failure, not a transaction its caller holds.
-    - Nothing is applied twice or told twice: the refused transaction left nothing behind, and an answer is held until
-      its commit. Exec writes no text for it: what is sent again is the plan's.
-    - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending the file to one
+  - **(d) A clashed write, sent again: the plan's own statements, from the first.**
+    - The rule: when a database refuses a plan's change only because someone else changed the same thing first, exec sends
+      that plan again from its start, after a short pause, six times at most. Tables it already made are left as they are.
+      It never retries a read, any other failure, or work inside a transaction the caller opened. What counts as a clash is
+      a fixed list for each database: today, DuckDB files and Iceberg catalogs. Java, Python and the page follow the same
+      list.
+    - **A DuckDB file:** requests share it open, and DuckDB makes no write wait for another. Where two change the same row at
+      once, it refuses the second and rolls its transaction back whole. Told by DuckDB's own kind for the error and, since a
+      COMMIT that failed for any reason carries that kind, by the words it opens with (`DuckException.clash`).
+    - **An Iceberg catalog:** it refuses the later of two commits that change one table, and the later of two that make one.
+      Told by the kinds its answer names (`CommitFailedException`, `AlreadyExistsException`).
+    - Every other database has the later write wait, or refuses it in its own words.
+    - The pauses are 0.3 to 1.3 s in all. A write still clashing then is refused in the database's words.
+    - Compaction, DuckDB rewriting an Iceberg table's small files into bigger ones, is sent once the plan's changes have
+      committed, and never again: one refused for a clash is left for the next plan, and one that fails otherwise is told
+      beside the answer. What the plan changed stands.
+    - Nothing is applied twice or told twice: the refused transaction left no row behind, and an answer is held until its
+      commit. Exec writes no text for it: what is sent again is the plan's.
+    - Why: the alternatives are worse. Refusing at once fails a request for another's timing, and lending a file to one
       request at a time makes every request wait for every other. DuckDB's documentation names the rerun as the remedy
-      (https://duckdb.org/docs/2.0/connect/concurrency).
-    - The user ruled it on 2026-12-23. Code: `ProgramRunner.bracketed`, `Statements.clashed`; design:
+      (https://duckdb.org/docs/2.0/connect/concurrency). Retrying any failure would be worse too: where a connection is
+      lost, nobody can tell whether the change was made.
+    - The user ruled it on 2026-12-23, and on 2026-12-28 that it is one rule for every database ("I'm okay with these", to
+      its first paragraph). Code: `ProgramRunner.bracketed`, `Statements.clashed`; design:
       `docs/designs/2026-12-20-commons-pool.md`, departure (l).
 
   Nothing else is allowed. A bound parameter is not an exception: it is a value the plan names, bound at its

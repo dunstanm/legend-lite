@@ -1,8 +1,9 @@
 package com.legend.normalizer;
 
+import com.legend.Compiler;
+import com.legend.testing.TypedCode;
 import com.legend.model.NormalizedModel;
 import com.legend.compiler.NameResolver;
-import com.legend.parser.ElementParser;
 import com.legend.model.FunctionDefinition;
 import com.legend.model.MappingDefinition;
 import com.legend.model.PackageableElement;
@@ -72,7 +73,8 @@ class LegacyCleanSheetConvergenceTest {
                 sansEnds(mapping(cm, mappingFqn).associationBindings()),
                 "association binding tables must converge");
         for (String fqn : liftedFqns) {
-            assertEquals(PureWriter.body(liftedFn(lm, fqn)), PureWriter.body(liftedFn(cm, fqn)),
+            assertEquals(TypedCode.of(Compiler.buildModel(com.legend.testing.Own.model(legacy)), fqn),
+                    TypedCode.of(Compiler.buildModel(com.legend.testing.Own.model(clean)), fqn),
                     "lifted body must converge for " + fqn);
             // the provenance converges in everything but the LANGUAGE the body was written in: the legacy form is the
             // relational mapping language's translation, whose comparisons are SQL's (Synthesized.relationalLanguage;
@@ -85,7 +87,7 @@ class LegacyCleanSheetConvergenceTest {
     private static com.legend.model.FunctionDefinition.@com.legend.base.Nullable Synthesized asPure(
             com.legend.model.FunctionDefinition.@com.legend.base.Nullable Synthesized s) {
         return s == null ? null : new com.legend.model.FunctionDefinition.Synthesized(s.hat(), s.ownerFqn(),
-                s.memberName(), s.forwardProperty(), false, s.wall());
+                s.memberName(), s.forwardProperty(), false);
     }
 
     /** The two doors converge on everything but the ends' set ids: a legacy line goes between two sets, a clean-sheet

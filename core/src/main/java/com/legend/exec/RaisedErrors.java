@@ -266,7 +266,23 @@ public final class RaisedErrors {
      *  error carries none ({@link #unwrapped(java.sql.SQLException, List, java.util.function.Supplier)}). */
     static com.legend.error.DataError dataError(java.sql.SQLException e, List<ExecutionPlan.Site> sites,
             java.util.function.Supplier<@com.legend.base.Nullable String> held) {
-        return dataErrorOf(unwrapped(e, sites, held));
+        java.sql.SQLException un = unwrapped(e, sites, held);
+        ExecutionPlan.Site refused = un == e ? refusedAs(e, sites) : null;
+        return dataErrorOf(refused == null ? un : new Raised(String.valueOf(e.getMessage()),
+                refused.refused(String.valueOf(e.getMessage())), e.getSQLState(), e));
+    }
+
+    /** The one of {@code sites} the plan has the database's own code of {@code e} tell; null where it has none. */
+    private static ExecutionPlan.@com.legend.base.Nullable Site refusedAs(java.sql.SQLException e,
+            List<ExecutionPlan.Site> sites) {
+        for (ExecutionPlan.Site site : sites) {
+            for (String code : site.codes()) {
+                if (code.equals(e.getSQLState()) || code.equals(Integer.toString(e.getErrorCode()))) {
+                    return site;
+                }
+            }
+        }
+        return null;
     }
 
 }

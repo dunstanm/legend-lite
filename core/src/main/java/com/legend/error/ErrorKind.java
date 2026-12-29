@@ -139,6 +139,11 @@ public enum ErrorKind implements ErrorCode {
     /** [the table], or [the table, the column, its type]: lite's own, a table a load lands in that was made otherwise. */
     TABLE_NOT_AS_DECLARED(Form.of(1, "the table %1$s has a column the model does not declare"),
             Form.of(3, "the table %1$s has no column %2$s of type %3$s, which the model declares")),
+    /** [the ingest, the table, the deployment]: lite's own. */
+    TABLE_NOT_DEPLOYED(Form.of(3, "%1$s has no table %2$s yet: deploy %3$s first")),
+    /** [the table]: lite's own. */
+    TABLE_NOT_ICEBERG(Form.of(1, "the table %1$s is there already and is no Iceberg table, and its deployment says 'as Iceberg':"
+            + " a table is never turned into one, so give the ingest a dataset group of its own (datasetGroup=...)")),
     /** [the file, the columns]: lite's own. */
     FILE_HEADER_DIFFERS(Form.of(2, "the file '%1$s': its header is not the columns the model declares, in order: %2$s")),
     /** [the file, the column, what it holds]: lite's own. */
@@ -206,6 +211,16 @@ public enum ErrorKind implements ErrorCode {
     /** [the access point, the name]: lite's own. */
     DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
             + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points and their names in the database, the deployment, the database's words]: lite's own. */
+    PRODUCT_NOT_DEPLOYED(Form.of(3, "%1$s is not there as this model has it: deploy %2$s first. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_NOT_ALLOWED(Form.of(3, "this account may not read %1$s: ask for access to it. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_NOT_FOUND(Form.of(3, "%1$s is not there as this model has it, or this account may not read it: deploy %2$s"
+            + " first, or ask for access to it. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_AMONG_OTHERS(Form.of(3, "the database refused a statement that reads %1$s and something else: one of them is not"
+            + " there (deploy %2$s first), or this account may not use it (ask for access to it). The database says: %3$s")),
     /** [the access points]: lite's own. */
     READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
             + " answer nobody's rows (%1$s): none is deployed")),
@@ -347,7 +362,7 @@ public enum ErrorKind implements ErrorCode {
         return this == DATABASE_ERROR || this == CONNECTION_ERROR;
     }
 
-    /** Whether a statement raises the kind ({@code sql.RaiseKind} names it): every kind but the database's own
+    /** Whether a statement raises the kind, or the database's own code tells it ({@code sql.RaiseKind} names it): every kind but the database's own
      *  failures, a load's refused file ({@link #FILE_TOO_LARGE}, refused by the run before a statement), a load's or
      *  a payload's statement the database refused ({@link #LOAD_REFUSED}, {@link #PAYLOAD_REFUSED}: its words around
      *  the database's) and a checked graph's violated or unevaluable constraint ({@link #CONSTRAINT_VIOLATED},

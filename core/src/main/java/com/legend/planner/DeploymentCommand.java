@@ -67,7 +67,7 @@ public sealed interface DeploymentCommand {
             Json.@Nullable Obj attributes) implements DeploymentCommand {
     }
 
-    /** The deployment's access points deployed as views and functions ({@link AccessPointPlanner#deploy}). */
+    /** Its tables made, and its access points as views and functions ({@link AccessPointPlanner#deploy}). */
     record Deploy() implements DeploymentCommand {
     }
 

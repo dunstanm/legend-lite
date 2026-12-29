@@ -1500,7 +1500,13 @@ class ARaiseIsWorded(unittest.TestCase):
     def test_each_envelope_reads_as_javas_runner_and_the_tabs_read_it(self):
         import os
 
-        from legend_lite._raised import declare_statement_sites, raised_kind, raised_words
+        from legend_lite._raised import declare_statement_sites, raised_kind, raised_words, refused_words
+
+        class Refusal(Exception):
+            """A database's refusal, with what its driver says of it."""
+
+            sqlstate: str | None = None
+            errno: int | None = None
 
         fixture = json.loads(Path(os.environ["LEGEND_LITE_RAISE_FIXTURE"]).read_text(encoding="utf-8"))
         # the sites are the statement's (PlanJson v56; phase D's Phase 2): declared first, as a plan read does
@@ -1514,6 +1520,11 @@ class ARaiseIsWorded(unittest.TestCase):
                         raised_words(case["message"], fixture["statement"])
                     continue
                 said = raised_words(case["message"], fixture["statement"])
+                if said is None and case["kind"].startswith("PRODUCT_"):
+                    refusal = Refusal(case["message"])
+                    refusal.sqlstate, refusal.errno = case["sqlstate"], case.get("number")
+                    self.assertEqual(refused_words(refusal, fixture["statement"]), case["words"])
+                    continue
                 self.assertEqual(case["message"] if said is None else said, case["words"])
                 self.assertEqual(raised_kind(case["message"], fixture["statement"]), case.get("kind"))
 

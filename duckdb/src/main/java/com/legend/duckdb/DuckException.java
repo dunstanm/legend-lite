@@ -38,11 +38,16 @@ public final class DuckException extends Exception {
      *  failed COMMIT carries that kind whatever failed it, a log it cannot write too, and names its cause only in its
      *  words. So the words are read, and any not known here are no clash. */
     public boolean clash() {
+        String words = String.valueOf(getMessage());
+        // a catalog's answer that another has made the table first, as it is made or as that is committed
+        boolean made = words.contains("(Conflict_409)") && words.contains("AlreadyExistsException");
         if (kind != Duck.ERROR_TRANSACTION) {
-            return false;
+            return made && leadsWith("HTTP Error: ");
         }
-        String cause = after("Failed to commit: ", after("TransactionContext Error: ", String.valueOf(getMessage())));
-        return CLASHES.stream().anyMatch(cause::startsWith);
+        String cause = after("Failed to commit: ", after("TransactionContext Error: ", words));
+        // and that a table is no longer as this transaction read it
+        return CLASHES.stream().anyMatch(cause::startsWith) || cause.startsWith("Failed to commit Iceberg transaction: ")
+                && (made || cause.contains("(Conflict_409)") && cause.contains("CommitFailedException"));
     }
 
     private static String after(String lead, String words) {

@@ -43,17 +43,15 @@ round-trip, and cannot be normalized:
 | `testMappingCrossStore.pure:239-242` | four property mappings over two set pairs; we read set ids from the first only |
 | `executionPlanTestSnowflake.pure:493-499` | a one-ended XStore, which the engine accepts |
 
-The rule is implemented once (`XStorePureEnds.agreed`, called by the column-space and the
-property-space path; it was two verbatim copies until 2026-12-25), and `AssociationConditionTest`
-holds it.
+The rule is implemented once (`AssociationConditions.requireOne`; it was two verbatim copies
+until 2026-12-25), and `AssociationConditionTest` holds it.
 
 **Acceptance (what closes this row).** Per-end predicates carried to the resolver, set ids
 read per property mapping rather than from the first, ONE implementation, and the four
 fixtures above normalizing with rows matching the engine.
 
-**Anchor.** The wall text `has direction-specific conditions` appears in exactly two
-product files: `MappingNormalizer.java` and `XStorePureEnds.java`. Implementing per-end
-predicates removes or moves it; unifying the duplicate changes the count.
+**Anchor.** The wall text `has direction-specific conditions` appears in exactly one
+product file, `AssociationConditions.java`. Implementing per-end predicates removes or moves it.
 
 ---
 

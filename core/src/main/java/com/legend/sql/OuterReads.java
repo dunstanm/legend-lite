@@ -86,6 +86,7 @@ public final class OuterReads {
             }
             case SqlSource.Held h -> {
             }
+            case SqlSource.Deployed d -> d.arguments().forEach(a -> expr(a.value(), own, read));
             case SqlSource.SourceUrl u -> {
             }
             case SqlSource.RawSql r -> {

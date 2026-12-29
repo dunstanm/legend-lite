@@ -79,8 +79,7 @@ class SourcelessPureMappingTest {
         } catch (NullPointerException npe) {
             throw new AssertionError("the sourceless mapping must not NPE", npe);
         }
-        String reason = ctx.mappingPoison("my::M", "my::Person")
-                .orElseThrow(() -> new AssertionError("the class is refused when a query needs it (S21)")).reason();
-        assertTrue(reason.contains("~src"), reason);
+        String reason = com.legend.testing.TypedCode.unwritten(ctx).get("my::M$class$my::Person");
+        assertTrue(reason != null && reason.contains("~src"), reason);
     }
 }

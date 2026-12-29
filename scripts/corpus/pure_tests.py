@@ -42,9 +42,14 @@ XML = "::modelToModel::test::xmlStore::"
 # lite's message -> its cause, first match; a message none matches is refused under its own words, so a new refusal
 # shows as a new cause and never joins an old one
 CAUSES: list[tuple[str, str]] = [
-    # the mapping feature tests' (the second: a union of the sets the first refuses)
-    (r"'Embedded' for property '.*' is not supported under ~groupBy|groupByUnionTestMapping' and its includes do not bind",
-     "an embedded mapping in a ~groupBy set"),
+    # the mapping feature tests'
+    (r"'Embedded' for property '.*' is not supported under ~groupBy", "an embedded mapping in a ~groupBy set"),
+    (r"^NotImplementedException: property '.*, which is not a ~groupBy key",
+     "a link of a ~groupBy set over a column it does not group by"),
+    (r"^TypeInferenceException: in function '.*::mapping::groupBy::.*: relation has no column '",
+     "a column of a ~groupBy set that it neither groups by nor aggregates"),
+    (r"^MappingResolutionException: union key thread '.*' reads column '.*', which no arm's row carries",
+     "a union of ~groupBy sets"),
     (r"^IsolationWall: select/distinct columns", "a union of ~distinct sets with a join"),
     (r"resolver bug: undemanded navigation", "an exists back to the class itself, over an embedded mapping"),
     (r"inside an exists/isEmpty predicate is not supported yet|its association maps for some of the sets of a union alone",
@@ -55,6 +60,8 @@ CAUSES: list[tuple[str, str]] = [
     (r"does not parse: |is not a known class, mapping, runtime", "a file lite does not parse"),
     (r"unknown function 'explodeSemiStructured'", "the store function explodeSemiStructured"),
     (r"engine dynafunction 'array_\w+'", "the store functions over arrays (array_max and the like)"),
+    (r"engine dynafunction 'parseJson'", "the store function parseJson"),
+    (r"Unsupported SQL type 'SEMISTRUCTURED' in extractFromSemiStructured", "a document taken whole out of another"),
     (r"array_\w+ over an array of values", "a store function over an array of values, a null of which legend-engine counts"),
     (r"typeName_Any_1__String_1_", "typeName of a semi-structured value"),
     (r"^MappingResolutionException: property '(firm|customer|tradeContent|address|instanceContent|tags)' of class", "a Binding on a column"),
@@ -104,7 +111,7 @@ def mapping_feature_difference(test: str) -> str | None:
     """The cause of a wrong mapping feature answer that its query decides."""
     if test.endswith("::firstGraphFetch"):
         return "legend-engine's graph fetch passes over first()"
-    if re.search(r"::testDistinctMapping::(slice|take)TDS$", test):
+    if re.search(r"::test(Distinct|GroupBy)Mapping::(slice|take)TDS$", test):
         return "which rows a cut keeps where nothing orders them"
     if re.search(r"::modelToModel::.*::(drop|slice|sort|take)GraphFetch$", test):
         return "legend-engine's model-to-model fetch passes over drop(), slice(), take() and sortBy()"

@@ -147,7 +147,12 @@ class OnSnowflake(test_deployment.OnAFile):
             self.load(StandIn(), addresses=at)
 
     def test_a_refusal_is_told_in_lites_words_or_in_snowflakes(self):
-        raised = f"Numeric value '{RAISE_SENTINEL}{RAISE_TOKEN}1{RAISE_SENTINEL}' is not recognized"
+        said = {"dataset": "TRADE", "name": "trades.csv", "size": 1, "digest": "a" * 64}
+        load = {"load": {"ingest": "feed::Trades", "files": [said]}}
+        plan = compiler.deployment_plan(self.model(), DEPLOYMENT, load)["plan"]
+        sites = plan["root"]["steps"][-1]["sql"]["sites"]
+        (site,) = (s["n"] for s in sites if s["kind"] == "FILE_HEADER_DIFFERS")
+        raised = f"Numeric value '{RAISE_SENTINEL}{RAISE_TOKEN}{site}{RAISE_SENTINEL}' is not recognized"
         ours = StandIn(refuses=lambda sql: raised if sql.startswith("DECLARE") else None)
         with self.assertRaisesRegex(
             RuntimeError, "^the file 'trades.csv': its header is not the columns the model declares"

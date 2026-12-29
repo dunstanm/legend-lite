@@ -178,8 +178,11 @@ class FixtureWriteCensusTest {
      *  (HistoryLoadsPostgresTest, 3), on Snowflake what is made, a stage too, handed to a role of the database's own, which
      *  is dropped after (HistoryLoadsSnowflakeTest, 5 -> 14). 1008 -> 1009 (2026-12-27, a deployed view of a class as it was
      *  known on a day): when each batch ended is moved to a day the test names, which a load takes from the clock and no
-     *  model's data says (DeployedAccessPoints, 1). */
-    private static final int CEILING = 1009;
+     *  model's data says (DeployedAccessPoints, 1). 1009 -> 1010 (2026-12-28, access points deployed on a catalog's
+     *  tables, docs/designs/2026-12-27-iceberg-tables.md, point 9): the reader of a deployed view opens the DuckDB file
+     *  with a DuckDB of their own and signs in to the catalog there, which no model of theirs says
+     *  (DeployedAccessPointsDuckDbIcebergTest, 1). */
+    private static final int CEILING = 1010;
 
     /** Each file's literal write sends (2026-11-11, B2c: the baseline as measured). */
     private static final Map<String, Integer> PINNED = Map.ofEntries(
@@ -212,6 +215,8 @@ class FixtureWriteCensusTest {
             // 2026-12-24, access points deployed as views: a reader's own schema, roles and session (the ceiling's note)
             // 2026-12-27: when each batch of a load ended (the ceiling's note)
             Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPoints.java", 1),
+            // 2026-12-28: the reader's own sign-in to the catalog (the ceiling's note)
+            Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsDuckDbIcebergTest.java", 1),
             Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java", 2),
             Map.entry("core/src/test/java/com/legend/exec/DeployedAccessPointsPostgresTest.java", 1),
             // 2026-12-24, the same step: 7 with the stranger's session, which sets what a session of lite's sets another

@@ -16,6 +16,7 @@ import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.database.Databases;
 import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
+import com.legend.executionplan.Connection;
 import com.legend.executionplan.ConnectionSpecification;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
@@ -51,12 +52,15 @@ import com.legend.sql.dialect.SqlDialect;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Optional;
 import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
@@ -83,6 +87,9 @@ public final class HistoryPlanner {
     private static final String DATASET = IngestDefinition.RECORDED_DATASET;
     /** And how a file of it says the dates its rows hold for, where they do ({@link Timeline#way}). */
     private static final String PERIODS = "periods";
+    /** The member of an additional_metadata that says a table's key, as {@link Batch#keyText} writes it: of one in a
+     *  catalog, which keeps none. */
+    private static final String KEY = "key";
 
     /** The longest request id {@link #METADATA} keeps: a SHA-256 in hex, as legend-engine's. */
     private static final int REQUEST_ID = 64;
@@ -159,15 +166,15 @@ public final class HistoryPlanner {
         }
         IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        boolean straight = !(landingOn(connection.databaseType()) instanceof LandingInOneText text) || text.readsIntoATable();
-        String group = declared.ingest().datasetGroup();
+        BatchLanding on = landing(ctx, deployment);
+        boolean straight = !(on instanceof LandingInOneText text) || text.readsIntoATable();
         String kind = Objects.requireNonNull(Objects.requireNonNull(declared.ingest().readMode()).formatType());
         BatchLanding.Layout layout = kind.equals("CSV") ? WrittenLayout.of(declared) : null;
         BatchDocument document = BatchDocument.of(ctx, ingest, attributes, "a load");
         List<Landing> landings = new ArrayList<>();
         for (Protocol.PIngestDataset d : declared.ingest().datasets()) {
             if (datasets.contains(d.name())) {
-                SqlDdl.CreateTable table = Ddl.createTable(ctx.findOwnTableDefinition(ingest, d.name()).orElseThrow(), group);
+                SqlDdl.CreateTable table = declared(ctx, on, declared, d);
                 DatasetFile file = Objects.requireNonNull(files.get(d.name()));
                 String named = switch (file) {
                     case DatasetFile.Handed handed -> handed.ref().name();
@@ -176,7 +183,7 @@ public final class HistoryPlanner {
                 };
                 Cleaning cleaning = cleaning(d);
                 Map<String, BatchLanding.Written> dates = kind.equals("Parquet") ? Map.of() : WrittenTimes.of(declared, table,
-                        dialect.timestampColumnDigits());
+                        on);
                 BatchLanding.Delivered delivered = layout != null
                         ? new BatchLanding.Delivered.Csv(named, layout, dates, cleaning.trim())
                         : kind.equals("JSON") ? new BatchLanding.Delivered.Json(named, dates, cleaning.trim())
@@ -191,7 +198,8 @@ public final class HistoryPlanner {
                 if (unread != null) {
                     throw new IllegalArgumentException("the file of " + d.name() + " is at " + named + ", " + unread);
                 }
-                landings.add(new Landing(table, tableOf(declared, d, connection), STAGED + (landings.size() + 1),
+                landings.add(new Landing(table, Own.of(on, ingest), tableOf(declared, d, on, connection), STAGED
+                        + (landings.size() + 1),
                         new Source.Delivered(delivered, written(file, format, kind), format, file instanceof DatasetFile.AsText
                                 text ? put(text, format, connection.databaseType()) : null), change(declared, d,
                                 mayBeEmpty.contains(d.name()), dated(declared, d, document)), d.storageLayoutClusterColumns(), straight, cleaning));
@@ -200,15 +208,97 @@ public final class HistoryPlanner {
         // each file with its table, sorted: the order the model writes its datasets in is no part of a delivery
         String id = request != null ? request : Hash.ofUtf8(String.join("\n", landings.stream().map(l ->
                 Objects.requireNonNull(l.sha256()) + " " + l.name() + (l.day() == null ? "" : " " + l.day())).sorted().toList())).hex();
-        Asked.Delivery delivery = new Asked.Delivery(ingest, landings, document,
+        Asked.Delivery delivery = new Asked.Delivery(deployment, ingest, landings, document,
                 WrittenTimes.zones(declared), id, request != null, declared.ingest().batchAttributesType() != null);
-        ExecutionPlan.Target target = Targets.landing(
-                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
-        Batch batch = switch (landingOn(connection.databaseType())) {
+        ExecutionPlan.Target target = Targets.landing(new ExecutionPlan.Database.Declared(ConnectionPlans.ofHistory(ctx,
+                deployment), null), dialect);
+        Batch batch = switch (on) {
             case LandingInSteps landing -> new InSteps(delivery, landing, dialect, target);
             case LandingInOneText landing -> new InOneText(delivery, landing, dialect, target, null);
         };
-        return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
+        return ExecutionPlan.writing(List.of(), batch.sequence());
+    }
+
+    /** The table of {@code d}, a dataset of {@code ingest}, as its model declares it and {@code on} keeps it. */
+    private static SqlDdl.CreateTable declared(ModelContext ctx, BatchLanding on, IngestDefinition ingest,
+            Protocol.PIngestDataset d) {
+        return on.keeping(Ddl.createTable(ctx.findOwnTableDefinition(ingest.qualifiedName(), d.name()).orElseThrow(),
+                ingest.ingest().datasetGroup()), ingest.finest(d));
+    }
+
+    /** What an ingest keeps on a history target: its datasets' tables and its views', and lite's own beside them. */
+    record Tables(List<Kept> kept, List<BatchLanding.Deployed> own) {
+    }
+
+    /** Whether a refresh lands a view by {@code on}. */
+    static boolean landsViews(BatchLanding on) {
+        return switch (on) {
+            case LandingInSteps steps -> true;
+            case LandingInOneText text -> text.landsViews();
+        };
+    }
+
+    /** What {@code work} makes of {@code view}. A view that lite plans no refresh of has no table to make, and is refused
+     *  by its name, as what is wrong with its model where that is why. */
+    private static <T> T named(String view, ConnectionDefinition on, java.util.function.Supplier<T> work) {
+        try {
+            return work.get();
+        } catch (NotImplementedException | IllegalArgumentException | IllegalStateException refused) {
+            String said = "the view " + view + " is not landed on " + on.databaseType() + ": " + refused.getMessage();
+            throw refused instanceof IllegalArgumentException ? new IllegalArgumentException(said, refused)
+                    : new NotImplementedException(said, refused);
+        }
+    }
+
+    /** What each ingest that {@code deployment} lands keeps on its history target: every dataset, and every view a refresh
+     *  lands there. */
+    static List<Tables> tables(ModelContext ctx, String deployment) {
+        ConnectionDefinition connection = DeploymentPlanner.history(ctx, deployment);
+        SqlDialect dialect = Databases.dialect(connection.databaseType());
+        BatchLanding on = landing(ctx, deployment);
+        DeploymentPlanner.Landed landed = DeploymentPlanner.landed(ctx, deployment);
+        boolean views = landsViews(on);
+        List<Tables> all = new ArrayList<>();
+        for (String name : Stream.concat(landed.datasets().stream(), views ? landed.views().stream() : Stream.of()).map(
+                DataProducts.Dataset::ingest).collect(Collectors.toCollection(LinkedHashSet::new))) {
+            IngestDefinition ingest = ctx.findIngest(name).orElseThrow();
+            Places places = switch (on) {
+                case LandingInSteps steps -> InSteps.places(on);
+                case LandingInOneText text -> new InNames();
+            };
+            Reads reads = new Reads(ctx.onHistoryOf(deployment), deployment, name, connection, dialect, places);
+            List<Kept> kept = new ArrayList<>();
+            boolean says = false;
+            for (Protocol.PIngestDataset d : ingest.ingest().datasets()) {
+                DataProducts.Dataset its = new DataProducts.Dataset(name, d.name());
+                if (landed.datasets().contains(its)) {
+                    kept.add(reads.kept(ingest, d));
+                    says |= ingest.keepsBusinessDates(d) && new Dated(ingest.businessDates(d), null, says(ingest)).keepsDays();
+                } else if (views && landed.views().contains(its)) {
+                    readsNoRowsOfItsOwn(ctx, new IngestDefinition.View(ingest, d));
+                    Landing view = named(name + "." + d.name(), connection, () -> reads.elsewhere(ingest, d));
+                    kept.add(reads.kept(ingest, d, view.table(), view.laid()));
+                    says |= view.dated() != null && view.dated().keepsDays();
+                }
+            }
+            Own own = Own.of(on, name);
+            SqlDdl.CreateTable beside = kept.getFirst().table();
+            List<BatchLanding.Deployed> its = new ArrayList<>(List.of(turns(on, places.lock(beside, name)),
+                    new BatchLanding.Deployed.Own(Batch.metadata(beside, own))));
+            if (says) {
+                its.add(new BatchLanding.Deployed.Own(Batch.own(beside, own.said(), Timeline.saidColumns())));
+            }
+            all.add(new Tables(kept, its));
+        }
+        return all;
+    }
+
+    /** {@code lock}, where an ingest's batches take their turns, as {@code on} has it made. */
+    private static BatchLanding.Deployed turns(BatchLanding on, SqlDdl.CreateTable lock) {
+        return switch (on) {
+            case LandingInSteps steps -> new BatchLanding.Deployed.Own(lock);
+            case LandingInOneText text -> new BatchLanding.Deployed.Turns(lock);
+        };
     }
 
     /** How a JSON file's bytes are sent: as lines, each whole, which a file of one value a line is. A JSON text holds
@@ -352,7 +442,8 @@ public final class HistoryPlanner {
                     + mayBeEmpty + " may be empty");
         }
         SqlDialect dialect = Databases.dialect(connection.databaseType());
-        InNames names = switch (landingOn(connection.databaseType())) {
+        BatchLanding on = landing(ctx, deployment);
+        InNames names = switch (on) {
             case LandingInSteps steps -> null;
             case LandingInOneText text -> {
                 if (!text.landsViews()) {
@@ -364,7 +455,7 @@ public final class HistoryPlanner {
         };
         // the deployment's own tables are read where their history is, whatever live target it has beside it
         Reads reads = new Reads(ctx.onHistoryOf(deployment), deployment, ingest, connection, dialect, names == null
-                ? InSteps.PLACES : names);
+                ? InSteps.places(on) : names);
         IngestDefinition declared = ctx.findIngest(ingest).orElseThrow();
         Map<String, Landing> made = new LinkedHashMap<>();
         Map<String, Set<String>> after = new LinkedHashMap<>();
@@ -394,8 +485,8 @@ public final class HistoryPlanner {
                         + " before they are landed: " + after);
             }
         }
-        ExecutionPlan.Target target = Targets.landing(
-                new ExecutionPlan.Database.Declared(ConnectionPlans.of(connection), null), dialect);
+        ExecutionPlan.Target target = Targets.landing(new ExecutionPlan.Database.Declared(ConnectionPlans.ofHistory(ctx,
+                deployment), null), dialect);
         boolean ignored = atItsBarrier == DeploymentCommand.AtItsBarrier.IGNORES;
         if (ignored && declared.ingest().barrier() == null) {
             throw new IllegalArgumentException("a refresh of " + ingest + " was told to ignore its barrier"
@@ -413,22 +504,22 @@ public final class HistoryPlanner {
                 if (!v.ingest().equals(ingest) && mayWait.contains(v.ingest())) {
                     IngestDefinition of = ctx.findIngest(v.ingest()).orElseThrow();
                     first.add(new IngestBarrier.First(v.ingest() + "." + v.name(), tableOf(of, of.dataset(v.name())
-                            .orElseThrow(), connection), Objects.requireNonNull(feeds.get(v.ingest()))));
+                            .orElseThrow(), on, connection), Objects.requireNonNull(feeds.get(v.ingest()))));
                 }
             }
         }
         IngestBarrier barrier = null;
         if (!ignored && (declared.ingest().barrier() != null || !first.isEmpty())) {
             barrier = IngestBarrier.of(ctx, deployment, declared, atItsBarrier, List.copyOf(feeds.values()), first,
-                    Batch.metadata(ordered.getFirst().table()), ordered.stream().map(Landing::name).toList());
+                    Batch.metadata(ordered.getFirst()), ordered.stream().map(Landing::name).toList());
         }
-        Asked.Refresh refresh = new Asked.Refresh(ingest, ordered, BatchDocument.of(ctx, ingest, attributes, "a refresh"), barrier,
-                ignored, List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
-        Batch batch = switch (landingOn(connection.databaseType())) {
+        Asked.Refresh refresh = new Asked.Refresh(deployment, ingest, ordered, BatchDocument.of(ctx, ingest, attributes,
+                "a refresh"), barrier, ignored, List.copyOf(reads.held.values()), List.copyOf(reads.read.values()));
+        Batch batch = switch (on) {
             case LandingInSteps steps -> new InSteps(refresh, steps, dialect, target);
             case LandingInOneText text -> new InOneText(refresh, text, dialect, target, names);
         };
-        return ExecutionPlan.writing(List.of(), new ExecutionPlan.Sequence(batch.steps()));
+        return ExecutionPlan.writing(List.of(), batch.sequence());
     }
 
     /** Refuses {@code view} where its rows would be computed from rows of its own, on any target ({@link
@@ -504,8 +595,11 @@ public final class HistoryPlanner {
         private final ConnectionDefinition.DatabaseType type;
         private final SqlDialect dialect;
         private final Places places;
+        private final BatchLanding on;
         final Map<String, Held> held = new LinkedHashMap<>();
         final Map<String, Kept> read = new LinkedHashMap<>();
+        /** The columns kept to the nanosecond ({@link FinestTimes}), by the table they are of as a statement names it. */
+        private final Map<String, Set<String>> finest = new HashMap<>();
         /** The views whose functions read the batches they have not read yet. */
         final Set<String> changes = new LinkedHashSet<>();
 
@@ -518,6 +612,7 @@ public final class HistoryPlanner {
             this.connection = connection;
             this.type = connection.databaseType();
             this.dialect = dialect;
+            this.on = HistoryPlanner.landing(ctx, deployment);
         }
 
         /** {@code view} as a batch lands it, staged in {@code staged}: its function's statement, each dataset read as of
@@ -534,9 +629,10 @@ public final class HistoryPlanner {
             Set<String> ingests = new LinkedHashSet<>();
             // whether its function reads the batches it has not read yet: it then gives a delta, as a Delta file does
             boolean[] incremental = new boolean[1];
-            SqlDdl.CreateTable recorded = Batch.metadata(Ddl.createTable(IngestDefinition.table(d.name(), List.of(),
-                    d.primaryKey(), milestoned, false), view.ingest().ingest().datasetGroup()));
-            String name = tableOf(view.ingest(), d, connection);
+            Own own = Own.of(on, view.ingest().qualifiedName());
+            SqlDdl.CreateTable recorded = Batch.metadata(on.keeping(Ddl.createTable(IngestDefinition.table(d.name(), List.of(),
+                    d.primaryKey(), milestoned, false), view.ingest().ingest().datasetGroup()), Set.of()), own);
+            String name = tableOf(view.ingest(), d, on, connection);
             // its function on the tables it reads, each as of the batch held
             PlanMaker.Read planned = PlanMaker.read(query, deployment, Set.of(), false, function -> {
                 if (function.size() != 1) {
@@ -600,51 +696,71 @@ public final class HistoryPlanner {
             if (holds != null) {
                 landed.add(Arrays.asList("dated", holds.from(), holds.thru(), holds.joined(), holds.never()));
             }
-            return new Landing(table, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
+            return new Landing(table, own, name, staged, new Source.View(rows, Hash.ofUtf8(dialect.renderStatement(rows).sql())
                     .hex(), Json.toCompact(landed), List.copyOf(ingests)), change, d.storageLayoutClusterColumns(), true,
                     Cleaning.NONE);
         }
 
         /** {@code table}, which {@code view}'s function reads: a view of this refresh, read after it has landed; or a
-         *  table made where it is missing, its ingest's last batch held where it is another's. */
+         *  table that is there before it, its ingest's last batch held where it is another's. */
         private void reading(IngestDefinition.View view, TypedTableReference table, Set<String> after) {
             DataProducts.Dataset dataset = Objects.requireNonNull(DataProducts.datasetOf(ctx, table));
             IngestDefinition of = ctx.findIngest(dataset.ingest()).orElseThrow();
             Protocol.PIngestDataset d = of.ingest().datasets().stream().filter(x -> x.name().equals(dataset.name()))
                     .findFirst().orElseThrow();
             boolean own = dataset.ingest().equals(ingest);
-            SqlDdl.CreateTable declared;
-            List<BatchLanding.Part> laid;
+            Kept kept;
             if (!ctx.isView(d)) {
-                declared = Ddl.createTable(ctx.findOwnTableDefinition(dataset.ingest(), d.name()).orElseThrow(),
-                        of.ingest().datasetGroup());
-                laid = laid(declared, change(of, d, false, null), d.storageLayoutClusterColumns());
+                kept = kept(of, d);
             } else if (own) {
                 if (dataset.name().equals(view.dataset().name())) {
                     throw new IllegalStateException(view.name() + " reads itself, which is refused before it is landed");
                 }
                 after.add(dataset.name());
+                if (on.keepsFinerTimes()) {
+                    finest.put(table.table(), FinestTimes.of(elsewhere(of, d).table()));
+                }
                 return;
             } else {
-                // another ingest's view: its table is its own function's columns
-                Landing anothers = new Reads(ctx, deployment, dataset.ingest(), connection, dialect, places.blank()).landing(
-                        new IngestDefinition.View(of, d), STAGED, true, new LinkedHashSet<>());
-                declared = anothers.table();
-                laid = anothers.laid();
+                Landing anothers = elsewhere(of, d);
+                kept = kept(of, d, anothers.table(), anothers.laid());
             }
-            boolean milestoned = of.milestoned(d);
-            read.putIfAbsent(tableOf(of, d, connection), new Kept(Batch.kept(declared, milestoned), laid, milestoned
-                    ? openRows(declared) : null));
+            finest.put(table.table(), FinestTimes.of(kept.table()));
+            read.putIfAbsent(kept.name(), kept);
             if (!own) {
-                held.putIfAbsent(dataset.ingest(), new Held(dataset.ingest(), places.lock(declared, dataset.ingest()),
-                        Batch.metadata(declared)));
+                held.putIfAbsent(dataset.ingest(), new Held(dataset.ingest(), places.lock(kept.table(), dataset.ingest()),
+                        kept.records()));
             }
+        }
+
+        /** {@code d} of {@code of}, no view, as its loads keep it. */
+        Kept kept(IngestDefinition of, Protocol.PIngestDataset d) {
+            SqlDdl.CreateTable declared = declared(ctx, on, of, d);
+            return kept(of, d, declared, HistoryPlanner.laid(declared, change(of, d, false, null),
+                    d.storageLayoutClusterColumns()));
+        }
+
+        /** {@code d} of {@code of}, whose table is {@code declared} so, as its batches keep it. */
+        Kept kept(IngestDefinition of, Protocol.PIngestDataset d, SqlDdl.CreateTable declared, List<BatchLanding.Part> laid) {
+            boolean milestoned = of.milestoned(d);
+            return new Kept(of.qualifiedName(), Batch.kept(declared, milestoned), tableOf(of, d, on, connection),
+                    Batch.metadata(declared, Own.of(on, of.qualifiedName())), laid, milestoned ? openRows(declared) : null);
+        }
+
+        /** The view {@code d} of {@code of} as a refresh of its own lands it: its table is its own function's columns. */
+        Landing elsewhere(IngestDefinition of, Protocol.PIngestDataset d) {
+            return new Reads(ctx, deployment, of.qualifiedName(), connection, dialect, places.blank()).landing(
+                    new IngestDefinition.View(of, d), STAGED, true, new LinkedHashSet<>());
         }
 
         /** {@code view}'s table ({@link HistoryPlanner#viewTable}), as this refresh's database keeps it. */
         private SqlDdl.CreateTable table(IngestDefinition.View view, List<ExecutionPlan.Column> columns, SqlQuery rows,
                 boolean milestoned) {
-            return viewTable(view, columns, rows, milestoned, landingOn(type).longestName(), type.toString());
+            Protocol.PIngestDataset d = view.dataset();
+            IngestDefinition.BusinessDates holds = view.ingest().keepsBusinessDates(d) ? view.ingest().businessDatesOfAView(d)
+                    : null;
+            return on.keeping(viewTable(view, columns, rows, milestoned, on.longestName(), type.toString()), FinestTimes.of(
+                    rows, finest).stream().filter(c -> holds == null || !holds.names(c)).collect(Collectors.toSet()));
         }
     }
 
@@ -716,11 +832,11 @@ public final class HistoryPlanner {
         return new SqlDdl.CreateTable(more.schema(), more.table(), more.quoting(), all, false);
     }
 
-    /** A dataset's table as the model declares it, the name {@link #METADATA} records it by ({@link #tableOf}), the name of
-     *  what its rows are staged in, where its rows of this batch come from, what they do to the rows it keeps, the columns
+    /** A dataset's table as the model declares it, lite's {@code beside} it, the name {@link #METADATA} records it by
+     *  ({@link #tableOf}), the name of what its rows are staged in, where its rows of this batch come from, what they do to the rows it keeps, the columns
      *  the model has it sorted by, whether its database reads a file {@code straight} into a table it keeps, and how a
      *  delivery is cleaned: a view's rows are cleaned by nothing. */
-    private record Landing(SqlDdl.CreateTable table, String name, String staged, Source from, Change change,
+    private record Landing(SqlDdl.CreateTable table, Own beside, String name, String staged, Source from, Change change,
             List<String> order, boolean straight, Cleaning cleaning) {
 
         /** How its ingest has a delivery's file read. */
@@ -807,14 +923,9 @@ public final class HistoryPlanner {
         Timeline timeline(@Nullable SqlExpr earliest) {
             Change.Milestoned m = (Change.Milestoned) change;
             Dated dated = Objects.requireNonNull(m.dated());
-            boolean asWritten = dated.holds().thru() != null;
-            boolean keepsDays = switch (dated.says()) {
-                case CHANGES -> !asWritten;
-                case DAYS -> true;
-                case EVERYTHING -> false;
-            };
             return new Timeline(Batch.kept(this), name, Batch.read(Batch.temporary(staged, List.of()), "s"), own(), key(),
-                    dated.holds(), dated.day(), m.deletes(), keepsDays ? Batch.said(table) : null, dated.says(), scope(m), earliest);
+                    dated.holds(), dated.day(), m.deletes(), dated.keepsDays() ? Batch.said(this) : null, dated.says(),
+                    scope(m), earliest);
         }
 
         /** What its files bring: its own columns, and last the field that marks a row deleted, where that is none of them.
@@ -913,8 +1024,7 @@ public final class HistoryPlanner {
         Function<String, SqlDdl.Column> column = name -> table.columns().stream().filter(c -> c.name().equals(name))
                 .findFirst().orElseThrow();
         if (!order.isEmpty()) {
-            return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.kind(c)
-                    == SqlDdl.ColumnType.Kind.TIMESTAMP)).toList();
+            return order.stream().map(column).map(c -> new BatchLanding.Part(c, WrittenTimes.time(c))).toList();
         }
         if (change instanceof Change.Milestoned m && openRows(table).until() != null) {
             // what has no end lies together whatever its partition: it is what the next batch closes
@@ -959,6 +1069,24 @@ public final class HistoryPlanner {
     /** How a dataset's rows say the dates they hold for, and the {@code day} its delivery says they are of where they say
      *  none. {@code says}: what a file is of its table. */
     private record Dated(IngestDefinition.BusinessDates holds, @Nullable String day, Timeline.Says says) {
+
+        /** Whether the days something was said for are kept beside them. */
+        boolean keepsDays() {
+            return switch (says) {
+                case CHANGES -> holds.thru() == null;
+                case DAYS -> true;
+                case EVERYTHING -> false;
+            };
+        }
+    }
+
+    /** What a file of {@code ingest} is of its table. */
+    private static Timeline.Says says(IngestDefinition ingest) {
+        return switch (Objects.requireNonNull(ingest.ingest().readMode()).kind()) {
+            case "Snapshot" -> Timeline.Says.DAYS;
+            case "TemporalSnapshot" -> Timeline.Says.EVERYTHING;
+            default -> Timeline.Says.CHANGES;
+        };
     }
 
     private static @Nullable Dated dated(IngestDefinition ingest, Protocol.PIngestDataset d, @Nullable BatchDocument document) {
@@ -966,11 +1094,7 @@ public final class HistoryPlanner {
             return null;
         }
         IngestDefinition.BusinessDates holds = ingest.businessDates(d);
-        Timeline.Says says = switch (Objects.requireNonNull(ingest.ingest().readMode()).kind()) {
-            case "Snapshot" -> Timeline.Says.DAYS;
-            case "TemporalSnapshot" -> Timeline.Says.EVERYTHING;
-            default -> Timeline.Says.CHANGES;
-        };
+        Timeline.Says says = says(ingest);
         if (!holds.ofTheBatch()) {
             return new Dated(holds, null, says);
         }
@@ -1053,24 +1177,161 @@ public final class HistoryPlanner {
         return Databases.implemented().contains(type) && Databases.dialect(type).batchLanding() != null;
     }
 
-    /** The one name of the table {@code d} of {@code ingest} is kept in on a database of {@code type}, which
+    /** The one name of the table {@code d} of {@code ingest} is kept in where {@code on} lands it, which
      *  {@link #METADATA} records it by: after its dataset group's, unless that is the schema a bare name is in anyway;
      *  in lower case, since a database reads a bare name in any. */
-    static String tableOf(IngestDefinition ingest, Protocol.PIngestDataset d, ConnectionDefinition connection) {
+    static String tableOf(IngestDefinition ingest, Protocol.PIngestDataset d, BatchLanding on, ConnectionDefinition connection) {
         String group = ingest.ingest().datasetGroup();
-        String bare = landingOn(connection.databaseType()).defaultSchema();
+        String bare = on.defaultSchema();
         if (bare == null) {
             bare = ConnectionSpecification.defaultSchema(ConnectionPlans.of(connection).specification());
         }
         return (group == null || group.equalsIgnoreCase(bare) ? d.name() : group + "." + d.name()).toLowerCase(Locale.ROOT);
     }
 
+    /** How {@code deployment}'s history target lands a batch, in the tables it says it keeps. */
+    static BatchLanding landing(ModelContext ctx, String deployment) {
+        return landing(ctx, Objects.requireNonNull(ctx.findDeployment(deployment).orElseThrow().deployment().history()));
+    }
+
+    /** How {@code history} lands a batch, in the tables it says it keeps. */
+    static BatchLanding landing(ModelContext ctx, Protocol.PDeploymentTarget history) {
+        SqlDialect dialect = Databases.dialect(ctx.findConnection(history.connection()).orElseThrow().databaseType());
+        Connection.Catalog in = ConnectionPlans.catalog(ctx, history);
+        if (in != null) {
+            return Objects.requireNonNull(dialect.landingInACatalog()).apply(new NameQuoting.Catalog(in.name(),
+                    Objects.requireNonNull(history.catalog()).namespace()));
+        }
+        return Objects.requireNonNull(history.format() == Protocol.PTableFormat.ICEBERG ? dialect.icebergLanding()
+                : dialect.batchLanding());
+    }
+
+    /** {@code t}, a read of a dataset's table or of the record of its batches, as what {@code on} lands is named: itself
+     *  where the names the model says are those of its connection's own database. */
+    static TypedTableReference named(ModelContext ctx, BatchLanding on, TypedTableReference t) {
+        NameQuoting.Catalog in = on.catalog();
+        if (in == null || t.store().equals(com.legend.builtin.SystemMetamodel.STORE_FQN)) {
+            return t;
+        }
+        String table = t.table();
+        String of = t.historyOf();
+        if (of != null && !of.equals(table)) {
+            String ingest = Objects.requireNonNull(DataProducts.datasetOf(ctx, t.connectedStore(), of)).ingest();
+            table = table.substring(0, table.lastIndexOf('.') + 1) + Own.of(on, ingest).records();
+        }
+        return t.keptIn(in, table);
+    }
+
+    /**
+     * A QUESTION'S TABLES EACH AS OF THE LAST BATCH OF ITS INGEST, asked ahead of it, where a statement looks its tables up
+     * one by one ({@link BatchLanding#asking}): a load that lands meanwhile would show in one of them and not in another. A
+     * question of one table is asked nothing first, since a statement reads one table whole. {@code on}: what the question is
+     * asked on. A view or a function, which whoever reads it asks nothing first, looks them up in its own text
+     * ({@link #inItsText}).
+     */
+    static final class LastBatches implements java.util.function.UnaryOperator<List<TypedSpec>> {
+
+        private final ModelContext ctx;
+        private final java.util.function.Supplier<@Nullable String> on;
+        private final boolean ahead;
+        private final List<String> before = new ArrayList<>();
+
+        LastBatches(ModelContext ctx, java.util.function.Supplier<@Nullable String> on) {
+            this(ctx, on, true);
+        }
+
+        private LastBatches(ModelContext ctx, java.util.function.Supplier<@Nullable String> on, boolean ahead) {
+            this.ctx = ctx;
+            this.on = on;
+            this.ahead = ahead;
+        }
+
+        /** The same of what {@code deployment} makes of a query, a text that every session reads: each last batch is looked up
+         *  where it is read, so a load that lands at that moment can show in one table and not in another. */
+        static LastBatches inItsText(ModelContext ctx, String deployment) {
+            return new LastBatches(ctx, () -> deployment, false);
+        }
+
+        /** The statements that ask them, in the order they are sent; none before a question is read, nor where it needs none. */
+        List<String> before() {
+            return before;
+        }
+
+        @Override
+        public List<TypedSpec> apply(List<TypedSpec> question) {
+            String asked = on.get();
+            Protocol.PDeployment deployment = asked == null ? null : ctx.findDeployment(asked).map(d -> d.deployment()).orElse(
+                    null);
+            if (deployment == null || deployment.live() != null || deployment.history() == null) {
+                return question;
+            }
+            BatchLanding landing = HistoryPlanner.landing(ctx, deployment.history());
+            if (landing.catalog() == null) {
+                return question;
+            }
+            Map<String, TypedTableReference> tables = new LinkedHashMap<>();
+            Map<String, TypedTableReference> ingests = new LinkedHashMap<>();
+            for (TypedTableReference t : CrossStoreGuard.tables(question)) {
+                DataProducts.Dataset of = DataProducts.datasetOf(ctx, t);
+                if (of == null || t.incoming() != null) {
+                    // refused by name once the question is held to what the deployment keeps
+                    return question;
+                }
+                tables.put(named(ctx, landing, t).table().toLowerCase(Locale.ROOT), t);
+                ingests.putIfAbsent(of.ingest(), t);
+            }
+            if (tables.size() < 2) {
+                return question;
+            }
+            if (!ahead) {
+                return question.stream().map(q -> ViewReads.asOf(ctx, q, of -> last(landing, of))).toList();
+            }
+            List<String> order = viewsFirst(ingests.keySet());
+            for (String ingest : order) {
+                before.add(landing.asking(before.size() + 1, last(landing, ingest)));
+            }
+            return question.stream().map(q -> ViewReads.asOf(ctx, q, of -> Batch.select(new SqlSource.Dual(), null, List.of(
+                    Batch.value("batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(SqlFn.ASKED_BEFORE, new SqlExpr.IntLit(
+                            order.indexOf(of) + 1))))))).toList();
+        }
+
+        /** The last batch of {@code ingest}, as its lock says it: its number and its rows land in one commit. */
+        private SqlQuery last(BatchLanding landing, String ingest) {
+            IngestDefinition of = ctx.findIngest(ingest).orElseThrow();
+            SqlDdl.CreateTable beside = landing.keeping(new SqlDdl.CreateTable(of.ingest().datasetGroup(), LOCK,
+                    NameQuoting.BARE, List.of(), false, true), Set.of());
+            SqlDdl.CreateTable lock = InSteps.places(landing).lock(beside, ingest);
+            return Batch.select(Batch.read(lock, "l"), EqSame.ofThePlansOwn(Batch.column("l", "ingest"), Batch.text(ingest)),
+                    List.of(Batch.value("batch_id", SqlType.Scalar.BIGINT, Batch.column("l", "batch_id"))));
+        }
+
+        /** {@code read}, each ingest whose views are worked out from another's tables before that other: a view then holds
+         *  no batch later than the one its source is read as of. */
+        private List<String> viewsFirst(Set<String> read) {
+            Set<String> sourcesFirst = new LinkedHashSet<>();
+            Set<String> begun = new HashSet<>();
+            read.forEach(ingest -> sources(ingest, begun, sourcesFirst));
+            return sourcesFirst.stream().filter(read::contains).toList().reversed();
+        }
+
+        private void sources(String ingest, Set<String> begun, Set<String> sourcesFirst) {
+            if (begun.add(ingest)) {
+                IngestDefinition of = ctx.findIngest(ingest).orElseThrow();
+                of.ingest().datasets().stream().filter(ctx::isView).flatMap(d -> DataProducts.whole(ctx,
+                        new IngestDefinition.View(of, d)).datasets().stream()).forEach(source -> sources(source.ingest(), begun,
+                                sourcesFirst));
+                sourcesFirst.add(ingest);
+            }
+        }
+    }
+
     static BatchLanding landingOn(ConnectionDefinition.DatabaseType type) {
         return Objects.requireNonNull(Databases.dialect(type).batchLanding());
     }
 
-    /** Why {@code d} of {@code ingest} cannot be kept on a history target of {@code type} yet, or null. */
-    static @Nullable String unkept(IngestDefinition ingest, Protocol.PIngestDataset d,
+    /** Why {@code d} of {@code ingest} cannot be kept on a history target of {@code type} yet, whose batches {@code on} lands;
+     *  or null. */
+    static @Nullable String unkept(IngestDefinition ingest, Protocol.PIngestDataset d, BatchLanding on,
             ConnectionDefinition.DatabaseType type) {
         Protocol.PIngestReadMode read = ingest.ingest().readMode();
         boolean appended = appended(ingest, d);
@@ -1085,15 +1346,15 @@ public final class HistoryPlanner {
                     + " appended or milestoned (writeMode=AppendOnly, writeMode=BatchMilestoned), with its columns written out";
         }
         if (ingest.keepsBusinessDates(d)) {
-            if (!landingOn(type).keepsBusinessDates()) {
+            if (!on.keepsBusinessDates()) {
                 return "keeps business dates, which lite does not land on a " + type + " database";
             }
         }
-        String none = landingOn(type).noParquet();
+        String none = on.noParquet();
         if (files(ingest, "Parquet") && none != null) {
             return "is delivered as Parquet files, " + none;
         }
-        if (files(ingest, "JSON") && !landingOn(type).readsJson()) {
+        if (files(ingest, "JSON") && !on.readsJson()) {
             return "is delivered as JSON files, which lite does not land on a " + type + " database yet";
         }
         if (Boolean.TRUE.equals(Objects.requireNonNull(read.format()).scanned().replaceInvalidCharacters())) {
@@ -1101,7 +1362,7 @@ public final class HistoryPlanner {
                     + " is replaced";
         }
         Cleaning cleaning = cleaning(d);
-        if (cleaned(d) && !landingOn(type).cleansADelivery()) {
+        if (cleaned(d) && !on.cleansADelivery()) {
             return "has its deliveries cleaned (preprocessors=[ ... ]), which lite does not do on a " + type
                     + " database yet";
         }
@@ -1139,7 +1400,7 @@ public final class HistoryPlanner {
                 return "declares the column " + name + ", which its history adds";
             }
         }
-        if (landingOn(type) instanceof LandingInOneText text) {
+        if (on instanceof LandingInOneText text) {
             for (String name : names) {
                 if (text.namesItsOwn(name)) {
                     return "declares the column " + name + ", which a load's own statements on a " + type
@@ -1147,40 +1408,40 @@ public final class HistoryPlanner {
                 }
             }
         }
-        return unnamed(ingest, d, type, names);
+        return unnamed(ingest, d, on, type, names);
     }
 
     /** Why {@code d}, a materialized view of {@code ingest}, cannot be kept on a history target of {@code type}, or
      *  null: what {@link #unkept} asks of a dataset's table that a view's declaration answers, and that it names no
      *  setting that cleans a delivery, which a view is not. What its function's columns are asked, a refresh asks when
      *  it is planned ({@link Reads}). */
-    static @Nullable String unkeptView(IngestDefinition ingest, Protocol.PIngestDataset d,
+    static @Nullable String unkeptView(IngestDefinition ingest, Protocol.PIngestDataset d, BatchLanding on,
             ConnectionDefinition.DatabaseType type) {
         if (cleaned(d)) {
             return "has its rows cleaned (preprocessors=[ ... ]), which a refresh does not do yet: a view's rows are what"
                     + " its function gives";
         }
-        if (ingest.keepsBusinessDates(d) && !landingOn(type).keepsBusinessDates()) {
+        if (ingest.keepsBusinessDates(d) && !on.keepsBusinessDates()) {
             return "keeps business dates, which lite does not land on a " + type + " database";
         }
-        return unnamed(ingest, d, type, Stream.of(d.primaryKey(), d.ingestPartitionColumns(),
+        return unnamed(ingest, d, on, type, Stream.of(d.primaryKey(), d.ingestPartitionColumns(),
                 d.storageLayoutClusterColumns()).flatMap(List::stream).toList());
     }
 
     /** Why the table of {@code d}, a dataset or a view, cannot be told from another on a history target of {@code type},
      *  or null: a name the database cuts, {@code columns} among them, a table of lite's own, or a partition its key does
      *  not hold. */
-    private static @Nullable String unnamed(IngestDefinition ingest, Protocol.PIngestDataset d,
+    private static @Nullable String unnamed(IngestDefinition ingest, Protocol.PIngestDataset d, BatchLanding on,
             ConnectionDefinition.DatabaseType type, List<String> columns) {
-        String lock = landingOn(type) instanceof LandingInOneText ? lockOf(ingest.qualifiedName()) : LOCK;
+        Own own = Own.of(on, ingest.qualifiedName());
         for (String name : Stream.concat(Stream.of(Objects.requireNonNullElse(ingest.ingest().datasetGroup(), ""),
-                d.name(), lock), columns.stream()).toList()) {
+                d.name(), own.lock()), columns.stream()).toList()) {
             String cut = cut(name, type);
             if (cut != null) {
                 return cut;
             }
         }
-        if (Stream.of(lock, METADATA, Timeline.SAID).anyMatch(d.name()::equalsIgnoreCase)) {
+        if (Stream.of(own.lock(), own.records(), own.said()).anyMatch(d.name()::equalsIgnoreCase)) {
             return "is named as a table of lite's own on a history target";
         }
         return IngestPlanner.unlanded(ingest, d, d.primaryKey());
@@ -1196,13 +1457,35 @@ public final class HistoryPlanner {
                 + database + " database keeps the first " + longest + " bytes: two such names could be one there";
     }
 
-    /** The one table {@code ingest}'s batches take their turns at, where a change of a table's rows holds the whole table. */
-    private static String lockOf(String ingest) {
-        return LOCK + "_" + ingest.replace("::", "__");
+    /** What lite's own tables beside an ingest's are called: what its batches take their turns at, the record of them, and
+     *  the days something was said for. */
+    private record Own(String lock, String records, String said) {
+
+        /** Those beside {@code ingest}'s tables where {@code on} lands them: one of each for all the ingests of a schema, but
+         *  for a table a change of whose rows is a change of the whole table, which each has to itself. */
+        static Own of(BatchLanding on, String ingest) {
+            String its = its(ingest);
+            if (on.catalog() != null) {
+                // as its tables' own are, which are found there in lower case alone
+                String lower = its.toLowerCase(Locale.ROOT);
+                return new Own(LOCK + lower, METADATA + lower, Timeline.SAID + lower);
+            }
+            return switch (on) {
+                case LandingInOneText text -> new Own(LOCK + its, METADATA, Timeline.SAID);
+                case LandingInSteps steps -> new Own(LOCK, METADATA, Timeline.SAID);
+            };
+        }
+
+        /** What tells a table that {@code ingest} has to itself from another's. */
+        static String its(String ingest) {
+            return "_" + ingest.replace("::", "__");
+        }
     }
 
     /** What a batch is asked to land of an ingest: a delivery's files, or its views. */
     private sealed interface Asked {
+
+        String deployment();
 
         String ingest();
 
@@ -1213,15 +1496,14 @@ public final class HistoryPlanner {
 
         /** A delivery: the clocks its files are written by, the request they come with, the caller's own or not, and whether
          *  its ingest {@code documents} its batches: the request again is then held to the document it landed with. */
-        record Delivery(String ingest, List<Landing> landings, @Nullable BatchDocument document, List<String> zones,
-                String request, boolean callersId, boolean documents) implements Asked {
+        record Delivery(String deployment, String ingest, List<Landing> landings, @Nullable BatchDocument document,
+                List<String> zones, String request, boolean callersId, boolean documents) implements Asked {
         }
 
         /** A refresh of the ingest's views, each after the views it reads. {@code held}: the other ingests they read,
          *  each one's last batch held for the whole refresh. {@code barrier}: what is asked before any lands, or null where
-         *  the ingest has none or the refresh {@code ignoresItsBarrier}. {@code read}: the tables they read beside the views', made
-         *  where they are missing as the batches that fill them make them. */
-        record Refresh(String ingest, List<Landing> landings, @Nullable BatchDocument document,
+         *  the ingest has none or the refresh {@code ignoresItsBarrier}. {@code read}: the tables they read beside the views'. */
+        record Refresh(String deployment, String ingest, List<Landing> landings, @Nullable BatchDocument document,
                 @Nullable IngestBarrier barrier, boolean ignoresItsBarrier, List<Held> held, List<Kept> read)
                 implements Asked {
         }
@@ -1232,11 +1514,16 @@ public final class HistoryPlanner {
     private record Held(String ingest, SqlDdl.CreateTable lock, SqlDdl.CreateTable metadata) {
     }
 
-    /** A table a refresh reads, as its history target keeps it; {@code laid}: what it is kept sorted by; {@code open}:
-     *  how its current rows are told, or null. */
-    private record Kept(SqlDdl.CreateTable table, List<BatchLanding.Part> laid, BatchLanding.@Nullable OpenRows open) {
+    /** A table of {@code ingest}'s, as its history target keeps it; {@code name}, what {@code records}, its ingest's record,
+     *  calls it; {@code laid}: what it is kept sorted by; {@code open}: how its current rows are told, or null. */
+    record Kept(String ingest, SqlDdl.CreateTable table, String name, SqlDdl.CreateTable records, List<BatchLanding.Part> laid,
+            BatchLanding.@Nullable OpenRows open) {
         Kept {
             laid = List.copyOf(laid);
+        }
+
+        BatchLanding.Deployed deployed() {
+            return new BatchLanding.Deployed.Rows(table, laid, open);
         }
     }
 
@@ -1289,7 +1576,7 @@ public final class HistoryPlanner {
 
         @Override
         SqlDdl.CreateTable lock(SqlDdl.CreateTable beside, String ingest) {
-            return Batch.own(beside, lockOf(ingest), List.of(Batch.LAST));
+            return Batch.own(beside, LOCK + Own.its(ingest), List.of(Batch.LAST));
         }
 
         @Override
@@ -1317,16 +1604,51 @@ public final class HistoryPlanner {
         final ExecutionPlan.Target target;
         final SqlDdl.CreateTable lock;
         final SqlDdl.CreateTable metadata;
+        /** What is sent once it has landed, each by itself. */
+        final List<ExecutionPlan.Sequence.Joining> after = new ArrayList<>();
 
-        Batch(Asked asked, SqlDialect dialect, ExecutionPlan.Target target, String lock, List<SqlDdl.Column> locked) {
+        Batch(Asked asked, SqlDialect dialect, ExecutionPlan.Target target, List<SqlDdl.Column> locked) {
             this.ingest = asked.ingest();
             this.landings = asked.landings();
             this.asked = asked;
             this.dialect = dialect;
             this.target = target;
-            SqlDdl.CreateTable beside = landings.getFirst().table();
-            this.lock = own(beside, lock, locked);
+            Landing beside = landings.getFirst();
+            this.lock = own(beside.table(), beside.beside().lock(), locked);
             this.metadata = metadata(beside);
+        }
+
+        /** Its plan. */
+        final ExecutionPlan.Sequence sequence() {
+            List<ExecutionPlan.Node> steps = steps();
+            return new ExecutionPlan.Sequence(List.of(), steps, after);
+        }
+
+        /** The tables it needs, each once, which a deploy makes: the datasets' and the views' first, since one of those is
+         *  what a person knows. */
+        final List<BatchLanding.Needed> needs(BatchLanding on) {
+            Map<SqlDdl.CreateTable, BatchLanding.Needed> all = new LinkedHashMap<>();
+            java.util.function.BiConsumer<BatchLanding.Deployed, String> needs = (what, of) -> all.putIfAbsent(what.table(),
+                    new BatchLanding.Needed(what, of, asked.deployment()));
+            landings.forEach(l -> needs.accept(asKept(l).deployed(), ingest));
+            if (asked instanceof Asked.Refresh r) {
+                r.read().forEach(k -> needs.accept(k.deployed(), k.ingest()));
+            }
+            needs.accept(turns(on, lock), ingest);
+            needs.accept(new BatchLanding.Deployed.Own(metadata), ingest);
+            said().ifPresent(said -> needs.accept(new BatchLanding.Deployed.Own(said), ingest));
+            if (asked instanceof Asked.Refresh r) {
+                for (Held h : r.held()) {
+                    needs.accept(turns(on, h.lock()), h.ingest());
+                    needs.accept(new BatchLanding.Deployed.Own(h.metadata()), h.ingest());
+                }
+            }
+            return List.copyOf(all.values());
+        }
+
+        /** {@code l}'s table as it keeps its rows. */
+        final Kept asKept(Landing l) {
+            return new Kept(ingest, kept(l), l.name(), metadata, l.laid(), l.change() instanceof Change.Append ? null : l.open());
         }
 
         /** Its steps, in order. */
@@ -1506,7 +1828,7 @@ public final class HistoryPlanner {
                     not(EqSame.ofThePlansOwn(whose, text(ingest)))), List.of(one())));
             SqlExpr nobodys = and(new SqlExpr.Exists(select(read(kept(l), "t"), null, List.of(one()))), not(
                     new SqlExpr.Exists(select(read(metadata, "m"), is("table_name", l.name()), List.of(one())))));
-            String recorded = metadata.schema() == null ? METADATA : metadata.schema() + "." + METADATA;
+            String recorded = metadata.schema() == null ? metadata.table() : metadata.schema() + "." + metadata.table();
             // each way remembers what it needs of what it was told, and no more
             Stream<SqlExpr.Case.When> anotherWay = l.dated() == null ? Stream.of() : Stream.of(new SqlExpr.Case.When(
                     new SqlExpr.Exists(select(read(metadata, "m"), and(is("table_name", l.name()), not(EqSame.ofThePlansOwn(
@@ -1892,6 +2214,9 @@ public final class HistoryPlanner {
             if (l.dated() != null) {
                 more.addAll(List.of(text(PERIODS), text(l.timeline(null).way())));
             }
+            if (lock.quoting().in() != null) {
+                more.addAll(List.of(text(KEY), text(keyText(keyOf(kept(l))))));
+            }
             BatchDocument document = asked.document();
             if (document != null) {
                 file.addAll(List.of(text(ATTRIBUTES_DIGEST), text(document.digest())));
@@ -1917,7 +2242,7 @@ public final class HistoryPlanner {
                             text("incomingRecordCount"), counts.brought(), text("rowsInserted"), counts.inserted(),
                             text("rowsUpdated"), counts.updated(), text("rowsDeleted"), none(), text("rowsTerminated"),
                             counts.terminated()))));
-            write(new SqlDml.InsertSelect(metadata.schema(), METADATA, metadata.quoting(), row.stream().map(
+            write(new SqlDml.InsertSelect(metadata.schema(), metadata.table(), metadata.quoting(), row.stream().map(
                     SqlSelect.Projection::outputName).toList(), Set.of(), select(timed(beside(counts.from())), null, row)));
         }
 
@@ -2024,29 +2349,46 @@ public final class HistoryPlanner {
 
         // ---- the tables
 
-        /** The schema its tables are in, or null where their names say none. */
-        final SqlDdl.@Nullable CreateSchema schema() {
-            return lock.schema() == null ? null : new SqlDdl.CreateSchema(lock.schema(), lock.quoting().schema());
+        /** The schema {@code table} is in, or null where its name says none: a catalog has none until one is made. */
+        static SqlDdl.@Nullable CreateSchema schemaOf(SqlDdl.CreateTable table) {
+            NameQuoting.Catalog in = table.quoting().in();
+            String schema = table.schema() != null ? table.schema() : in == null ? null : in.schema();
+            return schema == null ? null : new SqlDdl.CreateSchema(schema, table.quoting().schema(), true, in);
         }
 
         static final SqlDdl.Column LAST = new SqlDdl.Column("batch_id", false, plain(SqlDdl.ColumnType.Kind.BIGINT), true,
                 false);
 
-        private static SqlDdl.CreateTable metadata(SqlDdl.CreateTable beside) {
-            return own(beside, METADATA, IngestDefinition.BATCH_RECORDS.columns().stream().map(c -> declared(c.name(),
+        static SqlDdl.CreateTable metadata(Landing beside) {
+            return metadata(beside.table(), beside.beside());
+        }
+
+        static SqlDdl.CreateTable metadata(SqlDdl.CreateTable beside, Own own) {
+            return own(beside, own.records(), IngestDefinition.BATCH_RECORDS.columns().stream().map(c -> declared(c.name(),
                     com.legend.compiler.element.StoreCompiler.declaredType(c.dataType()), c.primaryKey())).toList());
         }
 
-        /** The table of the days something was said for ({@link Timeline#SAID}), beside {@code table}. */
-        static SqlDdl.CreateTable said(SqlDdl.CreateTable table) {
-            return own(table, Timeline.SAID, Timeline.saidColumns());
+        /** The table of the days something was said for ({@link Timeline#SAID}), beside {@code l}'s. */
+        static SqlDdl.CreateTable said(Landing l) {
+            return own(l.table(), l.beside().said(), Timeline.saidColumns());
+        }
+
+        /** {@link #said(Landing)}, where one of its datasets has any such day. */
+        final Optional<SqlDdl.CreateTable> said() {
+            return landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull)
+                    .findFirst();
+        }
+
+        /** {@code table} as a person is told of it. */
+        static String written(SqlDdl.CreateTable table) {
+            return table.schema() == null ? table.table() : table.schema() + "." + table.table();
         }
 
         /** A table of lite's own, in the schema of the ingest's tables, {@code beside} one of them: who may write there may
          *  load the ingest. */
-        private static SqlDdl.CreateTable own(SqlDdl.CreateTable beside, String name, List<SqlDdl.Column> columns) {
-            return new SqlDdl.CreateTable(beside.schema(), name, new NameQuoting(beside.quoting().schema(), false), columns,
-                    false, true);
+        static SqlDdl.CreateTable own(SqlDdl.CreateTable beside, String name, List<SqlDdl.Column> columns) {
+            return new SqlDdl.CreateTable(beside.schema(), name, new NameQuoting(beside.quoting().schema(), false,
+                    beside.quoting().in()), columns, false, true);
         }
 
         /** {@code l}'s table as its rows are kept: a milestoned one as the model declares it, every version of a key
@@ -2075,6 +2417,26 @@ public final class HistoryPlanner {
             return new SqlDdl.CreateTable(null, name, NameQuoting.BARE, columns, true);
         }
 
+        /** The columns of {@code kept}'s key. */
+        static List<SqlDdl.Column> keyOf(SqlDdl.CreateTable kept) {
+            return kept.columns().stream().filter(SqlDdl.Column::primaryKey).toList();
+        }
+
+        /** What stands between two columns of a key's text. */
+        static final String BETWEEN = ", ";
+
+        /** The key of {@code columns} as one text, which is another's only where the two are one key: its columns in one
+         *  order, each as {@link #inAKey} writes it. */
+        static String keyText(List<SqlDdl.Column> columns) {
+            return columns.stream().map(Batch::inAKey).sorted().collect(Collectors.joining(BETWEEN));
+        }
+
+        /** {@code column}'s name in a key's text: in small letters, since a database takes it in either case, and in quotes,
+         *  one within it written twice, so that no name reads as two or as a part of another. */
+        static String inAKey(SqlDdl.Column column) {
+            return '"' + column.name().toLowerCase(Locale.ROOT).replace("\"", "\"\"") + '"';
+        }
+
         static SqlDdl.Column declared(String name, SqlDdl.ColumnType type, boolean key) {
             return new SqlDdl.Column(name, false, type, key, key);
         }
@@ -2094,7 +2456,7 @@ public final class HistoryPlanner {
             return new SqlSource.Join(a, b, SqlSource.Join.Kind.CROSS, null);
         }
 
-        private static SqlExpr is(String column, String text) {
+        static SqlExpr is(String column, String text) {
             return EqSame.ofThePlansOwn(column("m", column), text(text));
         }
 
@@ -2148,7 +2510,7 @@ public final class HistoryPlanner {
     }
 
     /** A batch sent a statement at a time, all in one transaction of the program's. */
-    private static final class InSteps extends Batch {
+    static final class InSteps extends Batch {
 
         /** This batch's number, in a table of the session's own: one row, or none where its request has landed. Every
          *  row a batch writes takes its number from here, so a request that comes again writes none. */
@@ -2171,37 +2533,35 @@ public final class HistoryPlanner {
         private static final List<SqlDdl.Column> LOCKED = List.of(declared("ingest", plain(SqlDdl.ColumnType.Kind.VARCHAR),
                 true), LAST);
 
-        /** {@link Places} as tables: of the session's own, and the one every ingest's last batch is in. */
-        static final Places PLACES = new Places() {
-            @Override
-            SqlSelect batch(@Nullable String of) {
-                return batchHeld(of);
-            }
+        /** {@link Places} as tables: of the session's own, and the one an ingest's last batch is in where {@code on} lands
+         *  it. */
+        static Places places(BatchLanding on) {
+            return new Places() {
+                @Override
+                SqlSelect batch(@Nullable String of) {
+                    return batchHeld(of);
+                }
 
-            @Override
-            SqlSelect lastRead(SqlDdl.CreateTable metadata, String view, String of) {
-                return Batch.lastRead(metadata, view, of);
-            }
+                @Override
+                SqlSelect lastRead(SqlDdl.CreateTable metadata, String view, String of) {
+                    return Batch.lastRead(metadata, view, of);
+                }
 
-            @Override
-            SqlDdl.CreateTable lock(SqlDdl.CreateTable beside, String ingest) {
-                return lockBeside(beside);
-            }
+                @Override
+                SqlDdl.CreateTable lock(SqlDdl.CreateTable beside, String ingest) {
+                    return Batch.own(beside, Own.of(on, ingest).lock(), LOCKED);
+                }
 
-            @Override
-            Places blank() {
-                return this;
-            }
-        };
-
-        InSteps(Asked asked, LandingInSteps landing, SqlDialect dialect, ExecutionPlan.Target target) {
-            super(asked, dialect, target, LOCK, LOCKED);
-            this.landing = landing;
+                @Override
+                Places blank() {
+                    return this;
+                }
+            };
         }
 
-        /** The table that keeps the last batch of the ingest that makes {@code beside}. */
-        static SqlDdl.CreateTable lockBeside(SqlDdl.CreateTable beside) {
-            return Batch.own(beside, LOCK, LOCKED);
+        InSteps(Asked asked, LandingInSteps landing, SqlDialect dialect, ExecutionPlan.Target target) {
+            super(asked, dialect, target, LOCKED);
+            this.landing = landing;
         }
 
         /** The statement that answers the batch a refresh's statement reads an ingest as of: {@code of}'s last, as
@@ -2214,35 +2574,21 @@ public final class HistoryPlanner {
 
         @Override
         List<ExecutionPlan.Node> steps() {
-            List<SqlDdl.CreateTable> made = new ArrayList<>(List.of(lock, metadata));
-            landings.forEach(l -> made.add(kept(l)));
-            if (asked instanceof Asked.Refresh r) {
-                // an ingest in the schema this one is in has its last batch in the table this one has
-                r.held().stream().map(Held::lock).filter(l -> !made.contains(l)).forEach(made::add);
-                r.read().forEach(k -> made.add(k.table()));
-            }
-            landing.locks(ingest, made).forEach(s -> effect("a lock", s));
+            landing.locks(ingest).forEach(s -> effect("a lock", s));
+            steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.asksFor(needs(landing)), dialect, target)));
             switch (asked) {
                 case Asked.Delivery d -> {
                     if (!d.zones().isEmpty()) {
                         steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.known(d.zones()), dialect, target)));
                     }
                     landings.forEach(this::read);
-                    makeTables();
+                    landings.forEach(l -> asDeclared(asKept(l)));
                     takeNumber();
                     landings.forEach(this::land);
                 }
                 case Asked.Refresh r -> {
-                    makeTables();
-                    // a table of another ingest, in the schema that ingest's first batch would make
-                    Set<String> schemas = new LinkedHashSet<>();
-                    for (Kept k : r.read()) {
-                        if (k.table().schema() != null && !k.table().schema().equals(lock.schema())
-                                && schemas.add(k.table().schema())) {
-                            makeWhereMissing(new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema()));
-                        }
-                        make(k.table(), k.open());
-                    }
+                    landings.forEach(l -> asDeclared(asKept(l)));
+                    r.read().forEach(this::asDeclared);
                     hold(r);
                     takeNumber();
                     for (Landing l : landings) {
@@ -2260,48 +2606,77 @@ public final class HistoryPlanner {
             if (barrier() != null) {
                 drop(BEHIND);
             }
+            Stream.of(Stream.of(lock, metadata), said().stream(), landings.stream().map(Batch::kept)).flatMap(s -> s)
+                    .forEach(this::joinAfter);
             return steps;
         }
 
-        /** Each table that is missing, lite's own two and the datasets', one whose columns are another's refused. */
-        private void makeTables() {
-            if (schema() != null) {
-                makeWhereMissing(schema());
-            }
-            makeWhereMissing(lock);
-            makeWhereMissing(metadata);
-            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull).findFirst()
-                    .ifPresent(this::makeWhereMissing);
-            for (Landing l : landings) {
-                make(kept(l), l.change() instanceof Change.Append ? null : l.open());
+        /** The small files of {@code changed} joined once the batch has landed, where its database leaves that to lite. */
+        private void joinAfter(SqlDdl.CreateTable changed) {
+            String joining = landing.joining(changed);
+            if (joining != null) {
+                after.add(new ExecutionPlan.Sequence.Joining(written(changed), new ExecutionPlan.Effect(PlanMaker.text(
+                        "small files joined", joining, target), null)));
             }
         }
 
-        /** {@code what}, which outlives the batch, made where it is missing. */
-        private void makeWhereMissing(SqlDdl what) {
-            effect("a table's making", landing.whereMissing(what));
+        /** {@code kept} refused where its columns or its key are not its model's. */
+        private void asDeclared(Kept kept) {
+            SqlDdl.CreateTable model = modelOf(kept);
+            effect("a table's making", landing.modelled(model));
+            steps.addAll(asDeclared(landing, dialect, target, kept, model));
         }
 
-        /** {@code kept} made where it is missing, and refused where its columns are another's. */
-        private void make(SqlDdl.CreateTable kept, BatchLanding.@Nullable OpenRows open) {
-            SqlDdl.CreateTable model = temporary("__made", kept.columns());
-            landing.making(kept, model, open).forEach(s -> effect("a table's making", s));
-            steps.add(new ExecutionPlan.Check(PlanMaker.sql(landing.asDeclared(kept, model), dialect, target)));
-            drop(model.table());
+        /** An empty table of the session's own with the columns of {@code kept}, for {@link #asDeclared}. */
+        static SqlDdl.CreateTable modelOf(Kept kept) {
+            return temporary("__made", kept.table().columns());
+        }
+
+        /** The steps that refuse {@code kept} where its columns or its key are not those of {@code model}, which is made by
+         *  then and goes. */
+        static List<ExecutionPlan.Node> asDeclared(LandingInSteps landing, SqlDialect dialect, ExecutionPlan.Target target,
+                Kept kept, SqlDdl.CreateTable model) {
+            List<ExecutionPlan.Node> steps = new ArrayList<>(List.of(new ExecutionPlan.Check(PlanMaker.sql(landing.asDeclared(
+                    kept.table(), model), dialect, target)), new ExecutionPlan.Effect(PlanMaker.dropping(dialect, model.table(),
+                            target), null)));
+            if (landing.catalog() != null) {
+                steps.add(new ExecutionPlan.Check(PlanMaker.sql(keyedOtherwise(landing, kept), dialect, target)));
+            }
+            return steps;
+        }
+
+        /** What raises where the last batch of {@code its} table was landed by another key than its own: a table in a catalog
+         *  keeps none, and so its record says it ({@link #keyText}). The two are compared whole, and what is told is the first
+         *  of its columns that one of them has and the other not. */
+        private static SqlSelect keyedOtherwise(LandingInSteps landing, Kept its) {
+            SqlDdl.CreateTable kept = its.table();
+            List<SqlDdl.Column> key = keyOf(kept);
+            String table = written(kept);
+            SqlSource last = new SqlSource.Subselect(select(read(its.records(), "m"), is("table_name", its.name()), List.of(value(KEY,
+                    SqlType.Scalar.VARCHAR, SqlExpr.Call.of(SqlFn.COALESCE, member("additional_metadata", KEY), text("")))))
+                            .withOrderBy(List.of(SqlSelect.SortKey.desc(column("m", "table_batch_id")))).withLimit(1L), "f", null);
+            SqlExpr listed = SqlExpr.Call.of(SqlFn.CONCAT, text(BETWEEN), column("f", KEY), text(BETWEEN));
+            List<SqlExpr.Case.When> changed = kept.columns().stream().map(c -> {
+                SqlExpr has = SqlExpr.Call.of(SqlFn.GREATER, SqlExpr.Call.of(SqlFn.STRPOS, listed, text(BETWEEN + inAKey(c)
+                        + BETWEEN)), none());
+                return new SqlExpr.Case.When(key.contains(c) ? not(has) : has, otherwise(table, c.name(), landing.typeOf(c)
+                        + (key.contains(c) ? " in its key" : "")));
+            }).toList();
+            return select(last, not(EqSame.ofThePlansOwn(column("f", KEY), text(keyText(key)))), List.of(value("refused",
+                    SqlType.Scalar.VARCHAR, new SqlExpr.Case(changed, otherwise(table), SqlExpr.Reason.RAISE))));
+        }
+
+        /** The table told of is not as the model declares it, by {@code facts}. */
+        private static SqlExpr otherwise(String... facts) {
+            return SqlExpr.Call.of(SqlFn.ERROR, new SqlExpr.RaiseText(RaiseKind.TABLE_NOT_AS_DECLARED, Stream.of(facts).map(
+                    Batch::text).toList()));
         }
 
         /** The last batch of each other ingest the views read, held in {@link #HELD}: none yet where it has landed
          *  none. */
         private void hold(Asked.Refresh r) {
             ddl(temporary(HELD, LOCKED));
-            Set<SqlDdl.CreateTable> made = new LinkedHashSet<>(List.of(lock, metadata));
             for (Held h : r.held()) {
-                if (made.add(h.lock())) {
-                    makeWhereMissing(h.lock());
-                }
-                if (made.add(h.metadata())) {
-                    makeWhereMissing(h.metadata());
-                }
                 write(new SqlDml.InsertSelect(null, HELD, NameQuoting.BARE, List.of("ingest", "batch_id"), Set.of(), select(
                         new SqlSource.Dual(), null, List.of(value("ingest", SqlType.Scalar.VARCHAR, text(h.ingest())), value(
                                 "batch_id", SqlType.Scalar.BIGINT, SqlExpr.Call.of(SqlFn.COALESCE, new SqlExpr.ScalarSubquery(
@@ -2335,7 +2710,7 @@ public final class HistoryPlanner {
         /** The ingest's next number, taken in its row of {@link #LOCK} and held in {@link #NUMBER}, where this request has
          *  not landed. */
         private void takeNumber() {
-            write(new SqlDml.InsertSelect(lock.schema(), LOCK, lock.quoting(), List.of("ingest", "batch_id"), Set.of(),
+            write(new SqlDml.InsertSelect(lock.schema(), lock.table(), lock.quoting(), List.of("ingest", "batch_id"), Set.of(),
                     select(new SqlSource.Dual(), not(new SqlExpr.Exists(select(read(lock, "l"), ofIngest(),
                             List.of(one())))), List.of(value("ingest", SqlType.Scalar.VARCHAR, text(ingest)),
                                     value("batch_id", SqlType.Scalar.BIGINT, none())))));
@@ -2352,8 +2727,8 @@ public final class HistoryPlanner {
                     refuse(List.of(barrier.refused(waits())));
                 }
             }
-            write(new SqlDml.Update(lock.schema(), LOCK, lock.quoting(), "l", Map.of(), List.of(new SqlDml.Update.Assignment(
-                    "batch_id", false, next())), and(ofIngest(), numbered())));
+            write(new SqlDml.Update(lock.schema(), lock.table(), lock.quoting(), "l", Map.of(), List.of(
+                    new SqlDml.Update.Assignment("batch_id", false, next())), and(ofIngest(), numbered())));
         }
 
         @Override
@@ -2511,6 +2886,7 @@ public final class HistoryPlanner {
     private static final class InOneText extends Batch {
 
         private final LandingInOneText landing;
+        private final List<ExecutionPlan.Node> steps = new ArrayList<>();
         private final List<LandingInOneText.Act> acts = new ArrayList<>();
 
         /** What a refresh holds, by the names its text reads it by; null for a delivery. */
@@ -2518,7 +2894,7 @@ public final class HistoryPlanner {
 
         InOneText(Asked asked, LandingInOneText landing, SqlDialect dialect, ExecutionPlan.Target target,
                 @Nullable InNames names) {
-            super(asked, dialect, target, lockOf(asked.ingest()), List.of(LAST));
+            super(asked, dialect, target, List.of(LAST));
             this.landing = landing;
             this.names = names;
         }
@@ -2570,14 +2946,12 @@ public final class HistoryPlanner {
                         case DatasetFile.Located located -> LoadSteps.located(located.at().url(), located.digest(),
                                 ((Source.Delivered) l.from()).format());
                     }).toList();
-                    landing.enters(schema(), List.of(), landings.stream().map(Landing::sent).toList()).forEach(
-                            entering::statement);
+                    enters(landings.stream().map(Landing::sent).toList(), entering);
                     files.forEach(entering::add);
                     if (!d.zones().isEmpty()) {
                         acts.add(new LandingInOneText.Act.Zones(d.zones()));
                     }
                     landings.forEach(this::read);
-                    makeTables();
                     before = gathered();
                     // in the batch's turn: a version that must increase is asked of the rows the table keeps then
                     landings.stream().filter(l -> l.cleaning().ofRows()).forEach(l -> {
@@ -2595,30 +2969,8 @@ public final class HistoryPlanner {
                             began(l), l.timeline(null).begins(l.cleaning().ofRows() ? arrived(l) : staged(l)))));
                 }
                 case Asked.Refresh r -> {
-                    // a table of another ingest, in the schema that ingest's first batch would make
-                    List<SqlDdl.CreateSchema> beside = new ArrayList<>();
-                    for (Kept k : r.read()) {
-                        SqlDdl.CreateSchema its = k.table().schema() == null || k.table().schema().equals(lock.schema())
-                                ? null : new SqlDdl.CreateSchema(k.table().schema(), k.table().quoting().schema());
-                        if (its != null && !beside.contains(its)) {
-                            beside.add(its);
-                        }
-                    }
-                    // a table whose name says no schema is read where the session is: the refresh's is where such
-                    // tables are kept, as the load of each is, wherever its own ingest's are
-                    SqlDdl.CreateSchema own = schema();
-                    if (own != null && r.read().stream().anyMatch(k -> k.table().schema() == null)) {
-                        beside.add(own);
-                        own = null;
-                    }
-                    landing.enters(own, beside, List.of()).forEach(entering::statement);
-                    makeTables();
-                    r.read().forEach(k -> acts.add(new LandingInOneText.Act.Kept(k.table(), k.laid(), k.open())));
+                    enters(List.of(), entering);
                     for (Held h : r.held()) {
-                        acts.add(new LandingInOneText.Act.Turns(h.lock()));
-                        if (!h.metadata().equals(metadata)) {
-                            acts.add(new LandingInOneText.Act.Own(h.metadata()));
-                        }
                         held.add(new LandingInOneText.Act.Held(Objects.requireNonNull(names).held(h.ingest()), select(read(
                                 h.lock(), "l"), null, List.of(value("batch_id", SqlType.Scalar.BIGINT, column("l",
                                         "batch_id"))))));
@@ -2650,18 +3002,29 @@ public final class HistoryPlanner {
                                                     new SqlExpr.Case.When(not(landedAlready()), column("l", "batch_id"))))
                             .toList(), null, SqlExpr.Reason.RAISE))));
             SqlSelect answer = answer();
-            return List.of(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, entering.build(), target), answering(answer,
-                    PlanMaker.sql(landing.whole(new LandingInOneText.Batch(before, lock, turn, held, number, asked,
-                            gathered(), answer)), dialect, target)));
+            LoadSteps sent = entering.build();
+            if (!sent.isEmpty()) {
+                steps.add(LoadPlanner.load(ExecutionPlan.Load.Cadence.AT_STEP, sent, target));
+            }
+            steps.add(answering(answer, PlanMaker.sql(landing.whole(new LandingInOneText.Batch(before, turn, held, number, asked,
+                    gathered(), answer)), dialect, target)));
+            return steps;
         }
 
-        /** Lite's own record of batches and each landing's table, made where it is missing. */
-        private void makeTables() {
-            acts.add(new LandingInOneText.Act.Own(metadata));
-            landings.stream().filter(l -> l.dated() != null).map(l -> l.timeline(null).said()).filter(Objects::nonNull).findFirst()
-                    .ifPresent(this::make);
-            landings.forEach(l -> acts.add(new LandingInOneText.Act.Kept(kept(l), l.laid(),
-                    l.change() instanceof Change.Append ? null : l.open())));
+        /** The session put where the batch's tables are, and in it the places {@code files} are sent to; then each table it
+         *  needs asked for. A table whose name says no schema is read where the session is: it is where such tables are kept
+         *  where a refresh reads one, wherever its own ingest's are. */
+        private void enters(List<LandingInOneText.Sent> files, LoadSteps.Builder entering) {
+            List<BatchLanding.Needed> needs = needs(landing);
+            BatchLanding.Needed in = needs.stream().anyMatch(n -> n.what().table().schema() == null) ? null : needs.getFirst();
+            for (com.legend.sql.dialect.RenderedStatement s : landing.enters(in, files)) {
+                if (s.sites().isEmpty()) {
+                    entering.statement(s.sql());
+                } else {
+                    steps.add(new ExecutionPlan.Check(PlanMaker.sql(s, dialect, target)));
+                }
+            }
+            needs.forEach(n -> acts.add(new LandingInOneText.Act.There(n)));
         }
 
         /** The table of the session's own that {@code l}'s rows wait in, each column named as it is written. */

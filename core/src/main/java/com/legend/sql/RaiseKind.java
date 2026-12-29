@@ -77,6 +77,10 @@ public enum RaiseKind {
     /** A table a load lands in whose columns are not the model's. Operands: the table, the declared column it has not
      *  and that column's type; the table alone where it has a column the model does not declare. */
     TABLE_NOT_AS_DECLARED,
+    /** A table a load or a refresh needs that no deploy has made. Operands: its ingest, the table, the deployment. */
+    TABLE_NOT_DEPLOYED,
+    /** A table a load would keep as an Iceberg one that is there already and is none. Operand: the table. */
+    TABLE_NOT_ICEBERG,
     /** A delivered file whose header is not its dataset's columns. Operands: the file, those columns. */
     FILE_HEADER_DIFFERS,
     /** A delivered file that has not one of its dataset's columns by its name, or has it holding another kind of value.
@@ -141,6 +145,16 @@ public enum RaiseKind {
     /** A view or a function a deploy would make, where one of its name is that lite did not deploy for its access point.
      *  Operands: the access point, and the name. */
     DEPLOYED_NAME_TAKEN,
+    /** A statement refused because what it reads as it is deployed is not there: told by the database's own code, never
+     *  raised ({@code sql.dialect.RaiseSite#codes}), as the three after it. Operands: the access points, each with its
+     *  name in the database, the deployment, and last the database's words, which the run has. */
+    PRODUCT_NOT_DEPLOYED,
+    /** The same, because the reader may not read it. */
+    PRODUCT_NOT_ALLOWED,
+    /** The same, where the database tells a reader not which of the two. */
+    PRODUCT_NOT_FOUND,
+    /** A statement refused with one of those codes that reads or writes something else too, which it may be about. */
+    PRODUCT_AMONG_OTHERS,
     /** A deploy of views or functions that ask who reads them, where the database tells a view no user. Operand: their
      *  access points. */
     READER_UNKNOWN,

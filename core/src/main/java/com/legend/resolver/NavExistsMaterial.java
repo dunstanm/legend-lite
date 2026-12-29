@@ -50,6 +50,9 @@ final class NavExistsMaterial {
             ScopeFn scopeFn) {
         String registerKey = head;
         TypedSpec hb1 = cs.bindings().get(SyntheticHeads.realHead(head));
+        if (hb1 != null && Pipelines.unwrapToOne(hb1) instanceof com.legend.compiler.spec.typed.TypedRefusal) {
+            return;   // a step of its name is another line's
+        }
         String slot = InnerDemand.navSlotAlias(hb1, cs.rowVar(), Pipelines.navSteps(cs.pipeline()).keySet());
         if (slot == null && cs.over() != null) {
             return;   // the steps are named after the source class's properties, not this one's

@@ -3,20 +3,16 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
-import com.legend.builtin.Pure;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.ModelBuilder;
-import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.model.ClassDefinition;
 import com.legend.protocol.Multiplicity;
 import com.legend.protocol.TypeExpression;
 
 import java.util.ArrayList;
 import java.util.HashSet;
-import java.util.LinkedHashMap;
 import java.util.List;
-import java.util.Map;
 import java.util.Set;
 
 /**
@@ -68,21 +64,21 @@ final class BoundDocument {
     }
 
     /** The instance of {@code shape} in {@code value}, a column's text or its semi-structured value. */
-    static SetNode instance(Shape shape, SetNode value) {
-        return made(shape, SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                new SetNode.TypeOf(PlatformTypes.VARIANT))));
+    static TypedSpec instance(BodyBuilder b, Shape shape, TypedSpec value) {
+        return made(b, shape, b.document(value));
     }
 
-    private static SetNode made(Shape shape, SetNode document) {
-        Map<String, MappingNormalizer.DeclaredField> fields = new LinkedHashMap<>();
+    private static TypedSpec made(BodyBuilder b, Shape shape, TypedSpec document) {
+        List<BodyBuilder.Field> fields = new ArrayList<>(shape.keys().size());
         for (Key key : shape.keys()) {
             String name = key.property().name();
-            SetNode at = SetNodes.platform("get", List.of(document, new SetNode.Text(name)));
-            fields.put(name, new MappingNormalizer.DeclaredField(key.inner() != null ? made(key.inner(), at)
-                    : SetNodes.platform("to", List.of(at, SetNodes.type(java.util.Objects.requireNonNull(
-                            key.primitive())))), Found.is(key.property())));
+            fields.add(b.field(name, false, key.property(), () -> {
+                TypedSpec at = b.call("get", document, b.text(name));
+                return key.inner() != null ? made(b, key.inner(), at)
+                        : b.to(at, java.util.Objects.requireNonNull(key.primitive()));
+            }));
         }
-        return MappingNormalizer.instanceOf(shape.className(), fields);
+        return b.instance(shape.className(), fields);
     }
 
     /** The properties of {@code classFqn} read here; {@code within}: the classes the walk is inside. */

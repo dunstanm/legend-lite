@@ -104,8 +104,6 @@ final class Typer {
     /** The arguments of the generic calls being inlined, each by its own node, as their calls typed them; and the
      *  sources of the legacy TDS calls being typed, as their forms typed them first ({@link #typingOnce}). */
     private final java.util.IdentityHashMap<ValueSpecification, TypedSpec> pretyped = new java.util.IdentityHashMap<>();
-    private final java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> pretypedNodes =
-            new java.util.IdentityHashMap<>();
     /** The sources of the legacy TDS calls being typed that their forms have not met yet ({@link #typingOnce}), each to
      *  the call's table of them. */
     private final java.util.IdentityHashMap<ValueSpecification, LegacyTdsColumns.Sources> unmet =
@@ -502,6 +500,44 @@ final class Typer {
         }
     }
 
+    /** What was noted of the body being typed. */
+    private final java.util.EnumSet<BodyNote> notes = java.util.EnumSet.noneOf(BodyNote.class);
+
+    void note(BodyNote what) {
+        notes.add(what);
+    }
+
+    /** What was noted of the body being typed, so far. */
+    java.util.Set<BodyNote> notes() {
+        return notes.isEmpty() ? java.util.Set.of()
+                : java.util.Collections.unmodifiableSet(java.util.EnumSet.copyOf(notes));
+    }
+
+    /** What typing a body gave, and what was noted of the body meanwhile. */
+    record Noted<R>(R typed, java.util.Set<BodyNote> notes) {
+    }
+
+    /** {@code body} typed as a body of its own: what is noted is its alone. */
+    <R> Noted<R> noting(java.util.function.Supplier<R> body) {
+        java.util.Set<BodyNote> around = notes();
+        notes.clear();
+        try {
+            R typed = body.get();
+            return new Noted<>(typed, notes());
+        } finally {
+            notes.clear();
+            notes.addAll(around);
+        }
+    }
+
+    /** {@code read}, noted where it reads a class through a property of a class. */
+    private TypedPropertyAccess noted(TypedPropertyAccess read) {
+        if (MilestonedEndChecks.reads(read)) {
+            note(BodyNote.CLASS_READ);
+        }
+        return read;
+    }
+
     /** {@code call}, the application of {@code chosen} to {@code args} as typed: itself, unless it is a comparison
      *  across types (the one equality, B3 step 5; {@link EqualityClasses}) in code the door's setting reads -- then the
      *  setting's answer for it. */
@@ -560,6 +596,9 @@ final class Typer {
         if (!(call instanceof com.legend.compiler.spec.typed.TypedNativeCall c)
                 || c.callee().definition() == null) {
             return call;
+        }
+        if (RelationQuantifierChecks.reads(c)) {
+            note(BodyNote.QUANTIFIED);
         }
         // a text only legend-pure writes (format's %r and %0<w>d, toRepresentation, an instance's toString): refused
         // by name in lite's edition, written in the others (L4 of the one-edition program, 2026-12-02, census C08)
@@ -631,6 +670,7 @@ final class Typer {
             return call;
         }
         EqualityClasses.Crossing c = crossing.get();
+        note(BodyNote.ACROSS_TYPES);
         com.legend.compiler.spec.typed.TypedCrossTypeComparison written =
                 new com.legend.compiler.spec.typed.TypedCrossTypeComparison(call, c.kind(), c.operator(), c.left(),
                         c.right(), pos);
@@ -820,8 +860,7 @@ final class Typer {
                     ExprType.one(Type.Primitive.STRICT_TIME));
             case CLatestDate ignored -> new TypedCLatestDate(ExprType.one(Type.Primitive.LATEST_DATE));
             case TypeAnnotation ta -> typeRef(ta);
-            case Variable v when env.view(v.name()) instanceof com.legend.model.SetNode.View view && view.whole() ->
-                    SetTyper.direct(this, view.row(), env);
+            case Variable v when env.view(v.name()) instanceof RowView view && view.whole() -> view.row();
             case Variable v -> new TypedVariable(v.name(), env.lookup(v.name()).orElseThrow(
                     () -> new TypeInferenceException(env.exprAlias(v.name()).isPresent()
                             // a PARKED deferred binding (bind-once): usable
@@ -943,7 +982,7 @@ final class Typer {
      *  model-to-model line hands it to one ({@code handoff}: the line's facts, the value checked by them here, where
      *  it is typed: the one pass). */
     TypedSpec cast(String fqn, TypedSpec src, @com.legend.base.Nullable String setId,
-            com.legend.model.SetNode.@com.legend.base.Nullable Handoff handoff) {
+            M2mChecks.@com.legend.base.Nullable Handoff handoff) {
         if (ctx.findClass(fqn).isEmpty()) {
             throw new TypeInferenceException("Unknown type: '" + fqn
                     + "' is not a known class (in ^" + fqn + "(...) cast)");
@@ -1965,10 +2004,9 @@ final class Typer {
 
     private TypedSpec accessProperty(AppliedProperty ap, Env env) {
         // a property of a variable that stands for a set's row is what the set reads for it
-        com.legend.model.SetNode.View view = com.legend.model.SetNode.View.of(ap.receiver(), env::view);
-        com.legend.model.SetNode setRead = view == null ? null : view.reads().get(ap.property());
+        java.util.function.Supplier<TypedSpec> setRead = RowView.of(ap, env::view);
         if (setRead != null) {
-            return SetTyper.direct(this, setRead, env);
+            return setRead.get();
         }
         TypedSpec colsMeta = ColumnsMetaFold.read(this, ap, env);
         if (colsMeta != null) {
@@ -2192,9 +2230,9 @@ final class Typer {
         if (words != null && !Multiplicity.Bounded.ONE.equals(source.info().multiplicity())) {
             return com.legend.compiler.spec.edition.TraceComments.aroundEach(source, ap.property(), member, words, ctx);
         }
-        TypedPropertyAccess read = new TypedPropertyAccess(source,
+        TypedPropertyAccess read = noted(new TypedPropertyAccess(source,
                 relColName != null ? relColName : ap.property(),
-                new ExprType(member.type(), mult));
+                new ExprType(member.type(), mult)));
         return words == null ? read : com.legend.compiler.spec.edition.TraceComments.around(read, words, ctx);
     }
 
@@ -2331,8 +2369,8 @@ final class Typer {
         }
         if (type instanceof Type.ClassType object
                 && ctx.findProperty(object.fqn(), name).orElse(null) instanceof Property.Stored held) {
-            return new TypedPropertyAccess(source, name, new ExprType(held.type(),
-                    compose(source.info().multiplicity(), held.multiplicity())));
+            return noted(new TypedPropertyAccess(source, name, new ExprType(held.type(),
+                    compose(source.info().multiplicity(), held.multiplicity()))));
         }
         Type.RelationType rows = Type.relationSchema(type);
         if (rows == null) {
@@ -2381,15 +2419,29 @@ final class Typer {
                 List.of(ta.args().get(0)), out);
     }
 
-    /** {@link Overloads#typeLambdaNode}. */
-    TypedSpec typeLambdaNode(com.legend.model.SetNode.Lambda lambda, Type functionParamType, Bindings b, Env env) {
-        return overloads.typeLambdaNode(lambda, functionParamType, b, env);
+    /** {@link Overloads#condition}. */
+    TypedLambda condition(LambdaFunction lambda, Env env, Type.RelationType... rows) {
+        return overloads.condition(lambda, env, rows);
     }
 
-    /** {@link Overloads#checkDeferredNodes}. */
-    Application checkDeferredNodes(String function, List<String> referents,
-            List<com.legend.model.SetNode> parameters, Env env) {
-        return overloads.checkDeferredNodes(function, referents, parameters, env);
+    /** {@link Overloads#answerOf}. */
+    TypedSpec answerOf(LambdaFunction thunk, Env env) {
+        return overloads.answerOf(thunk, env);
+    }
+
+    /** {@link Overloads#functionOf(List, TypedSpec, Type.Param)}. */
+    TypedLambda functionOf(List<TypedVariable> parameters, TypedSpec value, Type.Param answer) {
+        return overloads.functionOf(parameters, value, answer);
+    }
+
+    /** {@link Overloads#functionOf(List, TypedSpec, Type, Bindings)}. */
+    TypedLambda functionOf(List<TypedVariable> parameters, TypedSpec value, Type declared, Bindings solved) {
+        return overloads.functionOf(parameters, value, declared, solved);
+    }
+
+    /** {@link Overloads#checkWith}. */
+    Application checkWith(String function, List<String> referents, List<TypedSpec> values, Part.Slot last) {
+        return overloads.checkWith(function, referents, values, last);
     }
 
     /** {@link Overloads#applied(Application, Env)}. */
@@ -2405,30 +2457,6 @@ final class Typer {
     /** The generic check of a call of {@code function} over arguments typed already ({@link Overloads}). */
     Application checkGenericTyped(String function, List<String> referents, List<TypedSpec> args) {
         return overloads.checkGenericTyped(function, referents, args);
-    }
-
-    /** The typing a set's node stands typed with ({@link #withPretypedNodes}); null for a node typed here. */
-    @com.legend.base.Nullable TypedSpec pretypedNode(com.legend.model.SetNode node) {
-        return pretypedNodes.isEmpty() ? null : pretypedNodes.get(node);
-    }
-
-    /** While {@code body} runs, each of {@code typed}'s set nodes types as it was typed: a set's parts that are its
-     *  parent's ({@link ExtendedSet}). */
-    <R> R withPretypedNodes(java.util.Map<com.legend.model.SetNode, TypedSpec> typed,
-            java.util.function.Supplier<R> body) {
-        java.util.IdentityHashMap<com.legend.model.SetNode, TypedSpec> before = new java.util.IdentityHashMap<>();
-        typed.forEach((node, typing) -> before.put(node, pretypedNodes.put(node, typing)));
-        try {
-            return body.get();
-        } finally {
-            before.forEach((node, was) -> {
-                if (was == null) {
-                    pretypedNodes.remove(node);
-                } else {
-                    pretypedNodes.put(node, was);
-                }
-            });
-        }
     }
 
     /**
@@ -2472,7 +2500,7 @@ final class Typer {
                             () -> new TypeInferenceException("class " + elCls
                                     + " has no property '" + ev.value() + "'")).type(),
                             ctx.findProperty(elCls, ev.value()).orElseThrow().multiplicity());
-            return new TypedPropertyAccess(elRef, ev.value(), pt);
+            return noted(new TypedPropertyAccess(elRef, ev.value(), pt));
         }
         return enumValue(ev.fullPath(), ev.value());
     }

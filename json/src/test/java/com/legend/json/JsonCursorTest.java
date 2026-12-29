@@ -12,7 +12,9 @@ import java.util.LinkedHashMap;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.junit.jupiter.api.Assertions.assertSame;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
@@ -128,6 +130,78 @@ class JsonCursorTest {
         assertSame(first, c.nextKey());
     }
 
+    /** {@code count} distinct strings, then each of them again. */
+    private static String eachTwice(int count) {
+        StringBuilder text = new StringBuilder("[");
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < count; i++) {
+                text.append(pass + i == 0 ? "" : ",").append("\"name").append(i).append('"');
+            }
+        }
+        return text.append(']').toString();
+    }
+
+    /** The strings of {@link #eachTwice}'s text, in order. */
+    private static List<String> strings(String text, Json.Config config) {
+        JsonCursor c = JsonCursor.of(text, config);
+        List<String> read = new ArrayList<>();
+        c.enterArray();
+        while (c.nextItem()) {
+            read.add(c.string());
+        }
+        c.end();
+        return read;
+    }
+
+    @Test
+    void aReaderOfNamesKeepsEveryOne() {
+        int count = Json.Config.FEW_NAMES * 3;
+        List<String> read = strings(eachTwice(count), new Json.Config(64, Json.Config.EVERY_NAME));
+        for (int i = 0; i < count; i++) {
+            assertEquals("name" + i, read.get(i));
+            assertSame(read.get(i), read.get(count + i));
+        }
+    }
+
+    @Test
+    void pastTheNamesAReaderKeepsAStringIsReadAnewAndEqual() {
+        int count = Json.Config.FEW_NAMES * 3;
+        List<String> read = strings(eachTwice(count), new Json.Config(64));
+        for (int i = 0; i < count; i++) {
+            assertEquals("name" + i, read.get(count + i));
+            assertEquals(i < Json.Config.FEW_NAMES, read.get(i) == read.get(count + i), "string " + i);
+        }
+    }
+
+    @Test
+    void stringsThatShareAHashAreReadEqualAndFewOfThemKept() {
+        // "Aa" and "BB" have one hash, so every string of thirteen of them has one hash: 8,192 distinct strings in one
+        // run of the table. Each is read as itself, and no more are kept than a lookup probes for, so reading one
+        // compares it with a bounded number of others however many the document spells
+        int count = 1 << 13;
+        StringBuilder text = new StringBuilder("[");
+        List<String> spelled = new ArrayList<>();
+        for (int pass = 0; pass < 2; pass++) {
+            for (int i = 0; i < count; i++) {
+                StringBuilder s = new StringBuilder();
+                for (int bit = 0; bit < 13; bit++) {
+                    s.append((i >> bit & 1) == 0 ? "Aa" : "BB");
+                }
+                spelled.add(s.toString());
+                text.append(pass + i == 0 ? "" : ",").append('"').append(s).append('"');
+            }
+        }
+        List<String> read = strings(text.append(']').toString(), new Json.Config(64, Json.Config.EVERY_NAME));
+        assertEquals(spelled, read);
+        int kept = 0;
+        for (int i = 0; i < count; i++) {
+            if (read.get(i) == read.get(count + i)) {
+                kept++;
+            }
+        }
+        assertEquals(true, kept > 0 && kept <= 64, "kept " + kept);
+    }
+
     @Test
     void comesBackToAValueItPassed() {
         JsonCursor c = JsonCursor.of("{\"a\":{\"x\":[1,2]},\"b\":\"B\"}", Json.Config.DEFAULT);
@@ -146,6 +220,90 @@ class JsonCursorTest {
         assertEquals("B", c.string());
         c.reset(end);
         c.end();
+    }
+
+    private static final String SHAPE = "{\"a\":#,\"b\":\"\",\"c\":#}";
+
+    @Test
+    void anObjectSpelledAsItsShapeIsTakenAtOnce() {
+        JsonCursor c = JsonCursor.of(
+                "{\"s\":{\"a\":12,\"b\":\"\",\"c\":0},\"t\":[ {\"a\":999999999,\"b\":\"\",\"c\":7} ,3]}",
+                Json.Config.DEFAULT);
+        c.enterObject();
+        assertEquals("s", c.nextKey());
+        assertTrue(c.shaped(SHAPE));
+        assertEquals(12, c.shapedNumber(0));
+        assertEquals(0, c.shapedNumber(1));
+        assertEquals("t", c.nextKey());
+        c.enterArray();
+        assertTrue(c.nextItem());
+        assertTrue(c.shaped(SHAPE));
+        assertEquals(999999999, c.shapedNumber(0));
+        assertEquals(7, c.shapedNumber(1));
+        assertTrue(c.nextItem());
+        assertEquals("3", Json.toCompact(c.number()));
+        assertFalse(c.nextItem());
+        assertNull(c.nextKey());
+        c.end();
+    }
+
+    /** Spelled any other way the object is not taken: the cursor stays, and its fields read one by one answer, or
+     *  refuse, as {@link Json#parse} does. */
+    @ParameterizedTest
+    @ValueSource(strings = {
+            "{\"a\":1,\"b\":\"\",\"c\":2 }", "{ \"a\":1,\"b\":\"\",\"c\":2}", "{\"a\": 1,\"b\":\"\",\"c\":2}",
+            "{\"b\":\"\",\"a\":1,\"c\":2}", "{\"a\":1,\"b\":\"x\",\"c\":2}", "{\"a\":1,\"b\":\"\",\"c\":2,\"d\":3}",
+            "{\"a\":1,\"b\":\"\"}", "{\"a\":-1,\"b\":\"\",\"c\":2}", "{\"a\":1234567890,\"b\":\"\",\"c\":2}",
+            "{\"a\":1.5,\"b\":\"\",\"c\":2}", "{\"a\":1e2,\"b\":\"\",\"c\":2}", "{\"a\":1,\"b\":\"\",\"c\":2.0}",
+            "{\"a\":01,\"b\":\"\",\"c\":2}", "{\"a\":00,\"b\":\"\",\"c\":2}", "{\"a\":,\"b\":\"\",\"c\":2}",
+            "{\"a\":1,\"b\":\"\",\"c\":}", "{\"a\":1,\"b\":\"\",\"c\":2", "{\"a\":1,\"b\":\"\",\"c\":", "{\"a\":1",
+            "{\"a\":\u0661,\"b\":\"\",\"c\":2}", "{\"a\":true,\"b\":\"\",\"c\":2}", "[1,\"\",2]", "{}", "12", ""})
+    void anObjectSpelledAnotherWayIsReadFieldByField(String text) {
+        JsonCursor c = JsonCursor.of(text, Json.Config.DEFAULT);
+        long before = c.mark();
+        assertFalse(c.shaped(SHAPE));
+        assertEquals(before, c.mark());
+        String parsed;
+        try {
+            parsed = Json.toCompact(Json.parse(text));
+        } catch (IllegalArgumentException refused) {
+            IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> {
+                build(c);
+                c.end();
+            });
+            assertEquals(refused.getMessage(), e.getMessage());
+            return;
+        }
+        assertEquals(parsed, Json.toCompact(build(c)));
+        c.end();
+    }
+
+    /** An object one level too deep is not taken, so that reading it refuses the depth as any object's does. */
+    @Test
+    void anObjectPastTheNestingLimitIsNotTaken() {
+        Json.Config config = new Json.Config(32);
+        String object = "{\"a\":1,\"b\":\"\",\"c\":2}";
+        JsonCursor at = JsonCursor.of("[".repeat(31) + object + "]".repeat(31), config);
+        for (int i = 0; i < 31; i++) {
+            at.enterArray();
+            assertTrue(at.nextItem());
+        }
+        assertTrue(at.shaped(SHAPE));
+        for (int i = 0; i < 31; i++) {
+            assertFalse(at.nextItem());
+        }
+        at.end();
+
+        String deep = "[".repeat(32) + object + "]".repeat(32);
+        JsonCursor past = JsonCursor.of(deep, config);
+        for (int i = 0; i < 32; i++) {
+            past.enterArray();
+            assertTrue(past.nextItem());
+        }
+        assertFalse(past.shaped(SHAPE));
+        IllegalArgumentException parse = assertThrows(IllegalArgumentException.class, () -> Json.parse(deep, config));
+        IllegalArgumentException cursor = assertThrows(IllegalArgumentException.class, () -> build(past));
+        assertEquals(parse.getMessage(), cursor.getMessage());
     }
 
     @Test

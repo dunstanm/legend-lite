@@ -47,7 +47,8 @@ export async function standIn() {
       }
       return typed(it.command.types, it.command.rows);
     }
-    const sql = statement.split('\n;\n').at(-1).replaceAll('NUMBER(', 'DECIMAL(');
+    // a table function is called without TABLE( ) in DuckDB
+    const sql = statement.split('\n;\n').at(-1).replaceAll('NUMBER(', 'DECIMAL(').replace(/\bTABLE\(("[^"]+"\."[^"]+"\([^()]*\))\)/g, '$1');
     const columns = rows(`DESCRIBE ${sql}`).map((c) => ({ name: c.column_name, is: written(c.column_type, `"${c.column_name}"`) }));
     const data = rows(`SELECT ${columns.map(({ is }, i) => `${is[2]} AS c${i}`).join(', ')} FROM (${sql})`).map((r) => columns.map((_, i) => r[`c${i}`]));
     return { code: '090001', statementHandle: randomUUID(), data,
@@ -73,6 +74,8 @@ export async function standIn() {
         return [202, { code: '333334', message: 'Asynchronous execution in progress.', statementHandle: id }];
       } catch (e) {
         const [, lacks] = /Table with name (\S+) does not exist/.exec(e.message) ?? [];
+        const [, schema, called] = /Table Function with name/.test(e.message) && /\bTABLE\("([^"]+)"\."([^"]+)"/.exec(body.statement) || [];
+        if (called) return [422, { code: '002143', message: `SQL compilation error:\nUnknown user-defined table function ${schema}.${called}` }];
         return [422, lacks ? { code: '002003', message: `SQL compilation error:\nObject 'LAKE.${lacks}' does not exist or not authorized.` } : { code: '001003', message: e.message }];
       }
     }

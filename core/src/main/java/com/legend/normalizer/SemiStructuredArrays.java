@@ -3,20 +3,17 @@
 
 package com.legend.normalizer;
 
-import com.legend.model.SetNode;
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.builtin.DynaFn;
 import com.legend.builtin.Pure;
 import com.legend.compiler.RelationalArrayRules;
 import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.error.CatalogFeature;
-import com.legend.error.NotImplementedException;
+import com.legend.error.UnsupportedMappingException;
 import com.legend.model.RelationalOperation;
 import com.legend.model.RelationalOperation.FunctionCall;
-import com.legend.platform.CoreFn;
 
-import java.util.HashMap;
-import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -33,8 +30,8 @@ final class SemiStructuredArrays {
     private static final String FILTER = "array_filter";
     private static final String TRANSFORM = "array_transform";
     private static final String ARRAY = "[]";
-    /** Before a lambda parameter's name in the scope the translator carries, where no table's name has it. */
-    private static final String PARAMETER = "$";
+    /** Before a lambda parameter's name among the tables the translator has in reach, where no table's name has it. */
+    static final String PARAMETER = "$";
     private static final Set<String> SUMMED = Set.of("Integer", "Float", "Decimal");
     private static final Set<String> ORDERED = Set.of("Integer", "Float", "Decimal", "StrictDate", "DateTime");
 
@@ -45,28 +42,21 @@ final class SemiStructuredArrays {
             DynaFn.ARRAY_DISTINCT, "removeDuplicates", DynaFn.ARRAY_APPEND, "add",
             DynaFn.ARRAY_CONCATENATE, "concatenate");
 
-    /** Translates an operation that is one value, with {@code scope} as what its names mean. */
-    interface Values {
-        SetNode of(RelationalOperation op, Map<String, SetNode> scope);
-    }
-
     /** An array as a Pure collection, and the Pure type of its elements where the operation names it. */
-    private record Elements(SetNode collection, @com.legend.base.Nullable String type) {
+    private record Elements(TypedSpec collection, @com.legend.base.Nullable String type) {
     }
 
-    private final Values values;
+    private final BodyBuilder b;
+    /** Translates an operation that is one value. */
+    private final RelOpTranslator values;
 
-    SemiStructuredArrays(Values values) {
+    SemiStructuredArrays(BodyBuilder b, RelOpTranslator values) {
+        this.b = b;
         this.values = values;
     }
 
-    /** What {@code $name} means in {@code scope}, or null outside a lambda that takes it. */
-    static @com.legend.base.Nullable SetNode parameter(String name, Map<String, SetNode> scope) {
-        return scope.get(PARAMETER + name);
-    }
-
     /** The one value {@code call}, a function over an array, answers; null when it is no such function. */
-    @com.legend.base.Nullable SetNode value(FunctionCall call, Map<String, SetNode> scope) {
+    @com.legend.base.Nullable TypedSpec value(FunctionCall call) {
         DynaFn fn = RelOpTranslator.dyna(call);
         if (FILTER.equals(call.name()) || TRANSFORM.equals(call.name()) || arrayExtraction(call)) {
             throw notOneValue(call.name());
@@ -75,14 +65,14 @@ final class SemiStructuredArrays {
             return null;
         }
         return switch (fn) {
-            case ARRAY_SIZE -> pure(fn, counted(only(call, scope)).collection());
-            case ARRAY_MAX, ARRAY_MIN -> pure(fn, of(ORDERED, call, scope));
-            case ARRAY_SUM -> SetNodes.exact(Pure.Lite.ARRAY_SUM, List.of(of(SUMMED, call, scope)));
-            case ARRAY_CONTAINS -> pure(fn, ofValues(call, first(call, 2, scope)).collection(),
-                    one(call.args().get(1), scope));
+            case ARRAY_SIZE -> pure(fn, counted(only(call)).collection());
+            case ARRAY_MAX, ARRAY_MIN -> pure(fn, of(ORDERED, call));
+            case ARRAY_SUM -> b.exact(Pure.Lite.ARRAY_SUM, of(SUMMED, call));
+            case ARRAY_CONTAINS -> pure(fn, ofValues(call, first(call, 2)).collection(),
+                    one(call.args().get(1)));
             case ARRAY_TO_STRING -> {
-                Elements read = first(call, 2, scope);
-                yield SetNodes.exact(Pure.Lite.ARRAY_TO_STRING, List.of(texts(read), one(call.args().get(1), scope)));
+                Elements read = first(call, 2);
+                yield b.exact(Pure.Lite.ARRAY_TO_STRING, texts(read), one(call.args().get(1)));
             }
             case ARRAY_APPEND, ARRAY_CONCATENATE, ARRAY_DISTINCT, ARRAY_FLATTEN, ARRAY_REVERSE, ARRAY_SORT ->
                     throw notOneValue(call.name());
@@ -90,9 +80,9 @@ final class SemiStructuredArrays {
         };
     }
 
-    private Elements array(RelationalOperation op, Map<String, SetNode> scope) {
+    private Elements array(RelationalOperation op) {
         if (op instanceof RelationalOperation.Group g) {
-            return array(g.inner(), scope);
+            return array(g.inner());
         }
         if (!(op instanceof FunctionCall written)) {
             throw noArray();
@@ -100,35 +90,35 @@ final class SemiStructuredArrays {
         FunctionCall call = RelationalArrayRules.withoutWildcards(written);
         if (arrayExtraction(call)) {
             String type = elementType(call);
-            return new Elements(SetNodes.form(CoreFn.TO_MANY, List.of(document(call, scope), named(type))), type);
+            return new Elements(b.toMany(document(call), type), type);
         }
         if (FILTER.equals(call.name()) && lambdaOfOne(call) instanceof RelationalOperation.Lambda keep) {
-            Elements from = array(call.args().get(0), scope);
-            return new Elements(SetNodes.form(CoreFn.FILTER, List.of(from.collection(),
-                    lambda(keep, scope, inside -> values.of(keep.body(), inside)))), from.type());
+            Elements from = array(call.args().get(0));
+            return new Elements(b.filter(from.collection(), elementOf(keep),
+                    element -> inside(keep, element).values.translate(keep.body())), from.type());
         }
         if (TRANSFORM.equals(call.name()) && lambdaOfOne(call) instanceof RelationalOperation.Lambda each) {
             // (a body that yields an array makes an array of arrays, which no Pure collection is: `one` refuses it)
-            return new Elements(map(transformed(array(call.args().get(0), scope)),
-                    lambda(each, scope, inside -> values.of(each.body(), inside))), extractedType(each.body()));
+            return new Elements(b.map(transformed(array(call.args().get(0))).collection(), elementOf(each),
+                    element -> inside(each, element).values.translate(each.body())), extractedType(each.body()));
         }
         DynaFn fn = RelOpTranslator.dyna(call);
         if (fn == null) {
             throw noArray();
         }
         return switch (fn) {
-            case ARRAY_FLATTEN -> flattened(call, scope);
-            case ARRAY_SORT -> same(fn, ofValues(call, only(call, scope)));
-            case ARRAY_REVERSE -> same(fn, only(call, scope));
-            case ARRAY_DISTINCT -> same(fn, ofValues(call, only(call, scope)));
+            case ARRAY_FLATTEN -> flattened(call);
+            case ARRAY_SORT -> same(fn, ofValues(call, only(call)));
+            case ARRAY_REVERSE -> same(fn, only(call));
+            case ARRAY_DISTINCT -> same(fn, ofValues(call, only(call)));
             case ARRAY_APPEND -> {
-                Elements read = ofValues(call, first(call, 2, scope));
-                yield new Elements(pure(fn, read.collection(), one(call.args().get(1), scope)),
+                Elements read = ofValues(call, first(call, 2));
+                yield new Elements(pure(fn, read.collection(), one(call.args().get(1))),
                         read.type());
             }
             case ARRAY_CONCATENATE -> {
-                Elements left = first(call, 2, scope);
-                Elements right = array(call.args().get(1), scope);
+                Elements left = first(call, 2);
+                Elements right = array(call.args().get(1));
                 yield new Elements(pure(fn, left.collection(), right.collection()),
                         java.util.Objects.equals(left.type(), right.type()) ? left.type() : null);
             }
@@ -137,46 +127,42 @@ final class SemiStructuredArrays {
     }
 
     /** {@code array_flatten(array_transform(xs, x | an array))}: Pure's map, whose collection is flat already. */
-    private Elements flattened(FunctionCall call, Map<String, SetNode> scope) {
+    private Elements flattened(FunctionCall call) {
         if (call.args().size() == 1 && call.args().get(0) instanceof FunctionCall inner
                 && TRANSFORM.equals(inner.name()) && lambdaOfOne(inner) instanceof RelationalOperation.Lambda each
                 && each.body() instanceof FunctionCall body) {
             FunctionCall yielded = RelationalArrayRules.withoutWildcards(body);
             if (arrayExtraction(yielded)) {
-                return new Elements(map(transformed(array(inner.args().get(0), scope)),
-                        lambda(each, scope, inside -> array(yielded, inside).collection())), elementType(yielded));
+                return new Elements(b.map(transformed(array(inner.args().get(0))).collection(), elementOf(each),
+                        element -> inside(each, element).array(yielded).collection()), elementType(yielded));
             }
         }
         throw refused("array_flatten is supported over an array_transform that extracts an array from each"
                 + " element, and over nothing else yet");
     }
 
-    private static Elements same(DynaFn fn, Elements of) {
+    private Elements same(DynaFn fn, Elements of) {
         return new Elements(pure(fn, of.collection()), of.type());
     }
 
-    private static SetNode pure(DynaFn fn, SetNode... args) {
-        return SetNodes.platform(java.util.Objects.requireNonNull(PURE.get(fn), fn.name()), List.of(args));
+    private TypedSpec pure(DynaFn fn, TypedSpec... args) {
+        return b.call(java.util.Objects.requireNonNull(PURE.get(fn), fn.name()), args);
     }
 
-    private static SetNode map(Elements from, SetNode.Lambda each) {
-        return SetNodes.form(CoreFn.MAP, List.of(from.collection(), each));
+    private Elements only(FunctionCall call) {
+        return first(call, 1);
     }
 
-    private Elements only(FunctionCall call, Map<String, SetNode> scope) {
-        return first(call, 1, scope);
-    }
-
-    private Elements first(FunctionCall call, int takes, Map<String, SetNode> scope) {
+    private Elements first(FunctionCall call, int takes) {
         if (call.args().size() != takes) {
             throw refused(call.name() + " takes " + takes + " argument" + (takes == 1 ? "" : "s")
                     + ", and is written with " + call.args().size());
         }
-        return array(call.args().get(0), scope);
+        return array(call.args().get(0));
     }
 
-    private SetNode of(Set<String> types, FunctionCall call, Map<String, SetNode> scope) {
-        Elements read = only(call, scope);
+    private TypedSpec of(Set<String> types, FunctionCall call) {
+        Elements read = only(call);
         if (read.type() == null || !types.contains(read.type())) {
             throw refused(call.name() + " over an array of " + (read.type() == null
                     ? "values whose type the array does not name" : read.type())
@@ -218,7 +204,7 @@ final class SemiStructuredArrays {
     }
 
     /** Each element's text as the database casts it, which is what it joins. */
-    private static SetNode texts(Elements read) {
+    private TypedSpec texts(Elements read) {
         if ("String".equals(read.type())) {
             return read.collection();
         }
@@ -228,31 +214,30 @@ final class SemiStructuredArrays {
         if ("Boolean".equals(read.type())) {
             throw refused("array_to_string over an array of Boolean is not supported by this platform yet");
         }
-        SetNode.Row element = new SetNode.Row("array_element");
-        return map(read, new SetNode.Lambda(List.of(element),
-                List.of(SetNodes.form(CoreFn.CAST, List.of(element, named("String"))))));
+        return b.map(read.collection(), "array_element", element -> b.cast(element, "String"));
     }
 
-    private SetNode one(RelationalOperation op, Map<String, SetNode> scope) {
-        return new SetNode.Trusted(values.of(op, scope));
+    private TypedSpec one(RelationalOperation op) {
+        return b.one(values.translate(op));
     }
 
     /** The document's value at the path of {@code call}, an extraction of an array. */
-    private SetNode document(FunctionCall call, Map<String, SetNode> scope) {
+    private TypedSpec document(FunctionCall call) {
         if (!(call.args().get(1) instanceof RelationalOperation.Literal path && path.value() instanceof String steps)) {
             throw refused("extractFromSemiStructured is supported with a path written as a string only");
         }
-        return SemiStructuredPath.read(values.of(call.args().get(0), scope), steps);
+        return SemiStructuredPath.read(b, values.translate(call.args().get(0)), steps);
     }
 
-    private static SetNode.Lambda lambda(RelationalOperation.Lambda written, Map<String, SetNode> scope,
-            java.util.function.Function<Map<String, SetNode>, SetNode> body) {
-        String name = written.parameters().get(0);
-        // (its own name in Pure: a row's variable may have the name the store's author chose)
-        SetNode.Row element = new SetNode.Row("array_" + name);
-        Map<String, SetNode> inside = new HashMap<>(scope);
-        inside.put(PARAMETER + name, element);
-        return new SetNode.Lambda(List.of(element), List.of(body.apply(inside)));
+    /** The name the one parameter of {@code lambda} is written under: its own, as a row's variable may have the name the
+     *  store's author chose. */
+    private static String elementOf(RelationalOperation.Lambda lambda) {
+        return "array_" + lambda.parameters().get(0);
+    }
+
+    /** This, in the body of {@code lambda}, whose one parameter is {@code element}. */
+    private SemiStructuredArrays inside(RelationalOperation.Lambda lambda, TypedSpec element) {
+        return new SemiStructuredArrays(b, values.with(PARAMETER + lambda.parameters().get(0), element));
     }
 
     private static RelationalOperation.@com.legend.base.Nullable Lambda lambdaOfOne(FunctionCall call) {
@@ -285,12 +270,8 @@ final class SemiStructuredArrays {
     }
 
     /** A dynafunction's form lite does not write: a refusal of that feature, by {@code reason}. */
-    private static NotImplementedException refused(String reason) {
-        return new NotImplementedException(CatalogFeature.DYNAFUNCTION, reason);
-    }
-
-    private static SetNode.TypeOf named(String type) {
-        return SetNodes.type(type);
+    private static UnsupportedMappingException refused(String reason) {
+        return new UnsupportedMappingException(CatalogFeature.DYNAFUNCTION, reason);
     }
 
     private static RuntimeException notOneValue(String fn) {

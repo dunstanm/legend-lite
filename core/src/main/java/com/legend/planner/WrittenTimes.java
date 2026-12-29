@@ -89,22 +89,24 @@ final class WrittenTimes {
     }
 
     /** How the files of {@code ingest} write each date and time column of {@code table}, by the column's name: as its
-     *  override says, else as the format says of every column, else as ISO 8601 does, in UTC. Its columns keep {@code digits}
-     *  digits of a second. */
-    static Map<String, BatchLanding.Written> of(IngestDefinition ingest, SqlDdl.CreateTable table, int digits) {
+     *  override says, else as the format says of every column, else as ISO 8601 does, in UTC; and which times {@code on},
+     *  where the table is, keeps in it. */
+    static Map<String, BatchLanding.Written> of(IngestDefinition ingest, SqlDdl.CreateTable table,
+            BatchLanding on) {
         Protocol.PIngestFormat format = Objects.requireNonNull(format(ingest));
         Map<String, BatchLanding.Written> written = new LinkedHashMap<>();
         for (SqlDdl.Column c : table.columns()) {
             boolean day = kind(c) == SqlDdl.ColumnType.Kind.DATE;
-            if (!day && kind(c) != SqlDdl.ColumnType.Kind.TIMESTAMP) {
+            if (!day && !time(c)) {
                 continue;
             }
             Protocol.PIngestTimes its = format.timesOf(c.name());
             String words = day ? its.dateFormat() : its.timestampFormat();
             String zone = day ? null : its.timeZone();
-            written.put(c.name(), new BatchLanding.Written(words != null ? words : day ? "yyyy-MM-dd"
-                    : "yyyy-MM-dd HH:mm:ss, with at most " + word(digits) + " digits of a second", words == null ? null
-                            : fields(words, day), zone));
+            String said = words != null ? words : day ? "yyyy-MM-dd"
+                    : "yyyy-MM-dd HH:mm:ss, with at most " + word(on.secondDigits(c)) + " digits of a second";
+            written.put(c.name(), new BatchLanding.Written(day ? said : said + on.yearsKept(c), words == null ? null
+                    : fields(words, day), zone));
         }
         return written;
     }
@@ -120,6 +122,11 @@ final class WrittenTimes {
                     }
                 });
         return zones;
+    }
+
+    /** Whether {@code c} holds times. */
+    static boolean time(SqlDdl.Column c) {
+        return kind(c) == SqlDdl.ColumnType.Kind.TIMESTAMP || kind(c) == SqlDdl.ColumnType.Kind.TIMESTAMP_NS;
     }
 
     static SqlDdl.ColumnType.Kind kind(SqlDdl.Column c) {

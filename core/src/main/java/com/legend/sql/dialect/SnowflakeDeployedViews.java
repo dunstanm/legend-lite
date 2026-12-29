@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
+import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -13,6 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * {@link DeployedViews} on Snowflake. Each statement stands by itself: a view or a function is put in place of the one
@@ -29,6 +31,19 @@ final class SnowflakeDeployedViews extends DeployedViews {
 
     SnowflakeDeployedViews(Snowflake dialect) {
         super(dialect);
+    }
+
+    @Override
+    public boolean ownersRights() {
+        return true;
+    }
+
+    /** {@inheritDoc} By Snowflake's own numbers: its SQLSTATE of a function that is not there is a syntax error's. A reader of a
+     *  view who may not use its database is told that their session has none. */
+    @Override
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of(new Refusal(RaiseKind.PRODUCT_NOT_FOUND, read.arguments().isEmpty() ? List.of("2003", "90105")
+                : List.of("2143")));
     }
 
     @Override
@@ -150,15 +165,20 @@ final class SnowflakeDeployedViews extends DeployedViews {
     /** {@inheritDoc} What the schemas hold is read from the database's own catalog views, which answer nothing for a
      *  schema that is not there, where {@code SHOW} refuses one. */
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
-        List<String> rows = known(made, unmade, c -> "\"" + c + "\"");
-        String in = schemas.stream().map(s -> literal(held(s))).collect(Collectors.joining(", "));
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas, List<SqlDdl.CreateTable> tables) {
+        java.util.function.UnaryOperator<String> column = c -> "\"" + c + "\"";
+        List<String> rows = known(made, unmade, column);
+        String in = listed(schemas.stream().map(this::held));
         String path = "REGEXP_SUBSTR(o.\"c\", " + MARKED + ", 1, 1, 'e', 1)";
-        rows.add("SELECT " + rows.size() + ", " + path + ", o.\"s\" || '.' || o.\"n\", 'left over ' || o.\"k\" FROM (SELECT"
+        rows.add(row(rows.size(), path, "o.\"s\" || '.' || o.\"n\"", "'left over ' || o.\"k\"", column) + " FROM (SELECT"
                 + " TABLE_SCHEMA AS \"s\", TABLE_NAME AS \"n\", COMMENT AS \"c\", 'view' AS \"k\" FROM INFORMATION_SCHEMA.VIEWS"
                 + " WHERE TABLE_SCHEMA IN (" + in + ") UNION ALL SELECT FUNCTION_SCHEMA, FUNCTION_NAME, COMMENT, 'function'"
                 + " FROM INFORMATION_SCHEMA.FUNCTIONS WHERE FUNCTION_SCHEMA IN (" + in + ")) AS o WHERE " + path + " NOT IN ("
                 + paths(made) + ")");
+        rows.add(row(rows.size(), "NULL", "TABLE_SCHEMA || '.' || TABLE_NAME", literal(STRAY), column)
+                + " FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_TYPE = 'BASE TABLE' AND TABLE_SCHEMA IN (" + listed(Stream.concat(
+                        schemas.stream().map(this::held), tables.stream().map(this::heldSchema)))
+                + ") AND TABLE_SCHEMA || '.' || TABLE_NAME NOT IN (" + listed(tables.stream().map(this::heldName)) + ")");
         return "SELECT a.\"" + ANSWER.get(0) + "\", a.\"" + ANSWER.get(1) + "\", a.\"" + ANSWER.get(2) + "\" FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.\"ord\", a.\"" + ANSWER.get(1) + "\"";
     }

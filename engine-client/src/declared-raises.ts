@@ -20,6 +20,8 @@ export interface Site {
   readonly kind: string;
   /** The literals the statement holds for the raise, one key each (`integer`, `string`, ... or `computed`). */
   readonly operands?: readonly Readonly<Record<string, unknown>>[];
+  /** What the database refuses the statement with, where the statement raises no token for the site. */
+  readonly codes?: readonly string[];
 }
 
 const declared = new Map<string, readonly Site[]>();

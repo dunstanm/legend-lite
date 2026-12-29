@@ -180,6 +180,8 @@ public record ConnectionDefinition(
         Files,
         // lite's own (2026-11-15, docs/DEPLOYMENT_DESIGN_2026_11_14.md §9, step 5): a world simulated where its rows land
         // (a browser tab opens no Kafka connection); no query runs on it -- a deployment lands from it
-        Simulated
+        Simulated,
+        // lite's own: a catalog of Iceberg tables; no query runs on it -- a database that writes such tables is told of it
+        Iceberg
     }
 }

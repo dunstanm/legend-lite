@@ -91,11 +91,17 @@ public sealed interface SqlDdl
 
     /** {@code CREATE SCHEMA [IF NOT EXISTS] schema}; {@code quoted}: the store declared the name quoted;
      *  {@code ifNotExists}: a schema already there is no error (the platform's own creation always; a statement read
-     *  from a test's setup text as it was written, the setup-SQL build, 2026-12-05). */
-    record CreateSchema(String schema, boolean quoted, boolean ifNotExists) implements SqlDdl {
+     *  from a test's setup text as it was written, the setup-SQL build, 2026-12-05). {@code in}: the catalog it is a
+     *  schema of, where that is not the connection's own database. */
+    record CreateSchema(String schema, boolean quoted, boolean ifNotExists,
+            com.legend.sql.NameQuoting.@com.legend.base.Nullable Catalog in) implements SqlDdl {
         /** The platform's own creation: {@code IF NOT EXISTS}. */
         public CreateSchema(String schema, boolean quoted) {
             this(schema, quoted, true);
+        }
+
+        public CreateSchema(String schema, boolean quoted, boolean ifNotExists) {
+            this(schema, quoted, ifNotExists, null);
         }
     }
 

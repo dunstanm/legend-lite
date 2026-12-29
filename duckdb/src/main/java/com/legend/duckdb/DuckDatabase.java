@@ -21,6 +21,7 @@ public final class DuckDatabase implements AutoCloseable {
     private final MemorySegment handle;
     private final String name;
     private final AtomicBoolean closed = new AtomicBoolean();
+    private final Map<String, Catalog> catalogs = new java.util.HashMap<>();
 
     /** The process's one instance cache, made on first use and never destroyed (an engine it holds lives as long as
      *  an opening of it). */
@@ -171,6 +172,41 @@ public final class DuckDatabase implements AutoCloseable {
         } catch (Throwable t) {
             throw Duck.fail(t);
         }
+    }
+
+    /** A catalog of tables: the name statements call it by, its address, and the values that say who signs in. */
+    public record Catalog(String name, String at, java.util.List<String> who) {
+        @Override
+        public String toString() {
+            return name;
+        }
+    }
+
+    /** What signs a connection in to a catalog, for every connection to its database: its caller's statements. */
+    @FunctionalInterface
+    public interface SignIn {
+        void on(DuckConnection connection) throws DuckException;
+    }
+
+    /** Every connection to it, those open already too, finds the tables of {@code catalog} by its name, once {@code signIn}
+     *  has run. Asked again, it does nothing. Refused where the name is another address's or another's who signs in: DuckDB
+     *  knows one of a name, for every connection. */
+    public synchronized void attach(Catalog catalog, SignIn signIn) throws DuckException {
+        // DuckDB finds a catalog by its name in any case
+        String name = catalog.name().toLowerCase(java.util.Locale.ROOT);
+        Catalog known = catalogs.get(name);
+        if (catalog.equals(known)) {
+            return;
+        }
+        if (known != null) {
+            throw new DuckException(0, "the database " + this.name + " has the catalog " + known.name() + " open already: "
+                    + catalog.name() + " is another by its " + (!known.name().equals(catalog.name()) ? "name's case"
+                            : known.at().equals(catalog.at()) ? "sign-in" : "address, " + catalog.at()));
+        }
+        try (DuckConnection connection = connect()) {
+            signIn.on(connection);
+        }
+        catalogs.put(name, catalog);
     }
 
     /** Where it is: its file, or {@code :memory:}. */

@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.Connection;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
@@ -81,12 +82,23 @@ class HistoryPlannerTest {
             }
             """;
 
+    /** A catalog of Iceberg tables: lite's own words, which legend-engine's grammar has none of. */
+    private static final String LAKE = """
+            ###Connection
+            RelationalDatabaseConnection t::Lake
+            {
+              store: t::DB; type: Iceberg;
+              specification: Iceberg { uri: 'https://catalog.test:8181/api/catalog/'; warehouse: 'desk\\'s'; };
+              auth: UserNamePassword { userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; };
+            }
+            """;
+
     private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud", "t::Billed");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
     private static ModelContext model(String ingests, String deploys, String history) {
-        return Compiler.compileModel(CONNECTIONS + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
+        return Compiler.compileModel(CONNECTIONS + LAKE + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
                 + " ]; history: " + history + "; }");
     }
 
@@ -127,6 +139,219 @@ class HistoryPlannerTest {
         for (String keep : List.of("appended: LastRows(10)", "milestoned: current", "appended: versions", "TRADES: all")) {
             refused(trades, "t::File keep [ " + keep + " ]", "history target keeps "
                     + keep.substring(0, keep.indexOf(':')) + " by a rule of its own");
+        }
+    }
+
+    /** A Snowflake target may keep its tables as Iceberg ones, and no other database's: a deploy makes each table a load keeps
+     *  so, its batches' record among them, and what a load keeps to itself is not. */
+    @Test
+    void whoKeepsIcebergTables() {
+        String open = " as Iceberg";
+        for (String on : List.of("t::File", "t::Server", "t::Billed", "t::Bricks")) {
+            assertTrue(problems(appended(TRADES), on + open).stream().anyMatch(p -> p.contains("history target " + on
+                    + " says as Iceberg, and is a ") && p.endsWith("lite keeps Iceberg tables on Snowflake alone so far")),
+                    problems(appended(TRADES), on + open).toString());
+        }
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, UNTIL: DateTime, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(appended(dated), "t::Cloud" + open));
+        String made = "(ID VARCHAR NOT NULL, QTY INTEGER NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, DOC VARIANT"
+                + " NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL) CATALOG = 'SNOWFLAKE' ICEBERG_VERSION = 3";
+        String kept = statements(AccessPointPlanner.deploy(model(appended(dated), "t::Trades", "t::Cloud" + open), "t::D")).replace(
+                "\"", "");
+        assertTrue(kept.contains("Create Iceberg Table if not exists TRADES" + made), kept);
+        assertEquals(2, times("Create Iceberg Table ", kept), kept);
+        assertTrue(kept.contains("Create Iceberg Table if not exists BATCH_METADATA("), kept);
+        assertTrue(!statements(load(model(appended(dated), "t::Trades", "t::Cloud" + open), "a", Set.of())).contains("Iceberg"));
+        assertTrue(!statements(AccessPointPlanner.deploy(model(appended(dated), "t::Trades", "t::Cloud"), "t::D")).contains(
+                "Iceberg"));
+    }
+
+    /** A DuckDB target keeps its tables in a catalog it names, and no other database's does: each table is made before a
+     *  deploy's transaction, by a commit of its own, the ingest's own lock and record among them, and each plan says where the
+     *  catalog is and what signs in, by names alone. */
+    @Test
+    void whoKeepsTablesInACatalog() {
+        String in = " as Iceberg(catalog=t::Lake, namespace='trades')";
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(snapshots(dated), "t::File" + in));
+        for (String on : List.of("t::Server", "t::Billed", "t::Bricks")) {
+            refused(snapshots(TRADES), on + in, "history target " + on + " says as Iceberg(catalog=t::Lake), and is a ");
+        }
+        refused(snapshots(TRADES), "t::Cloud" + in, "it keeps Iceberg tables in its own catalog (as Iceberg, with no catalog"
+                + " named)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Cloud"), "t::Cloud is a Snowflake connection: its catalog takes"
+                + " one table in a commit from a program outside it");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Server"), "t::Server is a Postgres connection, and no catalog"
+                + " of tables (type: Iceberg)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Nowhere"), "t::Nowhere is no connection the model declares");
+        refused(snapshots(TRADES), "t::InMemory" + in, "is a database in the memory of the program that opens it");
+
+        ModelContext lake = model(snapshots(dated), "t::Trades", "t::File" + in);
+        ExecutionPlan.Sequence makes = (ExecutionPlan.Sequence) AccessPointPlanner.deploy(lake, "t::D").root();
+        ExecutionPlan plan = load(lake, "a", Set.of());
+        ExecutionPlan.Sequence steps = (ExecutionPlan.Sequence) plan.root();
+        assertEquals(List.of(), steps.first());
+        String at = "\"desk's at catalog.test:8181\".\"trades\".";
+        String made = "CREATE TABLE IF NOT EXISTS " + at;
+        assertEquals(List.of(made + "\"batch_lock_t__trades\"", made + "\"batch_metadata_t__trades\"", made + "\"trades\"",
+                "Create Schema if not exists \"desk's at catalog.test:8181\".\"trades\";"), makes.first().stream().map(e ->
+                        e.sql().statement().replaceAll("\\(.*", "")).sorted().toList());
+        String trades = makes.first().stream().map(e -> e.sql().statement()).filter(s -> s.startsWith(made + "\"trades\""))
+                .findFirst().orElseThrow();
+        assertEquals(made + "\"trades\"(ID VARCHAR(20) NOT NULL, QTY INTEGER, SEEN TIMESTAMP, DOC VARCHAR,"
+                + " LAKE_DIGEST VARCHAR(64) NOT NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL)"
+                + " WITH ('format-version' = '2');", trades);
+        String sent = statements(plan);
+        assertTrue(!sent.contains("CREATE TABLE") && sent.contains("INSERT INTO " + at + "\"trades\""), sent);
+
+        String json = com.legend.executionplan.PlanJson.write(plan);
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(json));
+        assertTrue(json.contains("\"catalogs\":[{\"name\":\"desk's at catalog.test:8181\"") && json.contains("LAKE_SECRET"), json);
+        assertTrue(!sent.contains("LAKE_SECRET") && makes.first().stream().noneMatch(e -> e.sql().statement().contains(
+                "LAKE_SECRET")), "a statement signs in");
+
+        Connection.Catalog its = ((ExecutionPlan.Database.Declared) ((ExecutionPlan.Check) steps.steps().getFirst()).sql()
+                .target().database()).connection().catalogs().getFirst();
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET \"desk's at catalog.test:8181\" (TYPE iceberg, ";
+        assertEquals(List.of(new Connection.SignIn(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI"
+                + " 'https://catalog.test:8181/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')", List.of(
+                        Connection.SignIn.Value.id, Connection.SignIn.Value.secret)), new Connection.SignIn(secret + "TOKEN ?)",
+                                List.of(Connection.SignIn.Value.token))), its.signsIn());
+        assertEquals("ATTACH OR REPLACE 'desk''s' AS \"desk's at catalog.test:8181\" (TYPE iceberg, SECRET"
+                + " \"desk's at catalog.test:8181\", ENDPOINT 'https://catalog.test:8181/api/catalog',"
+                + " REMOVE_FILES_ON_DELETE false)", its.attach());
+    }
+
+    /** A question over several tables of a catalog asks for the last batch of each ingest first, a view's before those of
+     *  what the view reads, and reads each table as of it; one of a single table, or of a database's own, asks for none. */
+    @Test
+    void aQuestionOfACatalogsTablesAsksForTheirLastBatchesFirst() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]\nIngest t::Views [ NEWEST( |#I{t::Trades.TRADES}#->latest()->select(~[ID]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]";
+        String deploys = "t::Trades, t::Prices, t::Views";
+        ModelContext lake = model(ingests, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String joined = "->latest()->select(~[ID])->join(#I{%s}#->latest()->select(~[ID])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})";
+        String both = "|#I{t::Trades.TRADES}#" + joined.formatted("t::Views.NEWEST");
+        ExecutionPlan plan = Compiler.query(lake, both).executionPlan("t::D");
+        ExecutionPlan.Sql sent = ((ExecutionPlan.TdsResult) plan.root()).sql();
+        String of = "SET VARIABLE lite_asked_%d = (SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\"."
+                + "\"batch_lock_t__%s\" AS l WHERE l.ingest = 't::%s')";
+        assertEquals(List.of(of.formatted(1, "views", "Views"), of.formatted(2, "trades", "Trades")), sent.before().stream().map(
+                s -> s.replaceAll("\\s+", " ")).toList());
+        assertTrue(sent.statement().contains("getvariable('lite_asked_1')") && sent.statement().contains(
+                "getvariable('lite_asked_2')"), sent.statement());
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(com.legend.executionplan.PlanJson.write(plan)));
+
+        String twoSources = "|#I{t::Prices.PRICES}#->select(~[ID])->join(#I{t::Trades.TRADES}#->latest()->select(~[ID])"
+                + "->rename(~ID, ~ON), JoinKind.INNER, {a, b|$a.ID == $b.ON})";
+        assertEquals(2, before(lake, twoSources));
+        assertEquals(1, before(lake, "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Trades.TRADES|metadata}#"
+                + "->select(~[batch_status]), JoinKind.INNER, {a, b|true})"));
+        assertEquals(0, before(lake, "|#I{t::Trades.TRADES}#" + joined.formatted("t::Trades.TRADES")));
+        assertEquals(0, before(model(ingests, deploys, "t::File"), both));
+    }
+
+    /** A deployed view of several tables of a catalog has the same lookups in its own text, and nothing a session has set;
+     *  one of a single table, or of a database's own, has none. */
+    @Test
+    void aDeployedViewOfACatalogsTablesLooksTheirLastBatchesUp() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]";
+        String points = "\n###DataProduct\nDataProduct t::Desk { title: 'Desk' accessPoints: [ tables ('Tables') ["
+                + " one: LH(|#I{t::Trades.TRADES}#->latest()->select(~[ID])), several: LH("
+                + "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Prices.PRICES}#->select(~[ID, AT])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})) ] ] }\n###Lakehouse\n";
+        String deploys = "t::Trades, t::Prices, t::Desk";
+        ModelContext lake = model(ingests + points, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String several = view(lake, "several");
+        for (String ingest : List.of("Trades", "Prices")) {
+            String lookup = "(SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\".\"batch_lock_t__"
+                    + ingest.toLowerCase(java.util.Locale.ROOT) + "\" AS l WHERE l.ingest = 't::" + ingest + "')";
+            assertTrue(several.contains(lookup), lookup + " in: " + several);
+        }
+        assertTrue(!several.contains("getvariable"), several);
+        assertTrue(!view(lake, "one").contains("batch_lock"), view(lake, "one"));
+        assertTrue(!view(model(ingests + points, deploys, "t::File"), "several").contains("batch_lock"));
+    }
+
+    /** The text of the view that the deployment t::D makes of the access point {@code point}. */
+    private static String view(ModelContext ctx, String point) {
+        return ((ExecutionPlan.Sequence) AccessPointPlanner.deploy(ctx, "t::D").root()).steps().stream().map(step ->
+                step instanceof ExecutionPlan.Effect e ? e.sql().statement().replaceAll("\\s+", " ") : "").filter(s -> s.startsWith(
+                        "CREATE OR REPLACE VIEW t__Desk." + point)).findFirst().orElseThrow();
+    }
+
+    private static int before(ModelContext ctx, String question) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(ctx, question).executionPlan("t::D").root()).sql().before().size();
+    }
+
+    /** A key's text is another's only where the two are one key: one name in either case, and in either order. */
+    @Test
+    void noTwoKeysHaveOneText() {
+        List<List<String>> keys = List.of(List.of("a", "b"), List.of("a, b"), List.of("a\", \"b"), List.of("a\"", "b"), List.of(
+                "a", "\"b"), List.of("a", "b "), List.of("a"), List.of("\"a\""), List.of("$a"), List.of("/a"), List.of("a,b"));
+        Set<String> texts = new java.util.HashSet<>();
+        for (List<String> key : keys) {
+            assertTrue(texts.add(keyText(key)), key + " is " + keyText(key));
+        }
+        assertEquals("\"a\", \"b\"", keyText(List.of("B", "a")));
+        assertEquals("\"a\"\", \"\"b\"", keyText(List.of("a\", \"b")));
+    }
+
+    private static String keyText(List<String> names) {
+        return HistoryPlanner.Batch.keyText(names.stream().map(n -> new com.legend.sql.SqlDdl.Column(n, true,
+                new com.legend.sql.SqlDdl.ColumnType.Plain(com.legend.sql.SqlDdl.ColumnType.Kind.VARCHAR), true, true)).toList());
+    }
+
+    /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another
+     *  view, and every other time, its rows' own dates among them, in the years a {@code DateTime} has. */
+    @Test
+    void aViewsTimesAreKeptAsWhatTheyAreReadFrom() {
+        String ingests = appended("TRADES( ID: Varchar(20)[1], SEEN: Timestamp, UNTIL: DateTime ) pk=[ ID ];") + """
+
+                Ingest t::Views
+                [
+                  NEWEST( |#I{t::Views.EACH}#->latest()->groupBy(~[ID], ~[LAST: r|$r.AT:y|$y->max(), ENDS: r|$r.UNTIL:y|$y->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
+                  EACH( |#I{t::Trades.TRADES}#->join(#I{t::Trades.TRADES}#->select(~[ID, SEEN])->rename(~ID, ~TOLD)->rename(~SEEN, ~ALSO),
+                      JoinKind.LEFT, {a, b|$a.ID == $b.TOLD && $a.UNTIL == $b.ALSO})->extend(~[AT: r|if($r.ALSO->isEmpty(), |$r.SEEN, |$r.ALSO->toOne()->adjust(1, DurationUnit.DAYS))])
+                      ->select(~[ID, AT, UNTIL]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  DATED( |#I{t::Trades.TRADES}#->select(~[ID, SEEN]) )
+                    pk=[ ID ] businessTemporalField=SEEN writeMode=BatchMilestonedBusinessTemporal;
+                  CHOSEN( |#I{t::Trades.TRADES}#->extend(over(~ID, ~SEEN->ascending()), ~[NEXT: {p,w,r|$p->lead($r).UNTIL}, SOON: {p,w,r|$p->lead($r).SEEN}])
+                      ->extend(~[EITHER: r|if($r.SEEN->isEmpty(), |$r.UNTIL, |%9999-12-31T00:00:00),
+                        LATER: r|[$r.SEEN->toOne(), $r.UNTIL->toOne()]->max(), KEPT: r|[$r.UNTIL->toOne(), %2026-01-01T00:00:00]->filter(t|$t != $r.SEEN)->max()]) )
+                    pk=[ ID ] writeMode=BatchMilestoned;
+                  LISTED( |#I{t::Trades.TRADES}#->extend(~[TOP: r|OF->sort(~UNTIL->descending())->map(x|$x.SEEN->toOne())->first(),
+                      LOW: r|OF->map(x|$x.SEEN->toOne())->sort()->first(), NOT: r|OF->map(x|$x.SEEN->toOne())->filter(t|$t != $r.UNTIL)->max(),
+                      ANY: r|OF->map(x|$x.SEEN->toOne())->concatenate([$r.UNTIL->toOne()])->max(),
+                      ENDS: r|OF->sort(~SEEN->descending())->map(x|$x.UNTIL->toOne())->first(), SAID: r|$r.SEEN->toOne()->toString()])
+                      ->select(~[ID, TOP, LOW, NOT, ANY, ENDS, SAID]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TURNED( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), DAY: r|if($r.ID->toOne() == 'a', |$r.UNTIL->toOne(),
+                      |$r.SEEN->toOne()->datePart())])->select(~[ID, K, SEEN, UNTIL, DAY])->pivot(~K, ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max(),
+                      D: r|$r.DAY:y|$y->max()])->cast(@Relation<(ID:String, 'k__|__P':DateTime, 'k__|__Q':DateTime, 'k__|__D':DateTime)>)
+                      ->select(~[ID, 'k__|__P', 'k__|__Q', 'k__|__D'])->distinct()->rename(~'k__|__P', ~P)->rename(~'k__|__Q', ~Q)
+                      ->rename(~'k__|__D', ~D) ) pk=[ ID ] writeMode=BatchMilestoned;
+                  TWICE( |#I{t::Trades.TRADES}#->extend(~[K: r|if($r.ID == 'a', |'k', |'l'), L: r|'m'])->select(~[ID, K, L, SEEN, UNTIL])
+                      ->pivot(~[K, L], ~[P: r|$r.SEEN:y|$y->max(), Q: r|$r.UNTIL:y|$y->max()])
+                      ->cast(@Relation<(ID:String, 'k__|__m__|__P':DateTime, 'k__|__m__|__Q':DateTime)>)
+                      ->rename(~'k__|__m__|__P', ~P)->rename(~'k__|__m__|__Q', ~Q)->select(~[ID, P, Q]) ) pk=[ ID ] writeMode=BatchMilestoned;
+                ]""".replace("OF->", "#I{t::Trades.TRADES}#->filter(t|$t.ID == $r.ID)->");
+        ModelContext iceberg = model(ingests, "t::Trades, t::Views", "t::Cloud as Iceberg");
+        HistoryPlanner.refresh(iceberg, "t::D", "t::Views", Set.of());
+        String kept = statements(AccessPointPlanner.deploy(iceberg, "t::D")).replace("\"", "");
+        for (String table : List.of("EACH(ID VARCHAR NOT NULL, AT TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, ",
+                "NEWEST(ID VARCHAR NOT NULL, LAST TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, ",
+                "DATED(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(6)",
+                "CHOSEN(ID VARCHAR NOT NULL, SEEN TIMESTAMP_NTZ(9) NULL, UNTIL TIMESTAMP_NTZ(6) NULL, NEXT TIMESTAMP_NTZ(6) NULL,"
+                        + " SOON TIMESTAMP_NTZ(9) NULL, EITHER TIMESTAMP_NTZ(6) NULL, LATER TIMESTAMP_NTZ(9) NOT NULL, KEPT TIMESTAMP_NTZ(6) NULL, ",
+                "LISTED(ID VARCHAR NOT NULL, TOP TIMESTAMP_NTZ(9) NULL, LOW TIMESTAMP_NTZ(9) NULL, NOT TIMESTAMP_NTZ(9) NULL,"
+                        + " ANY TIMESTAMP_NTZ(9) NULL, ENDS TIMESTAMP_NTZ(6) NULL, SAID VARCHAR ",
+                "TURNED(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, D TIMESTAMP_NTZ(6) NULL, ",
+                "TWICE(ID VARCHAR NOT NULL, P TIMESTAMP_NTZ(9) NULL, Q TIMESTAMP_NTZ(6) NULL, ")) {
+            assertTrue(kept.contains("Create Iceberg Table if not exists " + table), table + " in: " + kept.replaceAll("(?s)(Create Iceberg Table[^=]*)|.", "$1"));
         }
     }
 
@@ -710,12 +935,14 @@ class HistoryPlannerTest {
     }
 
     private static String statements(ExecutionPlan plan) {
-        return ((ExecutionPlan.Sequence) plan.root()).steps().stream().flatMap(step -> switch (step) {
-            case ExecutionPlan.Check c -> Stream.of(c.sql().statement());
-            case ExecutionPlan.Update u -> Stream.of(u.sql().statement());
-            case ExecutionPlan.TdsResult r -> Stream.of(r.sql().statement());
-            default -> Stream.of();
-        }).collect(Collectors.joining("\n"));
+        ExecutionPlan.Sequence sequence = (ExecutionPlan.Sequence) plan.root();
+        return Stream.concat(sequence.first().stream().map(e -> e.sql().statement()), sequence.steps().stream().flatMap(step ->
+                switch (step) {
+                    case ExecutionPlan.Check c -> Stream.of(c.sql().statement());
+                    case ExecutionPlan.Update u -> Stream.of(u.sql().statement());
+                    case ExecutionPlan.TdsResult r -> Stream.of(r.sql().statement());
+                    default -> Stream.of();
+                })).collect(Collectors.joining("\n"));
     }
 
     /** Where every statement costs a trip and holds back other loads, a batch is sent as few: one text that makes its files'
@@ -743,9 +970,9 @@ class HistoryPlannerTest {
     }
 
     /** On Databricks nothing undoes a statement when a later one fails: every command there is refused by its one door, by
-     *  name. What a load would send, which lite's own tests do, makes its tables, reads each file and asks all that may
-     *  refuse it before it changes a row, then changes each table by one statement, records them by one, and takes its
-     *  number last. */
+     *  name. What a load would send, which lite's own tests do, reads each file and asks all that may refuse it before it
+     *  changes a row, then changes each table by one statement, records them by one, and takes its number last. A deploy
+     *  makes each table where it is missing. */
     @Test
     void aLoadThatNothingUndoesChangesEachTableByOneStatementAndIsRefusedToWhoeverAsks() {
         String two = TRADES + " NOTES( ID: Varchar(20)[1], NOTE: String ) pk=[ ID ];";
@@ -771,8 +998,10 @@ class HistoryPlannerTest {
             boolean appends = ingest.equals(appended(two));
             String trades = (appends ? "INSERT INTO `TRADES`" : "MERGE INTO `TRADES`");
             int last = -1;
-            for (String next : List.of("CREATE OR REPLACE TEMPORARY TABLE `__landed_2`", "Create Table if not exists `TRADES`",
-                    "SET __n = ", trades, trades.replace("TRADES", "NOTES"), "INSERT INTO `batch_metadata`",
+            assertEquals(1, times("Create Table if not exists `TRADES`", statements(AccessPointPlanner.deploy(ctx, "t::D"))));
+            assertFalse(text.contains("Create Table"), text);
+            for (String next : List.of("CREATE OR REPLACE TEMPORARY TABLE `__landed_2`", "SET __n = ", trades,
+                    trades.replace("TRADES", "NOTES"), "INSERT INTO `batch_metadata`",
                     "UPDATE `batch_lock_t__Trades`")) {
                 assertEquals(2, text.split(Pattern.quote(next), -1).length, next + " once in: " + text);
                 assertTrue(text.indexOf(next) > last, next + " in its turn in: " + text);
@@ -806,10 +1035,12 @@ class HistoryPlannerTest {
         for (List<String> by : List.of(List.<String>of(), List.of("DAY"), List.of("DESK", "DAY"))) {
             String partitioned = by.isEmpty() ? table + ";" : table + " ingestPartitionColumns=[ " + String.join(", ", by) + " ];";
             for (String ingest : List.of(deltas(partitioned), snapshots(partitioned))) {
-                String text = text(HistoryPlanner.load(model(ingest, "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of(
-                        "PRICES", file("a.csv", "a")), Set.of(), null));
-                assertTrue(text.contains(" CLUSTER BY (" + Stream.concat(by.stream(), Stream.of("LAKE_OUT_ID")).map(c -> "\"" + c
-                        + "\"").collect(Collectors.joining(", ")) + ");"), text);
+                ModelContext ctx = model(ingest, "t::Trades", "t::Cloud");
+                String text = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("PRICES", file("a.csv", "a")), Set.of(),
+                        null));
+                String makes = statements(AccessPointPlanner.deploy(ctx, "t::D"));
+                assertTrue(makes.contains(" CLUSTER BY (" + Stream.concat(by.stream(), Stream.of("LAKE_OUT_ID")).map(c -> "\"" + c
+                        + "\"").collect(Collectors.joining(", ")) + ");"), makes);
                 String own = by.stream().map(c -> " AND \"t\".\"" + c + "\" IN (SELECT \"s\".\"" + c + "\" AS \"" + c
                         + "\" FROM \"__LANDED_1\" AS \"s\")").collect(Collectors.joining());
                 assertEquals(3, text.split(Pattern.quote("\"t\".\"LAKE_OUT_ID\" = 999999999" + own + " AND "), -1).length, text);
@@ -833,9 +1064,10 @@ class HistoryPlannerTest {
                 deltas(table + ";"), List.of(3, 3),
                 // a key its file no longer has may be of any day, in its partition
                 snapshots(table + desks), List.of(1, 1)).entrySet()) {
-            String text = text(HistoryPlanner.load(model(of.getKey(), "t::Trades", "t::Cloud"), "t::D", "t::Trades", Map.of("TICKS",
-                    file("a.csv", "a")), Set.of(), null));
-            assertTrue(text.contains(" CLUSTER BY (CAST(\"TS\" AS DATE), \"SYMBOL\");"), text);
+            ModelContext ctx = model(of.getKey(), "t::Trades", "t::Cloud");
+            String text = text(HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+            String makes = statements(AccessPointPlanner.deploy(ctx, "t::D"));
+            assertTrue(makes.contains(" CLUSTER BY (CAST(\"TS\" AS DATE), \"SYMBOL\");"), makes);
             assertTrue(text.contains("ORDER BY CAST(\"s\".\"TS\" AS DATE) NULLS LAST, \"s\".\"SYMBOL\" NULLS LAST, \"s\".\"TS\""
                     + " NULLS LAST;"), text);
             assertEquals(of.getValue(), Stream.of(day, symbol).map(n -> text.split(Pattern.quote(n), -1).length - 1).toList(), text);
@@ -861,16 +1093,17 @@ class HistoryPlannerTest {
                 snapshots(table + " preprocessors=[ OverwriteOnSnapshot ];"), " CLUSTER BY `LAKE_OUT_ID`;",
                 snapshots(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;", deltas(byDay), " CLUSTER BY `DAY`, `LAKE_OUT_ID`;");
         lies.forEach((ingest, by) -> {
-            ExecutionPlan plan = HistoryPlanner.load(model(ingest, "t::Trades", "t::Billed"), "t::D", "t::Trades", Map.of("PRICES",
-                    file("a.csv", "a")), Set.of(), null);
+            ModelContext ctx = model(ingest, "t::Trades", "t::Billed");
+            ExecutionPlan plan = HistoryPlanner.load(ctx, "t::D", "t::Trades", Map.of("PRICES", file("a.csv", "a")), Set.of(), null);
             assertEquals(List.of("Statement", "File"), ((ExecutionPlan.Load) ((ExecutionPlan.Sequence) plan.root()).steps()
                     .get(0)).steps().stream().map(s -> s.getClass().getSimpleName()).toList());
             String text = text(plan);
             assertEquals(1, text.split("BEGIN TRANSACTION;", -1).length - 1, ingest);
             assertEquals(1, text.split("CREATE OR REPLACE TEMP TABLE `__landed_1` ", -1).length - 1, ingest);
-            assertTrue(text.contains("IF __missing THEN CREATE TABLE IF NOT EXISTS "), text);
-            assertEquals(!by.isEmpty(), text.contains(" CLUSTER BY "), text);
-            assertTrue(text.contains(")" + by), text);
+            String makes = statements(AccessPointPlanner.deploy(ctx, "t::D"));
+            assertTrue(makes.contains(" = 'PRICES' DESC) = 1) THEN CREATE TABLE IF NOT EXISTS `PRICES` "), makes);
+            assertEquals(!by.isEmpty(), makes.contains(" CLUSTER BY "), makes);
+            assertTrue(makes.contains(")" + by), makes);
             assertFalse(text.contains("`LAKE_IN_ID` = __n"), "nothing reads back what the batch wrote: " + text);
             boolean named = ingest.contains("ingestPartitionColumns") && !ingest.contains("Overwrite");
             // what says that a file's values are too many to list is a value of its own: a list that is none is read
@@ -894,10 +1127,10 @@ class HistoryPlannerTest {
         assertTrue(headed.contains(" WHERE NOT COALESCE(" + header + ", FALSE)) AS "), headed);
         assertFalse(every.contains("COUNTIF(") || every.contains("WHERE NOT COALESCE("), every);
         // a time's day by the first and the last of the file's, where the table lies by the time itself
-        String ticks = text(HistoryPlanner.load(model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
-                + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed"), "t::D", "t::Trades",
-                Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
-        assertTrue(ticks.contains(" CLUSTER BY `TS`, `SYMBOL`;"), ticks);
+        ModelContext sorted = model(deltas("TICKS( TS: Timestamp[1], SYMBOL: Varchar(20)[1], PX: Double )"
+                + " pk=[ TS, SYMBOL ] storageLayoutClusterColumns=[ TS, SYMBOL ];"), "t::Trades", "t::Billed");
+        String ticks = text(HistoryPlanner.load(sorted, "t::D", "t::Trades", Map.of("TICKS", file("a.csv", "a")), Set.of(), null));
+        assertTrue(statements(AccessPointPlanner.deploy(sorted, "t::D")).contains(" CLUSTER BY `TS`, `SYMBOL`;"));
         assertTrue(ticks.contains("`__t`.`TS` BETWEEN __among.a1 AND __among.a2 AND (__among.a3.many OR `__t`.`SYMBOL` IN"
                 + " UNNEST(__among.a3.few))"), ticks);
         assertFalse(ticks.contains(" ORDER BY `__s`"), "the table sorts what is written to it: " + ticks);
@@ -1115,7 +1348,7 @@ class HistoryPlannerTest {
 
     /** The one text that lands a batch where each statement is a trip. */
     private static String text(ExecutionPlan plan) {
-        return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().get(1)).sql().statement();
+        return ((ExecutionPlan.TdsResult) ((ExecutionPlan.Sequence) plan.root()).steps().getLast()).sql().statement();
     }
 
     /** A materialized view is no delivery: a deployment's checks and a load pass it by, and the ingest's other datasets
@@ -1194,35 +1427,40 @@ class HistoryPlannerTest {
         String views = " [ BIG( |#I{t::Trades.TRADES}#->filter(r|$r.QTY > 100) ) pk=[ ID ] writeMode=BatchMilestoned;"
                 + " EVERY( |#I{t::Trades.TRADES|incoming}#->select(~[ID, QTY]) ) writeMode=AppendOnly; ]";
         java.util.function.BiFunction<String, String, List<String>> texts = (feed, grouped) -> {
-            ExecutionPlan plan = HistoryPlanner.refresh(model(feed + "\nIngest t::Views" + grouped + views,
-                    "t::Trades, t::Views", "t::Cloud"), "t::D", "t::Views", Set.of());
-            return List.of(PlanJson.write(plan), text(plan));
+            ModelContext ctx = model(feed + "\nIngest t::Views" + grouped + views, "t::Trades, t::Views", "t::Cloud");
+            ExecutionPlan plan = HistoryPlanner.refresh(ctx, "t::D", "t::Views", Set.of());
+            return List.of(PlanJson.write(plan), text(plan), statements(AccessPointPlanner.deploy(ctx, "t::D")));
         };
         // the feed's load keeps its tables where a name with no schema is read
         assertTrue(PlanJson.write(HistoryPlanner.load(model(appended(TRADES), "t::Trades", "t::Cloud"), "t::D", "t::Trades",
                 Map.of("TRADES", file("a.csv", "a")), Set.of(), null)).contains("BEGIN USE SCHEMA \\\"PUBLIC\\\";"));
-        // the views in a dataset group of their own, the feed in none: the views' schema is made, and the session is
-        // where the feed's tables are, which the text names with no schema
+        // the views in a dataset group of their own, the feed in none: the session is where the feed's tables are, which the
+        // text names with no schema, as the deploy's is that makes them, and the views' schema with them
         List<String> mixed = texts.apply(appended(TRADES), " datasetGroup=views");
         // (whoever may make none is refused an IF NOT EXISTS too: each is asked for only where what it makes is missing)
         String entered = "BEGIN USE SCHEMA %1$s; EXCEPTION WHEN OTHER THEN CREATE SCHEMA IF NOT EXISTS %1$s; USE SCHEMA %1$s; END; ";
-        assertTrue(mixed.getFirst().contains("BEGIN " + entered.formatted("\\\"VIEWS\\\"") + "USE SCHEMA \\\"PUBLIC\\\"; END"),
-                mixed.getFirst());
+        assertTrue(mixed.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), mixed.getFirst());
+        assertTrue(mixed.getLast().contains("BEGIN " + entered.formatted("\"VIEWS\"") + "USE SCHEMA \"PUBLIC\"; "), mixed.getLast());
         String made = "BEGIN DESC TABLE %1$s; EXCEPTION WHEN OTHER THEN ";
-        for (String named : List.of(made.formatted("\"TRADES\"") + "Create Table if not exists \"TRADES\"(",
-                made.formatted("\"BATCH_LOCK_T__TRADES\"") + "BEGIN Create Table if not exists \"BATCH_LOCK_T__TRADES\"(",
-                "FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
-                made.formatted("\"VIEWS\".\"BATCH_METADATA\"") + "Create Table if not exists \"VIEWS\".\"BATCH_METADATA\"(",
-                made.formatted("\"VIEWS\".\"BIG\"") + "Create Table if not exists \"VIEWS\".\"BIG\"(",
+        for (String table : List.of("\"TRADES\"", "\"BATCH_LOCK_T__TRADES\"", "\"VIEWS\".\"BATCH_METADATA\"", "\"VIEWS\".\"BIG\"")) {
+            String making = made.formatted(table) + (table.contains("LOCK") ? "BEGIN " : "") + "Create Table if not exists " + table
+                    + "(";
+            assertTrue(mixed.getLast().contains(making), making + " in " + mixed.getLast());
+            assertTrue(mixed.get(1).contains(made.formatted(table) + "SELECT "), table + " asked for in " + mixed.get(1));
+        }
+        assertFalse(mixed.get(1).contains("Create Table"), mixed.get(1));
+        for (String named : List.of("FROM \"BATCH_LOCK_T__TRADES\" AS \"l\"", "FROM \"TRADES\" AS ",
                 "UPDATE \"VIEWS\".\"BATCH_LOCK_T__VIEWS\" AS ", "INSERT INTO \"VIEWS\".\"EVERY\" (")) {
-            assertTrue(mixed.getLast().contains(named), named + " in " + mixed.getLast());
+            assertTrue(mixed.get(1).contains(named), named + " in " + mixed.get(1));
         }
         // each in a group of its own: every table says its schema, and the session is in the views' own
         List<String> apart = texts.apply(appended(TRADES).replace(" [", " datasetGroup=feed ["), " datasetGroup=views");
-        assertTrue(apart.getFirst().contains("BEGIN " + entered.formatted("\\\"FEED\\\"") + entered.formatted(
-                "\\\"VIEWS\\\"") + "END"), apart.getFirst());
-        assertTrue(apart.getLast().contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.getLast().contains("FROM \"TRADES\" AS "),
+        assertTrue(apart.getLast().contains("BEGIN " + entered.formatted("\"FEED\"") + entered.formatted("\"VIEWS\"")),
                 apart.getLast());
+        assertTrue(apart.getFirst().contains("BEGIN BEGIN USE SCHEMA \\\"VIEWS\\\"; EXCEPTION WHEN OTHER THEN SELECT "),
+                apart.getFirst());
+        assertTrue(apart.get(1).contains("FROM \"FEED\".\"TRADES\" AS ") && !apart.get(1).contains("FROM \"TRADES\" AS "),
+                apart.get(1));
         // neither in a group: the session is where both are
         List<String> bare = texts.apply(appended(TRADES), "");
         assertTrue(bare.getFirst().contains("BEGIN USE SCHEMA \\\"PUBLIC\\\"; END"), bare.getFirst());

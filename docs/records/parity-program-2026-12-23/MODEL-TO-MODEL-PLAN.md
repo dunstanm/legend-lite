@@ -1,7 +1,21 @@
-# Model to model: where it stands, and what is left (2026-12-27)
+# Model to model and graph fetch: where it stands, and what is left (2026-12-29)
 
-The plan of record, and the hand-over to the session that takes it up. The user, 2026-12-27: "I want to wrap up step 2 b
-and c then we pause and move rest of the steps to a new session with nice write up of what is remaining".
+The plan of record. Written 2026-12-27 as a hand-over (the user: "I want to wrap up step 2 b and c then we pause and move
+rest of the steps to a new session with nice write up of what is remaining"), and put in a new order on 2026-12-29, when
+the user gave the program its goals:
+
+> 1/ m2m and graph fetch at least as good as upstream legend-engine
+>
+> 2/ m2m and graph fetch layering on some of the features that only pure could do that engine could not (like ^Class)
+>
+> 3/ see if makes sense to change our m2m and graph fetch to return typed values from the database like structs/jsonb
+> instead of json strings
+>
+> In that order
+>
+> I want you though to make sure we get the big chunky important pieces of work done first that users actually
+> want/use/care about - not rabbit hole on weird edge cases - then when we have the big pieces that users actually care
+> about we can go for crazy edge cases - but I want to get the big pieces on to main first
 
 **Model to model** is a class filled from another class by a mapping written in Pure:
 
@@ -15,10 +29,11 @@ into the same query over its source, and the ordinary planner answers it.
 - **On `main`:** step 1 (merged classes and links) and step 2a (a property with no line). From tables the basics work.
 - **Step 2b is built and not merged:** nested JSON, pull request #727, branch `claude/optimistic-clarke-4jpkaz`. Its tests are green. Two
   reviews each found one serious fault; both are fixed; the third review has not been run. These pages are in the same pull request.
-- **Step 2c is designed, and no code of it is written:** a JSON column of a table.
-- **Step 3 is next after that,** with nothing open: the right answers are recorded, the code is planned, and the user has agreed to the
-  answers that change. Then steps 4 to 7. Step 4 has two parts that need a one-page design signed first; step 5 needs one too.
-- **One question waits for the user** ("What the user decides"). It blocks nothing.
+- **JSON columns are next** (steps 2c and 2d): the user's "big big feature ask". Step 2c is designed, and no code of it is written.
+- **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. It starts with a list of
+  those things, asked of both engines, and a one-page design for the user to sign.
+- **Then the rest of legend-engine's level:** step 3 (nothing open: the answers are recorded, the code is planned, the user has agreed to
+  the answers that change), step 5, step 4, step 6; the edge cases last. "The order" below.
 
 ## Start here
 
@@ -26,9 +41,26 @@ into the same query over its source, and the ordinary planner answers it.
    wrong or refused are in `FOLLOW-UPS.md`.
 2. **Finish #727.** Merge `main` into its branch if it has moved, wait for green, then one review by a new reviewer (AGENTS.md, "One review per PR": tier 2,
    from `tools/ci/AUDIT_BRIEF.md`). Give it the two earlier reports, which are comments on the pull request, and the commits since the second:
-   `214a4fe32c 4525e7ba46 e2bd6677c9 0a46307e17 1823b9af3b 8f58e4598b`. If it passes, merge and tell the user what step 2b below lists. If it
-   fails on something serious again, stop and tell the user: a step that misses twice stops.
-3. **Step 2c,** then **step 3,** each from the latest `main`.
+   `214a4fe32c 4525e7ba46 e2bd6677c9 0a46307e17 1823b9af3b 8f58e4598b` and the merge of `main` of 2026-12-29. If it passes, merge and tell the
+   user what step 2b below lists. If it fails on something serious again, stop and tell the user: a step that misses twice stops.
+3. **Then the steps in "The order",** each from the latest `main`.
+
+## The order
+
+The user's, 2026-12-29. The steps keep their numbers, which other pages cite; this is the order they are done in.
+
+| | Step | Why here |
+|---|---|---|
+| 1 | **2b.** Nested JSON: land #727 | built |
+| 2 | **2c, 2d.** JSON columns: under a mapping in Pure, and in a table's own mapping | "people really want to be able to read json columns , this was just not very well supported in legend until recently but it is a big big feature ask" |
+| 3 | **8.** What only Pure's mappings do, `^Class` first | "the big chunky important use cases are still in Pure and cannot move to engine bc it doesn't support ^Class and possibly other things but I know new ^Class was a big part of not being able to migrate" |
+| 4 | **3.** A checked fetch says where each object came from | agreed and planned: it fills the time a design page waits for its signature |
+| 5 | **5.** Subtypes | 31 of legend-engine's model to model tests, and about 39 of its JSON column tests |
+| 6 | **4.** The other ways to fill an object: a merge, several lines, one object for each item of a list | |
+| 7 | **6.** The small gaps, then **7.** the edge cases | "then when we have the big pieces that users actually care about we can go for crazy edge cases" |
+| later | A mapping written in the query | "Map written in query is very cool but it can come later once we have engine and pure functionality actually working for big pieces" |
+| last | Typed values in place of JSON text, DuckDB first | "Yes goal 3 can be last starting with duck" |
+| not planned | `internalize` and `externalize`; old-style mapping tests | "I'm honestly not sure about internal/external and old style mappings" |
 
 ## What works, and what does not
 
@@ -44,7 +76,7 @@ into the same query over its source, and the ordinary planner answers it.
 | Dated classes | yes | in part: step 6 | not asked |
 | A checked fetch: broken rules | yes | yes | yes; a child's rules: step 2c |
 | A checked fetch: the source record | no: step 3 | no: step 3 | no: step 3 |
-| An object made in a line, `^Firm(…)`, when it is fetched | no: step 4 | no: step 4 | no: step 4 |
+| An object made in a line, `^Firm(…)`, when it is fetched | no: step 8 | no: step 8 | no: step 8 |
 | One list filled by several lines; one object for each item of a list (`name*:`); two sources merged into one object | no: step 4 | no: step 4 | no: step 4 |
 | Subtypes: `instanceOf`, `match`, a cast | no: step 5 | no: step 5 | no: step 5 |
 | `Firm.all().people->…`, where `people` are mapped objects, as the query's rows | no: step 7 | no: step 7 | no: step 7 |
@@ -58,12 +90,19 @@ nearly all.
 |---|---|---|---|---|---|
 | Before step 1 | 79 | 42 | | 42 | 31 |
 | Step 2a: `main` on 2026-12-27 | 86 | 45 | | 42 | 31 |
-| **Step 2b: #727, measured on `8f58e4598b`** | **86** | **86** | **44** | **232** | **44** |
+| **Step 2b: #727, measured again on its merge with `main` of 2026-12-29** | **86** | **86** | **44** | **232** | **44** |
 | Step 2c | 86 | 86 | 80 | 232 | 44 |
-| Step 3 | 86 | 86 | 80 | 232 | 80 |
-| Step 4 | 89 | 91 | | 232 | about 91 |
-| Step 5 | 89 | 91 | | 232 | about 103 |
-| Step 6 | 89 | 91 | | 234 | about 120 |
+
+What each later step adds, in the order they are done:
+
+| Step | Legend-engine's own model to model tests (of 231) | And |
+|---|---|---|
+| 2d | | its JSON column tests: 33 of 156 today, 41 in the trial |
+| 8 | 2 | the features' questions about an object made in a line |
+| 3 | 36 | |
+| 5 | about 12 | about 39 of its JSON column tests wait for it |
+| 4 | about 9 | with step 8, 3 features from tables and 5 from JSON |
+| 6 | about 17 | 2 nested JSON stress tests |
 
 - **Features:** 54 features, basic to advanced, each asked from tables and from a JSON document, as columns and as nested JSON
   (188 questions). `model-to-model/features.py` writes the questions and the right answers, worked out from the rows
@@ -74,7 +113,10 @@ nearly all.
   first (step 7) and two give a runtime two JSON connections (step 6).
 - **Legend-engine's own tests:** family `model-to-model` of `bazel build //spec:model_to_model_verdicts`. Each one that fails, with its
   step and its cause: `model-to-model/legend-engine-tests.tsv`. 56 of the 231 are out of this plan, so the aim is 175.
-- The numbers for steps 4 to 6 come from prototypes or from a count of causes. Each is fixed here before its step starts.
+- **Beside model to model,** of legend-engine's own tests on DuckDB (`scripts/corpus/parity/pure-rows.tsv`, after the merge of 2026-12-29):
+  274 of its 540 mapping-feature tests are right (268 on `main`), and 33 of its 156 JSON column tests. Of its 103 graph fetch tests, 101
+  are of its own functions over a fetch tree, out of the program's scope; one is right, and one waits for step 4.
+- The numbers for the steps after 2c come from prototypes or from a count of causes. Each is fixed here before its step starts.
 
 ## What is left
 
@@ -100,6 +142,21 @@ nearly all.
 
 **Done when:** 80 of the 94 column questions and all 21 of `col.q` are right, nothing `main` answers right is lost, and no SQL size rises. The design, the questions and
 their judges: `model-to-model/step-2c/PLAN.md`. About 100 lines.
+
+### Step 2d. A JSON column in a table's own mapping
+
+**Gives:** a class one of whose properties is a document that a table's column holds (`firm: Binding s::Json : [t::DB]P.FIRM_DOC`),
+queried as it is, with no mapping in Pure over it: as columns, in a filter, in a fetch. Moved up from "After the plan" on 2026-12-29.
+
+**The measure:** legend-engine's own JSON column tests (its `semiStructured` families). 33 of its 156 are right today, as on `main`; the trial reached 41. What the others lack, counted
+from the recorded rows on 2026-12-29: a read of several steps into a document (35), one row for each item of a list
+(`explodeSemiStructured`, 17), an object's class read from the document (`@type`, `typeName`: about 39, which are step 5's), and the
+table with no single key, the column reached through a join and `extractFromSemiStructured` that the trial left unsolved
+(`FOLLOW-UPS.md`, section 4).
+
+**Before its code:** the finish line, written here from a fresh run; and one paragraph added to step 2c's design, on whether its
+way of reading a column (the column's value is a record, the row's key its place) serves a table's own mapping as it is. The trial
+says yes: 32 to 41 of the 156 with no second mechanism.
 
 ### Step 3. A checked fetch says where each object came from
 
@@ -131,7 +188,7 @@ record itself.
 | One list filled by several lines (`kids[a]: $src.x, kids[b]: $src.y`), or by a line to a merged class whose sets cannot be read as one | 4 | **Yes** from JSON and tables: prototypes `9f1747ad56`, `c11084532e`. See the note |
 | One object for each item of a list (`name*: $src.emps.name`), from JSON | 11 | **Yes.** Prototype `8a0fbea238`. Eight more of its tests differ by the ruling on `first` and `take` |
 | A merged class with one set in tables and the other in Pure, when a property leads to it | | **Design first.** The old code still answers it, and goes only with it |
-| An object made in a line, `^Firm(name = 'x')`, when it is fetched | 2 | **Design first.** The right answer is known: Pure gives the object, where its class is mapped; legend-engine fails inside |
+| An object made in a line, `^Firm(name = 'x')`, when it is fetched | 2 | **Step 8,** which comes before the rest of this step |
 
 - **A note for the design page (my view, not tried):** the second and the fourth part are one thing, a property whose objects come from
   several lists. At a query's root lite has that already (`ListsTogether`: each set answers, the rows are put together). One page should
@@ -179,13 +236,37 @@ record itself.
 `Firm.all().people->…` through a mapping is let through: it is right already, and refused because of those ten faults. The user, 2026-12-27:
 "keep moving edge cases to edge case list so that we have the big buckets done instead of getting stuck on edge cases".
 
+### Step 8. What only Pure's mappings do, `^Class` first
+
+The user's second goal, and third in the order: what a project's mappings do in Pure that legend-engine cannot run is what keeps the
+project on Pure.
+
+**Gives, first:** a line that makes an object, `firm: ^Firm(name = $src.firmName)`, answered when the object is fetched as it is when
+it is read as columns.
+
+- **Today:** read as columns it works; fetched, it is refused by name (`SourceTrees`: "the object that the line of 'firm' builds").
+- **The right answer is known:** Pure gives the object, where its class is mapped; legend-engine fails inside (2 of its tests).
+- **It should fit what is there:** a set written in Pure is held as a `^Target(…)` already (`ClassSources.PureSet.ctor`), so an object
+  made in a line is the kind of thing a set's own object is. The design page says whether that holds for an object of a class with no
+  set, an object inside an object, and a list of them (`$src.items->map(i | ^Item(…))`).
+- **Before any code, the list:** a set of mapping shapes asked of legend-pure, legend-engine and lite, among them copies (`^$src(…)`),
+  a line of several statements, a line that calls a function of the project's, and an object property with no line, which Pure takes
+  from the source. Brought to the user as what lite answers, what it refuses and what it gets wrong, with the one-page design for
+  `^Class`. Starting points: `FOLLOW-UPS.md`, section 4, and `climb/pure-extras-findings.md` on `claude/parity-corpus-growth`.
+- **What "Pure" answers here:** legend-pure runs a mapping by legend-engine's older executor, written in Pure
+  (`core/store/m2m/inMemory.pure`). It never runs a merge or `name*:`, so for those there is no answer of Pure's.
+
 ### After the plan, each a project of its own
 
-1. **JSON columns in a table's own mapping** (`~mainTable` with a `Binding`), queried with no mapping in Pure over it.
+1. **A mapping written in the query:** `Row.all()->map(r | ^Person(name = $r.first + ' ' + $r.last))`, fetched or read on, with no mapping
+   element. It follows from step 8. Later, by the user's word of 2026-12-29.
 2. **Computed properties of an object that is not there:** `$p.boss.fullName` of somebody with no boss is nothing. Ruled ("Yes pure's answers",
    2026-12-25); needs a design page. `FOLLOW-UPS.md`, section 3.
-3. **Pure's richer model to model:** what Pure can do and legend-engine cannot. Section 4.
-4. **Typed objects in place of JSON text,** from model to model and graph fetch: possible, measured, a design page first. Section 5.
+3. **Typed objects in place of JSON text,** from model to model and graph fetch: possible, measured, a design page first. Section 5.
+   Last, and on DuckDB first, by the user's word of 2026-12-29. What stands in its way, found that day: a query of a class with no
+   `serialize` answers JSON text too; the plan's description of a nested value has no Pure type for a field, no way to tell a property
+   that is absent from one that is null, and none of a fetch's options; five of the databases have real nested values; and the JSON
+   stays where a program uses `serialize(…)` as a String and where the test runner compares answers.
 
 The user, 2026-12-26: "Let's also not lose pure m2m and typed m2m/graph fetch as later follow-ups too".
 
@@ -198,16 +279,13 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 | 3 | `extent`, first place that asks `fromPure`; `SourceTrees.serialize` (a checked fetch over tables) | |
 | 4 | `read` and `unmapped` (several lines for one property); `given`, `extent`, `targetSet` (a merged class not read as one); `linked` (an association's set of another mapping) | `NotHere`, `ClassSources.composeModelToModel` and all that serves it: about 400 lines |
 | 5 | | `CastNav`, `CastReRoot`: about 235 lines |
-| open question below | `at`, `linked`: a dated class from one that keeps no dates | |
+| 6, by the ruling of 2026-12-29 | `at`, `linked`: a dated class from one that keeps no dates | |
 
 ## What the user decides
 
 **Open:**
 
-1. **A dated class filled from one that keeps no dates, over tables.** `T` keeps dates, its source does not, and a query reads a property at another date than its own.
-   Pure gives the object, and so does legend-engine from JSON; legend-engine from tables gives nothing, held by its own test
-   `nonMilestonedSourceToMilestonedTargetProperty::testWithHardcodedDate`, which lite passes today. Recommended: Pure's answer
-   everywhere, and that one test left failing. Asked 2026-12-27, not answered.
+1. Step 8's list and its design page for `^Class`: to be brought.
 2. Step 4's design page. 3. Step 5's design page, and its question about `@type`.
 4. Step 7: the one old answer that changes with `!=` (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`).
 5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
@@ -224,6 +302,13 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 | Dec 26 | A doubtful answer is asked of Pure as well | "try same thing in pure - pure sometimes has better m2m support or more correct" |
 | Dec 27 | The basics before the edge cases | "keep working on the big buckets and keep moving edge cases to edge case list" |
 | Dec 27 | Step 3's 15 answers over tables that gain a source | "Agreed on step 3" |
+| Dec 29 | The program's goals and the order of its steps | the top of this page, and "The order" |
+| Dec 29 | A dated class filled from one that keeps no dates: the object is there at every date, over tables too. Built with step 6; legend-engine's test `nonMilestonedSourceToMilestonedTargetProperty::testWithHardcodedDate`, which lite passes today, then fails, with a register row | "Pure answer is good for date one but remind me what it does and what engine does" |
+
+**A note on the last.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
+only at the root and for every version; a property read at a date fails inside it, because the objects it makes carry no date. So the
+answer rests on the rule (what keeps no dates is the same at every date), on legend-engine's own answers from JSON and at the root, and
+on that test's own comment and its neighbour marked to be fixed. The user was told so the same day.
 
 A test's expected answer that moves otherwise, a SQL size pin that rises and a new difference from legend-engine still go to the user first (`AGENTS.md`).
 
@@ -246,11 +331,15 @@ Asked where legend-engine's answer looked doubtful (`bazel run //tools/reference
 | `match`, `instanceOf`, a cast on a list of subtypes | answers each | in part | Pure's are step 5's expected answers |
 | `!=` over a list its filter empties | the object is kept | the same | step 7: lite drops it |
 | `Firm.all().people->…` as rows | the people | | step 7 |
+| A dated class from one that keeps no dates (asked 2026-12-29) | at the root at a date, and every version: the objects. A property at a date: fails inside | from JSON the objects, at the owner's date or another (every version fails inside). From tables nothing, in every form, though the objects at the root at a date | the objects: ruled 2026-12-29, step 6 |
 
 ## Out of the plan
 
 56 of legend-engine's 231 tests: XML (12), units of measure (6), objects held in memory or a list with no stated order (13), and 25 written in
 a form lite's runner cannot read (13 of them of an object handed on with no mapping of its class, which the feature check asks instead).
+
+Not planned until somebody asks (the user, 2026-12-29): `internalize` and `externalize`, which lite declares and refuses when a query
+is planned; and a mapping's old-style tests (`MappingTests [...]`), which lite reads and never runs. A mapping's `testSuites` do run.
 
 ## How it is run
 

@@ -60,6 +60,7 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
         List<Line> lines = new ArrayList<>(pcm.propertyBindings().size());
         Set<String> mapped = new HashSet<>();
         List<String> again = new ArrayList<>(0);
+        Set<String> gaps = new HashSet<>(0);
         for (ClassMapping.Pure.PropertyBinding pb : pcm.propertyBindings()) {
             // a local is decided first, so a name it shares with a declared, inherited or association property
             // never retargets it (legend-engine keeps a mapping's local properties distinct)
@@ -67,16 +68,12 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
                 boolean collides = model.knowledge().propertyType(tgt, pb.propertyName()) != null;
                 lines.add(new Local(pb, collides));
                 if (collides) {
-                    return new ResolvedPure(tgt, lines, again, List.of());
+                    gaps.add(pb.propertyName());
                 }
-                if (!mapped.add(pb.propertyName())) {
+                if (!mapped.add(pb.propertyName()) && !collides) {
                     again.add(pb.propertyName());
                 }
                 continue;
-            }
-            if (pb.explode()) {
-                lines.add(new Explosion(pb));
-                return new ResolvedPure(tgt, lines, again, List.of());
             }
             EnumerationMapping em = null;
             if (pb.enumMappingId() != null) {
@@ -93,8 +90,12 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
                 throw MappingReferences.refused(java.util.Objects.requireNonNull(
                         M2mRouteGuards.undeclaredBinding(pb, tgt, md, declared)));
             }
-            if (!mapped.add(key)) {
+            if (!mapped.add(key) && !gaps.contains(key)) {
                 again.add(key);
+            }
+            if (pb.explode()) {
+                lines.add(new Explosion(pb));
+                continue;
             }
             // a class-typed property whose class no set maps is no name to decide: the value passes through as
             // written, and the typer checks its type against the property's where the set's function is typed

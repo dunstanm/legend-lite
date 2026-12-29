@@ -104,7 +104,12 @@ final class Declared {
 
     /** Whether line {@code at}'s property is the one {@code parent}'s class has of the name. */
     boolean inherits(Declared parent, int at) {
-        return types[at] == parent.types[at] && stored[at] == parent.stored[at];
+        return inherits(at, parent, at);
+    }
+
+    /** Whether line {@code at}'s property is that of line {@code there} of {@code parent}, one line of the two sets. */
+    boolean inherits(int at, Declared parent, int there) {
+        return types[at] == parent.types[there] && stored[at] == parent.stored[there];
     }
 
     /** What {@code set}'s class declares of its lines: {@code found} where it is of these lines, else found now;
@@ -185,19 +190,6 @@ final class Declared {
      */
     @Nullable Declared block(int at) {
         return blocks.length == 0 ? null : blocks[at];
-    }
-
-    /** The stored property of the first line named {@code name} at or after {@code from[0]}, which is left at
-     *  that line: for names asked in the lines' order. */
-    ClassDefinition.@Nullable PropertyDefinition storedNamed(String name, int[] from) {
-        for (int i = from[0]; i < stored.length; i++) {
-            if (lines.get(i).propertyName().equals(name)) {
-                from[0] = i;
-                return stored[i];
-            }
-        }
-        throw new IllegalStateException("a field '" + name + "' of '" + owner.qualifiedName()
-                + "' that no line from " + from[0] + " on names");
     }
 
     /** Whether {@code other}'s class declares the property of each line as this one's does: the same type, and the

@@ -240,6 +240,8 @@ class HostOperationsTest {
         assertEquals(List.of("SELECT count(*) AS n FROM duckdb_settings() WHERE name = 'disabled_optimizers'"
                         + " AND list_contains(string_split(value, ','), 'projection_pullup')"),
                 DUCK.statements(new HostOperation.DatabaseSetupHeld()));
+        assertEquals(List.of("SELECT database_name AS name, type, path, options['endpoint'] AS endpoint FROM duckdb_databases()"),
+                DUCK.statements(new HostOperation.AttachedDatabases()));
         // credentials by name (B3, 2026-11-11): every value bound, the statement holding none
         assertEquals("CREATE OR REPLACE TEMPORARY SECRET \"datacube_s3_t\" (TYPE S3, KEY_ID ?, USE_SSL ?, SCOPE ?)",
                 one(new HostOperation.Secret("datacube_s3_t", "s3://b/", List.of("KEY_ID", "USE_SSL"))));
@@ -281,6 +283,7 @@ class HostOperationsTest {
             assertEquals(List.of("1"), rows(st, one(new HostOperation.SchemaExists(null, "Firm"))));
             assertEquals(List.of("0"), rows(st, one(new HostOperation.TablesIn(null, "firm"))));
             assertEquals(List.of("memory"), rows(st, one(new HostOperation.CurrentDatabase())));
+            assertTrue(rows(st, one(new HostOperation.AttachedDatabases())).contains("memory"));
             // a database's setup read back: held where the Java binding opened it (DuckDatabase.FIXED_SETTINGS), not
             // once DuckDB's default is back, held again once DatabaseSetup's statement ran
             assertEquals(List.of("1"), rows(st, one(new HostOperation.DatabaseSetupHeld())));

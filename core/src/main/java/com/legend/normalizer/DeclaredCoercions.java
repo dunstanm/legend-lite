@@ -3,14 +3,12 @@
 
 package com.legend.normalizer;
 
-import com.legend.compiler.spec.SetNodes;
+import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.RelationalKinds;
 
-import com.legend.builtin.Pure;
 import com.legend.model.DatabaseDefinition;
-import com.legend.model.SetNode;
+import com.legend.compiler.spec.typed.TypedSpec;
 
-import java.util.List;
 import java.util.Set;
 
 /**
@@ -43,7 +41,7 @@ final class DeclaredCoercions {
      * loud beats silently-different, and the corpus only ever feeds
      * 'true'/'false' (where the two agree).
      */
-    static SetNode coerceToDeclaredNumeric(SetNode value, @com.legend.base.Nullable Held held) {
+    static TypedSpec coerceToDeclaredNumeric(BodyBuilder b, TypedSpec value, @com.legend.base.Nullable Held held) {
         String simple = held == null ? null : held.kind();
         if (simple == null || !Set.of("Float", "Integer", "Decimal",
                 "Number", "DateTime", "StrictDate", "Date", "Boolean")
@@ -53,8 +51,7 @@ final class DeclaredCoercions {
         // a WIRE coercion (the engine runtime converts on the wire and
         // its SQL/plan text never spells it) — castAsDeclared casts at
         // execution, reads bare in the engine-text funnel
-        return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(value,
-                SetNodes.type(simple)));
+        return b.convertedAsDeclared(value, simple);
     }
 
     /** A join's terminal column read as its declared property: when the
@@ -68,7 +65,7 @@ final class DeclaredCoercions {
      * whose own SQL reads the column bare there (testUnionForSQLQueryMerging's
      * golden; the confirming audit's S4, RULINGS item 17). The normalizer
      * reads no edition. */
-    static SetNode declaredAssertion(SetNode read, @com.legend.base.Nullable Held held,
+    static TypedSpec declaredAssertion(BodyBuilder b, TypedSpec read, @com.legend.base.Nullable Held held,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn terminal) {
         String declared = held == null ? null : held.kind();
         if (declared == null) {
@@ -81,27 +78,14 @@ final class DeclaredCoercions {
         if ("String".equals(declared)) {
             // a String property over a join's column of another kind: typeAsDeclared(read), its String target, which
             // the code's edition gives its function (the confirming audit's S4; RULINGS item 17)
-            return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read));
+            return b.takenAsText(read);
         }
-        return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                SetNodes.type(declared)));
+        return b.takenAsDeclared(read, declared);
     }
 
     /** The platform kind a column of the {@code stored} type holds. */
     static String kind(com.legend.model.RelationalDataType stored) {
         return RelationalKinds.pureKindOf(stored);
-    }
-
-    /**
-     * A String property's read of a column of another kind: {@code castAsDeclared(read)}, castAsDeclared's String
-     * target (the honest-verdicts build's part 2, M1, 2026-12-05; the user's ruling of that day: each edition answers as
-     * its upstream does). The normalizer reads no edition: the type-checker gives the call its edition's function --
-     * the cast to the declared String in lite's and legend-pure's (Pure's meaning, the property holds the text), the
-     * value as the database delivers it in legend-engine's (its TDS column is the declared String, its cell whatever
-     * the database holds).
-     */
-    private static SetNode asDeclaredText(SetNode read) {
-        return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read));
     }
 
     /**
@@ -113,7 +97,7 @@ final class DeclaredCoercions {
      * emit NO cast; unknown columns and non-primitive declarations pass
      * through (the type checker stays the loud arbiter).
      */
-    static SetNode coerceColumnToDeclared(SetNode read, @com.legend.base.Nullable Held held,
+    static TypedSpec coerceColumnToDeclared(BodyBuilder b, TypedSpec read, @com.legend.base.Nullable Held held,
             DatabaseDefinition.@com.legend.base.Nullable RelationColumn stored, LiftedViews views) {
         String declared = held == null ? null : held.kind();
         if (declared == null) {
@@ -148,19 +132,17 @@ final class DeclaredCoercions {
         // mismatched column is the generic castAsDeclared, the WIRE
         // coercion in every edition (the runtime converts on the wire)
         if ("String".equals(declared)) {
-            return asDeclaredText(read);
+            return b.textAsDeclared(read);
         }
         if ("Boolean".equals(declared)) {
-            return SetNodes.exact(Pure.Lite.CAST_AS_DECLARED, List.of(read,
-                    SetNodes.type(declared)));
+            return b.convertedAsDeclared(read, declared);
         }
         boolean cast = switch (declared) {
             case "DateTime" -> "StrictDate".equals(colKind);
             default -> false;
         };
         if (cast) {
-            return SetNodes.platform("cast", List.of(read,
-                    SetNodes.type(declared)));
+            return b.cast(read, declared);
         }
         Set<String> numeric = Set.of("Float", "Decimal", "Integer", "Number");
         if (numeric.contains(declared) && numeric.contains(colKind)) {
@@ -190,8 +172,7 @@ final class DeclaredCoercions {
             // select (Rule 2). (Retired: castAsDeclared → DOUBLE at the read,
             // fc2fe6bd3 — double arithmetic over the column:
             // 0.8499999999999943 for 0.85.)
-            return SetNodes.exact(Pure.Lite.TYPE_AS_DECLARED, List.of(read,
-                    SetNodes.type(declared)));
+            return b.takenAsDeclared(read, declared);
         }
         // a NUMERIC property over a VARCHAR column parses by EMISSION —
         // the engine's H2 reader converts numeric strings at read
@@ -206,8 +187,7 @@ final class DeclaredCoercions {
             if (parseFn != null) {
                 // parse natives are strict String[1]; the column read is
                 // SQL-lane [0..1] — the toOne trust wrap (audit slice 2)
-                return SetNodes.platform(parseFn, List.of(
-                        new SetNode.Trusted(read)));
+                return b.call(parseFn, b.one(read));
             }
         }
         return read;

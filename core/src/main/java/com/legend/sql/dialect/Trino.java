@@ -997,8 +997,7 @@ public class Trino extends AnsiSqlRenderer {
             // a Float's full-precision text: Trino's own cast, never re-spelled (always its exponent form, 1.5E0)
             case FLOAT_FULL_TEXT -> castAs(writer, c.args().get(0), "VARCHAR");
             case ERF -> erfByNormalCdf(writer, c);
-            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT ->
-                    throw expandedFirst(c);
+            case DATETIME_TO_TEXT, DATETIME_CANON_TEXT, JSON_DATE_TIME, CELL_TEXT -> throw expandedFirst(c);
             // the hooks: this dialect's own (or the base's refusal)
             case ROUND -> roundHalfEven(writer, c.args());
             case HASH -> hashSigned(writer, c.args());
@@ -1131,6 +1130,7 @@ public class Trino extends AnsiSqlRenderer {
             case RANDOM -> writer.append("random()");
             case FORMAT -> writer.append("format(").list(a).append(")");
             case JARO_WINKLER -> writer.piece(jaroWinkler(a.get(0), a.get(1)));
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append("current_user");
 
             // ---- temporal

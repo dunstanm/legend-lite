@@ -1083,7 +1083,7 @@ public final class Compiler {
         // a statement's own SQL text (an executeInDb's read) refused by name first, as every product door and the
         // seed's one entry refuse it: this lowers on its own (the follow-up audit's G1, 2026-11-14)
         com.legend.planner.QueryDoor.refuseRawSql(body, specs);
-        java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served =
+        com.legend.compiler.spec.AccessPointReads.Served served =
                 read -> com.legend.planner.DataProducts.served(ctx, read, runtimeFqn);
         body = new com.legend.compiler.spec.UserCallInliner(specs, null, served).inlineBody(body);
         body = new com.legend.resolver.StoreResolver(ctx, specs, com.legend.resolver.StampedCode.NONE, served)

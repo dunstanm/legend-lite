@@ -329,8 +329,18 @@ final class VariantShapes {
         return date ? ListEncodings.jsonDates(leaf, false) : leaf;
     }
 
-    /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). */
-    static SqlExpr pairToLub(SqlExpr pair, Type own, Type.GenericType lub) {
+    /** Rebuild a pair struct with fields COERCED to the LUB's slots (Any -> variant). A pair that is not there stays none,
+     *  so that a list drops it, never a pair of nothings: one under a condition is rebuilt where the condition gives it,
+     *  and any other that {@code mayBeNone} is asked. */
+    static SqlExpr pairToLub(SqlExpr pair, Type own, Type.GenericType lub, boolean mayBeNone) {
+        if (pair instanceof SqlExpr.NullLit) {
+            return pair;
+        }
+        if (pair instanceof SqlExpr.Case c) {
+            return new SqlExpr.Case(c.whens().stream().map(w -> new SqlExpr.Case.When(w.condition(), pairToLub(w.then(), own, lub,
+                    mayBeNone))).toList(), c.otherwise() == null ? null : pairToLub(c.otherwise(), own, lub, mayBeNone),
+                    c.reason());
+        }
         String[] names = {"first", "second"};
         List<SqlExpr.StructLit.Field> fields = new ArrayList<>(2);
         for (int i = 0; i < 2; i++) {
@@ -346,6 +356,8 @@ final class VariantShapes {
             }
             fields.add(new SqlExpr.StructLit.Field(names[i], f));
         }
-        return new SqlExpr.StructLit(fields);
+        SqlExpr rebuilt = new SqlExpr.StructLit(fields);
+        return !mayBeNone || pair instanceof SqlExpr.StructLit ? rebuilt : new SqlExpr.Case(List.of(new SqlExpr.Case.When(
+                SqlExpr.Call.of(SqlFn.IS_NULL, pair), new SqlExpr.NullLit())), rebuilt, SqlExpr.Reason.CARRIER);
     }
 }
