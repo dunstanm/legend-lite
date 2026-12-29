@@ -7,6 +7,7 @@ import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.legend.Compiler;
 import com.legend.error.MappingResolutionException;
 import com.legend.exec.Sessions;
 import com.legend.json.Json;
@@ -32,6 +33,9 @@ class AssociationOverClassesTest {
 
     private static final String ASSOCIATION =
             "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm.id} }";
+
+    private static final String ON_ZONES =
+            "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.home.code == $firm.zone.code} }";
 
     private static final String PEOPLE = """
             *m::P[p1]: Relational { ~mainTable [m::DB] P1  n: [m::DB] P1.N1, fk: [m::DB] P1.K1 }
@@ -63,6 +67,8 @@ class AssociationOverClassesTest {
               Table F2 (ID INTEGER PRIMARY KEY, N2 VARCHAR(10), K2 INTEGER, Z2 INTEGER)
               Table F3 (ID INTEGER PRIMARY KEY, N3 VARCHAR(10), K1 INTEGER)
               Table ZONE (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), CODE INTEGER)
+              Join P_ZONE (P1.Z1 = ZONE.ID)
+              Join F_ZONE (F1.Z1 = ZONE.ID)
             )
             ###Mapping
             Mapping m::M
@@ -77,31 +83,28 @@ class AssociationOverClassesTest {
             Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c: m::Conn ] ]; }
             """;
 
-    /** What each table's rows are named: a name says its table and its row. */
-    private static final Map<String, List<String>> ROWS = Map.of(
-            "P1", List.of("P1a", "P1b", "P1c", "P1d", "P1e"), "P2", List.of("P2a", "P2b"),
-            "F1", List.of("F1a", "F1b", "F1c", "F1d"), "F2", List.of("F2a", "F2b"), "F3", List.of("F3a", "F3b"));
+    /** Each table's rows: a key, a name that says its table and its row, and what the other columns hold. */
+    private static final Map<String, List<List<String>>> ROWS = Map.of(
+            "P1", List.of(Fixture.cells(1, "P1a", 10, 1), Fixture.cells(2, "P1b", 20, 2), Fixture.cells(3, "P1c", 20, 2),
+                    Fixture.cells(4, "P1d", 99, 9), Fixture.cells(5, "P1e", null, null)),
+            "P2", List.of(Fixture.cells(1, "P2a", 11, 1), Fixture.cells(2, "P2b", 20, 2)),
+            "F1", List.of(Fixture.cells(1, "F1a", 10, 1), Fixture.cells(2, "F1b", 20, 2), Fixture.cells(3, "F1c", 30, 3),
+                    Fixture.cells(4, "F1d", null, null)),
+            "F2", List.of(Fixture.cells(1, "F2a", 11, 1), Fixture.cells(2, "F2b", 99, 9)),
+            "F3", List.of(Fixture.cells(1, "F3a", 10), Fixture.cells(2, "F3b", 40)),
+            "ZONE", List.of(Fixture.cells(1, "Z1", 10), Fixture.cells(2, "Z2", 20), Fixture.cells(3, "Z3", 77)));
 
     private Sessions.Session c;
 
     @BeforeEach
-    void rows() throws Exception {
+    void rows() {
         c = LaneFloor.backend().openSession();
+        load(MODEL, ROWS);
+    }
+
+    private void load(String model, Map<String, List<List<String>>> rows) {
         try (Fixture st = Fixture.on(c)) {
-            st.execute("CREATE TABLE P1 (ID INTEGER PRIMARY KEY, N1 VARCHAR(10), K1 INTEGER, Z1 INTEGER)");
-            st.execute("INSERT INTO P1 VALUES (1, 'P1a', 10, 1), (2, 'P1b', 20, 2), (3, 'P1c', 20, 2),"
-                    + " (4, 'P1d', 99, 9), (5, 'P1e', NULL, NULL)");
-            st.execute("CREATE TABLE P2 (ID INTEGER PRIMARY KEY, N2 VARCHAR(10), K2 INTEGER, Z2 INTEGER)");
-            st.execute("INSERT INTO P2 VALUES (1, 'P2a', 11, 1), (2, 'P2b', 20, 2)");
-            st.execute("CREATE TABLE F1 (ID INTEGER PRIMARY KEY, N1 VARCHAR(10), K1 INTEGER, Z1 INTEGER)");
-            st.execute("INSERT INTO F1 VALUES (1, 'F1a', 10, 1), (2, 'F1b', 20, 2), (3, 'F1c', 30, 3),"
-                    + " (4, 'F1d', NULL, NULL)");
-            st.execute("CREATE TABLE F2 (ID INTEGER PRIMARY KEY, N2 VARCHAR(10), K2 INTEGER, Z2 INTEGER)");
-            st.execute("INSERT INTO F2 VALUES (1, 'F2a', 11, 1), (2, 'F2b', 99, 9)");
-            st.execute("CREATE TABLE F3 (ID INTEGER PRIMARY KEY, N3 VARCHAR(10), K1 INTEGER)");
-            st.execute("INSERT INTO F3 VALUES (1, 'F3a', 10), (2, 'F3b', 40)");
-            st.execute("CREATE TABLE ZONE (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), CODE INTEGER)");
-            st.execute("INSERT INTO ZONE VALUES (1, 'Z1', 10), (2, 'Z2', 20), (3, 'Z3', 77)");
+            st.seed(Compiler.parseModel(model).elements(), rows);
         }
     }
 
@@ -178,6 +181,23 @@ class AssociationOverClassesTest {
                 "P1", "F1", List.of("P1b F1b", "P1c F1b"));
     }
 
+    /** A value of a table that a set joins to its own is the set's as a column of its own is. */
+    @Test
+    void ofASetThatTakesTheKeyFromATableItJoinsThatTablesColumn() throws Exception {
+        String people = PEOPLE.replace("P1.K1", "@P_ZONE | ZONE.CODE");
+        String firms = FIRMS.replace("F1.K1", "@F_ZONE | ZONE.CODE");
+        List<String> pairs = List.of("P1a F1a", "P1b F1b", "P1c F1b");
+        for (String sets : List.of(people + FIRMS, PEOPLE + firms, people + firms)) {
+            pairs(sets + ASSOCIATION, "P1", "F1", pairs);
+            pairs(sets + crossStore("fk", "id", "p1 f1"), "P1", "F1", pairs);
+        }
+        pairs((people + firms).replace("fk:", "+k: Integer[0..1]:").replace("id:", "+k: Integer[0..1]:")
+                + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.k == $firm.k} }", "P1", "F1", pairs);
+        pairs(people.replace("*", "") + "m::P[p2]: Relational { ~mainTable [m::DB] P2  n: [m::DB] P2.N2, fk: [m::DB] P2.K2 }\n"
+                + union("m::P", "p1", "p2") + firms + ASSOCIATION, "P1 P2", "F1",
+                List.of("P1a F1a", "P1b F1b", "P1c F1b", "P2b F1b"));
+    }
+
     /** A condition that reads on through an end of its own is answered on either side of it. */
     @Test
     void ofWhatIsReadThroughAnotherAssociation() throws Exception {
@@ -187,10 +207,18 @@ class AssociationOverClassesTest {
                 m::FZ: ModelJoin { {zone: m::Z[1], firms: m::F[1] | $firms.area == $zone.area} }
                 m::PZ: ModelJoin { {home: m::Z[1], people: m::P[1] | $people.area == $home.area} }
                 """;
+        String joined = zones.replace("P1.Z1", "@P_ZONE | ZONE.ID").replace("F1.Z1", "@F_ZONE | ZONE.ID");
+        assertEquals(List.of("P1a Z1 F1a", "P1b Z2 F1b", "P1c Z2 F1b", "P1d null null", "P1e null null"),
+                asked(zones + ON_ZONES, "m::P.all()->project(~[n: x|$x.n, at: x|$x.home.n, to: x|$x.firm.n])",
+                        AssociationOverClassesTest::cells));
+        assertEquals(List.of("F1a P1a Z1", "F1b P1b Z2", "F1b P1c Z2", "null P1d null", "null P1e null"),
+                asked(joined + ON_ZONES, "m::P.all()->project(~[to: x|$x.firm.n, n: x|$x.n, at: x|$x.home.n])",
+                        AssociationOverClassesTest::cells));
         List<String> pairs = List.of("P1a F1a", "P1b F1b", "P1c F1b");
         for (String condition : List.of("$staff.fk == $firm.zone.code", "$staff.home.code == $firm.id",
-                "$staff.home.code == $firm.zone.code")) {
-            String mapping = zones + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | " + condition + "} }";
+                "$staff.home.code == $firm.zone.code", "joined")) {
+            String mapping = condition.equals("joined") ? joined + ON_ZONES
+                    : zones + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | " + condition + "} }";
             assertEquals(read("P1", pairs, true), asked(mapping, "m::P.all()->project(~[n: x|$x.n, to: x|$x.firm.n])",
                     AssociationOverClassesTest::cells), condition);
             assertEquals(read("F1", pairs, false), asked(mapping,
@@ -199,6 +227,61 @@ class AssociationOverClassesTest {
                     condition);
             assertEquals(fetched("F1", pairs, false), asked(mapping, fetch("m::F", "staff"), row -> tree(row, "staff")),
                     condition);
+        }
+    }
+
+    /** What a condition reads of a dated object is that object as it is at the owner's date. */
+    @Test
+    void ofADatedObjectWhatItIsAtTheOwnersDate() throws Exception {
+        String model = """
+                ###Pure
+                Class <<temporal.businesstemporal>> m::Order { n: String[1]; key: Integer[1]; }
+                Class <<temporal.businesstemporal>> m::Parcel { n: String[1]; id: Integer[1]; }
+                Class <<temporal.businesstemporal>> m::Label { code: Integer[1]; on: Integer[1]; }
+                Association m::OP { order: m::Order[0..1]; parcels: m::Parcel[*]; }
+                Association m::PL { parcel: m::Parcel[0..1]; label: m::Label[0..1]; }
+                ###Relational
+                Database m::DB
+                (
+                  Table ORD (DATED ID INTEGER PRIMARY KEY, N VARCHAR(10), K INTEGER, BEGINS DATE, ENDS DATE)
+                  Table PARCEL (DATED ID INTEGER PRIMARY KEY, N VARCHAR(10), BEGINS DATE, ENDS DATE)
+                  Table LABEL (DATED ID INTEGER PRIMARY KEY, CODE INTEGER, P INTEGER, BEGINS DATE, ENDS DATE)
+                )
+                ###Mapping
+                Mapping m::M
+                (
+                  *m::Order[o]: Relational { ~mainTable [m::DB] ORD  n: [m::DB] ORD.N, key: [m::DB] ORD.K }
+                  *m::Parcel[p]: Relational { ~mainTable [m::DB] PARCEL  n: [m::DB] PARCEL.N, id: [m::DB] PARCEL.ID }
+                  *m::Label[l]: Relational { ~mainTable [m::DB] LABEL  code: [m::DB] LABEL.CODE, on: [m::DB] LABEL.P }
+                  m::PL: ModelJoin { {parcel: m::Parcel[1], label: m::Label[1] | $label.on == $parcel.id} }
+                  m::OP: ModelJoin { {order: m::Order[1], parcels: m::Parcel[1] | $order.key == $parcels.label.code} }
+                )
+                """.replace("DATED", "milestoning(business(BUS_FROM = BEGINS, BUS_THRU = ENDS))") + MODEL.substring(MODEL.indexOf("###Connection"));
+        load(model, Map.of(
+                "ORD", List.of(Fixture.cells(1, "Oa", 10, "2020-01-01", "9999-12-31"),
+                        Fixture.cells(2, "Ob", 20, "2020-01-01", "9999-12-31")),
+                "PARCEL", List.of(Fixture.cells(1, "Pa", "2020-01-01", "9999-12-31")),
+                "LABEL", List.of(Fixture.cells(1, 10, 1, "2020-01-01", "2024-01-01"),
+                        Fixture.cells(2, 20, 1, "2024-01-01", "9999-12-31"))));
+        for (String[] at : new String[][] {{"%2023-07-01", "[Oa Pa, Ob null]"}, {"%2024-07-01", "[Oa null, Ob Pa]"}}) {
+            assertEquals(at[1], String.valueOf(new TreeSet<>(Lean.run(model, "|m::Order.all(" + at[0]
+                    + ")->project(~[n: x|$x.n, to: x|$x.parcels(" + at[0] + ").n])", "m::RT", c).rows().stream()
+                    .map(AssociationOverClassesTest::cells).toList())), at[0]);
+        }
+    }
+
+    @Test
+    void aConditionThatReadsItsOwnAssociationIsRefusedByName() {
+        String own = "the condition that maps association 'm::A' in mapping 'm::M' reads through that association itself";
+        String zones = PEOPLE + FIRMS + """
+                *m::Z[z]: Relational { ~mainTable [m::DB] ZONE  n: [m::DB] ZONE.NAME, area: [m::DB] ZONE.ID, code: [m::DB] ZONE.CODE }
+                m::PZ: ModelJoin { {home: m::Z[1], people: m::P[1] | $people.firm.id == $home.code} }
+                """;
+        for (String[] each : new String[][] {{"$staff.firm.id == $firm.id", own},
+                {"$staff.home.code == $firm.id", own + ", by the conditions of 'm::PZ'"}}) {
+            assertEquals(each[1], assertThrows(MappingResolutionException.class, () -> asked(zones
+                    + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | " + each[0] + "} }",
+                    "m::P.all()->project(~[to: x|$x.firm.n])", AssociationOverClassesTest::cells)).getMessage());
         }
     }
 
@@ -252,7 +335,8 @@ class AssociationOverClassesTest {
     }
 
     private static List<String> names(String tables) {
-        return List.of(tables.split(" ")).stream().flatMap(table -> ROWS.get(table).stream()).toList();
+        return List.of(tables.split(" ")).stream().flatMap(table -> ROWS.get(table).stream().map(row -> row.get(1)))
+                .toList();
     }
 
     private static List<String> of(String name, List<String> pairs, boolean person) {

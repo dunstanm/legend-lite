@@ -458,6 +458,16 @@ public final class BodyBuilder {
         return written(written, scope);
     }
 
+    /** {@link #written} of a condition; {@code notOne} is what is said of one that does not give one Boolean. */
+    public TypedSpec condition(ValueSpecification written, Map<String, RowView> views,
+            Supplier<? extends RuntimeException> notOne) {
+        TypedSpec holds = written(written, views);
+        if (!holds.info().equals(ExprType.one(Type.Primitive.BOOLEAN))) {
+            throw notOne.get();
+        }
+        return holds;
+    }
+
     private TypedSpec written(ValueSpecification written, Env scope) {
         return t.typeBody(written, scope, Expected.infer());
     }

@@ -7,8 +7,6 @@ import com.legend.base.Nullable;
 import com.legend.builtin.Pure;
 import com.legend.compiler.ModelBuilder;
 import com.legend.compiler.ResolvedNames;
-import com.legend.compiler.element.type.Type;
-import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.spec.BodyBuilder;
 import com.legend.compiler.spec.RowView;
 import com.legend.compiler.spec.typed.TypedSpec;
@@ -59,20 +57,20 @@ final class AssociationConditions {
 
     /** {@code condition} over the function's two objects. */
     static TypedSpec written(BodyBuilder b, Condition condition) {
-        Map<String, RowView> objects = new LinkedHashMap<>();
-        objects.put(condition.first().variable(), view(b, FIRST, condition.first()));
-        objects.put(condition.second().variable(), view(b, SECOND, condition.second()));
-        return b.written(condition.written(), objects);
+        return b.written(condition.written(), objects(b, condition));
     }
 
     /** {@link #written} of a model join, which legend-engine compiles as a function that gives a Boolean[1]. */
     static TypedSpec writtenModelJoin(BodyBuilder b, Condition condition, String mapping) {
-        TypedSpec holds = written(b, condition);
-        if (!holds.info().equals(ExprType.one(Type.Primitive.BOOLEAN))) {
-            throw new ModelException(LegendCompileException.Phase.MAPPING, CompileKind.MODEL_JOIN_BOOLEAN, List.of(),
-                    mapping);
-        }
-        return holds;
+        return b.condition(condition.written(), objects(b, condition), () -> new ModelException(
+                LegendCompileException.Phase.MAPPING, CompileKind.MODEL_JOIN_BOOLEAN, List.of(), mapping));
+    }
+
+    private static Map<String, RowView> objects(BodyBuilder b, Condition condition) {
+        Map<String, RowView> objects = new LinkedHashMap<>();
+        objects.put(condition.first().variable(), view(b, FIRST, condition.first()));
+        objects.put(condition.second().variable(), view(b, SECOND, condition.second()));
+        return objects;
     }
 
     private static RowView view(BodyBuilder b, String object, End end) {
