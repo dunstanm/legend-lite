@@ -2655,15 +2655,15 @@ public final class StoreResolver {
                             + SyntheticHeads.realHead(path.get(hop))
                             + "' at '" + chainKey + "') is not supported yet");
                 }
-                AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(temporal, parent, path.get(hop), context, false,
-                        leavesByChain.getOrDefault(chainKey, Set.of()), chainKey,
-                        tailsByChain.getOrDefault(chainKey, Set.of()));
-                if (hop == 0) {
-                    // SOURCE-SIDE nested condition reads register the
-                    // parent's own assoc join first (navigate() rule)
-                    aj = assocMaterial.withSourceNestedAssocs(temporal, cs,
-                            aj, context, assocJoins, joinsByChain, assocs);
-                }
+                Set<String> read = leavesByChain.getOrDefault(chainKey, Set.of());
+                Set<List<String>> past = tailsByChain.getOrDefault(chainKey, Set.of());
+                AssociationJoins.AssocJoin aj = hop == 0
+                        // what its condition reads of the root's own ends joins the root first
+                        ? assocMaterial.joinOfRows(temporal, parent, path.get(hop), context, read, past,
+                                assocMaterial.joinedBeside(temporal, cs, context, assocJoins, joinsByChain, assocs,
+                                        leavesByChain, tailsByChain))
+                        : assocMaterial.associationJoin(temporal, parent, path.get(hop), context, false, read, chainKey,
+                                past);
                 if (hop == 0 && !cs.composedPrefix().isEmpty()
                         && aj.condition() != null) {
                     // a head hop off a COMPOSED source (the chain's last
