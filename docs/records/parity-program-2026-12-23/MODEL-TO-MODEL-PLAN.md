@@ -122,7 +122,7 @@ What each later step adds, in the order they are done:
 
 | Step | Legend-engine's own model to model tests (of 231) | And |
 |---|---|---|
-| 2d | | its JSON column tests: 33 of 156 today, 47 in the trial of 2026-12-29, 61 with the tests' data read, 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
+| 2d | | its JSON column tests: 33 of 156 before it, **44 with its first piece built** (2026-12-29), 58 with the tests' data read, 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
 | 8 | 2 | the features' questions about an object made in a line |
 | 3 | 36 | |
 | 5 | about 12 | about 39 of its JSON column tests wait for it |
@@ -196,6 +196,13 @@ stress services stop there too): with it read, **61**. Of the 95 others, 30 are 
 document's list; a fetch and "is it there" straight over the table's class are not among legend-engine's tests and are this step's too),
 17 want `explodeSemiStructured`, 36 are step 5's, 2 wait for a ruling (below) and 10 are one of a kind. Its design, of the five things
 the trial leaves open, is next.
+
+**Its first piece is built, 2026-12-29** (the same page, "What is built"): what the table's own mapping leaves out of the document (a
+list, what lies behind a list, an enumeration, whether an object is there) takes step 2c's reader; what it reads stays as the program
+wrote it, to the byte. Legend-engine's JSON column tests go 33 to **44, none lost**; six of its emitted tests go from refused to the same
+answer; the stress services `SD_Flatten` and `SD_FlattenLegs` pass. Left, in order: one item of a list by its place, a fetch straight over
+the table's class, a value behind two joins. **For the user:** three tests of `BindingMappingIntegrationTest` and one worked answer move
+from a refusal to an answer; one of legend-engine's emitted tests now shows the difference below.
 
 **Found on the way, 2026-12-29, and fixed on the branch of step 2c:** a line that reads a value of the first of a list of its source's
 objects (`$src.orders->filter(o|…)->first().item`, the idiom of one of legend-engine's own tests) answered with every item that matched,

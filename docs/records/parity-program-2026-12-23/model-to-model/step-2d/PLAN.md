@@ -1,4 +1,4 @@
-# Step 2d: a JSON column in a table's own mapping (measured and tried 2026-12-29; not designed in full, not built)
+# Step 2d: a JSON column in a table's own mapping (measured and tried 2026-12-29; its first piece built the same day)
 
 A class one of whose properties is a document that a table's column holds (`firm: Binding s::Json : [db]PERSON.FIRM_DETAILS`), queried as it
 is, with no mapping in Pure over it: `Person.all()->project([p|$p.firstName, p|$p.firm.addresses.name], …)`, in a filter, in a fetch. The
@@ -7,6 +7,45 @@ measure is legend-engine's own JSON column tests (`bazel build //spec:semi_struc
 ## The measure, from a fresh run
 
 On the code of step 2c (`claude/sleepy-cray-7wgmr2`, 2026-12-29): **33 of 156** are right, as on `main`.
+
+## What is built: the first piece (2026-12-29)
+
+The table's own mapping reads the document as an object of its single plain values (`BoundDocument`) and leaves the rest out. What it
+leaves out now takes step 2c's reader, the document as a record of its row:
+
+| | |
+|---|---|
+| When the rewrite looks | The normalizer stamps on a set whether one of its lines is read through a Binding (`ClassBinding.Relational.throughBinding`); a query is looked at only where its mapping has such a set (`ClassSources.mayHoldDocuments`). No set's code is compiled to tell. |
+| What it writes | A read that the set's own object has stays as the program wrote it, **to the byte** (checked on the SQL of all 171 JSON column questions: one moves, `ways/row_o`, refused before). Any other read of the document is the record's: a list, what lies behind a list, an enumeration, a class inside itself, whether an object is there. |
+| A row for each | A read of the query's own has a row for each object on the way, as one over tables has, so two values of the same objects stay beside each other (`orders.item`, `orders.qty`). A line's list stays one list. |
+| Once only | A query that reads a record already has been written, and is not asked again. |
+| A line too | A line of a mapping in Pure reads an enumeration of the document so (`kind: $src.doc.kind`), refused before. |
+
+**Measured.** Legend-engine's JSON column tests: **33 -> 44 of 156, none lost** (the trial's 47, less three that read a value behind two
+joins, which the trial sent to the record and the old reader still refuses: below). Its mapping-feature tests 348 of 540 and its model to
+model tests 45 of 334, as before. Its emitted tests (`scripts/corpus/parity/emit-rows.tsv`): six go from refused to the same answer, and
+one from refused to **another number of rows**, the difference below. The stress services `SD_Flatten` and `SD_FlattenLegs` pass; the
+matrix (345 of 359), nested JSON (232 of 242) and the copied services (5,640 of 5,713) have the same lists; the lean SQL baseline does not
+move. The step's own questions, `worked-answers/table-column.txt`: 29, of which 26 answer (3 before) and 4 are refused by name. H2 writes
+no list of a document yet (18 floor lines).
+
+**Tests whose answers move, for the user** (each from a refusal to an answer): `BindingMappingIntegrationTest`'s
+`refusesWhetherItIsThere` (now `asksWhetherItIsThere`: `$d.body.dates->isEmpty()`, in a column and in a filter, and
+`$d.body->isEmpty()`; behind another class's objects and in a fetch it is still refused), `refusesWhatItDoesNotRead` (now
+`readsWhatItsOwnObjectLeavesOut` and `readsItsLists`: an enumeration, a class inside itself, a list of values and of objects; a format but
+JSON is still refused) and `aPropertyDeclaredAgainIsTheSubclasss` (a to-many property a subclass declares again is a list); the worked
+answer `ways/row_o`.
+
+**Left of the step, in the order to take them:**
+
+1. **One item of a list by its place**: `orders->at(0).item`, and what the first-of-a-list fix refuses (`orders->first()` read for a
+   property an object may lack, or handed to a function). A document's list has an order; the reader has no cut over it yet. Five of
+   legend-engine's tests, the four `NJ_First` stress services, `own/at`. With it, a ruling: `at(n)` past the end of a list raises on every
+   database, but of an empty list DuckDB answers no value where Pure and SQLite raise (`FOLLOW-UPS.md`).
+2. **A fetch straight over the table's class** (`own/fetch`, `ways/row_g`), and "is it there" behind another class's objects.
+3. **A value behind two joins** (`boss.boss.doc.first`, three of legend-engine's tests): the old reader's own gap, a navigation of several
+   steps to an embedded object; one join is read.
+4. The tests' data (below), which is the user's to rule.
 
 ## The trial: a query's own read takes the reader that a mapping's line takes
 
@@ -25,7 +64,7 @@ So the answer to the question step 2c's page was to get a paragraph on: **yes, t
 as it is.** The column's value is a record of the row, the row's key its place, and a read of the query's is a line's read. No second
 mechanism.
 
-What the trial leaves for the design:
+What the trial left for the design, each settled above but the last three:
 
 - **When the rewrite looks at a query.** The trial looks at every query over a mapped class. It must look only where the mapping has a
   `Binding` line. A normalized set does not say so today (`MappingDefinition.ClassBinding.Relational` holds no line): the normalizer, which
@@ -66,8 +105,11 @@ above, on the code that has the fix below, **61 of the 156** are right, none los
   answer (a column of the first of a sorted list), as the fetch recorded beside each does. **For the user:** those three moved answers.
 - **A difference from legend-engine, for the user.** `p|$p.firm.addresses->filter(a|…).name` as a column: legend-engine's JSON column
   tests expect only the people with an address that matches (`testSemiStructuredArrayFilterOnly`, `…FilterMap`); lite answers every person,
-  with no value where none matches, as it does for a list over tables. What Pure says, and what legend-engine says over tables, is to be
-  read from the pinned sources before the row is written.
+  with no value where none matches, as it does for a list over tables. Pure's own `project` keeps the row: a column whose function
+  gives no value has a null (`tds.pure:337`, `if ($res->size() == 0,|^TDSNull(),|$res)`, read from the pinned source). Since the first
+  piece is built, lite answers it, so one of legend-engine's emitted tests reads "another number of rows" in `emit-rows.tsv`
+  (`relational-semistructured-array-operations`, `mapSuite / applyMap`: it expects Alice's two rows, lite gives Bob's too, with no
+  value). No register row yet: it is the user's to rule.
 
 ## What stops the other 95, with the trial and the data
 

@@ -222,6 +222,15 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   passed over (difference 46, the parity program's).
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
+- `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
+  has values it raises Pure's error on every database; of an empty list, or with no document, DuckDB answers no value where Pure and
+  SQLite raise. The check compares the place with the list's length, and DuckDB's length of no list is no value (`Scalars`, the rule of
+  `at`). Out of the worked answers until it is settled, with step 2d's "one item by its place".
+- One of legend-engine's JSON column tests, right in its rows and "wrong" in the list of its tests (`pure-rows.tsv`,
+  `simple::testIfElseLogicOnEnumProperties`): a result of one column whose row has no value is a blank line of the text, and the
+  comparison of the text loses it. The edge's to write, with the line above on `null`.
+- A value of a document behind two joins (`boss.boss.doc.first`, three of legend-engine's tests) is refused by the reader of tables,
+  as a navigation of several steps to an embedded object; behind one join it is read (step 2d's page).
 - A test's CSV whose quoted cell writes a quote as `\"` is refused by name; legend-engine's loader reads it
   (`model-to-model/step-2d/PLAN.md`). The user's to rule: 17 of legend-engine's JSON column tests and the 15 `SJ_` stress services stop there.
 - Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
