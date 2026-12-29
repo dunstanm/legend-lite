@@ -14,6 +14,7 @@ import json
 import random
 import re
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -654,10 +655,30 @@ def run_statements(target: Database, planned: Sequence[PlannedSql], what: str) -
             send(target, sql)
 
 
-def attached(target: Database) -> list[tuple[str, str, str | None, str | None]]:
-    """What ``target``'s session has attached (``Database.attached``)."""
-    with in_run("what a session has attached"):
-        return target.attached()
+# a catalog is attached to a database, which several sessions may share: one at a time looks for it and signs in
+_SIGNING_IN = threading.Lock()
+
+
+@runs("a session's sign-in to a catalog")
+def sign_in(target: Database, catalog: Mapping[str, Any], who: Callable[[], Mapping[str, str]]) -> None:
+    """``target`` signed in to ``catalog``, as a plan names it, by the statements it has for that and the id and the secret
+    that ``who`` answers; as it is where it is signed in already. Refused where it has something else by the catalog's name."""
+    name, at = catalog["name"], (catalog["warehouse"], catalog["uri"].rstrip("/"))
+    with _SIGNING_IN:
+        # DuckDB finds what is attached by its name in any case
+        for held, kind, warehouse, uri in target.attached():
+            if held.lower() == name.lower():
+                if (kind, warehouse, (uri or "").rstrip("/")) == ("iceberg", *at):
+                    return
+                raise ValueError(
+                    f"this DuckDB connection has something else attached as {name} than the model's catalog,"
+                    f" {catalog['warehouse']} at {catalog['uri']}"
+                )
+        # a token is a page's way in
+        way = next(way for way in catalog["signsIn"] if "token" not in way["values"])
+        values = who()
+        send(target, from_plan(way["statement"]), [values[value] for value in way["values"]])
+        send(target, from_plan(catalog["attach"]))
 
 
 def ask(target: Database, sql: PlannedSql, what: str) -> list[tuple[Any, ...]]:

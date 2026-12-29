@@ -385,10 +385,12 @@ py_test(
     ],
     args = ["test_deployment"],
     data = [
+        "//engine-client:test/fixtures/clashes.json",
         "//engine-client:test/fixtures/deployment-cases.json",
         "//native:compiler",
     ],
     env = _ENV | {
+        "LEGEND_LITE_CLASHES": "$(rlocationpath //engine-client:test/fixtures/clashes.json)",
         "LEGEND_LITE_DEPLOYMENT_CASES": "$(rlocationpath //engine-client:test/fixtures/deployment-cases.json)",
         "PYTHONTZPATH": "",
     },
@@ -435,8 +437,8 @@ py_test(
     ],
 )
 
-# the same with their tables in a catalog of Iceberg tables, an embedded Polaris (tests/polaris_server.py starts it), on DuckDB
-# connections of the test's own
+# the same with their tables in a catalog of Iceberg tables, an embedded Polaris (tests/polaris_server.py starts it), on the
+# DuckDB file the model names, and on connections of the test's own
 py_test(
     name = "deployment_iceberg_test",
     size = "medium",

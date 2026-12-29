@@ -149,7 +149,7 @@ public final class CommandRun {
                 new SignIn.Environment(environment), new Output.Csv(answer), new RunControl());
         out.print(answer);
         out.flush();
-        unjoined.forEach(u -> err.println("WARNING: the small files of the table " + u.table() + " are not joined: "
+        unjoined.forEach(u -> err.println("WARNING: the small files of the table " + u.table() + " are not compacted: "
                 + u.why()));
     }
 }

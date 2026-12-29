@@ -1,8 +1,8 @@
 """A LOAD, A REFRESH AND A DEPLOY, from Python (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md): each planned by
 the native library, the plan the server's `load`, `refresh` and `deploy` commands run, then run on a session of its own in
 the deployment's database, all of it or nothing. The plan holds all the SQL: this opens the session and hands it the
-files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector, as they
-open DuckDB's where the tables are in a catalog; any other database is refused by name.
+files. DuckDB, and Postgres and Snowflake by a connection the caller opens with psycopg or Snowflake's connector; any other
+database is refused by name.
 
 A load or a refresh then goes on to the ingests marked ``autoTrigger=true`` whose views read what it landed, and
 refreshes each: their rows come after its own. One whose barrier does not hold waits, which is no failure: its rows say in
@@ -75,8 +75,8 @@ def load(
     it, closed when that ends: DuckDB's, without which the file the model names is opened, psycopg's, or that of
     Snowflake's connector. ``server`` in its place is lite's server, which is sent the files and runs it all.
 
-    Tables in a catalog are reached by a DuckDB connection that ``opens`` has signed in to it: a run without one says how. A
-    warning says where a table's small files could not be joined, once the load has landed."""
+    Tables in a catalog are reached by DuckDB, signed in to it with the id and the secret in the environment variables that
+    the model names. Once a load has landed, a warning says of a table whose small files could not be compacted, and why."""
     held = {dataset: Path(path) for dataset, path in (files or {}).items()}
     said = [{"dataset": dataset, "name": path.name, **_measured(path)} for dataset, path in held.items()]
     there = [{"dataset": dataset, "address": address} for dataset, address in (addresses or {}).items()]
@@ -154,7 +154,7 @@ def _run(
     finally:
         # once the rest has run, since a program may have a warning raised
         for table, why in unjoined:
-            warnings.warn(f"the small files of the table {table} are not joined: {why}", stacklevel=3)
+            warnings.warn(f"the small files of the table {table} are not compacted: {why}", stacklevel=3)
 
 
 def _told(answer: Mapping[str, Any]) -> Rows:

@@ -1,11 +1,12 @@
 """THE SESSION A PLAN RUNS ON, opened for one run and closed after it, for the doors of a deployment's commands
 (deployment.py) and of a query (queries.py): the database the model names. A DuckDB file is opened by its path, or by the
-caller. A connection to Postgres or to Snowflake is the caller's own, opened with psycopg or Snowflake's connector, as
-whoever runs it, and so is a DuckDB one signed in to a catalog of Iceberg tables: lite holds no password and no key. Any
-other database is refused by name."""
+caller, and signed in to the catalog its tables are in by the environment variables that the model names. A connection to
+Postgres or to Snowflake is the caller's own, opened with psycopg or Snowflake's connector, as whoever runs it: lite holds no
+password. Any other database is refused by name."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
@@ -65,58 +66,34 @@ def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None, query: bool)
 def _in_catalogs(
     at: dict[str, Any], catalogs: list[dict[str, Any]], opens: Callable[[], Any] | None, query: bool
 ) -> Database:
-    """The DuckDB connection ``opens`` answers, refused unless it has each of the ``catalogs`` that a plan's tables are in
-    attached, by the name the plan calls it."""
+    """A DuckDB session signed in to each of the ``catalogs`` that a plan's tables are in: the model's file, or the
+    connection ``opens`` answers, which may be signed in already. Refused where it has something else by a catalog's name."""
     if opens is None:
-        raise ValueError(
-            f"{'a query' if query else 'a command'} on tables in a catalog runs on a DuckDB connection its caller opens"
-            f" (opens=), to {at.get('path', ':memory:')!r}, signed in as whoever runs it."
-            + "".join(map(_how_to_sign_in, catalogs))
-        )
+        # what is not set is said before the file is opened, which makes one that is not there
+        for catalog in catalogs:
+            _who_signs_in(catalog)
     database = _on_duckdb(at, opens, query)
     try:
-        there = {name.lower(): what for name, *what in _runs.attached(database)}
         for catalog in catalogs:
-            if (held := there.get(catalog["name"].lower())) is None:
-                raise ValueError(
-                    f"this DuckDB connection has no catalog attached as {catalog['name']}." + _how_to_sign_in(catalog)
-                )
-            kind, warehouse, uri = held
-            if (kind, warehouse, _end(uri or "")) != ("iceberg", catalog["warehouse"], _end(catalog["uri"])):
-                raise ValueError(
-                    f"this DuckDB connection has something else attached as {catalog['name']} than the model's catalog,"
-                    f" {catalog['warehouse']} at {catalog['uri']}"
-                )
+            _runs.sign_in(database, catalog, lambda catalog=catalog: _who_signs_in(catalog))
     except BaseException:
         database.close()
         raise
     return database
 
 
-def _how_to_sign_in(catalog: dict[str, Any]) -> str:
-    """The two statements that sign a DuckDB connection in to ``catalog``, a line each, as Java's binding writes them
-    (DuckDatabase.attach): the first binds the id and the secret, told by the names the model gives them."""
-    named, at = '"' + catalog["name"].replace('"', '""') + '"', _end(catalog["uri"])
-    signs_in = catalog["authentication"]
-    base = signs_in.get("baseVaultReference") or ""
-    who = f"{base}{signs_in['userNameVaultReference']} and {base}{signs_in['passwordVaultReference']}"
-    secret = (
-        f"CREATE OR REPLACE TEMPORARY SECRET {named} (TYPE iceberg, CLIENT_ID ?, CLIENT_SECRET ?,"
-        f" OAUTH2_SERVER_URI {_text(at + '/v1/oauth/tokens')}, OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')"
-    )
-    attach = f"ATTACH IF NOT EXISTS {_text(catalog['warehouse'])} AS {named} (TYPE iceberg, SECRET {named}, ENDPOINT {_text(at)})"
-    return (
-        f" Run these two on it, the first with the values of {who} handed over for its two ?:"
-        f"\n    {secret}\n    {attach}"
-    )
-
-
-def _end(uri: str) -> str:
-    return uri.rstrip("/")
-
-
-def _text(value: str) -> str:
-    return "'" + value.replace("'", "''") + "'"
+def _who_signs_in(catalog: dict[str, Any]) -> dict[str, str]:
+    """The id and the secret that ``catalog`` is signed in to with, each in the environment variable the model names."""
+    names = catalog["authentication"]
+    values = {}
+    for value, reference in (("id", "userNameVaultReference"), ("secret", "passwordVaultReference")):
+        variable = (names.get("baseVaultReference") or "") + names[reference]
+        values[value] = os.environ.get(variable, "")
+        if not values[value].strip():
+            raise ValueError(
+                f"connection '{catalog['connection']}' signs in with the environment variable {variable}, which is not set"
+            )
+    return values
 
 
 def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None, what: str) -> Database:
