@@ -91,7 +91,7 @@ final class RootNumericTypes extends SqlRewriter {
         }
         // a table's own column is held as its store declares it (the StoredReads premise), precision and all; so is a
         // subselect's label that passes one on unchanged (a star the lowering narrowed to the columns read: each is the
-        // subselect's own label, and its reads are spelled so, SubselectPrune.relabeledReads, 2026-12-12)
+        // subselect's own label, and its reads are spelled so, SubselectPrune.restamped, 2026-12-12)
         boolean asDeclared = e instanceof SqlExpr.Cast c && c.target().equals(label)
                 || e instanceof SqlExpr.Column col && (stored(col)
                     || col.table() != null && passed.getOrDefault(col.table(), Map.of()).get(col.name())

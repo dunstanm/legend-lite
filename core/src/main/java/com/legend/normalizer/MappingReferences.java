@@ -795,7 +795,6 @@ final class MappingReferences {
                 return predicate(rel.associationName(), ad, md.associationLines().own(position), md, model);
             }
             case AssociationMapping.Cross xs -> {
-                // synthXStore / XStorePureEnds.linked: the same lines, either route
                 if (xs.propertyMappings2().isEmpty()) {
                     throw refused(xstoreNoLines(xs.associationName(), md.qualifiedName()));
                 }
@@ -820,10 +819,10 @@ final class MappingReferences {
                         }
                     }
                 }
-                return XStorePureEnds.resolve(xs, ad, first, md, model);
+                return AssociationConditions.crossStore(xs, ad, first, md);
             }
             case AssociationMapping.ModelJoin join -> {
-                return ModelJoinNesting.resolve(join, ad, md, model);
+                return AssociationConditions.modelJoin(join, ad, md, model);
             }
         }
     }

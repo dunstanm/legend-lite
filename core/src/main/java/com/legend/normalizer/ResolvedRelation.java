@@ -51,10 +51,6 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
         ClassMapping.RelationFunction.Col written();
     }
 
-    /** A local of the mapping: no property of the class, so no field of the instance. */
-    record Local(ClassMapping.RelationFunction.Col written) implements Line {
-    }
-
     /** An Inline line that returns to a set being spliced, which has no instance to end at: a gap of lite's. */
     record Returning(ClassMapping.RelationFunction.Col written) implements Line {
     }
@@ -71,7 +67,8 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
 
     /**
      * A column or an expression. {@code document}: what is read of it through its Binding, null for a line of none.
-     * {@code enumeration}: the enumeration mapping it is read through, null where it names none.
+     * {@code enumeration}: the enumeration mapping it is read through, null where it names none. {@code stored}: the
+     * class's property, null for one of the set alone.
      */
     record Value(ClassMapping.RelationFunction.Col written, Found<ClassDefinition.PropertyDefinition> stored,
             @Nullable Found<BoundDocument.Shape> document, @Nullable EnumerationMapping enumeration) implements Line {
@@ -89,12 +86,8 @@ record ResolvedRelation(Found<Rows> rows, Block block) implements Resolved {
         ClassDefinition owner = MappingReferences.linesClass(ownerFqn, model);
         List<Line> lines = new ArrayList<>(cols.size());
         for (ClassMapping.RelationFunction.Col c : cols) {
-            if (c.local()) {
-                lines.add(new Local(c));
-                continue;
-            }
             Found<ClassDefinition.PropertyDefinition> stored = Found.of(
-                    () -> owner == null ? null : model.knowledge().propertyDef(owner, c.property()));
+                    () -> owner == null || c.local() ? null : model.knowledge().propertyDef(owner, c.property()));
             if (c.inlineSetId() != null) {
                 ClassMapping.RelationFunction sibling = null;
                 for (ClassMapping cm : md.classMappings()) {

@@ -415,6 +415,15 @@ public final class ClassSources {
         return root;
     }
 
+    /** The sets {@code source} is rows of: a union's, those of a union among them in its place; none of any other. */
+    List<ClassSource> armsOf(ClassSource source) {
+        List<ClassSource> arms = stacks.leavesOf(source);
+        return arms == null ? List.of() : arms.stream().flatMap(arm -> {
+            List<ClassSource> of = armsOf(arm);
+            return of.isEmpty() ? java.util.stream.Stream.of(arm) : of.stream();
+        }).toList();
+    }
+
     /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
      *  whose arms does. */
     boolean hasLinesOf(ClassSource source, String setId) {
@@ -428,6 +437,55 @@ public final class ClassSources {
         List<ClassSource> arms = stacks.leavesOf(source);
         return arms != null ? arms.stream().allMatch(arm -> eachHasLinesOf(arm, sets))
                 : sets.isEmpty() || sets.stream().anyMatch(set -> hasLinesOf(source, set));
+    }
+
+    /** The ends of {@code classFqn} whose association is written in Pure and has lines for some of {@code arms} alone,
+     *  each with the arms every row of which is of a set it has one for. */
+    Map<String, List<Integer>> linedArms(String mappingFqn, String classFqn, List<ClassSource> arms) {
+        Map<String, List<Integer>> out = new LinkedHashMap<>();
+        java.util.Set<String> mapped = new LinkedHashSet<>();
+        java.util.Set<String> seen = new LinkedHashSet<>();
+        java.util.ArrayDeque<String> closure = new java.util.ArrayDeque<>(List.of(mappingFqn));
+        while (!closure.isEmpty()) {
+            String at = closure.poll();
+            MappingDefinition mapping = seen.add(at) ? ctx.findMapping(at).orElse(null) : null;
+            if (mapping == null) {
+                continue;
+            }
+            mapping.includes().forEach(included -> closure.add(included.mappingPath()));
+            for (MappingDefinition.AssociationBinding binding : mapping.associationBindings()) {
+                var association = binding.ends().isEmpty() || !mapped.add(binding.associationFqn())
+                        || ofTheRelationalLanguage(binding) ? null
+                        : ctx.findAssociation(binding.associationFqn()).orElse(null);
+                if (association == null) {
+                    continue;
+                }
+                if (ctx.isSubtype(classFqn, association.property1().targetClassFqn())) {
+                    addLinedArms(association.property2().propertyName(), arms,
+                            binding.ends().stream().map(MappingDefinition.AssociationBinding.Ends::first).toList(), out);
+                }
+                if (ctx.isSubtype(classFqn, association.property2().targetClassFqn())) {
+                    addLinedArms(association.property1().propertyName(), arms,
+                            binding.ends().stream().map(MappingDefinition.AssociationBinding.Ends::second).toList(), out);
+                }
+            }
+        }
+        return out;
+    }
+
+    private void addLinedArms(String end, List<ClassSource> arms, List<String> sets, Map<String, List<Integer>> out) {
+        List<Integer> each = java.util.stream.IntStream.range(0, arms.size())
+                .filter(i -> eachHasLinesOf(arms.get(i), sets)).boxed().toList();
+        if (each.size() < arms.size() && arms.stream().anyMatch(arm -> sets.stream().anyMatch(set ->
+                hasLinesOf(arm, set)))) {
+            out.put(end, each);
+        }
+    }
+
+    private boolean ofTheRelationalLanguage(MappingDefinition.AssociationBinding binding) {
+        return ctx.findFunction(binding.predicateFunctionFqn()).stream().anyMatch(f -> f.definition()
+                instanceof com.legend.model.FunctionDefinition fd && fd.synthesizedFrom() != null
+                && fd.synthesizedFrom().relationalLanguage());
     }
 
     /** Whether the set {@code id} of {@code classFqn} has the lines of the set {@code setId}: that set, or one that

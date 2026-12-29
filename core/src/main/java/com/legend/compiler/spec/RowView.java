@@ -47,17 +47,6 @@ public record RowView(TypedSpec row, boolean whole, Map<String, Supplier<TypedSp
         return new RowView(row, true, reads, Map.of());
     }
 
-    /** This view, which puts what each property of {@link #reads} is read as in {@code types}, as it is read. */
-    RowView into(Map<String, ExprType> types) {
-        Map<String, Supplier<TypedSpec>> kept = new LinkedHashMap<>();
-        reads.forEach((property, read) -> kept.put(property, () -> {
-            TypedSpec value = read.get();
-            types.put(property, value.info());
-            return value;
-        }));
-        return new RowView(row, whole, kept, through);
-    }
-
     /**
      * The name of a row that an expression a person wrote reads by another name. No binder of the expression takes it,
      * nor of a function written into it: Pure spells it in quotes alone, and a scope that holds the row refuses to bind

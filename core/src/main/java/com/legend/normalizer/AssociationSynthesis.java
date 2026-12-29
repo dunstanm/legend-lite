@@ -345,8 +345,8 @@ final class AssociationSynthesis {
      *  model join, which pairs every set of the two classes. */
     static List<MappingDefinition.AssociationBinding.Ends> ends(AssociationDefinition ad,
             @com.legend.base.Nullable ResolvedAssociation resolved) {
-        if (resolved instanceof ResolvedAssociation.Cross cross) {
-            return cross.between();
+        if (resolved instanceof ResolvedAssociation.OfObjects of) {
+            return of.between();
         }
         AssociationPropertyMapping line = resolved instanceof ResolvedAssociation.Predicate predicate
                 ? predicate.line() : null;
@@ -374,14 +374,15 @@ final class AssociationSynthesis {
         ResolvedAssociation.Predicate resolved;
         switch (am) {
             case AssociationMapping.ModelJoin mj -> {
-                ResolvedAssociation.Joined joined = resolved(md, position);
-                return function(md, mj, classA, classB, provenance(md, mj).ofRelationalLanguage(),
-                        b -> MappingNormalizer.synthModelJoin(b, md, joined));
+                ResolvedAssociation.OfObjects join = resolved(md, position);
+                return function(md, mj, AssociationConditions.FIRST, classA, AssociationConditions.SECOND, classB,
+                        provenance(md, mj), b -> AssociationConditions.writtenModelJoin(b, join.condition().found(),
+                                md.qualifiedName()));
             }
             case AssociationMapping.Cross xs -> {
-                ResolvedAssociation.Cross cross = resolved(md, position);
-                return function(md, xs, classA, classB, provenance(md, xs),
-                        b -> MappingNormalizer.synthXStore(b, md, xs, classA.equals(classB), cross));
+                ResolvedAssociation.OfObjects cross = resolved(md, position);
+                return function(md, xs, AssociationConditions.FIRST, classA, AssociationConditions.SECOND, classB,
+                        provenance(md, xs), b -> AssociationConditions.written(b, cross.condition().found()));
             }
             case AssociationMapping.Relational rel -> resolved = resolved(md, position);
         }
@@ -488,10 +489,17 @@ final class AssociationSynthesis {
     /** The function {@code am} is realized as: whether an object of each of its two classes, a and b, are linked. */
     private static FunctionDefinition function(ResolvedMapping md, AssociationMapping am, String classA, String classB,
             FunctionDefinition.Synthesized from, com.legend.compiler.spec.BodyWriter body) {
+        return function(md, am, "a", classA, "b", classB, from, body);
+    }
+
+    /** {@link #function}, its two objects under names of their own. */
+    private static FunctionDefinition function(ResolvedMapping md, AssociationMapping am, String first, String classA,
+            String second, String classB, FunctionDefinition.Synthesized from,
+            com.legend.compiler.spec.BodyWriter body) {
         FunctionDefinition.ParameterDefinition a = new FunctionDefinition.ParameterDefinition(
-                "a", new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
+                first, new TypeExpression.NameRef(classA), Multiplicity.Concrete.PURE_ONE);
         FunctionDefinition.ParameterDefinition b = new FunctionDefinition.ParameterDefinition(
-                "b", new TypeExpression.NameRef(classB), Multiplicity.Concrete.PURE_ONE);
+                second, new TypeExpression.NameRef(classB), Multiplicity.Concrete.PURE_ONE);
         return new FunctionDefinition(
                 SynthFqn.mappingAssoc(md.qualifiedName(), am.associationName()),
                 List.of(), List.of(), List.of(a, b),

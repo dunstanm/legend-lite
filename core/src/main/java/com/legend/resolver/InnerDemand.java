@@ -94,6 +94,14 @@ final class InnerDemand {
         return out;
     }
 
+    /** The properties {@code tree} fetches. */
+    static Set<String> fetched(List<com.legend.compiler.spec.typed.TypedGraphTree> tree) {
+        Set<String> out = new LinkedHashSet<>();
+        tree.stream().map(com.legend.compiler.spec.typed.TypedGraphTree::property).filter(java.util.Objects::nonNull)
+                .forEach(out::add);
+        return out;
+    }
+
     private static void rowReads(List<com.legend.compiler.spec.typed.TypedGraphTree> tree, ClassSource cs,
             String classFqn, java.util.Map<String, TypedSpec> bindings, List<String> at,
             com.legend.compiler.element.ModelContext ctx, Set<List<String>> out) {

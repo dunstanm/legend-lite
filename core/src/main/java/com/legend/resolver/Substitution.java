@@ -411,6 +411,17 @@ final class Substitution {
                     boolean filteredTarget,
                     @com.legend.base.Nullable ClassSource target) {
 
+        /** The hops {@code subNavs} of {@code target}, by the property each starts at, for what is read of
+         *  {@code readVar}, a row {@code row} that holds them. */
+        static Map<String, AssocSub> over(ClassSource target, Map<String, SubNav> subNavs, String readVar,
+                Type.RelationType row) {
+            Map<String, AssocSub> out = new java.util.LinkedHashMap<>();
+            subNavs.forEach((property, hop) -> out.put(property, new AssocSub(hop.prefix(), hop.rowVar(),
+                    hop.bindings(), target.classFqn() + "." + property, Set.of(), Map.of(), readVar, row, Map.of(),
+                    hop.children())));
+            return out;
+        }
+
         /** This head, of the source {@code target} whose rows ride the composed pipeline: what a flatten of it
          *  re-roots on ({@link NavProvenance}). */
         AssocSub of(ClassSource target) {
@@ -1913,22 +1924,6 @@ final class Substitution {
             TypedSpec headArm = rewriteHeadProp(prop, n);
             if (headArm != null) {
                 return absentWith(n, headArm);
-            }
-        }
-        // XStore property-space LOCAL read (route A):
-        // legacyLocalProperty($row, 'p') is the emission's spelling for a
-        // set-local (+p) property — not a class property, so it rides a
-        // marker; same head dispatch as an ordinary property read.
-        if (n instanceof TypedNativeCall lpc
-                && lpc.callee().qualifiedName().equals(
-                        com.legend.builtin.Pure.LEGACY_LOCAL_PROPERTY_FQN)
-                && lpc.args().get(0) instanceof TypedVariable lpv
-                && lpv.name().equals(target.userVar())
-                && lpc.args().get(1) instanceof
-                        com.legend.compiler.spec.typed.TypedCString lps) {
-            TypedSpec localArm = rewriteHeadProp(lps.value(), n);
-            if (localArm != null) {
-                return localArm;
             }
         }
         TypedSpec hoisted = hoistedRewriteArms(n);

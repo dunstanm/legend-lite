@@ -25,6 +25,7 @@ import com.legend.compiler.spec.typed.TypedGroupBy;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRefusal;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedUserCall;
@@ -222,11 +223,6 @@ public final class BodyBuilder {
         return JoinChecker.beside(rows, slot, frame, joined, over("s", "t", on));
     }
 
-    /** {@link #join}, its two rows under names a person cannot write: the condition holds what a person wrote. */
-    public TypedSpec joinAsWritten(TypedSpec rows, String slot, TypedSpec joined, BinaryOperator<TypedSpec> on) {
-        return JoinChecker.beside(rows, slot, null, joined, over(RowView.own("_mj0"), RowView.own("_mj1"), on));
-    }
-
     /**
      * The rows with the instances of {@code classFqn} each is linked to beside them, under the name {@code slot}.
      *
@@ -257,39 +253,14 @@ public final class BodyBuilder {
     }
 
     /**
-     * What an association's function says: which rows of {@code firstRows}, of the end the function's first parameter
-     * is, go with which of {@code secondRows}.
+     * What the function of an association over tables says: which rows of {@code firstRows}, of the end the function's
+     * first parameter is, go with which of {@code secondRows}.
      */
     public TypedSpec linked(TypedSpec firstRows, TypedSpec secondRows, BinaryOperator<TypedSpec> on) {
-        return linked(firstRows, secondRows, over("srcRow", "tgtRow", on));
-    }
-
-    /** {@link #linked}, by a condition a person wrote, whose own variables none of the rows' names can be. */
-    public TypedSpec linkedAsWritten(TypedSpec firstRows, TypedSpec secondRows, BinaryOperator<TypedSpec> on) {
-        return linked(firstRows, secondRows, over(RowView.own("srcRow"), RowView.own("tgtRow"), on));
-    }
-
-    private TypedSpec linked(TypedSpec firstRows, TypedSpec secondRows, Overloads.On on) {
         List<TypedSpec> args = List.of(parameter("a"), parameter("b"), firstRows, secondRows,
-                on.over(InferenceKernel.rowOf(firstRows), InferenceKernel.rowOf(secondRows)));
-        for (TypedFunction overload : t.functionCandidates(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of())) {
-            if (overload.parameters().get(2).type() != Type.Primitive.STRING) {
-                return t.applied(new Application(overload, args, ExprType.one(Type.Primitive.BOOLEAN)), env);
-            }
-        }
-        throw new IllegalStateException("the platform declares no '" + Pure.Lite.LEGACY_ASSOC_PREDICATE
-                + "' over rows");
-    }
-
-    /** The same of the instances the sets {@code firstSet} and {@code secondSet} build. */
-    public TypedSpec linkedAsWritten(String firstSet, String secondSet, BinaryOperator<TypedSpec> on) {
-        TypedSpec a = parameter("a");
-        TypedSpec b = parameter("b");
-        TypedVariable first = new TypedVariable(RowView.own("srcRow"), ExprType.one(a.info().type()));
-        TypedVariable second = new TypedVariable(RowView.own("tgtRow"), ExprType.one(b.info().type()));
-        return t.applied(t.checkWith(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of(),
-                List.of(a, b, text(firstSet), text(secondSet)), new Part.Lambda(2, false, BodyBuilder::untyped,
-                        against(List.of(first, second), on.apply(first, second)))), env);
+                over("srcRow", "tgtRow", on).over(InferenceKernel.rowOf(firstRows), InferenceKernel.rowOf(secondRows)));
+        TypedFunction association = t.functionCandidates(Pure.Lite.LEGACY_ASSOC_PREDICATE, List.of()).get(0);
+        return t.applied(new Application(association, args, ExprType.one(Type.Primitive.BOOLEAN)), env);
     }
 
     /** A column of rows being made. */
@@ -326,6 +297,12 @@ public final class BodyBuilder {
     /** {@code from}'s column, slot or property {@code name}. */
     public TypedSpec read(TypedSpec from, String name) {
         return t.memberOf(from, name);
+    }
+
+    /** The property {@code name} that the set {@code object} is of maps for itself alone, declared of {@code type} and
+     *  {@code multiplicity}. */
+    public TypedSpec ownRead(TypedSpec object, String name, TypeExpression type, Multiplicity multiplicity) {
+        return new TypedPropertyAccess(object, name, t.declared(type, multiplicity));
     }
 
     /** {@code value}, taken as exactly one. */
@@ -481,17 +458,14 @@ public final class BodyBuilder {
         return written(written, scope);
     }
 
-    /** {@link #written(ValueSpecification, Map)} of a condition that a rule of the mapping types over the classes of
-     *  its objects too ({@link ModelJoinChecks}): leaves how it was typed over their rows, which answers the rule where
-     *  the classes say the same. */
-    public TypedSpec condition(ValueSpecification written, Map<String, RowView> views) {
-        Map<String, Map<String, ExprType>> reads = new HashMap<>();
-        Map<String, RowView> kept = new LinkedHashMap<>();
-        views.forEach((object, view) ->
-                kept.put(object, view.into(reads.computeIfAbsent(object, o -> new HashMap<>()))));
-        TypedSpec value = written(written, kept);
-        leave(new ConditionReads(written, reads, value.info()));
-        return value;
+    /** {@link #written} of a condition; {@code notOne} is what is said of one that does not give one Boolean. */
+    public TypedSpec condition(ValueSpecification written, Map<String, RowView> views,
+            Supplier<? extends RuntimeException> notOne) {
+        TypedSpec holds = written(written, views);
+        if (!holds.info().equals(ExprType.one(Type.Primitive.BOOLEAN))) {
+            throw notOne.get();
+        }
+        return holds;
     }
 
     private TypedSpec written(ValueSpecification written, Env scope) {

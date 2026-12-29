@@ -315,7 +315,6 @@ meta::relational::tests::mapping::dates::datetime::testProject
 meta::relational::tests::mapping::inheritance::relational::testGetAll
 meta::relational::tests::mapping::inheritance::relational::union::testGetAll
 meta::relational::tests::mapping::join::testMultipleJoinsInPropertyMappingWithDatesInClass
-meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
 meta::relational::tests::mapping::relation::testMixedMappingWithFilterInProject
 meta::relational::tests::mapping::relation::testRelationStoreAccessorOnView
 meta::relational::tests::mapping::sqlFunction::base64::testBase64H2

@@ -6,10 +6,6 @@ meta::pure::executionPlan::tests::testModelConnectionJoin	UNEXPLAINED
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 87 at 70: ", CASE WHEN "t1".firm IS NOT NULL THEN substr("t1".fullname, LOCATE(' ', "t1".fullname) + 1, length("t1".fullname)) ELS | ", CASE WHEN "t1".firm IS NOT NULL THEN CASE WHEN LOCATE(' ', "t1".fullname) - 1 + 1 < 0 OR length("t1".fullname) > leng
 meta::pure::executionPlan::tests::testModelConnectionMultipleAgg	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 88 at 7: SELECT substr("t0".fullname, 0, LOCATE(' ', "t0".fullname)) AS "FirstName", COUNT(subst | SELECT CASE WHEN LOCATE(' ', "t0".fullname) - 1 > length("t0".fullname) OR LOCATE(' ', 
-meta::pure::graphFetch::tests::XStore::ordered::testOrderedCrossStoreGraphFetchWithComplexQualifierExpression	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 68 at 1115: IGINT) = "t4".tradeId) IS NOT NULL THEN CAST(concat(CAST((SELECT DISTINCT "t5".productId AS "productId" FROM bridgeTable | IGINT) = "t4".tradeId) IS NOT NULL THEN (CASE WHEN concat(CAST((SELECT DISTINCT "t5".productId AS "productId" FROM bridg
-meta::pure::graphFetch::tests::XStore::ordered::testOrderedCrossStoreGraphFetchWithComplexQualifierExpressionReuse	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 68 at 1115: IGINT) = "t4".tradeId) IS NOT NULL THEN CAST(concat(CAST((SELECT DISTINCT "t5".productId AS "productId" FROM bridgeTable | IGINT) = "t4".tradeId) IS NOT NULL THEN (CASE WHEN concat(CAST((SELECT DISTINCT "t5".productId AS "productId" FROM bridg
 meta::relational::tests::advanced::structure::testQualifierWithForkAndOrWithInline	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 11 at 94:  "name2", "t8"."LASTNAME" AS "name3", "t4"."LASTNAME" AS "name4", "t12"."LASTNAME" AS "name5" FROM firmTable AS "t0" LEF |  "name2", "t8"."LASTNAME" AS "name3", "t12"."LASTNAME" AS "name4", "t16"."LASTNAME" AS "name5" FROM firmTable AS "t0" LE
 meta::relational::tests::advanced::structure::testQualifierWithForkAndOrWithInlineWithOffset	UNEXPLAINED	
@@ -457,9 +453,7 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQuery
 1	DOOR_REFUSES	DialectCapability: nested checked defects reached a dialect without list lambdas
     meta::relational::graphFetch::tests::simple::testCheckedWithCircularConstraints
-1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
-    meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
-1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::crossM
+1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' set 'trade_set' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRe
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossMappingJsonToDBWithExplosion
 1	DOOR_REFUSES	NotImplementedException: class query under TypedMap is not resolvable yet (H2 vocabulary)
     meta::pure::lineage::scanColumns::test::testNonDataTypeProperty
