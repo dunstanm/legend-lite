@@ -181,8 +181,11 @@ MINT_REFERENCES = {
     # plan runs first (Plan.on), typed as read beside the plan's statement
     # 2026-12-26 (the same page, its last piece: a query's values): compiler.py 11 -> 10, Plan.on gone; _runs.py 18 -> 20,
     # what such a session runs first and each of the query's statements, typed where a query is run (run_rows)
+    # 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, step 2, Python by itself): _runs.py 20 -> 19, a statement and
+    # those its plan has before it typed in one place (_sent), where a plan of writes, a command and a query each typed one;
+    # 19 -> 21, the two that sign a session in to a catalog (sign_in), the plan's now and no longer written here
     "compiler.py": 10,
-    "_runs.py": 20,
+    "_runs.py": 21,
     "edge/_pure_v1.py": 2,
 }
 

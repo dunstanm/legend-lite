@@ -63,6 +63,21 @@ ll.load(model_text, "trades::OnSnowflake", "trades::Trades", addresses={"TRADES"
         request="eod-2026-12-22", opens=lambda: snowflake.connector.connect(connection_name="lake"))
 ```
 
+On a deployment whose tables are Iceberg ones in a catalog (`history: trades::Duck as Iceberg(catalog=trades::Lake, namespace='desk');`),
+the call is the same as on any DuckDB file. legend-lite opens the file the model names and signs it in to the catalog with an id
+and a secret, each in the environment variable that the model names (`auth: UserNamePassword { userNameVaultReference: 'LAKE_ID';
+passwordVaultReference: 'LAKE_SECRET'; };`):
+
+```python
+ll.load(model_text, "trades::OnDuckDB", "trades::Trades", {"TRADES": "trades.csv"})
+```
+
+A variable that is not set is refused by its name, before anything is opened. `opens=` still takes a DuckDB connection of your
+own: it is signed in the same way where it is not signed in already, and refused where it has something else attached by the
+catalog's name. DuckDB downloads what it needs for such tables the first time (its `iceberg` extension and two more). Once a
+load has landed, DuckDB compacts a table that has gathered twenty small files, rewriting them as fewer, larger ones; where it
+cannot, the load stands, and a Python warning says which table and why.
+
 Any other database is refused by name: the server's commands run those.
 
 ## Asking a database a query
@@ -75,6 +90,8 @@ rows[0]["QTY"]  # an int of any size, a Decimal with its digits, a date, a datet
 ll.run_query(model_text, "{desk: String[1], day: StrictDate[1]|#I{trades::Trades.TRADES}#->latest()->filter(t|($t.DESK == $desk) && ($t.DAY == $day))}",
              "trades::OnPostgres", {"desk": "FX", "day": date(2026, 12, 26)}, opens=...)
 ```
+
+`opens=` is the same as a load's, and so is the way to tables in a catalog.
 
 Give lite's server in place of a connection, and it plans and runs each of these itself, in any database it reaches, as
 whoever asks. This package then needs no database driver:

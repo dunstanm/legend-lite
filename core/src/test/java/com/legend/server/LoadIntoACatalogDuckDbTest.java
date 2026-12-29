@@ -92,7 +92,7 @@ class LoadIntoACatalogDuckDbTest {
             assertEquals(List.of("dataset,batch,already_landed,incoming,inserted,updated,terminated", "TRADES," + batch
                     + ",false,1,1,0,0"), out.toString(StandardCharsets.UTF_8).lines().toList());
             assertTrue(batch < 20 ? said.isEmpty() : said.startsWith("WARNING: the small files of the table TRADES"
-                    + " are not joined: ") && said.lines().count() == 1, batch + ": " + said);
+                    + " are not compacted: ") && said.lines().count() == 1, batch + ": " + said);
         }
     }
 }

@@ -5,19 +5,24 @@ package com.legend.exec;
 
 import com.legend.base.RunControl;
 import com.legend.caller.SignIn;
+import com.legend.duckdb.Duck;
+import com.legend.duckdb.DuckException;
 import com.legend.error.DataError;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlannedSql;
+import com.legend.json.Json;
 import com.legend.model.ConnectionDefinition.DatabaseType;
 import com.legend.result.Output;
 import com.legend.result.Unjoined;
 import com.legend.testbackend.Fixture;
+import com.legend.testing.Runfile;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 
+import java.io.IOException;
 import java.io.StringWriter;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -244,41 +249,84 @@ class DuckDbClashedWritesTest {
         assertEquals(RunControl.Reason.DEADLINE, stopped.reason());
     }
 
+    private static Json.Obj shared() throws IOException {
+        return Json.parseObject(Files.readString(Runfile.property("lite.clashes")));
+    }
+
     /** What DuckDB refuses because of another transaction, as a statement runs or as it commits, and what it refuses
-     *  for itself. */
+     *  for itself: the cases every runner is held to. */
     @Test
-    void everyClashIsKnownForOne_andNoOtherFailureIs() {
-        record Meeting(String mine, String others, boolean clash) {
-        }
-        for (Meeting m : List.of(
-                new Meeting("UPDATE T SET N = 1 WHERE ID = 1", "UPDATE T SET N = 2 WHERE ID = 1", true),
-                new Meeting("UPDATE T SET N = 1 WHERE ID = 1", "UPDATE T SET N = 2", true),
-                new Meeting("DELETE FROM T WHERE ID = 1", "DELETE FROM T WHERE ID = 1", true),
-                new Meeting("INSERT INTO T VALUES (9, 1)", "INSERT INTO T VALUES (9, 2)", true),
-                new Meeting("INSERT INTO S VALUES (9, 1)", "ALTER TABLE S ADD COLUMN C INTEGER", true),
-                new Meeting("DELETE FROM S WHERE ID = 5", "ALTER TABLE S ADD COLUMN D INTEGER", true),
-                new Meeting("UPDATE S SET N = 1 WHERE ID = 5", "DROP TABLE S", true),
-                new Meeting("CREATE TABLE X (ID INTEGER)", "CREATE TABLE X (N INTEGER)", true),
-                new Meeting("INSERT INTO T VALUES (2, 1)", "INSERT INTO LOG VALUES (1, 1)", false),
-                new Meeting("INSERT INTO T VALUES (9, NULL)", "INSERT INTO LOG VALUES (1, 1)", false),
-                new Meeting("SELECT nosuch FROM T", "INSERT INTO LOG VALUES (1, 1)", false))) {
-            on(other).execute("DELETE FROM T");
-            on(other).execute("INSERT INTO T VALUES (1, 0), (2, 0)");
-            othersChange(m.others());
+    void everyClashIsKnownForOne_andNoOtherFailureIs() throws IOException {
+        Json.Obj meetings = shared().getObj("meetings");
+        for (Json.Node n : meetings.getArr("each").items()) {
+            Json.Obj m = (Json.Obj) n;
+            for (String table : List.of("T", "S", "LOG", "X")) {
+                on(other).execute("DROP TABLE IF EXISTS " + table);
+            }
+            meetings.getStringArray("tables").forEach(on(other)::execute);
+            othersChange(m.getString("others"));
             try (Sessions.Session mine = open();
                     var run = com.legend.base.RunScope.enter(UUID.randomUUID())) {
                 Statements st = mine.statements();
                 DataError refused = assertThrows(DataError.class, () -> st.inTransaction(() -> {
-                    st.execute(PlannedSql.fromPlan(m.mine()));
+                    st.execute(PlannedSql.fromPlan(m.getString("mine")));
                     DuckDbTestSessions.commit(other);
                     return null;
                 }), m.toString());
-                assertEquals(m.clash(), st.clashed(refused), m + ": " + refused.getMessage());
+                assertEquals(m.getBool("clash"), st.clashed(refused), m + ": " + refused.getMessage());
             } finally {
                 if (DuckDbTestSessions.transactionOpen(other)) {
                     DuckDbTestSessions.rollback(other);
                 }
             }
+        }
+    }
+
+    /** How often a plan is sent whose statement the database refuses, in the words of a clash or of another failure: the
+     *  cases every runner is held to. */
+    @Test
+    void aPlanIsSentAgainAsOftenAsByEveryRunner() throws Exception {
+        for (Json.Node n : shared().getArr("runs").items()) {
+            Json.Obj each = (Json.Obj) n;
+            String words = shared().getObj("refusals").getString(each.getString("refused"));
+            boolean reads = each.getString("kind").equals("read");
+            on(other).execute("UPDATE T SET N = 0");
+            List<String> tries = new ArrayList<>();
+            try (Sessions.Session session = open()) {
+                Sessions.Session refusing = DuckDbTestSessions.watching(session, new DuckDbTestSessions.Watch() {
+                    @Override
+                    public void sent(String text) {
+                        if (text.startsWith(reads ? "SELECT" : "UPDATE")) {
+                            tries.add(text);
+                            if (tries.size() <= each.getInt("times")) {
+                                throw new DataError(words, new DuckException(Duck.ERROR_TRANSACTION, words));
+                            }
+                        }
+                    }
+
+                    @Override
+                    public void fetched(int rows) {
+                    }
+                }, false);
+                if (each.getString("kind").equals("in the caller's transaction")) {
+                    DuckDbTestSessions.begin(session);
+                }
+                org.junit.jupiter.api.function.Executable run = () -> ProductRun.run(
+                        plan(reads ? "|#>{c::DB.T}#->select(~[ID])" : ADD_ONE), SessionSource.given(refusing),
+                        PlanSessions.of(refusing), ProductRun.Establish.DECLARED_SETUP, new Output.Csv(new StringWriter()), 1024,
+                        UUID.randomUUID());
+                if (each.getBool("lands")) {
+                    run.execute();
+                } else {
+                    assertEquals(words, assertThrows(DataError.class, run, each.toString()).getMessage());
+                }
+            } catch (Exception | Error e) {
+                throw e;
+            } catch (Throwable t) {
+                throw new AssertionError(each.toString(), t);
+            }
+            assertEquals(each.getInt("tries"), tries.size(), each.toString());
+            assertEquals(each.getBool("lands") ? "[[1, 1], [2, 0]]" : "[[1, 0], [2, 0]]", table("T"), each.toString());
         }
     }
 }

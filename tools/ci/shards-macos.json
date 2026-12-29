@@ -1169,6 +1169,7 @@
    "targets": [
     "//duckdb:duckdb_test",
     "//python:bindings_test",
+    "//python:deployment_iceberg_test",
     "//python:deployment_postgres_test",
     "//python:deployment_snowflake_test",
     "//python:deployment_test",
@@ -1990,6 +1991,7 @@
    "//datacube:python_saved_queries_test",
    "//duckdb:duckdb_test",
    "//python:bindings_test",
+   "//python:deployment_iceberg_test",
    "//python:deployment_postgres_test",
    "//python:deployment_snowflake_test",
    "//python:deployment_test",

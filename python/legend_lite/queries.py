@@ -1,7 +1,7 @@
 """A QUERY RUN WHERE ITS ROWS ARE, from Python (docs/designs/2026-12-26-query-from-anywhere.md): planned by the native
 library, then run on a session of its own in the database its runtime names. DuckDB, and Postgres and Snowflake by a
-connection the caller opens with psycopg or Snowflake's connector, whose own grants say what whoever asks may read; any
-other database is refused by name.
+connection the caller opens with psycopg or Snowflake's connector, whose own grants say what whoever asks may read; any other
+database is refused by name.
 
     import legend_lite as ll
 
@@ -16,7 +16,6 @@ Given lite's server (server.py), it is planned and run there instead, on any dat
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable
 from typing import Any
 
@@ -45,8 +44,8 @@ def run_query(
     that is missing or that its parameter does not take is named at once, and nothing is sent.
 
     ``opens`` opens a session, a connection of its own to the runtime's database as whoever asks, closed when the query has
-    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector.
-    ``server`` in its place is lite's server, which runs the query as whoever asks it."""
+    ended: DuckDB's, without which the file the model names is opened, psycopg's, or that of Snowflake's connector. Tables in
+    a catalog are reached as a load reaches them. ``server`` in its place is lite's server, which runs the query as whoever asks it."""
     if server is not None:
         one_road(opens)
         return server.rows_of(model, query, runtime, {name: plain(v) for name, v in (params or {}).items()})
@@ -62,5 +61,5 @@ def run_query(
     connection = target["database"].get("connection")
     if connection is None or target["loads"]:
         raise LoadRefused(f"{runtime} names no database that holds its rows already, and a query runs on one")
-    with contextlib.closing(session(connection, opens, query=True)) as database:
+    with session(connection, opens, query=True) as database:
         return run_rows(plan, given, database)
