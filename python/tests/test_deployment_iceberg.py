@@ -339,7 +339,9 @@ class ALoadInACatalog(InACatalog):
     def test_a_run_never_uses_the_sign_in_of_another_on_the_same_file(self):
         plan, _ = compiler.command_plan(self.model(), DEPLOYMENT, {"deploy": {}})
         connection = _runs.command_connection(plan)
-        another = "signed in to .* already, and not by lite with the id and the secret that connection 'feed::Catalog' names"
+        another = (
+            "signed in to .* already, and not by lite with the id and the secret that connection 'feed::Catalog' names"
+        )
 
         def asks():
             return ll.run_query(self.model(), "|#I{feed::Trades.TRADE}#->select(~[ID])", DEPLOYMENT)

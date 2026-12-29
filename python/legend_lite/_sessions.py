@@ -28,9 +28,7 @@ def one_road(opens: Callable[[], Any] | None) -> None:
 
 
 @contextlib.contextmanager
-def session(
-    connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False
-) -> Iterator[Database]:
+def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Iterator[Database]:
     """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``, and closed after it."""
     kind, at = connection["databaseType"], connection["specification"]
     catalogs = connection.get("catalogs", [])
