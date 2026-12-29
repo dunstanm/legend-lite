@@ -732,6 +732,9 @@ abstract class HistoryLoads {
         List<String> lasting = lasting(p);
         String said = refused("a load", () -> p.load(null, "T", "ID,P,N\na,x,1\n"));
         assertTrue(said.contains("t::Feed has no table T yet: deploy t::Deployed first"), said);
+        // one whose schema is not there either
+        said = refused("a load", () -> p.loadOf("t::Adds", "A", "ID\n1\n"));
+        assertTrue(said.matches("(?s).*t::Adds has no table \\S+\\.A yet: deploy t::Deployed first.*"), said);
         if (landsViews()) {
             said = refused("a refresh", () -> p.refresh("t::Views"));
             assertTrue(said.contains("t::Views has no table V yet: deploy t::Deployed first"), said);

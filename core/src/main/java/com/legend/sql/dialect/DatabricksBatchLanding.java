@@ -179,10 +179,15 @@ final class DatabricksBatchLanding extends LandingInOneText {
                 : "a file is named by its path (dbfs:/landing/2026-12-22/fills.csv)";
     }
 
+    /** {@inheritDoc} The table is asked for first: a schema that is not there is refused in Databricks' own words. */
     @Override
     public List<RenderedStatement> enters(@Nullable Needed in, List<Sent> files) {
-        return List.of(plain("USE SCHEMA " + (in == null ? dialect.storedName(defaultSchema(), true) : dialect.storedName(
-                Objects.requireNonNull(in.what().table().schema()), in.what().table().quoting().schema()))));
+        if (in == null) {
+            return List.of(plain("USE SCHEMA " + dialect.storedName(defaultSchema(), true)));
+        }
+        return List.of(dialect.collectingRaises(() -> plain("BEGIN DECLARE " + ASKED + " STRING; " + isThere(in) + "SELECT 1; END")),
+                plain("USE SCHEMA " + dialect.storedName(Objects.requireNonNull(in.what().table().schema()), in.what().table()
+                        .quoting().schema())));
     }
 
     private static RenderedStatement plain(String text) {
@@ -220,9 +225,12 @@ final class DatabricksBatchLanding extends LandingInOneText {
     /** {@code needed}'s table asked for, and a dataset's for its model's columns: one that is not there is refused as it is
      *  named. */
     private String there(Needed needed) {
+        return isThere(needed) + (needed.what() instanceof Deployed.Rows r ? asDeclared(r) : "");
+    }
+
+    private String isThere(Needed needed) {
         return "BEGIN DECLARE EXIT HANDLER FOR SQLEXCEPTION SELECT " + undeployed(needed) + "; "
-                + asking("SELECT CAST(count(*) AS STRING) FROM " + named(needed.what().table()) + " WHERE FALSE") + "END; "
-                + (needed.what() instanceof Deployed.Rows r ? asDeclared(r) : "");
+                + asking("SELECT CAST(count(*) AS STRING) FROM " + named(needed.what().table()) + " WHERE FALSE") + "END; ";
     }
 
     /** {@inheritDoc} Nowhere: it reads a file by its address alone. */

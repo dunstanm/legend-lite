@@ -449,8 +449,18 @@ final class BigQueryBatchLanding extends LandingInOneText {
             }
         }
         // every one is asked: a list's members are all worked out
-        return "SET " + ASKED + " = (SELECT CASE " + String.join(" ", refused) + " WHEN (SELECT LOGICAL_OR(" + OWN + "m) FROM"
-                + " UNNEST([" + String.join(", ", declared) + "]) AS " + OWN + "m) THEN 1 END); " + acts(rest);
+        String asked = "SET " + ASKED + " = (SELECT CASE " + String.join(" ", refused) + " WHEN (SELECT LOGICAL_OR(" + OWN
+                + "m) FROM UNNEST([" + String.join(", ", declared) + "]) AS " + OWN + "m) THEN 1 END); ";
+        return batch.before().stream().filter(Act.There.class::isInstance).map(t -> ((Act.There) t).needed()).filter(n ->
+                n.what().table().schema() != null).findFirst().map(n -> namedWhereNoDataset(asked, n)).orElse(asked) + acts(rest);
+    }
+
+    /** {@code asked}, which reads the catalog of {@code needed}'s dataset. BigQuery refuses that itself where there is no such
+     *  dataset: then no table of the batch is there, and {@code needed}'s is named. */
+    private String namedWhereNoDataset(String asked, Needed needed) {
+        return "BEGIN " + asked + "EXCEPTION WHEN ERROR THEN SET " + SAID + " = @@error.message; IF STARTS_WITH(" + SAID
+                + ", 'Not found: Dataset ') THEN SET " + ASKED + " = " + undeployed(needed) + "; END IF; RAISE USING MESSAGE = "
+                + SAID + "; END; ";
     }
 
     /** Whether the catalog has no table named as {@code table} is. */
