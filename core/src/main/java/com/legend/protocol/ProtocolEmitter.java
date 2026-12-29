@@ -43,7 +43,13 @@ public final class ProtocolEmitter {
     }
 
     public static String emit(PureModelContextData pmcd) {
-        StringBuilder b = new StringBuilder(1024);
+        return emit(pmcd, 1024);
+    }
+
+    /** {@link #emit(PureModelContextData)}, its text started with room for {@code room} characters: a text that
+     *  outgrows its room is copied whole into a larger one, a large model's many times over. */
+    public static String emit(PureModelContextData pmcd, int room) {
+        StringBuilder b = new StringBuilder(room);
         b.append("{\"_type\":\"data\",\"elements\":");
         elements(b, pmcd.elements());
         if (pmcd.origin() != null) {

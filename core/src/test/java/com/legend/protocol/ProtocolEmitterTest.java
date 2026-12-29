@@ -49,4 +49,20 @@ class ProtocolEmitterTest {
                 ProtocolEmitter.emit(new PureModelContextData(List.of(c)))
                         .replaceAll(".*\"name\":(\".*?[^\\\\]\"),\"original.*", "$1"));
     }
+
+    /** The room a model's text starts with is how much is set aside, never what is written: with a span and
+     *  without one, since a model missing a span is written a second time. */
+    @Test
+    void aModelIsWrittenTheSameWhateverRoomItStartsWith() {
+        for (SourceInfo span : new SourceInfo[] {new SourceInfo("", 1, 1, 1, 1), null}) {
+            PClass c = new PClass("m", "C", List.of(), List.of(), List.of(),
+                    List.of(), List.of(), List.of(), List.of(), false, span);
+            PureModelContextData model = new PureModelContextData(List.of(c));
+            String written = ProtocolEmitter.emit(model);
+            assertEquals(span != null, written.contains("sourceInformation"), written);
+            for (int room : new int[] {0, 1, written.length() - 1, written.length(), 1 << 20}) {
+                assertEquals(written, ProtocolEmitter.emit(model, room), "started with room for " + room);
+            }
+        }
+    }
 }
