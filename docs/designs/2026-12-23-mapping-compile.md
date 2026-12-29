@@ -214,12 +214,15 @@ properties' place, as it does everywhere else. The form over rows is left to tab
 
 - *Right, where rows were lost or the query was refused:* a union whose sets keep the key in columns of different names,
   at either end; a class mapped twice, or by a table and by a relation function; a cross-store association with lines for
-  some of a union's sets alone (an object of any other set goes with none); an end mapped from another class; a condition
-  that uses an object itself (`$firm->map(x|$x.id)`).
+  some of a union's sets alone (an object of any other set goes with none); an end mapped from another class; a key that a
+  class takes from a table it joins; a condition that reads on through another association, or that uses an object itself
+  (`$firm->map(x|$x.id)`). One of legend-engine's own tests, `testNestedModelJoinCompoundInnerCondition`, is among them.
 - *Refused at compile, in lite's edition alone:* a model join that compares two values of different types, as a
   cross-store line and all other Pure are already (`docs/decisions/equality-rule.md`).
-- *Refused at compile, as legend-engine does:* a cross-store line that reads a property its class does not have.
-- *Refused by name by the query that reaches it,* where rows were repeated: a condition that reads through an end that
-  leads to many.
+- *Refused at compile, as legend-engine does:* a cross-store line that reads a property its class does not have; a line
+  that a class mapped by a relation function has for itself (`+key: Integer[1]: COL`) and that names no column of it.
+- *Refused by name by the query that reaches it:* a condition that reads through an end that leads to many (rows were
+  repeated); in other words than before, a condition that reads its own association, and one that reads a joined table's
+  column whose name another of the class's columns could have.
 - *Told once and not twice:* a mistake in a model join. An association no longer reads a set's view, so a function lite
   lacks there no longer fails the association in legend-engine's edition.

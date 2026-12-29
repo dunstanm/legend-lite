@@ -43,10 +43,15 @@ relation function lines". Two pull requests, in that order; each merge needs a g
 2. `compiler/spec/ModelJoinChecks` takes the function's typing, and types the condition again only for a pair of sets of
    another class, or whose own properties the condition reads differ in type.
 3. `resolver/AssociationJoins` puts each set's columns in (`propertyCondToColumns`), and joins what a condition reads
-   through another association (`joinOfRows`, `OwnerHops`).
+   through another association (`joinOfRows`, `OwnerHops`). A value that the owner's set takes from a table it joins is
+   read under that table's prefix, and the reads of a condition ask for the table wherever an end is read
+   (`Pipelines.tablePrefix`, `readsOfConditions`). A condition that reads its own association is refused by name
+   (`refuseCircular`).
 4. A union some of whose sets alone have a line carries a column of its own, `__lines_<end>`, true in their rows
    (`StackBuilder`, `ClassSources.linedArms`); the condition asks for it.
-5. Deleted: `XStorePureEnds`, `ModelJoinNesting`, `RelationReads`, `ResolvedEnd`, `ConditionReads`, and two natives.
+5. A relation a query reads twice is written once (`SharedRelations`), and now with the columns read of it alone, also
+   where an `EXISTS` is one of its readers or its rows are a union's (`SubselectPrune`).
+6. Deleted: `XStorePureEnds`, `ModelJoinNesting`, `RelationReads`, `ResolvedEnd`, `ConditionReads`, and two natives.
 
 **Every other Pure a mapping holds was looked at** (2026-12-28): model-to-model lines and filters are typed once, over the
 source class, with the set's function; an aggregate view's specification once, over the class. A relation function is
@@ -78,8 +83,12 @@ Its numbers are in its description.
   against 167 in lite's mode and 283 against 211 in legend-engine's. Nothing is done twice. The text is 16% longer, a
   condition is Pure that has to be typed over the two sets' rows and held against their classes, and the collector takes
   about 20 ms of the 60 more. In legend-engine's mode lite types nothing for a table join, as no upstream compiler does.
-- A model join that reads through another association (`$staff.address.city`) looks for that association's join among all of
-  the mapping's (`ModelJoinNesting.nested`): the square of the project again, for a rare form.
+- Refused by name still, by `main` too: a condition that reads through a property whose class a table join leads to
+  (`$staff.badge.code`); an `exists` or a count over a condition that reads on through another association on the far
+  side, or that reads two joined tables on one side; an end to a union after such a property. An association that two
+  included mappings each map is not refused by name: "resolver bug: association predicate ... has 2 overloads".
+- At legend-engine's door a query whose lets read lets, each twice, is walked again at each read
+  (`edition/OfTheDatabase.settle`): forty deep it never ends. `LetSharingTest` asks lite's own door alone.
 
 ### The switch, as it landed
 

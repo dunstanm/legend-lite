@@ -1231,4 +1231,14 @@ class MappingCheckedAsPureTest {
         assertEquals(1, column.size(), column.toString());
         assertTrue(column.get(0).contains("NO_SUCH_JSON"), column.get(0));
     }
+
+    /** A line that a set has for itself alone names a column of its function's as any other does, read or not. */
+    @Test
+    void aRelationFunctionsLineOfItsOwnNamesAColumnOfIt() {
+        String own = RELATION_BINDING_MODEL.replace("name: NAME,", "name: NAME, +key: String[1]: NAME,");
+        assertEquals(List.of(), compileRoute(own));
+        List<String> missing = compileRoute(own.replace("[1]: NAME", "[1]: NOPE"));
+        assertEquals(1, missing.size(), missing.toString());
+        assertTrue(missing.get(0).contains("relation has no column 'NOPE'"), missing.get(0));
+    }
 }

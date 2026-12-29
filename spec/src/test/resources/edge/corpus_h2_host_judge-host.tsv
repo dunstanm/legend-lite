@@ -2058,6 +2058,7 @@ meta::relational::tests::mapping::modelJoin::advanced::testMixedMappingFirmToEmp
 meta::relational::tests::mapping::modelJoin::advanced::testMixedMappingFirmToEmployee	1	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::mapping::modelJoin::advanced::testNestedInFilter	0	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::mapping::modelJoin::advanced::testNestedInFilter	1	meta::pure::functions::asserts::assertSameElements	PASS
+meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition	0	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::mapping::modelJoin::advanced::testNestedPropertyChain	0	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::mapping::modelJoin::advanced::testNestedPropertyChain	1	meta::pure::functions::asserts::assertEquals	PASS
 meta::relational::tests::mapping::modelJoin::advanced::testQualifiedPropertyInQuery	0	meta::pure::functions::asserts::assertEquals	PASS

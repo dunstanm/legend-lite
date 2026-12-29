@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import com.legend.Compiler;
 import com.legend.error.MappingResolutionException;
+import com.legend.error.NotImplementedException;
 import com.legend.exec.Sessions;
 import com.legend.json.Json;
 import com.legend.testbackend.Fixture;
@@ -66,8 +67,10 @@ class AssociationOverClassesTest {
               Table F1 (ID INTEGER PRIMARY KEY, N1 VARCHAR(10), K1 INTEGER, Z1 INTEGER)
               Table F2 (ID INTEGER PRIMARY KEY, N2 VARCHAR(10), K2 INTEGER, Z2 INTEGER)
               Table F3 (ID INTEGER PRIMARY KEY, N3 VARCHAR(10), K1 INTEGER)
+              Table P3 (ID INTEGER PRIMARY KEY, N3 VARCHAR(10), Z3 INTEGER, P3_ZONE_CODE INTEGER)
               Table ZONE (ID INTEGER PRIMARY KEY, NAME VARCHAR(10), CODE INTEGER)
               Join P_ZONE (P1.Z1 = ZONE.ID)
+              Join P3_ZONE (P3.Z3 = ZONE.ID)
               Join F_ZONE (F1.Z1 = ZONE.ID)
             )
             ###Mapping
@@ -88,6 +91,7 @@ class AssociationOverClassesTest {
             "P1", List.of(Fixture.cells(1, "P1a", 10, 1), Fixture.cells(2, "P1b", 20, 2), Fixture.cells(3, "P1c", 20, 2),
                     Fixture.cells(4, "P1d", 99, 9), Fixture.cells(5, "P1e", null, null)),
             "P2", List.of(Fixture.cells(1, "P2a", 11, 1), Fixture.cells(2, "P2b", 20, 2)),
+            "P3", List.of(Fixture.cells(1, "P3a", 1, 20)),
             "F1", List.of(Fixture.cells(1, "F1a", 10, 1), Fixture.cells(2, "F1b", 20, 2), Fixture.cells(3, "F1c", 30, 3),
                     Fixture.cells(4, "F1d", null, null)),
             "F2", List.of(Fixture.cells(1, "F2a", 11, 1), Fixture.cells(2, "F2b", 99, 9)),
@@ -243,9 +247,12 @@ class AssociationOverClassesTest {
                 ###Relational
                 Database m::DB
                 (
-                  Table ORD (DATED ID INTEGER PRIMARY KEY, N VARCHAR(10), K INTEGER, BEGINS DATE, ENDS DATE)
-                  Table PARCEL (DATED ID INTEGER PRIMARY KEY, N VARCHAR(10), BEGINS DATE, ENDS DATE)
-                  Table LABEL (DATED ID INTEGER PRIMARY KEY, CODE INTEGER, P INTEGER, BEGINS DATE, ENDS DATE)
+                  Table ORD (milestoning(business(BUS_FROM = BEGINS, BUS_THRU = ENDS))
+                    ID INTEGER PRIMARY KEY, N VARCHAR(10), K INTEGER, BEGINS DATE, ENDS DATE)
+                  Table PARCEL (milestoning(business(BUS_FROM = BEGINS, BUS_THRU = ENDS))
+                    ID INTEGER PRIMARY KEY, N VARCHAR(10), BEGINS DATE, ENDS DATE)
+                  Table LABEL (milestoning(business(BUS_FROM = BEGINS, BUS_THRU = ENDS))
+                    ID INTEGER PRIMARY KEY, CODE INTEGER, P INTEGER, BEGINS DATE, ENDS DATE)
                 )
                 ###Mapping
                 Mapping m::M
@@ -256,7 +263,7 @@ class AssociationOverClassesTest {
                   m::PL: ModelJoin { {parcel: m::Parcel[1], label: m::Label[1] | $label.on == $parcel.id} }
                   m::OP: ModelJoin { {order: m::Order[1], parcels: m::Parcel[1] | $order.key == $parcels.label.code} }
                 )
-                """.replace("DATED", "milestoning(business(BUS_FROM = BEGINS, BUS_THRU = ENDS))") + MODEL.substring(MODEL.indexOf("###Connection"));
+                """ + MODEL.substring(MODEL.indexOf("###Connection"));
         load(model, Map.of(
                 "ORD", List.of(Fixture.cells(1, "Oa", 10, "2020-01-01", "9999-12-31"),
                         Fixture.cells(2, "Ob", 20, "2020-01-01", "9999-12-31")),
@@ -283,6 +290,16 @@ class AssociationOverClassesTest {
                     + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | " + each[0] + "} }",
                     "m::P.all()->project(~[to: x|$x.firm.n])", AssociationOverClassesTest::cells)).getMessage());
         }
+    }
+
+    /** {@code P3_ZONE_CODE} is a column of the set's own table, and what the joined table's {@code CODE} is named. */
+    @Test
+    void aJoinedColumnThatHasAnotherColumnsNameIsRefusedByName() {
+        String refused = assertThrows(NotImplementedException.class, () -> asked("*m::P[p]: Relational { ~mainTable"
+                + " [m::DB] P3  n: [m::DB] P3.N3, fk: [m::DB] @P3_ZONE | ZONE.CODE }\n" + FIRMS + ASSOCIATION,
+                "m::P.all()->project(~[to: x|$x.firm.n])", AssociationOverClassesTest::cells)).getMessage();
+        assertEquals("an association's condition reads a value of 'm::P' that its set takes from the table join 'P3_ZONE'"
+                + " leads to, one of whose columns another of the set's could be named as: not supported yet", refused);
     }
 
     @Test
