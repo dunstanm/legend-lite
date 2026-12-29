@@ -46,8 +46,9 @@ is the whole function around the values.
 - **Object identity** (`docs/OBJECT_IDENTITY_2026_10_20.md`): a construction and a call to a set's function carry an
   identity. Each set keeps identities of its own.
 - **The user's brief:** fix data structures and duplicate work before any cache. Nothing here is kept between compiles.
-- **It changes** the layer table's ModelNormalizer row in step 2: a mapping becomes typed set functions, not
-  synthesized `FunctionDefinition`s.
+- **It changes** the layer table's ModelNormalizer row in step 2: a mapping becomes a function for each set and
+  each association, which the type-checker writes and types in one walk when it is first needed, with no Pure written in
+  between.
 
 ## The approach
 
