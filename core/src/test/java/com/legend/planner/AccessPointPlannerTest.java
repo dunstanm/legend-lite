@@ -11,6 +11,7 @@ import com.legend.executionplan.ExecutionPlan;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
+import java.util.Map;
 import java.util.stream.IntStream;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -49,6 +50,7 @@ class AccessPointPlannerTest {
                 Ingest t::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, SEEN: Timestamp ) pk=[ ID ]; ]
                 Deployment t::On { %s }
+                Deployment t::Tables { deploys: [ t::Trades ]; history: t::History keep [ appended: all, milestoned: versions ]; }
 
                 ###DataProduct
                 DataProduct t::Desk
@@ -63,9 +65,14 @@ class AccessPointPlannerTest {
 
                 ###Pure
                 Enum t::Side { BUY, SELL }
+                Class t::Trade { id: Integer[1]; venue: String[0..1]; qty: Float[0..1]; }
+
+                ###Mapping
+                Mapping t::OfTrades ( *t::Trade: Relational { ~mainTable [t::Own]TRADE id: [t::Own]TRADE.ID, venue: [t::Own]TRADE.VENUE, qty: [t::Own]TRADE.QTY } )
 
                 ###Relational
                 Database t::DB ( )
+                Database t::Own ( include Ingest t::Trades )
 
                 ###Connection
                 RelationalDatabaseConnection t::History { store: t::DB; %s }
@@ -136,8 +143,8 @@ class AccessPointPlannerTest {
                         + " t__desk.trades;");
         saysNo(made, "current_date");
         String function = made(SERVER, "CREATE OR REPLACE FUNCTION");
-        says(function, "FUNCTION t__desk.at(venue VARCHAR, since DATE, n BIGINT, \"from\" TIMESTAMP) RETURNS TABLE(id BIGINT,"
-                + " share DOUBLE PRECISION) LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC SELECT", "IS NOT DISTINCT FROM $1",
+        says(function, "FUNCTION t__desk.at(\"venue\" VARCHAR, \"since\" DATE, \"n\" BIGINT, \"from\" TIMESTAMP) RETURNS TABLE("
+                + "\"id\" BIGINT, \"share\" DOUBLE PRECISION) LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC SELECT", "IS NOT DISTINCT FROM $1",
                 ">= CASE WHEN $2 IS NULL THEN CAST(",
                 "ELSE $2 END", "ELSE $3 END = 0 THEN", "('Division by zero')", "ELSE $4 END; END;",
                 "REVOKE ALL ON FUNCTION t__desk.at(VARCHAR, DATE, BIGINT, TIMESTAMP) FROM PUBLIC;",
@@ -176,6 +183,30 @@ class AccessPointPlannerTest {
                 .sql(), "WHEN ? = 0 THEN error(chr(31) || ('" + com.legend.sql.RaiseKind.token(1) + "') || chr(31))");
     }
 
+    /** On a database with accounts lite's own read of a deployed access point names what is deployed for it and nothing
+     *  behind it, so that a right on it is enough. A deployment that does not deploy it, or that has live tables, reads the
+     *  tables, as does the deploy's own text of a product that reads another. */
+    @Test
+    void whereADatabaseHasAccountsLiteReadsWhatIsDeployed() {
+        String at = "{n: Integer[1]|#P{t::Desk.at([], %2026-01-01, $n, %2026-01-01T00:00:00)}#->filter(t|$t.SHARE > 1.0)}";
+        java.util.function.BiFunction<String, String, String> read = (history, query) -> java.util.Objects.requireNonNull(
+                Compiler.query(model(history, POINTS), query).plan("t::On").sql()).replaceAll("\\s+", " ");
+        assertEquals("SELECT \"t0\".id AS \"ID\" FROM t__desk.trades AS \"t0\"", read.apply(SERVER, "|#P{t::Desk.trades}#->select(~[ID])"));
+        assertEquals("SELECT \"t0\".\"ID\" AS \"ID\" FROM \"T__DESK\".\"TRADES\" AS \"t0\"", read.apply(ACCOUNT, "|#P{t::Desk.trades}#->select(~[ID])"));
+        assertEquals("SELECT \"t0\".id AS \"ID\", \"t0\".share AS \"SHARE\" FROM t__desk.at(CAST(NULL AS VARCHAR), CAST(DATE '2026-01-01' AS DATE),"
+                + " CAST(? AS BIGINT), CAST(TIMESTAMP '2026-01-01T00:00:00' AS TIMESTAMP)) AS \"t0\" WHERE \"t0\".share > 1.0::float8", read.apply(SERVER, at));
+        assertEquals("SELECT \"t0\".\"ID\" AS \"ID\", \"t0\".\"SHARE\" AS \"SHARE\" FROM TABLE(\"T__DESK\".\"AT\"(CAST(NULL AS VARCHAR), CAST(DATE '2026-01-01'"
+                + " AS DATE), ?, CAST(TIMESTAMP '2026-01-01T00:00:00' AS TIMESTAMP_NTZ))) AS \"t0\" WHERE \"t0\".\"SHARE\" >"
+                + " CAST(1.0 AS NUMBER(2,1))", read.apply(ACCOUNT, at));
+        says(read.apply(FILE, "|#P{t::Desk.trades}#->select(~[ID])"), "FROM TRADE AS");
+        String others = POINTS + ", again: LH(|#P{t::Desk.trades}#->select(~[ID]))";
+        for (String history : List.of(SERVER, ACCOUNT)) {
+            saysNo(statements(AccessPointPlanner.deploy(model(history, others), "t::On")).stream().filter(s -> s.contains("CREATE OR REPLACE")
+                    && s.toLowerCase(java.util.Locale.ROOT).contains("again")).findFirst().orElseThrow().toLowerCase(java.util.Locale.ROOT)
+                    .replace("\"", ""), "from t__desk.trades");
+        }
+    }
+
     /** A date's text is the same whoever reads it: a view's text writes its digits where a reader's session could write
      *  them another way. Lite's own read is as it was, and on Snowflake as the view's, where it needs no session of lite's. */
     @Test
@@ -190,11 +221,11 @@ class AccessPointPlannerTest {
         says(view.apply(ACCOUNT), "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"", "'YYYY-MM-DD HH24:MI:SS.FF9'), '\\\\.?0+$', '')"
                 + " AS \"LATER\"");
         says(view.apply(FILE), "CAST(t0.DAY AS VARCHAR) AS TEXT", "CAST(t0.SEEN + to_days(1) AS VARCHAR) AS LATER");
-        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "CAST(\"t0\".day AS VARCHAR) AS \"TEXT\"");
-        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"");
-        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
 
@@ -227,10 +258,10 @@ class AccessPointPlannerTest {
                 ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
         saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(", "DATE '", "CAST('");
         // lite's own read says them so too, where it needs no session of lite's; one that is handed a value needs one
-        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(),
+        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::Tables").sql(),
                 "> TO_TIMESTAMP_NTZ('2026-12-20 09:00:00.500000000',", "TIMESTAMP_NTZ_FROM_PARTS(",
                 ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
-        says(Compiler.query(model(ACCOUNT, everyday), "{n: Integer[1]|#P{t::Desk.p}#->filter(t|$t.ID > $n)}").plan("t::On")
+        says(Compiler.query(model(ACCOUNT, everyday), "{n: Integer[1]|#P{t::Desk.p}#->filter(t|$t.ID > $n)}").plan("t::Tables")
                 .sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'", "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
     }
 
@@ -253,7 +284,7 @@ class AccessPointPlannerTest {
                 + " SELECT", "= " + acting);
         says(made.apply(SERVER, "FUNCTION t__desk.mine_up_to("), "SECURITY DEFINER BEGIN ATOMIC", "= " + acting);
         saysNo(made.apply(SERVER, "VIEW t__desk.every "), "security_barrier", "session_user");
-        String own = Compiler.query(model(SERVER, points), "|#P{t::Desk.mine}#").plan("t::On").sql();
+        String own = Compiler.query(model(SERVER, points), "|#P{t::Desk.mine}#").plan("t::Tables").sql();
         says(own, "= current_user");
         saysNo(own, "session_user");
         // as legend-engine asks Snowflake for it, in lite's own read as in a view
@@ -264,7 +295,7 @@ class AccessPointPlannerTest {
         says(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"MINE_UP_TO\"("), "CREATE OR REPLACE SECURE FUNCTION", "= " + principal);
         saysNo(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"EVERY\" "), "SECURE");
         saysNo(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"EVERY_UP_TO\"("), "SECURE");
-        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::On").sql(), "= " + principal);
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::Tables").sql(), "= " + principal);
         says(made.apply(FILE, "VIEW t__Desk.mine "), "= current_user");
         says(made.apply(FILE, "MACRO t__Desk.mine_up_to("), "= current_user");
         // Snowflake is asked, before any is made, whether it tells a view a user: a view of the session's own made, read
@@ -297,7 +328,7 @@ class AccessPointPlannerTest {
                 model(history, points), "t::On")).stream().filter(s -> s.contains(begins)).findFirst().orElseThrow();
         says(made.apply(FILE, "CREATE OR REPLACE MACRO"), "p(venues, above)", "list_contains((SELECT CAST(venues AS VARCHAR[])), t0.VENUE)",
                 "ELSE (above + CAST(0 AS DECIMAL(1, 0))) END");
-        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "ELSE $2 END");
+        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(\"venues\" VARCHAR[], \"above\" NUMERIC)", "venue = ANY($1)", "ELSE $2 END");
         says(made.apply(ACCOUNT, "CREATE OR REPLACE FUNCTION"), "(\"VENUES\" ARRAY, \"ABOVE\" DECIMAL(38, 18))",
                 "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "ELSE \"ABOVE\" END");
         // lite's own query is handed no list on Snowflake, as before
@@ -393,7 +424,7 @@ class AccessPointPlannerTest {
             String view = statements(AccessPointPlanner.deploy(model(history, sorted), "t::On")).stream().filter(s ->
                     s.contains("VIEW") && s.contains("ORDER BY")).findFirst().orElseThrow();
             says(view, " ASC NULLS LAST");
-            saysNo(Compiler.query(model(history, sorted), "|#P{t::Desk.p}#").plan("t::On").sql(), " ASC");
+            saysNo(Compiler.query(model(history, sorted), "|#P{t::Desk.p}#").plan("t::Tables").sql(), " ASC");
         }
     }
 
@@ -491,6 +522,100 @@ class AccessPointPlannerTest {
         says(String.join("\n", alone), "CREATE TABLE IF NOT EXISTS `TRADE`");
         assertTrue(alone.getLast().startsWith("SELECT `r`.`access_point` AS `access_point`, `r`.`name` AS `name`, `r`.`kind` AS"
                 + " `kind`\nFROM "), alone.getLast());
+    }
+
+    /** A read of the product says by which of its database's codes it is told that the product is not there, or may not be
+     *  read: on Snowflake a view's reader who may not use its database is told that their session has none. */
+    @Test
+    void aReadOfTheProductSaysTheCodesItIsRefusedBy() {
+        String points = "all: LH(|#I{t::Trades.TRADE}#->latest()), p: LH(n: Integer[1]|#I{t::Trades.TRADE}#->latest()->filter(t|$t.ID == $n))";
+        java.util.function.BiFunction<String, String, List<List<String>>> codes = (history, point) -> Compiler.query(model(history,
+                points), "|#P{t::Desk." + point + "}#").plan("t::On").plan().answerSql().sites().stream().map(
+                        com.legend.executionplan.ExecutionPlan.Site::codes).toList();
+        assertEquals(List.of(List.of("2003", "90105")), codes.apply(ACCOUNT, "all"));
+        assertEquals(List.of(List.of("2143")), codes.apply(ACCOUNT, "p(1)"));
+        assertEquals(List.of(List.of("42P01"), List.of("42501")), codes.apply(SERVER, "all"));
+        assertEquals(List.of(List.of("42883", "3F000"), List.of("42501")), codes.apply(SERVER, "p(1)"));
+    }
+
+    /** A view keeps no order, so what is sorted by a value that it does not show, or that is not carried to its column as it
+     *  is, can neither be deployed nor read on a database whose readers read the view: nobody could ask for its rows in that
+     *  order. Where the tables behind it are read, it is. */
+    @Test
+    void anAccessPointSortedByWhatItDoesNotShowIsRefused() {
+        String hidden = ", which it does not show, and a view keeps no order, so nobody could ask for its rows in that one."
+                + " Show it, sort after the select by what it shows, or take the sort away";
+        String lost = " before its rows are made distinct or grouped, and a view keeps no order, so nobody could ask for its rows"
+                + " in that one. Sort it after that by what it shows, or take the sort away";
+        Map<String, String> refused = new java.util.LinkedHashMap<>();
+        refused.put(BY_QTY + "->select(~[ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(3)->select(~[ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(9)->sort(~ID->ascending())->select(~[ID, VENUE])", "QTY" + hidden);
+        refused.put("->sort([~VENUE->ascending(), ~QTY->descending()])->select(~[ID, VENUE])", "QTY" + hidden);
+        refused.put(BY_QTY + "->project(~[QTY: t|$t.ID])", "QTY" + hidden);
+        refused.put(BY_QTY + "->limit(3)->project(~[QTY: t|$t.QTY->toOne() + 1])", "QTY" + hidden);
+        refused.put("->extend(~[K: t|$t.VENUE->toOne()->toLower()])->sort(~K->ascending())->select(~[VENUE])", "K" + hidden);
+        refused.put("->groupBy(~[VENUE], ~[N: t|$t.ID : y|$y->count()])->sort(~N->descending())->select(~[VENUE])", "N" + hidden);
+        refused.put(BY_QTY + "->limit(3)->select(~[ID, QTY])->distinct()", "QTY" + lost);
+        refused.put(BY_QTY + "->select(~[VENUE])->distinct()", "QTY" + lost);
+        refused.put("let first = #I{t::Trades.TRADE}#->latest()" + BY_QTY + "->limit(5)->select(~[ID]); $first->filter(t|$first->filter(y|"
+                + "$y.ID > $t.ID)->size() > 1);", "QTY" + hidden);
+        refused.put("t::Trade.all()->sortBy(t|$t.venue->toOne()->toLower())->project(~[ID: t|$t.id])->withMapping(t::OfTrades)",
+                "a value made of VENUE" + hidden);
+        refused.forEach((point, words) -> {
+            for (String history : List.of(SERVER, ACCOUNT)) {
+                ModelContext ctx = model(history, sorted(point));
+                String said = "the access point t::Desk.p is not deployed on " + (history.equals(SERVER) ? "Postgres" : "Snowflake")
+                        + ": it is sorted by " + words;
+                assertEquals(said, assertThrows(NotImplementedException.class, () -> AccessPointPlanner.deploy(ctx, "t::On"), point)
+                        .getMessage());
+                assertEquals(said, assertThrows(NotImplementedException.class, () -> Compiler.query(ctx, "|#P{t::Desk.p}#")
+                        .plan("t::On"), point).getMessage());
+            }
+            ModelContext onAFile = model(FILE, sorted(point));
+            AccessPointPlanner.deploy(onAFile, "t::On");
+            says(Compiler.query(onAFile, "|#P{t::Desk.p}#").plan("t::On").sql(), "TRADE");
+        });
+    }
+
+    /** The order of an access point is asked for again by the column that shows it, whatever name that has and however far
+     *  the sort is from it. */
+    @Test
+    void theOrderOfAnAccessPointIsAskedByTheColumnThatShowsIt() {
+        Map<String, String> asked = new java.util.LinkedHashMap<>();
+        asked.put(BY_QTY, "QTY DESC");
+        asked.put(BY_QTY + "->limit(5)->select(~[ID, QTY])", "QTY DESC");
+        asked.put(BY_QTY + "->drop(2)->filter(t|$t.ID > 1)->limit(3)", "QTY DESC");
+        asked.put(BY_QTY + "->rename(~QTY, ~Q)", "Q DESC");
+        asked.put(BY_QTY + "->limit(5)->rename(~QTY, ~Q)->rename(~ID, ~QTY)", "Q DESC");
+        asked.put(BY_QTY + "->project(~[QTY: t|$t.ID, Q: t|$t.QTY])", "Q DESC");
+        asked.put(BY_QTY + "->limit(9)->select(~[ID, VENUE])->sort(~ID->ascending())", "ID");
+        asked.put("->sort([~VENUE->ascending(), ~QTY->descending()])->limit(5)->select(~[QTY, VENUE])", "VENUE, QTY DESC");
+        asked.put("->extend(over(~VENUE, ~QTY->descending()), ~[R: {p,w,r|$p->rowNumber($r)}])->sort(~R->ascending())->limit(5)"
+                + "->select(~[ID, R])", "R");
+        asked.put("t::Trade.all()->sortByReversed(t|$t.qty)->limit(5)->project(~[ID: t|$t.id, Q: t|$t.qty])->withMapping(t::OfTrades)",
+                "Q DESC");
+        asked.put("->select(~[VENUE, QTY, ID])->pivot(~VENUE, ['A'], ~Q: t|$t.QTY : y|$y->sum())->sort(~'A__|__Q'->ascending())->limit(5)"
+                + "->select(~[ID, 'A__|__Q'])", "A__|__Q");
+        // one row is in every order
+        asked.put(BY_QTY + "->limit(1)->select(~[ID])", "");
+        asked.put(BY_QTY + "->groupBy(~[VENUE], ~[N: t|$t.ID : y|$y->count()])", "");
+        asked.forEach((point, order) -> {
+            for (String history : List.of(SERVER, ACCOUNT)) {
+                ModelContext ctx = model(history, sorted(point));
+                AccessPointPlanner.deploy(ctx, "t::On");
+                String sql = Compiler.query(ctx, "|#P{t::Desk.p}#").plan("t::On").sql();
+                assertEquals(order, sql.contains("ORDER BY") ? sql.replaceAll("(?s).*ORDER BY", "").replaceAll("\"?\\w+\"?\\.", "")
+                        .replaceAll("\"| NULLS (FIRST|LAST)", "").toUpperCase(java.util.Locale.ROOT).strip() : "", point + ": " + sql);
+            }
+        });
+    }
+
+    private static final String BY_QTY = "->sort(~QTY->descending())";
+
+    /** The access point p of the rows {@code of} makes, of the trades where it names no others. */
+    private static String sorted(String of) {
+        return "p: LH({|" + (of.startsWith("->") ? "#I{t::Trades.TRADE}#->latest()" : "") + of + "})";
     }
 
     @Test

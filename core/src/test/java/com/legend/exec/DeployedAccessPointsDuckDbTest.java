@@ -22,6 +22,12 @@ class DeployedAccessPointsDuckDbTest extends DeployedAccessPoints {
         return DatabaseType.DuckDB;
     }
 
+    /** {@inheritDoc} A file has no accounts, and nobody to keep its tables from. */
+    @Override
+    boolean readsWhatIsDeployed() {
+        return false;
+    }
+
     @Override
     Db database() throws Exception {
         Path file = dir.resolve("deployed-" + ++databases + ".duckdb");

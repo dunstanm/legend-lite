@@ -106,6 +106,7 @@ public final class SaidColumns {
             // its source's columns that it neither reads nor turns, then its values', which it must know
             case SqlSource.Pivot p -> !p.values().isEmpty() && ofATable(p.source(), said);
             case SqlSource.Held h -> false;
+            case SqlSource.Deployed d -> true;
             case SqlSource.Values v -> false;
             case SqlSource.ListElements le -> false;
             case SqlSource.Unpivot up -> false;

@@ -224,8 +224,11 @@ public final class PlanJson {
      *  {@code catalogs} its tables are in beside its own database, by their addresses and the names of what signs in, never
      *  a secret, with the statements that sign a session in ({@code signsIn}, each with what its {@code ?}s stand for, and
      *  {@code attach}); a table in the typed SQL tree the catalog it is {@code in}; and a statement those sent just {@code before}
-     *  it, whose answers its connection keeps. */
-    public static final int VERSION = 74;
+     *  it, whose answers its connection keeps.
+     *  75 since 2026-12-29 (docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md): a statement's site may be told
+     *  by the database's own {@code codes}, not by a token the statement raises, its last operand then the database's words;
+     *  and a source in the typed SQL tree may be what is {@code deployed} for an access point. */
+    public static final int VERSION = 75;
 
     private PlanJson() {
     }
@@ -1709,7 +1712,7 @@ public final class PlanJson {
         }
     }
 
-    /** A statement's raise sites as JSON (v60): each {@code n}, {@code kind}, and its
+    /** A statement's raise sites as JSON (v60, its {@code codes} v75): each {@code n}, {@code kind}, and its
      *  {@code operands} where it has any, each one key ({@link Operand#key}) and its value (a Float, a Decimal, a date
      *  and a date-time as text, so no digit is lost to a JSON number; a computed operand {@code true}). */
     private static List<Map<String, Object>> sitesJson(List<ExecutionPlan.Site> sites) {
@@ -1720,6 +1723,9 @@ public final class PlanJson {
             so.put("kind", site.kind().name());
             if (!site.operands().isEmpty()) {
                 so.put("operands", site.operands().stream().map(PlanJson::operandJson).toList());
+            }
+            if (!site.codes().isEmpty()) {
+                so.put("codes", new ArrayList<Object>(site.codes()));
             }
             out.add(so);
         }
@@ -1785,7 +1791,7 @@ public final class PlanJson {
         List<ExecutionPlan.Site> out = new ArrayList<>();
         for (Json.Node n : ((Json.Arr) ss).items()) {
             Json.Obj so = (Json.Obj) n;
-            only(so, "a raise site", "n", "kind", "where", "operands");
+            only(so, "a raise site", "n", "kind", "where", "operands", "codes");
             List<Operand> operands = new ArrayList<>();
             Json.Node os = so.getOr("operands", null);
             if (os != null) {
@@ -1794,7 +1800,8 @@ public final class PlanJson {
                 }
             }
             out.add(new ExecutionPlan.Site(so.getInt("n"), named(com.legend.sql.RaiseKind.class,
-                    so.getString("kind"), "raise kind"), operands));
+                    so.getString("kind"), "raise kind"), operands, !so.has("codes") ? List.of()
+                    : so.getArr("codes").items().stream().map(code -> ((Json.Str) code).value()).toList()));
         }
         return out;
     }

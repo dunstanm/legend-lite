@@ -80,9 +80,19 @@ abstract class DeployedAccessPoints {
         return Map.of();
     }
 
-    /** {@code query} answered on the deployment, as a server answers it. */
-    void answer(Project p, String query, Output output) throws IOException {
-        Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), p.deployment(), output);
+    /** {@code query} answered on the {@code deployment}, as a server answers it. */
+    void answer(Project p, String deployment, String query, Output output) throws IOException {
+        Execution.runOnProjectDatabases(Compiler.query(p.ctx, query), deployment, output);
+    }
+
+    /** Whether lite reads a deployed product here as it is deployed, and not on its tables. */
+    boolean readsWhatIsDeployed() {
+        return true;
+    }
+
+    /** The whole number {@code value} as lite writes it where a deployed function works it out from a Decimal it is given. */
+    String worked(String value) {
+        return value;
     }
 
     /** A session on {@code p}'s database, to change it by hand. */
@@ -210,6 +220,35 @@ abstract class DeployedAccessPoints {
             3,,4.5,2026-12-20,3,2026-12-20 09:00:00,true
             """;
 
+    /** What a person asks of {@link #FIRST}'s data product through lite, and each answer over {@link #TRADES}: each kind of
+     *  access point as it is, and with whatever a query does round one. */
+    static Map<String, List<String>> ofTheProduct(String own) {
+        String trades = "#P{%1$s::Desk.trades}#";
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        asked.put("|" + trades + "->select(~[ID, VENUE, QTY, DAY, PX, OK, DAYTEXT])->sort(ascending(~ID))", List.of(
+                "1,XLON,2.5,2026-12-24,1.5000,true,2026-12-24", "2,XNYS,3.5,2026-12-23,2.2500,false,2026-12-23",
+                "3,,4.5,2026-12-20,3.0000,true,2026-12-20"));
+        asked.put("|" + trades + "->filter(t|($t.QTY > 3) && ($t.DAY >= %%2026-12-21))->select(~[ID])", List.of("2"));
+        asked.put("|" + trades + "->groupBy(~[OK], ~[N: t|$t.ID : y|$y->count(), TOTAL: t|$t.QTY : y|$y->sum()])"
+                + "->sort(ascending(~OK))", List.of("false,1,3.5", "true,2,7.0"));
+        asked.put("|" + trades + "->size()", List.of("3"));
+        asked.put("|#P{%1$s::Desk.at('XLON', %%2026-01-01)}#", List.of("1,XLON,2026-12-24"));
+        asked.put("|#P{%1$s::Desk.at([], %%2026-01-01)}#->select(~[ID])", List.of("3"));
+        asked.put("|#P{%1$s::Desk.at('XNYS', %%2026-01-01)}#->filter(t|$t.DAY > %%2026-12-01)->groupBy(~[VENUE], ~[N: t|$t.ID :"
+                + " y|$y->count()])", List.of("XNYS,1"));
+        asked.put("|#P{%1$s::Desk.every(1, 3.0, true, %%2026-12-20T09:00:00)}#", List.of("3,3.0"));
+        asked.put("|" + trades + "->select(~[ID, QTY])->join(#P{%1$s::Desk.at('XLON', %%2026-01-01)}#->select(~[ID, DAY])"
+                + "->rename(~ID, ~ITS), JoinKind.INNER, {a, b|$a.ID == $b.ITS})->select(~[ID, QTY, DAY])",
+                List.of("1,2.5,2026-12-24"));
+        asked.put("|%1$s::Shown.all()->filter(x|$x.id > 1)->project(~[id: x|$x.id, venue: x|$x.venue])->sort(ascending(~id))"
+                + "->withMapping(%1$s::OfProduct)", List.of("2,XNYS", "3,"));
+        asked.put("|%1$s::ShownOn.all(%%latest)->filter(x|$x.id > 1)->project(~[id: x|$x.id, venue: x|$x.venue])"
+                + "->sort(ascending(~id))->withMapping(%1$s::OfProduct)", List.of("2,XNYS", "3,"));
+        Map<String, List<String>> its = new java.util.LinkedHashMap<>();
+        asked.forEach((query, rows) -> its.put(query.formatted(own), rows));
+        return its;
+    }
+
     /** A model whose data product has {@code points}, deployed on {@code database}, and what a deploy of it does. */
     final class Project {
         final ModelContext ctx;
@@ -273,6 +312,18 @@ abstract class DeployedAccessPoints {
                     Enum %1$s::Term { SHORT, LONG }
                     Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; size: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
+                    Class %1$s::Shown { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::ShownOn { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::VersionOn { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::Held { key: String[1]; }
+                    Class <<temporal.processingtemporal>> %1$s::Part { id: Integer[1]; symbol: String[0..1]; qty: Integer[0..1]; }
+                    Association %1$s::Parts { held: %1$s::Held[0..1]; parts: %1$s::Part[*]; }
+                    function %1$s::heldNow(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.held}# }
+                    function %1$s::partsNow(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.parts}# }
+                    function %1$s::heldRows(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{%1$s::Marks.MARK}# }
+                    function %1$s::partRows(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{%1$s::Fills.FILL}# }
+                    function %1$s::versions(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.versions}# }
+                    function %1$s::shown(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.trades}# }
 
                     ###Mapping
                     Mapping %1$s::Dated
@@ -289,8 +340,36 @@ abstract class DeployedAccessPoints {
                       %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
                     )
 
+                    Mapping %1$s::OfProduct
+                    (
+                      *%1$s::Shown: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
+                      *%1$s::ShownOn: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
+                      *%1$s::VersionOn: Relation { ~func %1$s::versions():Relation<Any>[1] id: ID, venue: VENUE }
+                    )
+
+                    Mapping %1$s::PartsOfProducts
+                    (
+                      *%1$s::Held: Relation { ~func %1$s::heldNow():Relation<Any>[1] key: KEY }
+                      *%1$s::Part: Relation { ~func %1$s::partsNow():Relation<Any>[1] id: ID, symbol: SYMBOL, qty: QTY }
+                      %1$s::Parts: XStore { parts[%1$s_Held, %1$s_Part]: $this.key == $that.symbol }
+                    )
+
+                    Mapping %1$s::PartsOfRows
+                    (
+                      *%1$s::Held: Relation { ~func %1$s::heldRows():Relation<Any>[1] key: KEY }
+                      *%1$s::Part: Relation { ~func %1$s::partRows():Relation<Any>[1] id: ID, symbol: SYMBOL, qty: QTY }
+                      %1$s::Parts: XStore { parts[%1$s_Held, %1$s_Part]: $this.key == $that.symbol }
+                    )
+
                     ###Runtime
                     Runtime %1$s::RT { mappings: [ %1$s::Dated ]; connections: [ %1$s::DB: [ db: %1$s::History ] ]; }
+
+                    ###DataQualityValidation
+                    DataQualityRelationValidation %1$s::Rules
+                    {
+                      query: |#P{%1$s::Desk.trades}#->select(~[ID, QTY]);
+                      validations: [ { name: 'more than three'; assertion: row|$row.QTY > 3; type: ROW_LEVEL; } ];
+                    }
 
                     ###Connection
                     RelationalDatabaseConnection %1$s::History { store: %1$s::DB; %4$s }
@@ -360,10 +439,25 @@ abstract class DeployedAccessPoints {
             return out.toString().lines().skip(1).map(l -> l.toLowerCase(Locale.ROOT)).toList();
         }
 
-        /** {@code query}'s rows, as lite answers it on the deployment. */
+        /** {@code query}'s rows, as lite answers it on the deployment: of a product, what the product's own query answers on
+         *  the same tables, which a deployment that does not deploy it reads. */
         List<String> query(String query) throws IOException {
+            List<String> rows = query(deployment(), query);
+            if (query.contains("#P{") && readsWhatIsDeployed()) {
+                assertEquals(numbers(query(database.own() + "::Tables", query)), numbers(rows), query);
+            }
+            return rows;
+        }
+
+        /** {@code rows} in one order, no number with its last noughts: how many digits a Decimal is worked out to is the
+         *  database's, and is another where a digit's place is a function's argument and where it is written. */
+        private static List<String> numbers(List<String> rows) {
+            return inOrder(rows.stream().map(r -> r.replaceAll("(\\.\\d*?)0+(?=,|$)", "$1").replaceAll("\\.(?=,|$)", "")).toList());
+        }
+
+        private List<String> query(String deployment, String query) throws IOException {
             StringWriter out = new StringWriter();
-            answer(this, query, new Output.Csv(out));
+            answer(this, deployment, query, new Output.Csv(out));
             return out.toString().lines().skip(1).toList();
         }
 
@@ -733,6 +827,185 @@ abstract class DeployedAccessPoints {
         };
     }
 
+    /** A class with a date over a data product is answered at {@code %latest} where the product gives what is known now, a
+     *  row that a later batch closed or changed among those it leaves out; and refused over one that gives every version. */
+    @Test
+    void aClassAskedAtTheLatestDateReadsAProductThatGivesWhatIsKnownNow() throws Exception {
+        Project p = new Project(database(), FIRST + ", versions: LH(|#I{%1$s::Trades.TRADE}#->select(~[ID, VENUE]))");
+        p.load(TRADES);
+        p.load(TRADES.replace("1,XLON", "1,XPAR").replaceAll("(?m)^3,.*\n", ""));
+        p.deploy();
+        String own = p.database.own();
+        String asked = ")->project(~[id: x|$x.id, venue: x|$x.venue])->withMapping(" + own + "::OfProduct)";
+        String now = "|" + own + "::ShownOn.all(%latest" + asked;
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(now)));
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(own + "::Tables", now)));
+        String versions = "|" + own + "::VersionOn.all(%latest" + asked;
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(own + "::Tables", versions)));
+        if (!readsWhatIsDeployed()) {
+            assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(versions)));
+            return;
+        }
+        for (String refused : List.of(versions, now.replace("%latest", "%2026-12-24"), now.replace("%latest", "%2026-12-01, %2026-12-24"))) {
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query(refused), refused)
+                    .getMessage());
+            assertTrue(said.startsWith("a class with a date is not read yet from " + own + "::Desk."), said);
+        }
+    }
+
+    /** What a dated class's row asks of the dated rows it leads to is asked of those of the date it is read at, a row that a
+     *  later batch corrected, moved or deleted not among them: of datasets, and of data products that give what is known now,
+     *  where a view is asked. Every version of a product's rows is still refused. */
+    @Test
+    void whatADatedRowAsksOfOthersIsAskedOfThoseOfItsDate() throws Exception {
+        Project p = new Project(database(), "held: LH(|#I{%1$s::Marks.MARK}#->latest()->select(~[KEY])),"
+                + " parts: LH(|#I{%1$s::Fills.FILL}#->latest()->select(~[ID, SYMBOL, QTY]))");
+        String marks = "NO,KEY,MARKED,PRICE,SECTOR\n1,AAA,2026-01-05,1,x\n2,BBB,2026-01-05,1,x\n3,CCC,2026-01-05,1,x\n";
+        String fills = "ID,DESK,SYMBOL,DAY,QTY,PX,FEE,LOT,RATE\n%s";
+        String row = ",A,%s,2026-01-05,%s,1,1,l,r\n";
+        p.load("Marks", "MARK", marks);
+        p.load("Fills", "FILL", fills.formatted("1" + row.formatted("AAA", "10") + "2" + row.formatted("AAA", "20") + "3"
+                + row.formatted("BBB", "5") + "4" + row.formatted("CCC", "7")));
+        // the first corrected, the third deleted, the fourth another's
+        p.load("Fills", "FILL", fills.formatted("1" + row.formatted("AAA", "11") + "2" + row.formatted("AAA", "20") + "4"
+                + row.formatted("AAA", "7")));
+        p.deploy();
+        String own = p.database.own();
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        for (String parts : List.of("$x.parts", "$x.parts(%latest)")) {
+            asked.put("->filter(x|" + parts + "->exists(y|$y.qty == 10))->project(~[key: x|$x.key])", List.of());
+            asked.put("->filter(x|" + parts + "->exists(y|$y.qty == 11))->project(~[key: x|$x.key])", List.of("AAA"));
+            asked.put("->filter(x|" + parts + "->isEmpty())->project(~[key: x|$x.key])", List.of("BBB", "CCC"));
+            asked.put("->filter(x|" + parts + "->isNotEmpty())->project(~[key: x|$x.key])", List.of("AAA"));
+            asked.put("->project(~[key: x|$x.key, n: x|" + parts + "->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+            asked.put("->project(~[key: x|$x.key, n: x|" + parts + ".id->count()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+            asked.put("->filter(x|" + parts + ".qty->sum() > 30)->project(~[key: x|$x.key])", List.of("AAA"));
+        }
+        asked.put("->filter(x|$x.parts->exists(y|$y.held->exists(z|$z.parts->exists(w|$w.qty == 11))))->project(~[key: x|$x.key])",
+                List.of("AAA"));
+        asked.put("->project(~[key: x|$x.key, n: x|$x.parts->filter(y|$y.held.parts->size() > 2)->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+        asked.put("->limit(3)->project(~[key: x|$x.key, n: x|$x.parts->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+        asked.put("->map(x|$x.parts)->project(~[id: x|$x.id, qty: x|$x.qty])", List.of(",", ",", "1,11", "2,20", "4,7"));
+        asked.put("->limit(3)->map(x|$x.parts)->project(~[id: x|$x.id, qty: x|$x.qty])", List.of(",", ",", "1,11", "2,20", "4,7"));
+        asked.put("->project(~[key: x|$x.key, qty: x|$x.parts.qty])", List.of("AAA,11", "AAA,20", "AAA,7", "BBB,", "CCC,"));
+        List<String> wrong = new java.util.ArrayList<>();
+        asked.forEach((query, rows) -> {
+            for (String[] over : new String[][] {{"PartsOfRows", "On"}, {"PartsOfProducts", "Tables"}, {"PartsOfProducts", "On"}}) {
+                String read = "|" + own + "::Held.all(%latest)" + query + "->withMapping(" + own + "::" + over[0] + ")";
+                String got;
+                try {
+                    got = inOrder(p.query(own + "::" + over[1], read)).toString();
+                } catch (Exception e) {
+                    got = String.valueOf(e.getMessage());
+                }
+                if (!got.equals(rows.toString())) {
+                    wrong.add(over[0] + " on " + over[1] + " " + query + "\n  is " + got + "\n  not " + rows);
+                }
+            }
+        });
+        assertEquals("", String.join("\n", wrong));
+        if (!readsWhatIsDeployed()) {
+            return;
+        }
+        for (String every : List.of("allVersions()->project(~[key: x|$x.key])",
+                "all(%latest)->project(~[key: x|$x.key, qty: x|$x.partsAllVersions.qty])",
+                "all(%latest)->filter(x|$x.partsAllVersions->exists(y|$y.qty == 10))->project(~[key: x|$x.key])",
+                "all(%latest)->filter(x|$x.partsAllVersions->isEmpty())->project(~[key: x|$x.key])",
+                "all(%latest)->project(~[key: x|$x.key, n: x|$x.partsAllVersions->size()])",
+                "all(%latest)->limit(3)->map(x|$x.partsAllVersions)->project(~[qty: x|$x.qty])",
+                "all(%latest)->filter(x|$x.parts(%2026-12-24)->isEmpty())->project(~[key: x|$x.key])")) {
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query("|" + own
+                    + "::Held." + every + "->withMapping(" + own + "::PartsOfProducts)"), every).getMessage());
+            assertTrue(said.startsWith("a class with a date is not read yet from " + own + "::Desk."), said);
+        }
+    }
+
+    /** An error that an access point's own text raises is told in the words the product's own query tells it in. */
+    @Test
+    void whatAnAccessPointRaisesIsToldInItsQuerysWords() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String every = "|#P{" + p.point("every") + "(0, 3.0, true, %2026-12-20T09:00:00)}#";
+        DataError deployed = assertThrows(DataError.class, () -> p.query(every));
+        DataError worked = assertThrows(DataError.class, () -> p.query(p.database.own() + "::Tables", every));
+        assertEquals(List.of("Division by zero", "Division by zero"), List.of(String.valueOf(worked.getMessage()),
+                String.valueOf(deployed.getMessage())));
+    }
+
+    /** The rows of an access point that is sorted come in its order, and its first ones are the first of it: a view orders
+     *  nothing outside it, so a read asks for the order again. */
+    @Test
+    void aSortedAccessPointIsReadInItsOrder() throws Exception {
+        String sorted = FILL + "->select(~[ID, DESK, QTY])->sort([~QTY->descending(), ~ID->ascending()])";
+        String first = FILL + "->sort([~QTY->descending(), ~ID->ascending()])->limit(4)";
+        Project p = new Project(database(), "ranked: LH(|" + sorted + "), since: LH({least: Integer[1]|" + sorted
+                + "->filter(x|$x.ID >= $least)}), best: LH(|" + first + "->select(~[ID, DESK, QTY])), swapped: LH(|" + first
+                + "->project(~[QTY: x|$x.ID, DESK: x|$x.DESK, OF: x|$x.QTY])), one: LH(|" + first + "->limit(1)->select(~[ID])), listed:"
+                + " LH(|" + first + "->select(~[ID])->sort(~ID->ascending()))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> ranked = p.query("|" + sorted.formatted(p.database.own()));
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        asked.put("ranked}#", ranked);
+        asked.put("ranked}#->filter(x|$x.ID > 0)", ranked);
+        asked.put("since(1)}#", ranked);
+        asked.put("ranked}#->limit(3)", ranked.subList(0, 3));
+        asked.put("best}#", ranked.subList(0, 4));
+        asked.put("best}#->slice(1, 3)", ranked.subList(1, 3));
+        asked.put("swapped}#", ranked.subList(0, 4));
+        asked.put("listed}#->limit(2)", inOrder(ranked.subList(0, 4).stream().map(r -> r.replaceAll(",.*", "")).toList()).subList(0, 2));
+        for (Map.Entry<String, List<String>> of : asked.entrySet()) {
+            String each = "|#P{" + p.database.own() + "::Desk." + of.getKey();
+            assertEquals(of.getValue(), p.query(each), each);
+            if (readsWhatIsDeployed()) {
+                String sent = ((ExecutionPlan.TdsResult) Compiler.query(p.ctx, each).plan(p.deployment()).plan().root()).sql()
+                        .statement();
+                assertTrue(sent.contains("ORDER BY"), sent);
+            }
+        }
+        assertEquals(List.of(ranked.getFirst().replaceAll(",.*", "")), p.query("|#P{" + p.point("one") + "}#"));
+    }
+
+    /** A view and a function keep no order, so an access point that is sorted by what it does not show is not deployed where
+     *  its readers read those, nor is anything of its deployment; elsewhere it is, and is read in its order. */
+    @Test
+    void anAccessPointSortedByWhatItDoesNotShowIsNotDeployed() throws Exception {
+        Project p = new Project(database(), "all: LH(|" + FILL + "), hidden: LH(|" + FILL + "->sort(~QTY->descending())->select(~[ID]))");
+        String asked = "|#P{" + p.database.own() + "::Desk.hidden}#";
+        if (readsWhatIsDeployed()) {
+            for (org.junit.jupiter.api.function.Executable refused : List.<org.junit.jupiter.api.function.Executable>of(p::deploy, () -> p.query(asked))) {
+                String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, refused).getMessage());
+                assertTrue(said.startsWith("the access point " + p.database.own() + "::Desk.hidden is not deployed on ") && said.contains(
+                        ": it is sorted by QTY, which it does not show"), said);
+            }
+            return;
+        }
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        assertEquals(p.query("|" + (FILL + "->sort(~QTY->descending())->select(~[ID])").formatted(p.database.own())), p.query(asked));
+    }
+
+    /** An access point, its parameters and its columns named by words that a database keeps for its own use. */
+    @Test
+    void aDatabasesOwnWordsNameAnAccessPointsParametersAndColumns() throws Exception {
+        List<String> words = List.of("least", "time", "position", "values", "interval", "row", "between", "left", "user", "table");
+        String columns = FILL + "->filter(x|$x.ID <= 2)->extend(~[" + words.stream().map(w -> w + ": x|$x.ID + " + words.indexOf(w))
+                .collect(java.util.stream.Collectors.joining(", ")) + "])->select(~[" + String.join(", ", words) + "])";
+        String sum = words.stream().map(w -> "$" + w).collect(java.util.stream.Collectors.joining(" + "));
+        Project p = new Project(database(), "left: LH(|" + columns + "), least: LH({" + words.stream().map(w -> w + ": Integer[1]")
+                .collect(java.util.stream.Collectors.joining(", ")) + "|" + columns + "->extend(~SUM: x|" + sum + ")})");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> rows = List.of("1,2,3,4,5,6,7,8,9,10", "2,3,4,5,6,7,8,9,10,11");
+        assertEquals(rows, inOrder(p.query("|#P{" + p.point("left") + "}#")));
+        assertEquals(rows.stream().map(r -> r + ",55").toList(), inOrder(p.query("|#P{" + p.point("least")
+                + "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)}#")));
+        assertEquals(List.of("1", "2"), inOrder(p.query("|#P{" + p.point("least")
+                + "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)}#->filter(x|$x.time > $x.least)->groupBy(~[least], ~[values: x|$x.position :"
+                + " y|$y->sum()])->select(~[least])")));
+    }
+
     /** A function takes a list of an enumeration's values, none of them meaning all where it asks, and refuses one that holds
      *  a text that is none of them, or a missing one, wherever it stands in the list. */
     @Test
@@ -867,7 +1140,8 @@ abstract class DeployedAccessPoints {
                 + " B: x|$d * $x.QTY->toOne() * 1000000, C: x|$d * $d])->select(~[A, B, C]))");
         large.load("Fills", "FILL", FILLS);
         large.deploy();
-        assertEquals(List.of("5000000000,50000000000,25000000"), large.query("|#P{" + large.point("large") + "(5000D)}#"));
+        assertEquals(List.of(String.join(",", worked("5000000000"), worked("50000000000"), worked("25000000"))), large.query(
+                "|#P{" + large.point("large") + "(5000D)}#"));
         assertEquals(List.of("1"), large.read(UTC, "1", called(large.deployed("large"), decimal("5000"))
                 + " WHERE A = 5000000000 AND B = 50000000000 AND C = 25000000"));
         // one whose parameter was a whole number is replaced, not left beside
@@ -1356,8 +1630,9 @@ abstract class DeployedAccessPoints {
                 + "->extend(~[NAME: x|$x.SECTOR])->select(~[NAME]))", "NAME"));
         out.put("pivoted", shape(FILL + "->select(~[DESK, SYMBOL, QTY])->pivot(~SYMBOL, ['IBM', 'AAPL'], ~Q: x|$x.QTY : y|$y->sum())",
                 "DESK", "'IBM__|__Q'", "'AAPL__|__Q'"));
-        out.put("page", shape(FILL + "->sort([descending(~QTY), ascending(~ID)])->slice(1, 4)", "ID"));
-        out.put("but_first", shape(FILL + "->sort([ascending(~DAY), ascending(~ID)])->drop(6)", "ID"));
+        // rows cut in an order, which none of them keeps after
+        out.put("page", shape(FILL + "->sort([descending(~QTY), ascending(~ID)])->slice(1, 4)->groupBy(~[ID], ~[N: x|$x.QTY : y|$y->count()])", "ID"));
+        out.put("but_first", shape(FILL + "->sort([ascending(~DAY), ascending(~ID)])->drop(6)->groupBy(~[ID], ~[N: x|$x.QTY : y|$y->count()])", "ID"));
         // halves, numbers below zero, and texts read as numbers
         out.put("numbers", shape(FILL + "->filter(x|$x.LOT->isNotEmpty() && $x.PX->isNotEmpty())->extend(~[R1: x|round($x.PX->toOne(), 1),"
                 + " R0: x|round($x.PX->toOne()), FLOATED: x|round($x.PX->toOne()->toFloat(), 1), LOT_N: x|parseInteger($x.LOT->toOne()),"

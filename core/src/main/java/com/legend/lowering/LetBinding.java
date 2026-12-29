@@ -545,6 +545,7 @@ final class LetBinding {
             case SqlSource.Table t -> t;
             case SqlSource.Cte c -> c;
             case SqlSource.Held h -> h;
+            case SqlSource.Deployed d -> d.with(e -> mapExpr(e, f));
             case SqlSource.SourceUrl u -> u;
             case SqlSource.RawSql r -> r;
             case SqlSource.Catalog c -> c;

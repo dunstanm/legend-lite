@@ -172,6 +172,7 @@ final class LevelsComputedOnce extends SqlRewriter {
                 case SqlSource.Cte c -> from.put(c.alias(), ctes.getOrDefault(c.name(), LevelColumns.own(false)));
                 case SqlSource.Table t -> from.put(t.alias(), LevelColumns.own(true));
                 case SqlSource.Held h -> from.put(h.alias(), LevelColumns.own(true));
+                case SqlSource.Deployed d -> from.put(d.alias(), LevelColumns.own(true));
                 case SqlSource.RawSql r -> from.put(r.alias(), LevelColumns.own(true));
                 case SqlSource.Dual d -> {
                 }

@@ -18,8 +18,11 @@ import java.util.Objects;
  * the operands hold its facts). A site carries no words: each audience words it after the run from the plan's record of
  * it (stage B's
  * B1, 2026-11-20: lite's sentence when the raise is read back, legend-pure's the compatibility edge's formatter's).
+ *
+ * @param codes where the statement raises no token for it: what the database refuses the statement with then, a SQLSTATE or a
+ *              number of its own; its last operand is then the database's words. Else empty
  */
-public record RaiseSite(int n, RaiseKind kind, List<SqlExpr> operands) {
+public record RaiseSite(int n, RaiseKind kind, List<SqlExpr> operands, List<String> codes) {
 
     public RaiseSite {
         if (n < 1) {
@@ -27,8 +30,14 @@ public record RaiseSite(int n, RaiseKind kind, List<SqlExpr> operands) {
         }
         Objects.requireNonNull(kind, "a raise site's kind");
         operands = List.copyOf(operands);
+        codes = List.copyOf(codes);
         if (kind == RaiseKind.USER_FAIL) {
             throw new IllegalArgumentException("a user's fail raises its own message, never a site's token");
         }
+    }
+
+    /** One whose token the statement raises. */
+    public RaiseSite(int n, RaiseKind kind, List<SqlExpr> operands) {
+        this(n, kind, operands, List.of());
     }
 }

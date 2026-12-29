@@ -103,8 +103,8 @@ public final class ClassSources {
      *  resolver's: {@link StampedCode}). */
     private final StampedCode outside;
 
-    /** Serves each data product's access point the mappings' and the classes' code reads (its resolver's). */
-    private final java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served;
+    /** Says what answers each data product's access point the mappings' and the classes' code reads (its resolver's). */
+    private final com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served;
 
     /** The classes this resolution made through a model-to-model mapping (the stamp's: a qualified property a graph
      *  fetch reads off such a class is the audience's own Java's, as its transforms are). */
@@ -193,13 +193,13 @@ public final class ClassSources {
      *  door's programs run whole in the store or the road plans no program's own code). {@code served}: its
      *  resolver's, too. */
     public ClassSources(ModelContext ctx, SpecCompiler specs, StampedCode outside,
-            java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
+            com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served) {
         this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), new LinkedHashSet<>(), specs, outside, served);
     }
 
     /** The sources of a resolution that shares {@code links} with the one it is nested in. */
     ClassSources(SourceLinks links, LinkedHashSet<Asked> resolving, SpecCompiler specs, StampedCode outside,
-            java.util.function.@com.legend.base.Nullable Consumer<TypedAccessPointRead> served) {
+            com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served) {
         this.links = links;
         this.resolving = resolving;
         this.ctx = links.model();
@@ -251,7 +251,7 @@ public final class ClassSources {
     }
 
     /** {@code fn}, a mapping's or a class's, compiled and brought into the statement: each data product's access point
-     *  it reads served and inlined, and each call that picks the one value of a table answered by the table, as the
+     *  it reads as it is answered, and each call that picks the one value of a table answered by the table, as the
      *  statement's own are, before anything reads its shape. */
     private CompiledFunction broughtIn(TypedFunction fn) {
         CompiledFunction cf = specs.compile(fn);

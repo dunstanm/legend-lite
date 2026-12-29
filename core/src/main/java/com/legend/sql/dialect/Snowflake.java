@@ -289,6 +289,23 @@ public class Snowflake extends AnsiSqlRenderer {
                 + ") LANGUAGE SQL COMMENT = " + stringLit(f.comment()) + " AS $$ " + body + " $$";
     }
 
+    @Override
+    protected SqlWriter deployed(SqlWriter writer, SqlSource.Deployed d) {
+        return d.arguments().isEmpty() ? called(writer, d) : called(writer.append("TABLE("), d).append(")");
+    }
+
+    /** {@inheritDoc} A whole number, a text and a Boolean, written or bound, are of their parameter's type as they are, and
+     *  go so: inside a function a cast of one is no constant, which {@code NTH_VALUE} takes alone. */
+    @Override
+    protected SqlWriter argued(SqlWriter writer, SqlSource.Deployed.Argument a) {
+        SqlExpr value = a.value();
+        boolean constant = value instanceof SqlExpr.IntLit || value instanceof SqlExpr.StringLit || value instanceof SqlExpr.BoolLit
+                || value instanceof SqlExpr.PlanParam p && !p.optional() && p.declared() == null;
+        return constant && value.type() instanceof com.legend.sql.TypeFact.Typed its && its.type().equals(a.type())
+                && (a.type() == SqlType.Scalar.BIGINT || a.type() == SqlType.Scalar.VARCHAR || a.type() == SqlType.Scalar.BOOLEAN)
+                ? writer.expr(value, 0) : super.argued(writer, a);
+    }
+
     /** The body of {@code f}, each time of it with the digits {@code f} says it returns: Snowflake takes a number or a text
      *  of fewer digits for the type declared, a time never, and an Iceberg table's have six. */
     private static SqlQuery asReturned(com.legend.sql.SqlDdl.CreateFunction f) {

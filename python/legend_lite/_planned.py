@@ -619,7 +619,11 @@ class Postgres(Database):
 
 
 class SnowflakeRefused(RuntimeError):
-    """What Snowflake refuses a statement with, in its own words; the connector's error is its cause."""
+    """What Snowflake refuses a statement with, in its own words, and its number of it; the connector's error is its cause."""
+
+    def __init__(self, words: str, errno: int | None = None) -> None:
+        super().__init__(words)
+        self.errno = errno
 
 
 class Snowflake(Database):
@@ -668,7 +672,7 @@ class Snowflake(Database):
         try:
             cursor.execute(sql, *([params] if params else []))
         except Error as refused:
-            raise SnowflakeRefused(refused.raw_msg) from refused
+            raise SnowflakeRefused(refused.raw_msg, refused.errno) from refused
         return cursor
 
     def copy_in(self, statement: Any, ref: Mapping[str, Any], path: str) -> None:

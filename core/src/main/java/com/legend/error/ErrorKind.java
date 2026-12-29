@@ -211,6 +211,16 @@ public enum ErrorKind implements ErrorCode {
     /** [the access point, the name]: lite's own. */
     DEPLOYED_NAME_TAKEN(Form.of(2, "the access point %1$s is deployed as %2$s, and a view or a function of that name is"
             + " there that legend-lite did not deploy for it: it is left as it was")),
+    /** [the access points and their names in the database, the deployment, the database's words]: lite's own. */
+    PRODUCT_NOT_DEPLOYED(Form.of(3, "%1$s is not there as this model has it: deploy %2$s first. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_NOT_ALLOWED(Form.of(3, "this account may not read %1$s: ask for access to it. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_NOT_FOUND(Form.of(3, "%1$s is not there as this model has it, or this account may not read it: deploy %2$s"
+            + " first, or ask for access to it. The database says: %3$s")),
+    /** As {@link #PRODUCT_NOT_DEPLOYED}'s. */
+    PRODUCT_AMONG_OTHERS(Form.of(3, "the database refused a statement that reads %1$s and something else: one of them is not"
+            + " there (deploy %2$s first), or this account may not use it (ask for access to it). The database says: %3$s")),
     /** [the access points]: lite's own. */
     READER_UNKNOWN(Form.of(1, "the database tells a view no user here, so an access point that asks who reads it would"
             + " answer nobody's rows (%1$s): none is deployed")),
@@ -352,7 +362,7 @@ public enum ErrorKind implements ErrorCode {
         return this == DATABASE_ERROR || this == CONNECTION_ERROR;
     }
 
-    /** Whether a statement raises the kind ({@code sql.RaiseKind} names it): every kind but the database's own
+    /** Whether a statement raises the kind, or the database's own code tells it ({@code sql.RaiseKind} names it): every kind but the database's own
      *  failures, a load's refused file ({@link #FILE_TOO_LARGE}, refused by the run before a statement), a load's or
      *  a payload's statement the database refused ({@link #LOAD_REFUSED}, {@link #PAYLOAD_REFUSED}: its words around
      *  the database's) and a checked graph's violated or unevaluable constraint ({@link #CONSTRAINT_VIOLATED},

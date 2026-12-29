@@ -182,6 +182,32 @@ public sealed interface SqlSource {
         }
     }
 
+    /** WHAT LITE DEPLOYED FOR AN ACCESS POINT, read as it is deployed: the view {@code schema.name}, or, where it takes
+     *  {@code arguments}, the function of that name called with them ({@code planner.AccessPointPlanner} makes both).
+     *  Each name is a store's bare one, and {@code outputs} the columns the deploy said. No store declares it, and no
+     *  key of it is known. {@code accessPoint} and {@code deployment} are what a refusal of it names;
+     *  {@code asksItsReader} says that its text asks who reads it, which a statement over it does not show. */
+    record Deployed(String accessPoint, String deployment, String schema, String name, boolean asksItsReader,
+            List<Argument> arguments, String alias, List<OutputCol> outputs) implements SqlSource {
+        public Deployed {
+            arguments = List.copyOf(arguments);
+            outputs = List.copyOf(outputs);
+        }
+
+        /** A value given to the function, and the type its parameter was made with. */
+        public record Argument(SqlExpr value, SqlType type) {
+        }
+
+        public Deployed with(java.util.function.UnaryOperator<SqlExpr> each) {
+            List<Argument> its = arguments.stream().map(a -> {
+                SqlExpr value = each.apply(a.value());
+                return value == a.value() ? a : new Argument(value, a.type());
+            }).toList();
+            return its.equals(arguments) ? this : new Deployed(accessPoint, deployment, schema, name,
+                    asksItsReader, its, alias, outputs);
+        }
+    }
+
     /** The FROM-less scalar select's source ({@code SELECT <expr>} — the
      * executeInDb value channel). A REAL variant rather than a null
      * {@code from}: an absent source is a different KIND of source, and

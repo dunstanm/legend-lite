@@ -165,12 +165,45 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             return render.get();
         }
         raiseSites = new java.util.ArrayList<>();
+        touched.clear();
         try {
             T out = render.get();
+            raiseSites.addAll(refusals(raiseSites.size()));
             return attach.apply(out, List.copyOf(raiseSites));
         } finally {
             raiseSites = null;
         }
+    }
+
+    /** What the render under way reads that a database can refuse, and {@link #WRITTEN} where it writes. */
+    private final List<SqlSource> touched = new java.util.ArrayList<>();
+
+    /** What a statement writes, which its database can refuse as it can what it reads. */
+    private static final SqlSource WRITTEN = new SqlSource.Dual();
+
+    /** What the database's refusals of the statement rendered say of what it reads as it is deployed, numbered after its
+     *  {@code raises}: those that say the same with the same codes are one, of each access point they say it of. */
+    private List<RaiseSite> refusals(int raises) {
+        List<SqlSource.Deployed> asDeployed = touched.stream().filter(SqlSource.Deployed.class::isInstance)
+                .map(SqlSource.Deployed.class::cast).toList();
+        if (asDeployed.isEmpty()) {
+            return List.of();
+        }
+        boolean alone = asDeployed.size() == touched.size();
+        DeployedViews views = java.util.Objects.requireNonNull(deployedViews());
+        java.util.Map<DeployedViews.Refusal, List<SqlSource.Deployed>> of = new java.util.LinkedHashMap<>();
+        for (SqlSource.Deployed d : asDeployed) {
+            for (DeployedViews.Refusal r : views.refusals(d)) {
+                of.computeIfAbsent(alone ? r : new DeployedViews.Refusal(
+                        com.legend.sql.RaiseKind.PRODUCT_AMONG_OTHERS, r.codes()), k -> new java.util.ArrayList<>()).add(d);
+            }
+        }
+        List<RaiseSite> sites = new java.util.ArrayList<>();
+        of.forEach((refusal, reads) -> sites.add(new RaiseSite(raises + sites.size() + 1, refusal.kind(), List.of(
+                new SqlExpr.StringLit(reads.stream().map(views::said).distinct().collect(Collectors.joining(", "))),
+                new SqlExpr.StringLit(reads.stream().map(SqlSource.Deployed::deployment).distinct()
+                        .collect(Collectors.joining(", "))), new SqlExpr.NullLit()), refusal.codes())));
+        return sites;
     }
 
     /** Set while the text under way is one that a stranger reads, a session that lite did not set up; else null. One render at
@@ -907,6 +940,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // ==================================================================
 
     protected SqlWriter source(SqlWriter writer, SqlSource src, int depth) {
+        if (src instanceof SqlSource.Deployed || src instanceof SqlSource.Table || src instanceof SqlSource.RawSql
+                || src instanceof SqlSource.SourceUrl || src instanceof SqlSource.GridReport || src instanceof SqlSource.Catalog) {
+            touched.add(src);
+        }
         return switch (src) {
             case SqlSource.Dual d -> throw new IllegalStateException(
                     "Dual renders as FROM-clause omission — caller bug");
@@ -924,6 +961,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlSource.Held h -> throw new DialectCapability("a table its session holds (a relation let made by"
                     + " a step of its own) reached " + getClass().getSimpleName() + ": its database keeps no made table"
                     + " current, and a relation let is spliced into its readers there");
+            case SqlSource.Deployed d -> deployed(writer, d).append(" AS ").append(aliasIdent(d.alias()));
             case SqlSource.Subselect sub -> subselectSource(writer, sub, depth);
             // a cross-store plan variable is legend-engine's plan text (its VarSetPlaceHolder, a FreeMarker splice at its
             // execution): written by the compatibility edge's engine-text dialect until A2 (2026-11-19, CP-4), refused
@@ -968,6 +1006,29 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 ? null : keptSchema();
         return writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
                 .append(t.call() ? "()" : "");
+    }
+
+    /** What is deployed for an access point, no alias after it ({@link SqlSource.Deployed}): refused here, written by a
+     *  dialect whose database reads it with its owner's rights ({@link DeployedViews#ownersRights}). */
+    protected SqlWriter deployed(SqlWriter writer, SqlSource.Deployed d) {
+        throw new DialectCapability("a read of what is deployed for " + d.accessPoint() + " is not built on " + product());
+    }
+
+    /** {@code d}'s name, and for a function its arguments, each of the type its parameter was made with: a database
+     *  finds a function by them. */
+    protected final SqlWriter called(SqlWriter writer, SqlSource.Deployed d) {
+        writer.append(keptName(d.schema(), d.name()));
+        String before = "(";
+        for (SqlSource.Deployed.Argument a : d.arguments()) {
+            argued(writer.append(before), a);
+            before = ", ";
+        }
+        return d.arguments().isEmpty() ? writer : writer.append(")");
+    }
+
+    /** One argument of {@link #called}, of its parameter's type. */
+    protected SqlWriter argued(SqlWriter writer, SqlSource.Deployed.Argument a) {
+        return writer.append("CAST(").expr(a.value(), 0).append(" AS ").append(argumentType(a.type())).append(")");
     }
 
     /** A CTE's name, at its head and wherever a {@link SqlSource.Cte} reads it: as written. A dialect whose unquoted
@@ -3178,7 +3239,10 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     @Override
     public RenderedStatement renderStatement(com.legend.sql.SqlDml dml) {
-        return collectingRaises(() -> dmlStatement(dml));
+        return collectingRaises(() -> {
+            touched.add(WRITTEN);
+            return dmlStatement(dml);
+        });
     }
 
     private RenderedStatement dmlStatement(com.legend.sql.SqlDml dml) {

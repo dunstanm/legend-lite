@@ -206,6 +206,18 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await asked(`SELECT QTY FROM TABLE(${OWN}__DESK.HELD('AAPL'))`), [['11']]);
   });
 
+  for (const [point, deployed] of [['later', 'LATER'], ["lately('a')", 'LATELY(VARCHAR)']] as const) {
+    it(`say a data product's name where ${deployed} is not deployed for it, however its query is sent`, async () => {
+      const its = MODEL.replace("    symbols (", `    later ('Not deployed'): LH(|#I{${OWN}::Trades.TRADE}#), lately ('Nor this'): LH(id: String[1]|#I{${OWN}::Trades.TRADE}#->filter(t|$t.ID == $id)),\n    symbols (`);
+      const read = `#P{${OWN}::Desk.${point}}#`;
+      for (const [text, values] of [[`|${read}->select(~[ID])`, {}], [`|${read}->select(~[ID])->extend(~[DAY: t|'2026-12-01'->parseDate()])`, {}], [`{n: Integer[1]|${read}->filter(t|$t.QTY > $n)}`, { n: 1 }]] as const) {
+        const said = await runsOnSnowflake(on, planner).queryRun(its, await planner.queryParse(text), `${OWN}::OnSnowflake`, values).then(() => 'answered', (e: Error) => e.message);
+        const begins = `${OWN}::Desk.${point.replace(/\(.*/, '')} (${OWN.toUpperCase()}__DESK.${deployed}) is not there as this model has it, or this account may not read it: deploy ${OWN}::OnSnowflake first, or ask for access to it. The database says: SQL compilation error:`;
+        assert.ok(said.startsWith(begins), `${text}: ${said}`);
+      }
+    });
+  }
+
   it('land a file the person chose, sent to where Snowflake reads it, and leave nothing of it there', async () => {
     // the store is the stage itself: what the page sends by its link is written there as it is
     const page: PageSnowflake = { ...on, link: async ({ name }) => ({ link: `https://store.test/${name}`, headers: {}, address: `@LANDING/lite/${name}` }), fetch: async (to, init) => {

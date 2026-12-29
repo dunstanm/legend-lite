@@ -29,7 +29,7 @@ import java.util.List;
  * bare single-column {@code sort()} is natural ascending order. A graph's
  * envelope states the order asked of its rows itself ({@link #apart}).
  */
-final class Sorts {
+public final class Sorts {
 
     private Sorts() {
     }

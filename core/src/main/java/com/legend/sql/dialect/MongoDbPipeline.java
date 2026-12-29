@@ -100,6 +100,11 @@ final class MongoDbPipeline {
                 + " there");
     }
 
+    private static DialectCapability deployed() {
+        return new DialectCapability("a read of what is deployed for an access point reached MongoDb, where none is"
+                + " deployed");
+    }
+
     private static @com.legend.base.Nullable String baseOf(SqlSource src) {
         return switch (src) {
             case SqlSource.Table t -> collectionName(t);
@@ -110,6 +115,7 @@ final class MongoDbPipeline {
             case SqlSource.Dual d -> null;
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
             case SqlSource.Held h -> throw held();
+            case SqlSource.Deployed d -> throw deployed();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"
@@ -408,6 +414,7 @@ final class MongoDbPipeline {
             }
             case SqlSource.Cte c -> throw new DialectCapability("a CTE reference reached MongoDb: no shape yet");
             case SqlSource.Held h -> throw held();
+            case SqlSource.Deployed d -> throw deployed();
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached MongoDb:"
                     + " a user's own pipeline as a source is not run yet");
             case SqlSource.GridReport g -> throw new DialectCapability("a raw grid's report reached MongoDb: a raw grid is"

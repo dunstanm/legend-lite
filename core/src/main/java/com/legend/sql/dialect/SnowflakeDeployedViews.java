@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
+import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -30,6 +31,19 @@ final class SnowflakeDeployedViews extends DeployedViews {
 
     SnowflakeDeployedViews(Snowflake dialect) {
         super(dialect);
+    }
+
+    @Override
+    public boolean ownersRights() {
+        return true;
+    }
+
+    /** {@inheritDoc} By Snowflake's own numbers: its SQLSTATE of a function that is not there is a syntax error's. A reader of a
+     *  view who may not use its database is told that their session has none. */
+    @Override
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of(new Refusal(RaiseKind.PRODUCT_NOT_FOUND, read.arguments().isEmpty() ? List.of("2003", "90105")
+                : List.of("2143")));
     }
 
     @Override

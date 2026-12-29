@@ -1136,6 +1136,7 @@ final class Fold {
             case SqlSource.Table t -> stamped(t.alias(), t.outputs(), column);
             case SqlSource.Cte ct -> stamped(ct.alias(), ct.outputs(), column);
             case SqlSource.Held h -> stamped(h.alias(), h.outputs(), column);
+            case SqlSource.Deployed d -> stamped(d.alias(), d.outputs(), column);
             // LATE-BOUND grid (P3-2 single-query): an undemanded raw
             // grid skipped the schema probe, so its outputs are empty
             // BY DESIGN — the trust-name rule applies (pivot's

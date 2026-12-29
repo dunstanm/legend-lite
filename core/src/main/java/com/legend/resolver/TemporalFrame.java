@@ -785,13 +785,14 @@ final class TemporalFrame {
         return cond;
     }
 
-    /** {@code rows}, those of the versions that {@code g} fetches: its range of dates, each of its dates, or the one in
-     *  force at them. */
+    /** {@code rows}, those of the versions that {@code g} fetches: every one, its range of dates, each of its dates, or the
+     *  one in force at them. One that asks for none of these is of a class that keeps no dates, or of rows that were read at
+     *  their dates before ({@link TypedGetAll#atItsDates}, {@link QuestionPlanner}). */
     TypedSpec fetched(TypedSpec rows, TypedGetAll g) {
         List<TypedSpec> dates = g.milestoning();
         if (dates.isEmpty()) {
             MilestoningStrategy strategy = temporalStrategy(g.classFqn());
-            if (strategy == null || DatedReads.dataset(ctx, rows) == null) {
+            if (strategy == null || !g.versionSweep()) {
                 return rows;
             }
             // every version of a class with a business date alone: every period known now
@@ -1500,8 +1501,9 @@ final class TemporalFrame {
             }
         }
         pipe = settled(pipe, strategy, classFqn);
-        TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
-        if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
+        boolean now = strategy == MilestoningStrategy.PROCESSING && date instanceof TypedCLatestDate;
+        TypedTableReference dataset = DatedReads.asked(ctx, pipe, now);
+        if (strategy == MilestoningStrategy.PROCESSING && (dataset != null || DatedReads.ofAProduct(pipe))) {
             return DatedReads.known(ctx, pipe, date, table -> milestonedPipeByStrategy(table, date, strategy, classFqn));
         }
         // HYBRID union (across-tables milestoning): each member filters by
@@ -1926,7 +1928,7 @@ final class TemporalFrame {
     /** Refuses the rows {@code pipe} where they are a dataset's, asked at a processing date each row it is joined to gives,
      *  or at a business date it does not keep. */
     private void requireOneDate(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy) {
-        TypedTableReference dataset = strategy == null ? null : DatedReads.dataset(ctx, pipe);
+        TypedTableReference dataset = strategy == null ? null : DatedReads.asked(ctx, pipe, false);
         if (dataset == null) {
             return;
         }
@@ -1941,7 +1943,7 @@ final class TemporalFrame {
     /** {@code pipe}, asked at a business date: a dataset's rows as known now, where no date says as known when. */
     private TypedSpec settled(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy, String classFqn) {
         TypedTableReference dataset = strategy == null || strategy == MilestoningStrategy.PROCESSING ? null
-                : DatedReads.dataset(ctx, pipe);
+                : DatedReads.asked(ctx, pipe, false);
         if (dataset != null && !DatedReads.keepsBusinessDates(ctx, dataset)) {
             throw DatedReads.keepsNoBusinessDate(dataset, classFqn);
         }
@@ -2060,7 +2062,7 @@ final class TemporalFrame {
     TypedSpec rangeScanPipe(TypedSpec pipe, TypedSpec start,
             TypedSpec end, MilestoningStrategy strategy, String classFqn) {
         pipe = settled(pipe, strategy, classFqn);
-        TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
+        TypedTableReference dataset = DatedReads.asked(ctx, pipe, false);
         if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
             if (start instanceof TypedCLatestDate || end instanceof TypedCLatestDate) {
                 throw new MappingResolutionException("%latest is not a valid parameter for allVersionsInRange", classFqn);
@@ -2680,8 +2682,9 @@ final class TemporalFrame {
     Map<String, String> milestoneColumnsOf(TypedSpec pipe, String classFqn) {
         MilestoningStrategy strat = temporalStrategy(classFqn);
         TypedTableReference root = rootTable(pipe);
-        var ms = root == null || strat == null ? null
-                : DatedReads.dates(ctx, root).orElse(null);
+        // a product's rows as they are deployed are of its datasets, which keep batches and no times
+        var ms = strat == null ? null : DatedReads.ofAProduct(pipe) ? com.legend.model.IngestDefinition.KEPT_BY_BATCH
+                : root == null ? null : DatedReads.dates(ctx, root).orElse(null);
         if (ms == null) {
             if (forEachDateColumn != null && strat != null) {
                 return Map.of(strat == MilestoningStrategy.PROCESSING

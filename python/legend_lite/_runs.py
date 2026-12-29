@@ -56,7 +56,7 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent ``first``, each
 # committed before its transaction begins, and others ``after`` it has committed, a statement others sent just ``before`` it, and
 # a connection name the ``catalogs`` its tables are in, which alone has any of these (``run_command``, ``run_rows``)
-PLAN_VERSION = 74
+PLAN_VERSION = 75
 
 
 class LoadRefused(ValueError):

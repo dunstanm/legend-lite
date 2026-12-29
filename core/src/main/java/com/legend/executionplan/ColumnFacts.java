@@ -147,6 +147,7 @@ public final class ColumnFacts {
             case SqlSource.Join j -> rawGridCellIn(j.left(), alias, col, ctes) || rawGridCellIn(j.right(), alias, col, ctes);
             case SqlSource.Table t -> false;
             case SqlSource.Held h -> false;   // a table the session holds: its columns typed by the statement that made it
+            case SqlSource.Deployed d -> false;
             case SqlSource.Pivot p -> false;
             case SqlSource.Unpivot up -> (alias == null || alias.equals(up.alias()))
                     && rawGridCell(up.rows(), col, ctes);
@@ -188,6 +189,7 @@ public final class ColumnFacts {
             case SqlSource.Table t -> { }
             case SqlSource.Cte c -> { }
             case SqlSource.Held h -> { }   // its pivots, if any, the statement's that made it
+            case SqlSource.Deployed d -> { }
             case SqlSource.Values v -> { }
             case SqlSource.ListElements le -> { }
             case SqlSource.Dual d -> { }
@@ -349,6 +351,7 @@ public final class ColumnFacts {
             case SqlSource.Values v -> null;
             // a table the session holds: its provenance is the statement that made it, another step of the plan
             case SqlSource.Held h -> null;
+            case SqlSource.Deployed d -> null;
             case SqlSource.ListElements le -> null;   // a list's elements: declared by nobody's store
             case SqlSource.Dual d -> null;
             case SqlSource.SourceUrl u -> null;

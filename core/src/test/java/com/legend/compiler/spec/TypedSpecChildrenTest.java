@@ -475,6 +475,15 @@ class TypedSpecChildrenTest {
             // TypedTableReference.in: where a table's name is looked up, not a typed child
             return new com.legend.sql.NameQuoting.Catalog("lake", "desk");
         }
+        if (type == com.legend.sql.SqlType.class) {
+            // TypedDeployedRead.taken: the types a deployed function's parameters were made with, not typed children
+            return com.legend.sql.SqlType.Scalar.BIGINT;
+        }
+        if (type == com.legend.sql.OutputCol.class) {
+            // TypedDeployedRead.columns: what the deploy says of its columns, not typed children
+            return new com.legend.sql.OutputCol("ID", com.legend.sql.SqlType.Scalar.BIGINT, false,
+                    com.legend.sql.OutputCol.Origin.PHYSICAL);
+        }
         throw new IllegalStateException("TypedSpecChildrenTest needs a dummy rule for "
                 + type.getName() + " — add one when introducing new node component types");
     }

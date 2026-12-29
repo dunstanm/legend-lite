@@ -169,6 +169,87 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         refused("permission denied for view trades", () -> read(p, reader, UTC, its));
     }
 
+    /** A person given the product and nothing else reads each kind of its access points through lite, whatever a query does
+     *  with it, and gets what its owner gets; what the product reads stays closed to them. */
+    @Test
+    void aReaderGivenTheProductAloneReadsItThroughLite() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "GRANT USAGE ON SCHEMA t__desk TO " + reader, "GRANT SELECT ON "
+                + p.deployed("trades") + " TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("at")
+                        + "(VARCHAR, DATE) TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("every")
+                                + "(BIGINT, DOUBLE PRECISION, BOOLEAN, TIMESTAMP) TO " + reader);
+        Map<String, List<String>> asked = ofTheProduct(database.own());
+        Project theirs = signedIn(database);
+        for (Map.Entry<String, List<String>> one : asked.entrySet()) {
+            assertEquals(one.getValue(), p.query(one.getKey()), one.getKey());
+            assertEquals(one.getValue(), through(theirs, reader, one.getKey(), Map.of()), one.getKey());
+        }
+        assertEquals(List.of("3"), p.query("|#I{t::Trades.TRADE}#->latest()->filter(t|($t.VENUE == []) && ($t.DAY >="
+                + " %2026-01-01))->select(~[ID])"));
+        com.legend.planner.RuleCheck rule = com.legend.planner.RuleCheck.of(theirs.ctx, "t::Rules", 5, "t::On");
+        assertEquals(List.of("1,2.5,more than three,53f2e7fe959050845a2dc4c7e049f86b,1"), through(theirs, reader, rule.query(), Map.of()), "a rule on the product");
+        String given = "{venue: String[1]|#P{t::Desk.at($venue, %2026-01-01)}#->select(~[ID, VENUE])}";
+        assertEquals(List.of("2,XNYS"), through(theirs, reader, given, Map.of("venue", "XNYS")));
+        refused("permission denied for table trade", () -> through(theirs, reader, "|#I{t::Trades.TRADE}#->latest()",
+                Map.of()));
+    }
+
+    /** A product that is not deployed, or that its reader may not read, is refused by its access point's name and the one an
+     *  administrator gives rights on, with what to do and the database's own words: of who has every table too. */
+    @Test
+    void whatIsNotDeployedOrNotTheirsIsRefusedByTheProductsName() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        String view = "t::Desk.trades (t__desk.trades)";
+        String function = "t::Desk.at (t__desk.at(VARCHAR, DATE))";
+        String trades = "|#P{t::Desk.trades}#->size()";
+        String at = "|#P{t::Desk.at('XLON', %2026-01-01)}#->size()";
+        String notThere = " is not there as this model has it: deploy " + p.deployment() + " first. The database says: ERROR: ";
+        refused(view + notThere + "relation \"t__desk.trades\" does not exist", () -> p.query(trades));
+        refused(function + notThere + "schema \"t__desk\" does not exist", () -> p.query(at));
+        refused("the database refused a statement that reads " + view + " and something else: one of them is not there (deploy "
+                + p.deployment() + " first), or this account may not use it (ask for access to it). The database says: ERROR: ",
+                () -> p.query("|#P{t::Desk.trades}#->select(~[ID])->concatenate(#I{t::Trades.TRADE}#->latest()->select(~[ID]))"));
+        p.deploy();
+        assertEquals(List.of("3"), p.query(trades));
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "REVOKE EXECUTE ON FUNCTION " + p.deployed("at")
+                + "(VARCHAR, DATE) FROM PUBLIC");
+        Project theirs = signedIn(database);
+        for (String named : List.of(view, function)) {
+            refused("this account may not read " + named + ": ask for access to it. The database says: ERROR: permission denied"
+                    + " for schema t__desk", () -> through(theirs, reader, named.equals(view) ? trades : at, Map.of()));
+        }
+        p.change("GRANT USAGE ON SCHEMA t__desk TO " + reader);
+        refused("this account may not read " + view + ": ask for access to it. The database says: ERROR: permission denied for"
+                + " view trades", () -> through(theirs, reader, trades, Map.of()));
+        refused("this account may not read " + function + ": ask for access to it. The database says: ERROR: permission denied"
+                + " for function at", () -> through(theirs, reader, at, Map.of()));
+    }
+
+    /** The project on {@code database} as whoever signs in reads it. */
+    private Project signedIn(Db database) {
+        return new Project(new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'ITS_'; userNameVaultReference: 'READER'; passwordVaultReference: 'PASSWORD'; };"), "t", null), FIRST);
+    }
+
+    /** {@code query} answered by lite as a server answers it for {@code user}, given {@code values}. */
+    private static List<String> through(Project theirs, String user, String query, Map<String, ?> values)
+            throws java.io.IOException {
+        java.io.StringWriter out = new java.io.StringWriter();
+        com.legend.Execution.runOnProjectDatabases(com.legend.Compiler.query(theirs.ctx, query), theirs.deployment(), null, values,
+                new com.legend.caller.SignIn.Environment(Map.of("ITS_READER", user, "ITS_PASSWORD", "none is asked")),
+                new com.legend.result.Output.Csv(out), new com.legend.base.RunControl());
+        return out.toString().lines().skip(1).toList();
+    }
+
     /** A reader whose session writes a date another way reads the text lite answers: the view's text says the digits. The
      *  driver takes no session of another style, so the reader is a function that sets it for its own call. */
     @Test

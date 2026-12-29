@@ -385,11 +385,23 @@ public class Postgres extends AnsiSqlRenderer {
         // a STABLE one's answer may be read again for the same arguments in a statement; one that draws has another each time
         String drawn = StatementForms.of(f.body()).functions().stream().anyMatch(com.legend.sql.SqlFn::drawsAfresh) ? "VOLATILE" : "STABLE";
         return "CREATE OR REPLACE FUNCTION " + keptName(f.schema(), f.name()) + "(" + f.parameters().stream().map(p ->
-                storedName(p.name(), false) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
-                + ") RETURNS TABLE(" + f.returns().stream().map(c -> storedName(c.name(), false) + " "
+                headed(p.name()) + " " + argumentType(p.type())).collect(java.util.stream.Collectors.joining(", "))
+                + ") RETURNS TABLE(" + f.returns().stream().map(c -> headed(c.name()) + " "
                         + castTypeName(c.type())).collect(java.util.stream.Collectors.joining(", "))
                 + ") LANGUAGE sql " + drawn + " SECURITY DEFINER BEGIN ATOMIC " + keptText(f.body(), f.parameters(), f.raises())
                         .sql() + "; END";
+    }
+
+    /** A name in a function's head, in quotes whatever it is: some words name a table's column bare and may name no
+     *  parameter and no column that a function returns ({@code least}, {@code time}, {@code position}). */
+    private String headed(String name) {
+        String stored = storedName(name, false);
+        return stored.startsWith("\"") ? stored : delimited(stored);
+    }
+
+    @Override
+    protected SqlWriter deployed(SqlWriter writer, com.legend.sql.SqlSource.Deployed d) {
+        return called(writer, d);
     }
 
     /** {@inheritDoc} A decimal's says no digits: Postgres holds each it is given, and drops a parameter's digits anyway. */

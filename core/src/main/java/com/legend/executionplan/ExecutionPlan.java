@@ -1077,8 +1077,10 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * 2026-11-20 ~16:40 and ~17:00): the product's sentence ({@link #sentence}) and the compatibility edge's are written in Java after the run, from these
      * facts; until v59 the plan carried the product's sentence as {@code message}, and the edge recorded legend-pure's
      * beside it.
+     * {@code codes}: where the statement raises no token for it, what the database refuses the statement with then, each a
+     * SQLSTATE or a number of its own; its last operand is then the database's own words, which the run has. Else empty.
      */
-    public record Site(int n, com.legend.sql.RaiseKind kind, List<Operand> operands) {
+    public record Site(int n, com.legend.sql.RaiseKind kind, List<Operand> operands, List<String> codes) {
         public Site {
             if (n < 1) {
                 throw new IllegalArgumentException("a raise site is numbered from 1: " + n);
@@ -1089,6 +1091,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new IllegalArgumentException("a user's fail is no raise site");
             }
             operands = List.copyOf(operands);
+            codes = List.copyOf(codes);
             // its operands one of its kind's forms, refused when the site is made, never first at the raise (the BE
             // audit 3's S2, 2026-11-21: a site no form says threw where the database's raise was read)
             List<Operand> o = operands;
@@ -1096,10 +1099,24 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     i -> o.get(i) instanceof Operand.Text t && t.value().isEmpty());
         }
 
+        /** A site whose token the statement raises. */
+        public Site(int n, com.legend.sql.RaiseKind kind, List<Operand> operands) {
+            this(n, kind, operands, List.of());
+        }
+
         /** This site as a raise of it said it, its last operands the {@code counts} the raise sent. */
         public Site counted(List<Long> counts) {
-            return counts.isEmpty() ? this : new Site(n, kind, java.util.stream.Stream.concat(operands.subList(0,
-                    operands.size() - counts.size()).stream(), counts.stream().map(Operand.Int::new)).toList());
+            return ending(counts.stream().<Operand>map(Operand.Int::new).toList());
+        }
+
+        /** This site as the database's refusal of its statement told it, in {@code words} of its own. */
+        public Site refused(String words) {
+            return ending(List.of(new Operand.Text(words)));
+        }
+
+        private Site ending(List<Operand> last) {
+            return last.isEmpty() ? this : new Site(n, kind, java.util.stream.Stream.concat(operands.subList(0,
+                    operands.size() - last.size()).stream(), last.stream()).toList(), codes);
         }
 
         /** The error kind this site raises: its raise kind's twin of the one name (the catalog's, error.ErrorKind;

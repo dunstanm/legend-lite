@@ -134,6 +134,8 @@ _RUN = [
     "src/raise-told.ts",
     # a send's failure worded (#104's M2(b)): the run side's
     "src/raised.ts",
+    # which code a database refused a statement with, by its words: the run side's
+    "src/refusals.ts",
     # Snowflake's SQL API, sent a plan whole by the person signed in, and its values read
     "src/snowflake.ts",
     "src/warehouse.ts",

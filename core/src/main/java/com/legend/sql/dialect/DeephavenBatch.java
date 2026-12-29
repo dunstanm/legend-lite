@@ -1640,6 +1640,8 @@ final class DeephavenBatch {
                     + " yet");
             case SqlSource.Cte c -> cte(c, scope);
             case SqlSource.Held h -> held(h, scope);
+            case SqlSource.Deployed d -> throw new DialectCapability("a read of what is deployed for " + d.accessPoint()
+                    + " reached Deephaven, which answers no function of its owner's rights");
             case SqlSource.RawSql r -> throw new DialectCapability("a raw statement as a relation reached Deephaven,"
                     + " which runs no SQL text");
             case SqlSource.Catalog c -> throw new DialectCapability("a catalog grid reached Deephaven: its catalog is"

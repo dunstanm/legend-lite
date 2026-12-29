@@ -6,6 +6,7 @@
 import type { OneRequest, WholeStatement } from './plan-runner.ts';
 import type { PlanText } from './planned-sql.ts';
 import { failure } from './raised.ts';
+import { refusedWith } from './refusals.ts';
 import type { Scalar } from './result.ts';
 import { sending } from './run-frame.ts';
 import type { SignInAsked, SnowflakePerson } from './snowflake-person.ts';
@@ -90,7 +91,7 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: SnowflakeAsk, lo
     // a request asked again says its failure in an answer of 200
     if (status === 422 || status === 408 || (status === 200 && said.code !== undefined && said.code !== WELL)) {
       if (said.code === STOPPED) signal?.throwIfAborted();
-      throw refused(said.message, plan.statements);
+      throw refused(said, plan.statements);
     }
     if (status !== 200) throw lost(said.message);
     return said;
@@ -120,7 +121,7 @@ export async function* snowflakeRows(on: SnowflakePerson, plan: SnowflakeAsk, lo
     if (plan.once) signal?.throwIfAborted();
     if (!sent || plan.once) throw e;
   }
-  if (taken !== undefined && taken.status >= 300 && taken.status < 500) throw refused(taken.said.message, plan.statements);
+  if (taken !== undefined && taken.status >= 300 && taken.status < 500) throw refused(taken.said, plan.statements);
   // stopped or cut off before then: the same request again is not run again, and names what the first one runs, of which a
   // refusal of this one says nothing
   for (let wait = FIRST_WAIT; taken === undefined; wait = longer(wait)) {
@@ -173,9 +174,12 @@ const CALLED = /^Uncaught exception of type 'STATEMENT_ERROR' on line \d+ at pos
 
 /** A request's failure: Snowflake's own words of the statement that failed, without those of what ran it around them: a
  *  procedure; or its splitter, where it is one of several, which name the line of the text it begins on; a raise of lite's by
- *  that statement's own sites. */
-function refused(message: string, statements: readonly WholeStatement[]): Error {
-  if (statements.length === 1) return failure(message.replace(CALLED, ''), statements[0]!.sql, {}, statements[0]!.sites);
+ *  that statement's own sites. The splitter gives its own number in place of that statement's. */
+function refused({ message, code }: Said, statements: readonly WholeStatement[]): Error {
+  if (statements.length === 1) {
+    // its number, which it writes with six digits
+    return failure(message.replace(CALLED, ''), statements[0]!.sql, {}, statements[0]!.sites, code?.replace(/^0+/, ''));
+  }
   const [, line, words] = /^JavaScript execution error: .*? \(at line (\d+), position \d+\)\.\n(.*) in SYSTEM\$MULTISTMT at '/s.exec(message) ?? [];
   let begins = 1;
   const failed = statements.find((s) => {
@@ -183,7 +187,7 @@ function refused(message: string, statements: readonly WholeStatement[]): Error 
     begins += s.sql.split('\n').length + 1;
     return here;
   });
-  return failure(words ?? message, failed?.sql ?? together(statements), {}, failed?.sites ?? []);
+  return failure(words ?? message, failed?.sql ?? together(statements), {}, failed?.sites ?? [], refusedWith(words ?? message));
 }
 
 /** Some milliseconds, fewer where `signal` ends them. */

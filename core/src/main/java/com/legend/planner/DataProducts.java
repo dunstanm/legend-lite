@@ -8,6 +8,7 @@ import com.legend.base.Nullable;
 import com.legend.compiler.ResolvedNames;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.AccessPointReads;
+import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.model.DataProductDefinition;
 import com.legend.model.IngestDefinition;
@@ -325,23 +326,25 @@ public final class DataProducts {
             CoreFn.GET_ALL_VERSIONS, CoreFn.GET_ALL_VERSIONS_IN_RANGE);
 
     /**
-     * An access point a statement reads ({@code #P{product.accessPoint}#}, as the inliner meets it), served on
-     * {@code runtime}: one with a target only on a runtime of that engine -- the database the runtime's connections
+     * What answers an access point a statement reads ({@code #P{product.accessPoint}#}, as the inliner meets it) on
+     * {@code runtime}: what is deployed for it, where the runtime is the deployment that deploys it
+     * ({@link AccessPointPlanner#asDeployed}); null where its function is inlined. One with a target is served only on a runtime of that engine -- the database the runtime's connections
      * declare, by its name ({@code Compiler.executesOn}) -- and refused by name elsewhere, naming the access point, its
      * target and the runtime's database (docs/DEPLOYMENT_DESIGN_2026_11_14.md §7); one with no target wherever the
      * query runs. A query on no runtime is refused where one is asked for.
      */
-    public static void served(ModelContext ctx, com.legend.compiler.spec.typed.TypedAccessPointRead read,
+    public static @Nullable TypedSpec served(ModelContext ctx, com.legend.compiler.spec.typed.TypedAccessPointRead read,
             @Nullable String runtime) {
-        if (read.target() == null || runtime == null) {
-            return;
+        if (runtime == null) {
+            return null;
         }
-        String database = Compiler.executesOn(ctx, runtime).type().name();
-        if (!database.equals(read.target())) {
+        String database = read.target() == null ? null : Compiler.executesOn(ctx, runtime).type().name();
+        if (database != null && !database.equals(read.target())) {
             throw new com.legend.error.MappingResolutionException("the access point " + read.product() + "."
                     + read.accessPoint() + " is served on " + read.target() + " (its target), and "
                     + DeploymentPlanner.place(ctx, runtime) + " runs on " + database,
                     runtime);
         }
+        return AccessPointPlanner.asDeployed(ctx, read, runtime);
     }
 }

@@ -87,7 +87,7 @@ public final class EmbeddedKerberosPostgres extends EmbeddedKerberos {
     /** How many sessions the people have open. */
     public int sessions() throws SQLException {
         try (Connection c = administrator(); Statement s = c.createStatement(); ResultSet r = s.executeQuery(
-                "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('alice', 'bob')")) {
+                "SELECT count(*) FROM pg_stat_activity WHERE usename IN ('alice', 'bob', 'carol')")) {
             r.next();
             return r.getInt(1);
         }

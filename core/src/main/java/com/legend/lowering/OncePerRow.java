@@ -389,6 +389,7 @@ final class OncePerRow extends SqlRewriter {
             case SqlSource.Subselect q -> passes(q);
             case SqlSource.Cte c -> passes(c);
             case SqlSource.Held h -> passes(h);
+            case SqlSource.Deployed d -> passes(d);
             case SqlSource.Values v -> passes(v);
             case SqlSource.RawSql r -> passes(r);
             case SqlSource.Dual d -> false;   // LetBinding's

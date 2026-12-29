@@ -110,6 +110,7 @@ final class SharedRelations {
     private static boolean worth(TypedSpec n) {
         return !(n instanceof TypedTableReference || n instanceof TypedSourceUrl || n instanceof TypedFrameRef
                 || n instanceof com.legend.compiler.spec.typed.TypedHeldTable || n instanceof TypedTds
+                || n instanceof com.legend.compiler.spec.typed.TypedDeployedRead read && read.values().isEmpty()
                 || n instanceof TypedVariable);
     }
 }

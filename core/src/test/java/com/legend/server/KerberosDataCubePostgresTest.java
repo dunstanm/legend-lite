@@ -66,7 +66,9 @@ class KerberosDataCubePostgresTest {
             ###DataProduct
             DataProduct desk::Desk
             { title: 'Desk' accessPoints: [ tables ('Its tables') [
-                mine ('Its reader\\'s own'): LH(|#I{desk::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())) ] ] }
+                mine ('Its reader\\'s own'): LH(|#I{desk::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())),
+                fills ('Every fill'): LH(|#I{desk::Feed.FILL}#->latest()),
+                above ('The fills above a quantity'): LH(beyond: Integer[1]|#I{desk::Feed.FILL}#->latest()->filter(f|$f.QTY > $beyond)) ] ] }
 
             DataProduct desk::StockDesk
             { title: 'Stock' accessPoints: [ tables ('Its tables') [ now ('The stock'): LH(|#I{desk::Stock.STOCK}#->latest()) ] ] }
@@ -112,6 +114,9 @@ class KerberosDataCubePostgresTest {
               (await until(() => document.querySelector('.dc-picker-tab[data-section="' + section + '"]'), 'the picker')).click();
               await select(0, 'Desk');
             };
+            // what a tile's own grid says, whatever another beside it has said
+            const alertOf = (tile) => { const its = document.querySelector('[data-tile="' + tile + '"] [data-dc-cube]')?.dataset.dcCube;
+              return its && document.querySelector('.dc-app-overlay[data-dc-cube="' + its + '"] .dc-alert'); };
             const rows = (tile, columns) => {
               const v = window.__dataPage.grid(tile)?.view;
               if (!v) return null;
@@ -119,17 +124,22 @@ class KerberosDataCubePostgresTest {
               return Array.from({ length: v.rows.rowCount }, (_, i) => of.map((c) => String(c?.values[i])).join(' '));
             };
             const does = {
-              async open(section, place, offer, columns) {
+              async open(section, place, offer, columns, given = []) {
                 await picker(section);
                 const before = tiles();
                 await select(1, place);
                 (await until(() => document.querySelector('.dc-picker-row[data-offer="' + offer + '"]'), 'offered')).click();
+                if (given.length > 0) {
+                  const form = await until(() => document.querySelector('.dc-picker-form'), 'asked for its values');
+                  given.forEach((v, i) => { form.querySelectorAll('input')[i].value = v; });
+                  form.querySelector('.dc-primary').click();
+                }
                 await until(() => { const why = document.querySelector('.dc-picker-status.dc-failed');
                   if (why) throw new Error(why.textContent);
                   return !document.querySelector('.dc-picker'); }, 'opened');
                 const tile = await until(() => tiles().find((t) => !before.includes(t)), 'on the page');
                 window.__tile = tile;
-                return until(() => { const why = document.querySelector('.dc-alert');
+                return until(() => { const why = alertOf(tile);
                   if (why) throw new Error(why.textContent);
                   return rows(tile, columns); }, 'filled');
               },
@@ -187,7 +197,7 @@ class KerberosDataCubePostgresTest {
     static void aCompany() throws Exception {
         tmp = Path.of(System.getenv("TEST_TMPDIR"));
         realm = new EmbeddedKerberosPostgres(tmp);
-        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN",
+        realm.change("CREATE ROLE alice LOGIN", "CREATE ROLE bob LOGIN", "CREATE ROLE carol LOGIN",
                 "CREATE TABLE trades (id integer PRIMARY KEY, owner text, region text, qty integer)",
                 "INSERT INTO trades SELECT i, 'alice', CASE i % 3 WHEN 0 THEN 'EU' WHEN 1 THEN 'UK' ELSE 'US' END, i"
                         + " FROM generate_series(1, 1500) i",
@@ -222,7 +232,7 @@ class KerberosDataCubePostgresTest {
         return MODEL.replace("5432", String.valueOf(realm.port()));
     }
 
-    /** Alice's fills and bob's, landed by alice, who lets bob read them. */
+    /** Alice's fills and bob's, landed by alice, who gives bob his own of them and carol every one, by the product alone. */
     private static void landed() throws Exception {
         byte[] fills = "ID,OWNER,QTY\na1,alice,10\na2,alice,20\nb1,bob,5\n".getBytes(StandardCharsets.UTF_8);
         String digest = java.util.HexFormat.of().formatHex(com.legend.executionplan.DataStores.sha256().digest(fills));
@@ -232,7 +242,8 @@ class KerberosDataCubePostgresTest {
             asAlice("POST", LiteV1Planning.API + "deployment/run", Json.toCompact(Map.of("model", model(), "deployment",
                     "desk::OnPostgres", "command", command)).getBytes(StandardCharsets.UTF_8));
         }
-        realm.change("GRANT SELECT ON ALL TABLES IN SCHEMA public TO bob");
+        realm.change("GRANT USAGE ON SCHEMA desk__desk TO bob, carol", "GRANT SELECT ON desk__desk.mine TO bob",
+                "GRANT SELECT ON desk__desk.fills TO carol", "GRANT EXECUTE ON FUNCTION desk__desk.above(BIGINT) TO carol");
     }
 
     private static void asAlice(String method, String path, byte[] body) throws Exception {
@@ -353,6 +364,27 @@ class KerberosDataCubePostgresTest {
         assertEquals(0, realm.sessions());
     }
 
+    /** A person given the product and nothing else opens each kind of its access points and works with it; what it reads is
+     *  closed to them. */
+    @Test
+    void whoIsGivenTheProductAloneOpensItAndNoneOfItsTables() throws Exception {
+        List<String> shown = List.of("ID", "QTY");
+        try (Firefox theirs = browser("carol", true)) {
+            opened(theirs, "");
+            assertEquals("[\"a1 10\",\"a2 20\",\"b1 5\"]", does(theirs, "open", "tables", DEPLOYMENT, "desk::Desk::fills", shown));
+            assertEquals("[\"b1 5\",\"a1 10\",\"a2 20\"]", does(theirs, "edit", Map.of("kind", "sorts", "sorts",
+                    List.of(Map.of("column", "QTY", "direction", "asc"))), shown));
+            assertEquals("[\"a1 10\",\"a2 20\"]", does(theirs, "edit", Map.of("kind", "filter", "filter", Map.of("kind", "condition",
+                    "column", "OWNER", "operator", "equal", "value", "alice")), shown));
+            assertEquals("[\"30\"]", does(theirs, "edit", Map.of("kind", "group", "rows", List.of("OWNER")), List.of("QTY")));
+            assertEquals("[\"a1 10\",\"a2 20\"]", does(theirs, "open", "tables", DEPLOYMENT, "desk::Desk::above", shown,
+                    List.of("5")));
+            String said = does(theirs, "open", "tables", DEPLOYMENT, "desk::Feed::FILL", shown);
+            assertTrue(said.startsWith("refused: ") && said.contains("permission denied for table fill"), said);
+        }
+        assertEquals(0, realm.sessions());
+    }
+
     private static String deploys(Firefox person, String deployment) throws Exception {
         return does(person, "asks", deployment, "Deploy", "").replaceAll("desk::StockDesk\\.now is deployed as the [^\"]*",
                 "now is deployed");
@@ -365,6 +397,9 @@ class KerberosDataCubePostgresTest {
             opened(hers, "");
             assertTrue(does(hers, "open", "tables", fresh, "desk::Stock::STOCK", List.of("ID")).contains(
                     "desk::Stock.STOCK has no table yet: deploy desk::Fresh first."));
+            String none = does(hers, "open", "tables", fresh, "desk::StockDesk::now", List.of("ID"));
+            assertTrue(none.contains("desk::StockDesk.now (desk__stockdesk.now) is not there as this model has it: deploy"
+                    + " desk::Fresh first. The database says: "), none);
             assertEquals("[\"now is deployed\"]", deploys(hers, fresh));
             assertEquals("[\"STOCK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.\",\"HELD: batch 1 landed. Rows: 4 read,"
                     + " 4 added, 0 changed, 0 ended.\"]", does(hers, "asks", fresh, "Load a file\u2026",
@@ -382,6 +417,12 @@ class KerberosDataCubePostgresTest {
             opened(his, "");
             String said = does(his, "asks", fresh, "Load a file\u2026", "ID,N\na,1\nb,2\n", "Load");
             assertTrue(said.startsWith("[\"Nothing landed: ") && said.contains("permission denied"), said);
+        }
+        try (Firefox theirs = browser("carol", true)) {
+            opened(theirs, "");
+            String said = does(theirs, "open", "tables", fresh, "desk::StockDesk::now", List.of("ID"));
+            assertTrue(said.contains("this account may not read desk::StockDesk.now (desk__stockdesk.now): ask for access to it."
+                    + " The database says: ") && said.contains("permission denied for schema desk__stockdesk"), said);
         }
         assertEquals(List.of(List.of("1")), realm.asked("postgres", "SELECT count(*) FROM fresh.stock WHERE lake_out_id = 999999999"));
         assertEquals(0, realm.sessions());

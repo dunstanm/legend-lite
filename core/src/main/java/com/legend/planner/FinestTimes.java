@@ -86,6 +86,7 @@ final class FinestTimes extends SqlRewriter {
             case SqlSource.Join j -> Set.of();
             case SqlSource.Dual d -> Set.of();
             case SqlSource.Held h -> Set.of();
+            case SqlSource.Deployed d -> Set.of();
             case SqlSource.SourceUrl u -> Set.of();
             case SqlSource.RawSql r -> Set.of();
             case SqlSource.GridReport g -> Set.of();

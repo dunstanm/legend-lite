@@ -2,6 +2,7 @@
 runners' shared cases (test_deployment.py), which Java's runner answers there too (//core:deployment_cases_postgres_test),
 and what is Postgres's own."""
 
+import functools
 import unittest
 
 import psycopg
@@ -40,8 +41,8 @@ class OnPostgres(test_deployment.OnAFile):
         at = f"name: '{self.database}'; host: '127.0.0.1'; port: {PORT};"
         return f"type: Postgres; specification: Static {{ {at} }}; auth: Test;"
 
-    def opens(self, **more):
-        return psycopg.connect(host="127.0.0.1", port=PORT, user=USER, dbname=self.database, **more)
+    def opens(self, user=USER, **more):
+        return psycopg.connect(host="127.0.0.1", port=PORT, user=user, dbname=self.database, **more)
 
     def session(self):
         return _planned.Postgres(self.opens())
@@ -78,6 +79,44 @@ class ALoadOnPostgres(OnPostgres):
         landed = {"dataset": "TRADE", "batch": 1, "already_landed": False, "incoming": 2, "inserted": 2}
         self.assertEqual(self.load(opens=opens), [{**landed, "updated": 0, "terminated": 0}])
         self.assertEqual([c.closed for c in opened], [True, True])
+
+    def test_a_person_given_the_product_alone_reads_it_and_none_of_its_tables(self):
+        self.load()
+
+        def allowed(*made):
+            with self.opens() as c:
+                for one in made:
+                    c.execute(one)
+
+        def theirs(query, params=None):
+            opens = functools.partial(self.opens, user="reader")
+            return ll.run_query(self.model(), query, DEPLOYMENT, params, opens=opens)
+
+        trades = "|#P{feed::desk.trades}#->select(~[ID, QTY])->sort(ascending(~ID))"
+        allowed("CREATE ROLE reader LOGIN")
+        with self.assertRaisesRegex(
+            Exception,
+            r"this account may not read feed::desk.trades \(feed__desk.trades\): ask for access to it."
+            " The database says: permission denied for schema feed__desk",
+        ):
+            theirs(trades)
+        allowed(
+            "GRANT USAGE ON SCHEMA feed__desk TO reader",
+            "GRANT SELECT ON feed__desk.trades TO reader",
+            "GRANT EXECUTE ON FUNCTION feed__desk.trades_of(VARCHAR) TO reader",
+        )
+        self.assertEqual(theirs(trades), [{"ID": "a", "QTY": 10}, {"ID": "b", "QTY": 5}])
+        a_symbols = "{of: String[1]|#P{feed::desk.trades_of($of)}#->groupBy(~[SYMBOL], ~[QTY: t|$t.QTY : y|$y->sum()])}"
+        self.assertEqual(theirs(a_symbols, {"of": "MSFT"}), [{"SYMBOL": "MSFT", "QTY": 5}])
+        with self.assertRaisesRegex(Exception, "permission denied for table trade"):
+            theirs("|#I{feed::Trades.TRADE}#")
+        allowed("DROP VIEW feed__desk.trades")
+        with self.assertRaisesRegex(
+            Exception,
+            r"feed::desk.trades \(feed__desk.trades\) is not there as this model has it: deploy "
+            rf'{DEPLOYMENT} first. The database says: relation "feed__desk.trades" does not exist',
+        ):
+            theirs(trades)
 
     def test_every_line_is_checked_as_postgres_reads_it(self):
         # its COPY ends at such a line, and would land the first row alone

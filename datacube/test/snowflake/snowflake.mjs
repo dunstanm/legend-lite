@@ -242,7 +242,6 @@ try {
   await one.page.screenshot({ path: outPath('pivoted.png') });
   await one.click(trades, { kind: 'pivot', columns: [] });
   await quantities(false);
-  same('an access point, for the value it asks for', (await one.filled(await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Desk::of_desk`, ['Credit']), ['ID', 'QTY'])).slice(0, 2), ['T1001 10', 'T1006 60']);
   const cls = await one.offer('models', `${OWN}::Space main`, `${OWN}::Trade`);
   same('a class through its data space, with a property of another table', (await one.filled(cls, ['id', 'qty', 'deskHead'])).slice(0, 3), ['T1000 0 Ada', 'T1001 10 Ben', 'T1002 20 null']);
   same('asked for a token twice, by the one wrong and the one right', await one.window.count(), 0);
@@ -252,13 +251,21 @@ try {
   await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK has no table yet: deploy ${OWN}::OnCloud first. Or you may not read it. Snowflake says: `), 'saying that it is not deployed');
   await one.page.screenshot({ path: outPath('nothing-landed.png') });
   await one.told();
+  const ofDesk = () => one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Desk::of_desk`, ['Credit']);
+  await ofDesk();
+  await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Desk.of_desk (${OWN.toUpperCase()}__DESK.OF_DESK(VARCHAR)) is not there as this model has it, or this account may not read it: deploy ${OWN}::OnCloud first, or ask for access to it. The database says: `), 'saying that its data product is not deployed');
+  await one.page.screenshot({ path: outPath('product-not-deployed.png') });
+  await one.told();
   const by = `"${OWN.toUpperCase()}"."BY_DESK"`;
   if (stand) {
+    stand.run(`CREATE SCHEMA "${OWN.toUpperCase()}__DESK"`);
+    stand.run(`CREATE MACRO "${OWN.toUpperCase()}__DESK"."OF_DESK"(its) AS TABLE SELECT "ID", "QTY" FROM "${OWN.toUpperCase()}"."TRADE" WHERE "LAKE_OUT_ID" = ${OPEN} AND "DESK" = its`);
     stand.command = { types: ['text', 'text', 'text'], rows: [[`${OWN}::Desk.of_desk`, `${OWN.toUpperCase()}__DESK.OF_DESK`, 'function']] };
     stand.run(`CREATE TABLE ${by} ("DESK" VARCHAR(20), "QTY" BIGINT, "LAKE_DIGEST" VARCHAR(64), "LAKE_IN_ID" BIGINT, "LAKE_OUT_ID" BIGINT)`);
   }
   // on the account it names a table of the test's own beside them
   same('a deploy makes the tables that are missing, and its data product', (await one.asked('Deploy')).slice(0, 1), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
+  same('an access point, for the value it asks for, is read as it is deployed', (await one.filled(await ofDesk(), ['ID', 'QTY'])).slice(0, 2), ['T1001 10', 'T1006 60']);
   if (stand) {
     stand.command = { types: ['text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed', 'text'], rows: [['BY_DESK', '1', '0', '4', '4', '0', '0', `${OWN}::Trades 1`]] };
     stand.run(`INSERT INTO ${by} SELECT "DESK", CAST(SUM("QTY") AS BIGINT) AS "QTY", CAST('d' AS VARCHAR(64)) AS "LAKE_DIGEST", CAST(1 AS BIGINT) AS "LAKE_IN_ID", CAST(${OPEN} AS BIGINT) AS "LAKE_OUT_ID" FROM "${OWN.toUpperCase()}"."TRADE" WHERE "DESK" IS NOT NULL GROUP BY "DESK"`);
