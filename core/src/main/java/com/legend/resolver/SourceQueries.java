@@ -704,6 +704,10 @@ final class SourceQueries {
         TypedVariable row = walk(n, path);
         TypedGetAll extent = rows.get(row);
         boolean objects = Type.asClassType(n.info().type()) instanceof Type.ClassType;
+        int column = extent == null ? -1 : columnAt(extent, path);
+        if (extent != null && column >= 0) {
+            return ofColumn(value, n, java.util.Objects.requireNonNull(row), extent.classFqn(), path, column);
+        }
         // one value behind more than three objects has a row for each, where none of them is held to one
         boolean far = !objects && toOne(n) && path.size() > 4
                 && path.subList(0, path.size() - 1).stream().noneMatch(RowReads.Step::one);
@@ -723,6 +727,52 @@ final class SourceQueries {
         }
         return value.seen(new TypedPropertyAccess(step.source(), RowReads.held(List.of(
                 new RowReads.Step(step.property(), true))), n.info()));
+    }
+
+    /** The step of {@code path} that leads to a JSON document in a column of the rows the path has come to, from those
+     *  of {@code extent}, a table's; -1 where none does. */
+    private int columnAt(TypedGetAll extent, List<RowReads.Step> path) {
+        String mapping = JsonSourceFrame.mappingOf(extent.setId()) != null ? null
+                : mappingOf(extent.classFqn(), dispatch, sourceContext);
+        if (mapping == null || sources.pureSet(mapping, extent.classFqn(), extent.setId()) != null) {
+            return -1;
+        }
+        SourceRows at = new SourceRows.One(sources.get(mapping, extent.classFqn(), extent.setId(), sourceContext));
+        for (int i = 0; i < path.size(); i++) {
+            String step = path.get(i).property();
+            if (at instanceof SourceRows.One one && one.rows().bindings().containsKey(RowReads.held(List.of(
+                    new RowReads.Step(step, false))))) {
+                return i;
+            }
+            at = at.behind(step, sources, joins);
+        }
+        return -1;
+    }
+
+    /** {@code value}, what the read {@code n} of a line comes to, where {@code path} leads from {@code row}, of
+     *  {@code classFqn}, at its step {@code column} into the document that a column of a table holds. The document's
+     *  object is a step from the row that holds it, and so are the objects it holds; one plain value behind single
+     *  objects is read as the program wrote it, of the column; a list of plain values, and what lies behind a list, is
+     *  the document's own, read in place. */
+    private Val ofColumn(Val value, TypedSpec n, TypedVariable row, String classFqn, List<RowReads.Step> path,
+            int column) {
+        if (Type.asClassType(n.info().type()) instanceof Type.ClassType) {
+            return column < path.size() - 1 || !(Pipelines.unwrapToOne(n) instanceof TypedPropertyAccess step) ? value
+                    : value.seen(new TypedPropertyAccess(step.source(), RowReads.held(List.of(new RowReads.Step(
+                            path.get(column).property(), false))), n.info()));
+        }
+        String at = classFqn;
+        boolean before = false;
+        boolean within = false;
+        for (int i = 0; i < path.size(); i++) {
+            var p = sources.ctx().findProperty(at, path.get(i).property()).orElseThrow();
+            before |= i < column && p.multiplicity().isMany();
+            within |= i >= column && p.multiplicity().isMany();
+            at = Type.asClassType(p.type()) instanceof Type.ClassType of ? of.fqn() : at;
+        }
+        return before ? value : value.seen(!within ? walked(sources.ctx(), row, path) : new TypedPropertyAccess(
+                walked(sources.ctx(), row, path.subList(0, column)), RowReads.held(path.subList(column, path.size())),
+                n.info()));
     }
 
     /** The variable that the path {@code n} starts from, the steps it takes put into {@code path}; null where it is no

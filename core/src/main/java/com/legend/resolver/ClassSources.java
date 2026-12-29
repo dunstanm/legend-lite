@@ -340,10 +340,45 @@ public final class ClassSources {
     private ClassSource document(String classFqn, String setId, StoreResolver.Context context) {
         String mapping = Objects.requireNonNull(JsonSourceFrame.mappingOf(setId));
         JsonSourceFrame.Holder holder = JsonSourceFrame.Holder.of(setId);
+        if (holder != null && JsonSourceFrame.isRows(holder)) {
+            ClassSource table = get(mapping, holder.classFqn(), JsonSourceFrame.setOf(setId), context);
+            String property = holder.step().property();
+            return JsonSourceFrame.ofColumn(ctx, table, property, new Type.ClassType(classFqn), Objects.requireNonNull(
+                    documentIn(table.bindings().get(property), table.rowVar(), table.pipeline())), keyOf(table.rowType(),
+                            identityOf(Objects.requireNonNull(findSet(ctx.findMapping(mapping).orElseThrow(),
+                                    holder.classFqn(), table.setId())), holder.classFqn(), table.pipeline(), mapping)));
+        }
         return holder == null
                 ? JsonSourceFrame.frame(ctx, mapping, classFqn, Objects.requireNonNull(jsonConnection(classFqn, context)),
                         context)
                 : JsonSourceFrame.held(ctx, get(mapping, holder.classFqn(), holder.setId(), context), holder.step());
+    }
+
+    /** The JSON that {@code line}, of a row {@code rowVar} of {@code rows}, reads an object's properties of, where it
+     *  is a column of the row itself; null for any other line. */
+    private static @com.legend.base.Nullable TypedSpec documentIn(@com.legend.base.Nullable TypedSpec line, String rowVar,
+            TypedSpec rows) {
+        TypedSpec document = line != null && Pipelines.unwrapToOne(line) instanceof TypedNewInstance held
+                ? DocumentInstance.document(held) : null;
+        return document == null || Pipelines.referencesAliasOn(document, rowVar, Pipelines.slotAliases(rows)) ? null
+                : document;
+    }
+
+    /** The names of the columns that tell the rows of {@code set} apart: those its mapping declares, else its table's. */
+    private List<String> identityOf(MappingDefinition.ClassBinding set, String classFqn, TypedSpec rows,
+            String mappingFqn) {
+        return set.primaryKeyColumns().isEmpty()
+                ? RelationalRootForm.primaryKeyColumns(classFqn, rows, mappingFqn, ctx, this) : set.primaryKeyColumns();
+    }
+
+    /** The columns of {@code row} that {@code identity} names; none where one of them is no column of it. */
+    private static List<Type.Column> keyOf(Type.RelationType row, List<String> identity) {
+        List<Type.Column> key = new ArrayList<>();
+        for (String name : identity) {
+            row.columns().stream().filter(c -> c.name().equals(name) || RelationalRootForm.stripQ(c.name()).equals(name))
+                    .findFirst().ifPresent(key::add);
+        }
+        return key.size() == identity.size() ? key : List.of();
     }
 
     /** The subclass of {@code classFqn} whose set {@code setId} names, where it names none of the class's own: a
@@ -1626,9 +1661,7 @@ public final class ClassSources {
         // island's identity, docs/CYPHER_TCK_TO_ZERO_PLAN_2026_10_17.md W2): the mapping's declared ~primaryKey
         // columns first; the root table's PRIMARY KEY flags only when the mapping declares none; never any other
         // column (a class with neither has no identity, which elementId refuses by name)
-        List<String> identity = binding.primaryKeyColumns().isEmpty()
-                ? RelationalRootForm.primaryKeyColumns(classFqn, pipeline, mappingFqn, ctx, this)
-                : binding.primaryKeyColumns();
+        List<String> identity = identityOf(binding, classFqn, pipeline, mappingFqn);
         pseudoBindings(bindings, rowType, mapper.parameters().get(0), identity);
 
         ForeignKeyIdentity.register(bindings, ctor, mapper.parameters().get(0),
@@ -1743,8 +1776,38 @@ public final class ClassSources {
             pipeline = nested.get(0);
         }
 
-        return new ClassSource(mappingFqn, classFqn, setIdOf(binding),
+        ClassSource source = new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
+        return withColumns(source, keyOf(rowType, identity));
+    }
+
+    /** {@code table}, a set's own rows, with a step from each to the object that a column of its holds, a JSON
+     *  document: what holds lists of its own is rows as a document's records are, found by the table's {@code key}. */
+    private ClassSource withColumns(ClassSource table, List<Type.Column> key) {
+        record Held(TypedPropertyAccess step, Type.ClassType of, TypedSpec document) {}
+        Map<String, Held> columns = new LinkedHashMap<>();
+        TypedSpec pipeline = table.pipeline();
+        TypedVariable row = new TypedVariable(table.rowVar(), ExprType.one(table.rowType()));
+        for (var line : key.isEmpty() ? List.<Map.Entry<String, TypedSpec>>of() : List.copyOf(table.bindings().entrySet())) {
+            TypedSpec document = documentIn(line.getValue(), table.rowVar(), table.pipeline());
+            if (document == null || com.legend.model.ClassMapping.isSubTypeColumn(line.getKey())) {
+                continue;
+            }
+            Type.ClassType of = new Type.ClassType(((TypedNewInstance) Pipelines.unwrapToOne(line.getValue())).classFqn());
+            String slot = "u_held_" + line.getKey();
+            pipeline = JsonSourceFrame.toColumn(ctx, pipeline, slot, of, JsonSourceFrame.inColumn(table, line.getKey()),
+                    key);
+            columns.put(line.getKey(), new Held(new TypedPropertyAccess(row, slot, ExprType.one(of)), of, document));
+        }
+        if (columns.isEmpty()) {
+            return table;
+        }
+        return new ClassSource(table.mappingFqn(), table.classFqn(), table.setId(), pipeline, table.rowVar(),
+                new RowReads(table.bindings(), table.rowVar(), table.rowType(), "", (cells, path) -> {
+                    Held held = path.isEmpty() ? null : columns.get(path.get(0).property());
+                    return held == null ? null : path.size() == 1 ? held.step()
+                            : JsonSourceFrame.in(ctx, held.of().fqn(), held.document(), path.subList(1, path.size()));
+                }), table.rowType(), false, table.context());
     }
 
     /** {@code n}, a set's own rows, each step whose line names one set, of a mapping its own does not include, as the

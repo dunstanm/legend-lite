@@ -55,7 +55,7 @@ class WorkedAnswersTest {
             "kept-row", "mapped-names", "behind-a-step", "mapped-fetched", "mapped-unions", "mapped-links",
             "mapped-filters", "mapped-unlined", "mapped-left-out", "mapped-features", "mapped-ways",
             "mapped-unsupported", "mapped-truths", "json-objects", "json-lists", "json-ways", "json-functions",
-            "fetched-behind");
+            "fetched-behind", "json-column");
 
     /** {@code from}: the file that has the model. */
     private record Asked(String file, String from, String model, String name, String runtime,

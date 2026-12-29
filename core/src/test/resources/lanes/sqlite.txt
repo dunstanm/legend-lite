@@ -111,3 +111,4 @@ WorkedAnswersTest#answers[#2676]	measured 2026-12-27 (a new test): json-objects:
 WorkedAnswersTest#answers[#2683]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_who_all answers [Cy] [Cy] [Di] [null] [null] [null] [null] to d::Order.all().firms.staff.w
 WorkedAnswersTest#answers[#2690]	measured 2026-12-27 (a new test): json-objects: D/o_firms_staff_age_all answers [30] [44] [5] [6] [null] [null] [null] to d::Order.all().firms.staff.age->
 WritePlansTest#aProgramThatWritesIsPlannedAsItsSteps	measured 2026-10-29: an INSERT of a query's rows on SQLite: no spelling measured on its database (the store writes run on DuckDB, H2 and Post
+WorkedAnswersTest#answers[#3762]	measured 2026-12-29 (a new test): json-column: checkedchildC/g0 answers !! DialectCapability: nested checked defects reached a dialect without list lambda

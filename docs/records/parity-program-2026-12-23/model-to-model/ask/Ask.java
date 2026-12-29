@@ -14,7 +14,8 @@ import java.util.Map;
 
 /** Asks lite each question of a file and prints {@code <model>/<name> = <the rows, or !! the error>}; ask.sh runs it. The
  *  file is as core's worked answers are, with no answers: `@@seed <model>` (rows `TABLE|value|...`), `@@model <model>`,
- *  `@@q <model> <name> <runtime>`. A name that ends in SQL prints the plan too, one that ends in TRACE where it failed. */
+ *  `@@q <model> <name> <runtime>`. A name that ends in SQL prints the plan too, one that ends in TRACE where it failed.
+ *  With ROWS set, the rows are printed as a worked answer has them, sorted as text, with its value between them. */
 public final class Ask {
 
     public static void main(String[] args) throws Exception {
@@ -53,7 +54,9 @@ public final class Ask {
             }
             String said;
             try {
-                said = Lean.run(model, q[3], q[2], session).rows().toString();
+                List<List<Object>> rows = Lean.run(model, q[3], q[2], session).rows();
+                said = System.getenv("ROWS") == null ? rows.toString()
+                        : String.join(System.getenv("ROWS"), rows.stream().map(Object::toString).sorted().toList());
             } catch (Throwable t) {
                 said = "!! " + t.getClass().getSimpleName() + ": " + String.valueOf(t.getMessage()).replaceAll("\\s+", " ");
                 if (q[1].endsWith("TRACE")) {

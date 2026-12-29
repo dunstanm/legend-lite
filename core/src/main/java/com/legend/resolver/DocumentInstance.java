@@ -57,7 +57,7 @@ final class DocumentInstance {
     }
 
     /** The document whose keys {@code instance}'s properties are, or null for any other instance. */
-    private static @com.legend.base.Nullable TypedSpec document(TypedNewInstance instance) {
+    static @com.legend.base.Nullable TypedSpec document(TypedNewInstance instance) {
         for (TypedSpec value : instance.properties().values()) {
             TypedSpec v = Pipelines.unwrapToOne(value);
             TypedSpec key = v instanceof TypedNewInstance inner ? document(inner)

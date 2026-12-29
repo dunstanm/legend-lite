@@ -211,9 +211,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   most one, and they are a chain, none written inside another: DuckDB pays double for each function inside another (written so, a
   list behind 14 objects took 1.8 s and one behind 16 ran out of memory; as a chain, 40 take 12 ms). SQLite answers behind 12 as
   `main` does, and a value behind 12 that `toOne()` holds, which `main` refuses on every database.
-- Refused by name: an object below one that a line reads behind two or more others, where both are fetched (`v: $src.n.n` to a
-  class with a set of its own, fetched as `v{k, n{k}}`: "graph child 'n' … only association children are supported yet"). The
-  object itself and its lists are answered, with `toOne()` at any of the objects too.
+- A JSON column under a mapping in Pure (step 2c), refused with a message that says the wrong thing: a column that is itself a list
+  (`docs: Binding … : D.DOCS`, read as `$src.docs.first`) and a document class that has lists only are refused as "its line passes on
+  a property that its source's own mapping leaves out", though the mapping has the property. Also refused there, by their own names: the
+  lists of a document that its Binding line reads through a join, and of a table with no primary key (their single values answer).
 - Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
   "UnfoldableRef"); and, of the objects a query's step leads to (`Firm.all().staff->graphFetch(…)`), a list that its line puts
   through a function of two values (`concat(@PT | T.TAG, '!')`). A list read through one join is answered there.

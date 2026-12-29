@@ -31,7 +31,9 @@ into the same query over its source, and the ordinary planner answers it.
   Three reviews each found one serious fault. The first two are fixed there. The third (2026-12-29) found that DuckDB's time doubled
   with each object on the way to a list; its fix, and those of its two smaller findings, are on the branch
   `claude/sleepy-cray-7wgmr2`, not yet on the pull request and not reviewed: "Start here". These pages are in the same pull request.
-- **JSON columns are next** (steps 2c and 2d): the user's "big big feature ask". Step 2c is designed, and no code of it is written.
+- **Step 2c is built and not merged** (a JSON column under a mapping in Pure, the first half of the user's "big big feature ask"): on
+  `claude/sleepy-cray-7wgmr2`, on top of #727 and its fixes, so it lands after #727. 80 of its 94 questions are right, as planned. One
+  answer moves and waits for the user: "is the column's document there" in a mapping's line, refused before, answers. **Step 2d is next.**
 - **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. The list of those things
   is made, asked of both engines (`model-to-model/step-8/ANSWERS.md`), and the one-page design is drafted for the user to sign
   (`docs/designs/2026-12-29-an-object-made-in-a-mapping.md`, on `claude/sleepy-cray-7wgmr2`).
@@ -79,14 +81,14 @@ The user's, 2026-12-29. The steps keep their numbers, which other pages cite; th
 | | From tables | From JSON (with #727) | From a JSON column |
 |---|---|---|---|
 | Plain values: renamed, joined, computed, missing ones, dates, enumerations, the mapping's `~filter`, computed properties | yes | yes | yes |
-| Objects: one, one behind another, the row's own, one of the same class; an association; a line that names one of two sets | yes | yes | single objects, but one that is not there is fetched as `{"nm":null}`; the rest: step 2c |
-| Lists: of objects, of values; count, sum, join, "one of them …", some of them | yes | yes | no: step 2c |
-| Queries: filter, sort, take, group, distinct, count; as columns or as nested JSON | yes | yes | on values and single objects; the rest: step 2c |
-| Merged classes (a union), a mapping over a mapping, a property with no line | yes | yes | in part: step 2c |
+| Objects: one, one behind another, the row's own, one of the same class; an association; a line that names one of two sets | yes | yes | yes (with step 2c) |
+| Lists: of objects, of values; count, sum, join, "one of them …", some of them | yes | yes | yes (with step 2c) |
+| Queries: filter, sort, take, group, distinct, count; as columns or as nested JSON | yes | yes | yes (with step 2c) |
+| Merged classes (a union), a mapping over a mapping, a property with no line | yes | yes | yes (with step 2c) |
 | Links between two mapped classes (XStore) | yes | yes | not asked |
 | The first object of a list, as a column (`$src.orders->sortBy(…)->first()`) | no: step 7 | no: step 7 | no: step 7 |
 | Dated classes | yes | in part: step 6 | not asked |
-| A checked fetch: broken rules | yes | yes | yes; a child's rules: step 2c |
+| A checked fetch: broken rules | yes | yes | yes (a child's rules with step 2c) |
 | A checked fetch: the source record | no: step 3 | no: step 3 | no: step 3 |
 | An object made in a line, `^Firm(…)`, when it is fetched | no: step 8 | no: step 8 | no: step 8 |
 | One list filled by several lines; one object for each item of a list (`name*:`); two sources merged into one object | no: step 4 | no: step 4 | no: step 4 |
@@ -103,7 +105,7 @@ nearly all.
 | Before step 1 | 79 | 42 | | 42 | 31 |
 | Step 2a: `main` on 2026-12-27 | 86 | 45 | | 42 | 31 |
 | **Step 2b: #727, measured again on its merge with `main` of 2026-12-29** | **86** | **86** | **44** | **232** | **44** |
-| Step 2c | 86 | 86 | 80 | 232 | 44 |
+| **Step 2c: built on `claude/sleepy-cray-7wgmr2`, measured 2026-12-29** | **86** | **86** | **80** | 232 | 44 |
 
 What each later step adds, in the order they are done:
 
@@ -153,7 +155,12 @@ What each later step adds, in the order they are done:
 **Gives:** `$src.doc.orders`, where `doc` is a table's column that holds a document (`doc: Binding s::Json : [t::DB]D.DOC`), as from a document.
 
 **Done when:** 80 of the 94 column questions and all 21 of `col.q` are right, nothing `main` answers right is lost, and no SQL size rises. The design, the questions and
-their judges: `model-to-model/step-2c/PLAN.md`. About 100 lines.
+their judges: `model-to-model/step-2c/PLAN.md`.
+
+**Built on 2026-12-29** on `claude/sleepy-cray-7wgmr2` (about 220 lines in six files of the resolver), with those numbers; what was built, the two
+things beyond the design and the tests are at the end of its page. It is not reviewed, and it lands after #727, which it is built on. **For
+the user:** a mapping's line that asks whether the column's document, or an object in it, is there (`$src.body->isEmpty()`) was refused and
+now answers; the test that held the refusal holds the answers.
 
 ### Step 2d. A JSON column in a table's own mapping
 

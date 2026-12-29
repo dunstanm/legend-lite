@@ -47,13 +47,18 @@ public final class RelationalRootForm {
                 }
             }
         }
+        // what a document holds is told apart by its own keys, in a table's column too
+        List<Type.Column> held = JsonSourceFrame.keys(source);
+        if (!held.isEmpty()) {
+            return held.stream().map(Type.Column::name).toList();
+        }
         TypedSpec cur = source;
         TypedTableReference tref = null;
         while (tref == null) {
             if (cur instanceof TypedTableReference tr) {
                 tref = tr;
             } else if (cur.children().isEmpty()) {
-                return JsonSourceFrame.keys(source).stream().map(Type.Column::name).toList();
+                return List.of();
             } else {
                 cur = cur.children().get(0);
             }
