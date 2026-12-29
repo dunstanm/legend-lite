@@ -297,7 +297,7 @@ final class VariantShapes {
      *  function is over that list. None is written inside another, which a database pays double for. */
     private static SqlExpr readAlong(List<Through> objects, SqlExpr first, boolean checked, boolean lists,
             Supplier<String> names, UnaryOperator<SqlExpr> read, UnaryOperator<SqlExpr> none) {
-        SqlExpr reached = new SqlExpr.ArrayLit(List.of(first));
+        SqlExpr reached = ListEncodings.single(first);
         for (int i = 0;; i++) {
             List<Through> below = objects.subList(i + 1, objects.size());
             boolean must = objects.get(i).required();
@@ -321,7 +321,7 @@ final class VariantShapes {
                 reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), object), false, false, false, false);
                 continue;
             }
-            SqlExpr one = new SqlExpr.ArrayLit(List.of(object));
+            SqlExpr one = ListEncodings.single(object);
             reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), new SqlExpr.Case(List.of(
                     new SqlExpr.Case.When(there, one)), raise != null ? raise : CanonicalRenderSql.emptyLike(one),
                     SqlExpr.Reason.RAISE)), false, false, false, true);

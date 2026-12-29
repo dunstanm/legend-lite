@@ -296,6 +296,11 @@ final class ListEncodings {
                 : applied;
     }
 
+    /** The list of {@code value} alone. */
+    static SqlExpr single(SqlExpr value) {
+        return new SqlExpr.ArrayLit(List.of(value));
+    }
+
     static SqlExpr map(SqlExpr src, SqlExpr lam, boolean srcOne,
             boolean srcNullable, boolean resultOne, boolean collectionMapper) {
         boolean alreadyList = src instanceof SqlExpr.ArrayLit
@@ -303,7 +308,7 @@ final class ListEncodings {
         boolean srcOptional = srcOne && srcNullable && !alreadyList;
         SqlExpr listSrc = src;
         if (srcOne && !alreadyList) {
-            SqlExpr singleton = new SqlExpr.ArrayLit(List.of(src));
+            SqlExpr singleton = single(src);
             listSrc = srcOptional && !resultOne
                     ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                             SqlExpr.Call.of(SqlFn.IS_NULL, src),
@@ -500,7 +505,7 @@ final class ListEncodings {
             return e;
         }
         // (the empty side typed as the one-element side: Postgres spells no untyped empty list)
-        SqlExpr one = new SqlExpr.ArrayLit(List.of(e));
+        SqlExpr one = single(e);
         return new SqlExpr.Case(
                 List.of(new SqlExpr.Case.When(
                         SqlExpr.Call.of(SqlFn.IS_NULL, e),
