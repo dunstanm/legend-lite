@@ -439,8 +439,16 @@ final class Fields {
             c.nul();
             return null;
         }
+        if (c.shaped(ENGINE_SPAN)) {
+            return new SourceInfo("", c.shapedNumber(3), c.shapedNumber(2), c.shapedNumber(1), c.shapedNumber(0));
+        }
         return obj(Fields::sourceInfo);
     }
+
+    /** A span as the engine's writer spells it, and lite's after it, in a document with no source id: half the
+     *  characters of a model's JSON written with its spans. */
+    private static final String ENGINE_SPAN =
+            "{\"endColumn\":#,\"endLine\":#,\"sourceId\":\"\",\"startColumn\":#,\"startLine\":#}";
 
     /** {@code {endColumn, endLine, sourceId, startColumn, startLine}}, every field required. */
     static SourceInfo sourceInfo(Fields s) {

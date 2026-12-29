@@ -14,7 +14,8 @@ import org.junit.jupiter.api.Test;
  * stores its character, and append(TObject) and append(boolean) append their text so (2026-12-15; each went through the
  * general insert, a character at a time), each against the JDK's StringBuilder over random appends and inserts of
  * strings, characters, objects, booleans, nulls and empty strings, from every starting capacity, the text and the
- * length after each step.
+ * length after each step. A whole number appended is held to the JDK's so too; a search for a string takes a TString,
+ * which runs only compiled (//wasm:conformance_test's builder family).
  */
 class TAbstractStringBuilderTest {
 
@@ -81,6 +82,44 @@ class TAbstractStringBuilderTest {
                         ours.append(new Spelled(s));
                         jdk.append((Object) s);
                     }
+                }
+                assertEquals(jdk.toString(), ours.toString(), "round " + round + ", step " + step);
+                assertEquals(jdk.length(), ours.length(), "round " + round + ", step " + step);
+            }
+        }
+    }
+
+    /** A whole number appended: every count of digits and both signs, the least and the greatest, after any text and
+     *  from every starting capacity, against the JDK's StringBuilder. */
+    @Test
+    void aWholeNumberAppendsAsTheJdks() {
+        int[] edges = {0, 1, 9, 10, 11, 99, 100, 999, 1000, 9999, 10000, 99999, 100000, 999999, 1000000, 9999999,
+            10000000, 99999999, 100000000, 999999999, 1000000000, 1000000001, Integer.MAX_VALUE - 1,
+            Integer.MAX_VALUE, -1, -9, -10, -99, -100, -999999999, -1000000000, Integer.MIN_VALUE + 1,
+            Integer.MIN_VALUE};
+        for (int n : edges) {
+            TAbstractStringBuilder ours = new TAbstractStringBuilder(0);
+            ours.append(n);
+            assertEquals(Integer.toString(n), ours.toString());
+        }
+        Random r = new Random(31);
+        for (int round = 0; round < 2000; round++) {
+            TAbstractStringBuilder ours = round % 3 == 0
+                    ? new TAbstractStringBuilder() : new TAbstractStringBuilder(r.nextInt(4));
+            StringBuilder jdk = new StringBuilder();
+            for (int step = 0; step < 30; step++) {
+                int n = switch (r.nextInt(4)) {
+                    case 0 -> edges[r.nextInt(edges.length)];
+                    case 1 -> r.nextInt() >> r.nextInt(32);
+                    case 2 -> r.nextInt(1000);
+                    default -> r.nextInt();
+                };
+                ours.append(n);
+                jdk.append(n);
+                if (r.nextInt(3) == 0) {
+                    String s = text(r);
+                    ours.append(s);
+                    jdk.append(s);
                 }
                 assertEquals(jdk.toString(), ours.toString(), "round " + round + ", step " + step);
                 assertEquals(jdk.length(), ours.length(), "round " + round + ", step " + step);
