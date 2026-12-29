@@ -197,8 +197,7 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(refreshed.rows.map((r) => r.slice(0, 5)), [['BY_SYMBOL', 1, false, 2, 2]]);
     const deploy = () => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
     // a name the second product needs is somebody else's: its own check says so, of the two that a deploy of two makes
-    await asked(`CREATE SCHEMA ${OWN}__RISK`);
-    await asked(`CREATE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
+    await asked(`CREATE OR REPLACE VIEW ${OWN}__RISK.TRADES AS SELECT 1 AS X`);
     await assert.rejects(deploy(), (e: Error) => e.message.startsWith(`the access point ${OWN}::Risk.trades is deployed as ${OWN.toUpperCase()}__RISK.TRADES, and a view or a function of that name is`));
     await asked(`DROP VIEW ${OWN}__RISK.TRADES`);
     assert.deepEqual((await deploy()).rows, [[`${OWN}::Desk.symbols`, `${OWN.toUpperCase()}__DESK.SYMBOLS`, 'view'],
@@ -257,7 +256,7 @@ describe("a page's commands on a Snowflake account", () => {
     assert.deepEqual(await there(), [left, theirs], 'landed before, refused, landed of another kind and stopped, it is gone');
     // a day later, by the statement each of these loads sent first: over this test's files alone, and a day ahead
     const { plan } = await planner.deploymentPlan(MODEL, `${OWN}::OnSnowflake`, { load: { ingest: `${OWN}::Lines`, files: [{ dataset: 'LINE', name, size: 9, digest: 'a'.repeat(64), folder: randomUUID() }] } });
-    const cleared = (JSON.parse(plan) as { root: { steps: { steps: { sql: string }[] }[] } }).root.steps[0]!.steps[0]!.sql;
+    const cleared = (JSON.parse(plan) as { root: { steps: { steps?: { sql: string }[] }[] } }).root.steps.find((step) => step.steps !== undefined)!.steps![0]!.sql;
     const later = cleared.replace("LIST '@~/legend-lite/'", `LIST '@~/legend-lite/${OWN}/'`).replace('DATEADD(DAY, -1,', 'DATEADD(DAY, 1,');
     assert.equal(later.length - cleared.length, OWN.length);
     await asked(later);
