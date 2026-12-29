@@ -1396,6 +1396,9 @@ final class AssociationJoins {
                 && call.callee().qualifiedName().equals(com.legend.builtin.Pure.LEGACY_ASSOC_PREDICATE_FQN);
         TypedLambda cond = overRows ? (TypedLambda) ((TypedNativeCall) last).args().get(4)
                 : overObjects(fns.get(0), inlineDerivedCondCalls(last, 0));
+        if (!overRows) {
+            refuseCircular(mappingFqn, classFqn, assoc, cond);
+        }
         // ORIENTATION: the predicate fn's params are (a: classA, b: classB)
         // and the cond's (srcRow, tgtRow) are their tables' rows in that
         // order (H1's emission). The TypedJoin condition binds
@@ -1427,6 +1430,35 @@ final class AssociationJoins {
                 : !parentIsA;
         return new PredMaterial(cond, reverse, !overRows, targetSet(mappingFqn, classFqn, real, targetClass,
                 linesOf(assoc, real, binding, of)));
+    }
+
+    /** Refuses {@code cond}, what {@code assoc} is mapped by, where it reads through {@code assoc} itself, in its own
+     *  text or in that of an association it goes through: which objects go together would be told by which do. */
+    private void refuseCircular(String mappingFqn, String classFqn, com.legend.model.AssociationDefinition assoc,
+            TypedLambda cond) {
+        Set<String> through = new LinkedHashSet<>();
+        java.util.Deque<TypedSpec> next = new java.util.ArrayDeque<>(cond.body());
+        while (!next.isEmpty()) {
+            TypedSpec n = next.poll();
+            next.addAll(n.children());
+            if (!(n instanceof TypedPropertyAccess read)
+                    || !(Type.asClassType(read.source().info().type()) instanceof Type.ClassType of)) {
+                continue;
+            }
+            String met = ctx.findAssociationOf(of.fqn(), read.property())
+                    .map(com.legend.model.AssociationDefinition::qualifiedName).orElse(null);
+            if (assoc.qualifiedName().equals(met)) {
+                throw new MappingResolutionException("the condition that maps association '" + met + "' in mapping '"
+                        + mappingFqn + "' reads through that association itself" + (through.isEmpty() ? ""
+                        : ", by the conditions of " + through.stream().map(a -> "'" + a + "'")
+                                .collect(java.util.stream.Collectors.joining(", "))), classFqn);
+            }
+            if (met != null && through.add(met)) {
+                associationBindingInClosure(mappingFqn, met).map(b -> ctx.findFunction(b.predicateFunctionFqn()))
+                        .filter(fns -> fns.size() == 1).ifPresent(fns -> next.add(
+                                inlineDerivedCondCalls(specs.compile(fns.get(0)).body().getLast(), 0)));
+            }
+        }
     }
 
     /** {@code body}, that of an association's function {@code fn}, as the condition on its two objects. */
