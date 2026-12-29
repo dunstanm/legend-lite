@@ -15,7 +15,7 @@ lite edit takes 9.4% less time on projects and 11.3% less on trading in Chromium
 legend-engine's door is level or a little faster. Model joins came after it (item 2.9, pull request 743,
 `8cea8549f7`). They are still written unlike any other Pure, and `main` answers some of them wrongly: item 2.11.
 
-**Counts: 34 done, 1 in progress, 3 not started, 5 parked** (and 4.6, which comes at
+**Counts: 35 done, 2 in progress, 1 not started, 5 parked** (and 4.6, which comes at
 the end).
 
 **Part 1 is closed.** Its 17 items are done and on `main`: pull requests 601 (`76640d2e`), 628 (`adbb5548`), 633
@@ -162,8 +162,8 @@ comparison guard are deleted; the layer table's ModelNormalizer row says "typed 
 | 2.7 | Delete `SetNode`, `SetTyper`, the test-only Pure writer and the comparison guard | the tree in between | | **done** `823b55c0`, pull request 742 |
 | 2.8 | The layer table's ModelNormalizer row, and this design's text, say what the code is | | | **your word** (rule text) |
 | 2.9 | A model join is checked where it is typed. The user, 2026-12-28: "We want everyone to move to model joins going forward", "keep fixing it correctly without the double pass" | the search of every set for each join; the condition typed again over the classes, where the rows answer | none: the two large models hold two model joins between them | done, `8cea8549f7` |
-| 2.10 | A relation-function set's line is checked where it is typed (found 2026-12-28) | `RelationFunctionChecks.property`'s typing of each line apart from the set's function | 6 to 7% at 600 such classes | after 2.11 (the user's yes, 2026-12-28) |
-| 2.11 | A model join and a cross-store line are written over their two classes, as any other Pure is (found 2026-12-28; HANDOVER.md, "The latest") | the condition over rows; the check's own typing; three wrong answers of `main`'s | level in time; right answers | in progress (the user's yes, 2026-12-28) |
+| 2.10 | A relation-function set's line is checked where it is typed (found 2026-12-28) | `RelationFunctionChecks.property`'s typing of each line apart from the set's function | 6 to 7% at 600 such classes | in progress: built, its pull request stacked on 2.11's (the user's yes, 2026-12-28) |
+| 2.11 | A model join and a cross-store line are written over their two classes, as any other Pure is (found 2026-12-28; HANDOVER.md, "The latest") | the condition over rows; the check's own typing; three wrong answers of `main`'s | 8 to 16% where there are model joins; right answers | in progress: pull request 746 (the user's yes, 2026-12-28) |
 
 Items 2.2 to 2.7 are one switch, in one pull request: a relational expression is a line's, a filter's, a view's or an
 association's alike, so what it is built as changes everywhere at once; and what a set shares with its parent is found by
@@ -196,7 +196,7 @@ Measured for 3.1 to 3.3 together, Chromium, lite's door, 21 pairs each order: th
 | 4.2 | Pull request 601: CI green, the independent review, a merge of `main`, landed | **done** `76640d2e` (2026-12-26), after five reviews |
 | 4.3 | Pull request 628 (items 1.1 to 1.8, stacked on 601): CI, the review of its own commits, then after 601 lands a merge of `main` and a review of its whole diff | **done** `adbb5548` (2026-12-26): reviewed five times, timed by itself, level with `main` or faster in every case |
 | 4.4 | Items 1.9 to 1.17: stacked on 628, the commits in the items' order | **done** `aa582f1c` (2026-12-27). Pull request 633 holds items 1.9 to 1.14 and item 1.15's steps 1 to 3 and the Pure half of step 4. The review of its own commits passed, its one point fixed (`d2c8cd93`). Timed by itself with 628 below it, it was slower in one case; that is found and gone (`ad36130d`, `1bcd15ef`, `cfea14bb`), and every case is level or faster. The review of its whole diff found two shapes that crashed, and looking for more like them found an answer that moved; all are fixed at their cause (`6391f3da`, `d125ca68`), the second look passed, and it is on `main` (`66ab6904`). Pull request 662 holds the rest of item 1.15 and is on `main` (`1dc56fe6`): timed by itself, its review found nothing. The user's go for 633 and 662, 2026-12-26: when the tests pass, the head has a review and the timing is better or neutral. Items 1.16 and 1.17 are a pull request each, 707 (`40efbc6d`) and 710 (`aa582f1c`). The review of 710's whole diff found a crash, a filter whose condition takes a join of its own; it is fixed at its cause with one more place like it (`07e4e03a`, `24b197d3`), and the second look passed. The user's go for both, 2026-12-27, on the same three conditions |
-| 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | not started |
+| 4.5 | Part 2: one pull request a family of construct, as the design orders them, each deleting what it replaces | **done**: pull requests 739, 741, 742 and 743, each timed by itself |
 | 4.6 | Close what this replaces: pull request 540 (a proposed design), the spikes 547 and 554 | at the end |
 
 ## Recorded so it is not lost, not part of this plan
