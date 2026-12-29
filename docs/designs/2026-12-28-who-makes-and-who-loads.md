@@ -57,8 +57,8 @@ the right to read and write, on every database, so it is alerted on too.
    - **A data product that its database cannot run,** such as a full join on no equality on Postgres, refuses the whole
      deploy by name, before anything is changed, as today. Downside: an app's first load waits for its first deploy to
      succeed. Once its tables are there, a later deploy that is refused stops no load.
-   - **BigQuery and Databricks** get their tables so. No data product is deployed on either so far, and the answer names
-     each. Nothing more is built for BigQuery.
+   - **BigQuery** gets its tables so, and nothing more is built for it: its data products are named in the answer as not
+     deployed there. Databricks takes no load of lite's yet, since one there cannot be taken back whole, and so no deploy.
    - **A schema** is asked for only where it is missing. On Snowflake the entitlements service's account makes it (below).
 2. **A load and a refresh make nothing lasting.** Where a table is missing they refuse and say what to do: "desk::Trades
    has no table TRADES yet: deploy desk::OnSnowflake first". Downside: trying lite on a DuckDB file takes a deploy before
@@ -72,6 +72,8 @@ the right to read and write, on every database, so it is alerted on too.
      rows can name, as of a pivot that does not list its values, since they could come, move or go on any day; two columns
      that are one name to a database; a function that answers no table. A query may have such a pivot still. Downside: its
      author lists the values, and adds each new one by hand.
+   - These errors are lite's edition's, which holds every check (`docs/decisions/check-what-is-asked.md`). A model of another
+     edition compiles as it does there, and its deploy is refused by name.
 4. **No statement of lite's gives, takes or restores access.** Postgres lets everybody call a new function, which a deploy
    takes back itself today. An administrator sets it once instead, for deploy's account (`ALTER DEFAULT PRIVILEGES FOR ROLE
    ... REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`), and a deploy that has a function to make is refused where that is not set,
