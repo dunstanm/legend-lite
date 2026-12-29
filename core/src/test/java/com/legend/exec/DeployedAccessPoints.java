@@ -242,6 +242,8 @@ abstract class DeployedAccessPoints {
                 List.of("1,2.5,2026-12-24"));
         asked.put("|%1$s::Shown.all()->filter(x|$x.id > 1)->project(~[id: x|$x.id, venue: x|$x.venue])->sort(ascending(~id))"
                 + "->withMapping(%1$s::OfProduct)", List.of("2,XNYS", "3,"));
+        asked.put("|%1$s::ShownOn.all(%%latest)->filter(x|$x.id > 1)->project(~[id: x|$x.id, venue: x|$x.venue])"
+                + "->sort(ascending(~id))->withMapping(%1$s::OfProduct)", List.of("2,XNYS", "3,"));
         Map<String, List<String>> its = new java.util.LinkedHashMap<>();
         asked.forEach((query, rows) -> its.put(query.formatted(own), rows));
         return its;
@@ -311,7 +313,9 @@ abstract class DeployedAccessPoints {
                     Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; size: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
                     Class %1$s::Shown { id: Integer[1]; venue: String[0..1]; }
-                    Class <<temporal.processingtemporal>> %1$s::ShownOn { id: Integer[1]; }
+                    Class <<temporal.processingtemporal>> %1$s::ShownOn { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::VersionOn { id: Integer[1]; venue: String[0..1]; }
+                    function %1$s::versions(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.versions}# }
                     function %1$s::shown(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.trades}# }
 
                     ###Mapping
@@ -332,7 +336,8 @@ abstract class DeployedAccessPoints {
                     Mapping %1$s::OfProduct
                     (
                       *%1$s::Shown: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
-                      *%1$s::ShownOn: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID }
+                      *%1$s::ShownOn: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
+                      *%1$s::VersionOn: Relation { ~func %1$s::versions():Relation<Any>[1] id: ID, venue: VENUE }
                     )
 
                     ###Runtime
@@ -799,6 +804,32 @@ abstract class DeployedAccessPoints {
             case "Decimal", "Number" -> "NUMERIC(38, 18)";
             default -> "TIMESTAMP";
         };
+    }
+
+    /** A class with a date over a data product is answered at {@code %latest} where the product gives what is known now, a
+     *  row that a later batch closed or changed among those it leaves out; and refused over one that gives every version. */
+    @Test
+    void aClassAskedAtTheLatestDateReadsAProductThatGivesWhatIsKnownNow() throws Exception {
+        Project p = new Project(database(), FIRST + ", versions: LH(|#I{%1$s::Trades.TRADE}#->select(~[ID, VENUE]))");
+        p.load(TRADES);
+        p.load(TRADES.replace("1,XLON", "1,XPAR").replaceAll("(?m)^3,.*\n", ""));
+        p.deploy();
+        String own = p.database.own();
+        String asked = ")->project(~[id: x|$x.id, venue: x|$x.venue])->withMapping(" + own + "::OfProduct)";
+        String now = "|" + own + "::ShownOn.all(%latest" + asked;
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(now)));
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(own + "::Tables", now)));
+        String versions = "|" + own + "::VersionOn.all(%latest" + asked;
+        assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(own + "::Tables", versions)));
+        if (!readsWhatIsDeployed()) {
+            assertEquals(List.of("1,XPAR", "2,XNYS"), inOrder(p.query(versions)));
+            return;
+        }
+        for (String refused : List.of(versions, now.replace("%latest", "%2026-12-24"), now.replace("%latest", "%2026-12-01, %2026-12-24"))) {
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query(refused), refused)
+                    .getMessage());
+            assertTrue(said.startsWith("a class with a date is not read yet from " + own + "::Desk."), said);
+        }
     }
 
     /** An error that an access point's own text raises is told in the words the product's own query tells it in. */

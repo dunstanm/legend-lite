@@ -5,15 +5,23 @@ package com.legend.compiler.spec;
 
 import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCLatestDate;
 import com.legend.compiler.spec.typed.TypedDeployedRead;
+import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedJoin;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
+import com.legend.compiler.spec.typed.TypedRawSqlRelation;
+import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTableReference;
+import com.legend.compiler.spec.typed.TypedUserCall;
+import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.LakehouseFeature;
 import com.legend.error.NotImplementedException;
 import com.legend.model.DatabaseDefinition;
@@ -49,20 +57,57 @@ public final class DatedReads {
         return found[0];
     }
 
-    /** The dataset ({@link #dataset}) of {@code rows} that are asked at a date. Refused by name where a data product's rows
-     *  are among them as they are deployed: no date can be asked inside a view, and one that is passed over would give the
-     *  rows of another day. */
-    public static @Nullable TypedTableReference asked(ModelContext model, TypedSpec rows) {
+    /** The dataset ({@link #dataset}) of {@code rows} that are asked at a date, {@code now} where it is {@code %latest}.
+     *  Refused by name where a data product's rows are among them as they are deployed: no date can be asked inside a view,
+     *  and one that is passed over would give the rows of another day. One whose rows are those known now is asked for
+     *  them. */
+    public static @Nullable TypedTableReference asked(ModelContext model, TypedSpec rows, boolean now) {
         eachRead(rows, read -> {
-            if (read instanceof TypedDeployedRead product) {
+            if (read instanceof TypedDeployedRead product && !(now && product.asKnownNow())) {
                 throw new NotImplementedException(LakehouseFeature.READING_THE_PAST, "a class with a date is not read yet from "
                         + product.accessPoint() + ", which " + product.deployment() + " deploys: its rows are those its own"
-                        + " function gives, whatever date the class is asked with. Give the access point a parameter for the"
-                        + " date, or map the class to it without one");
+                        + " function gives, whatever date the class is asked with. " + (product.asKnownNow()
+                                ? "They are those known now, so ask a class with a processing date alone, with %latest; or give"
+                                : "Give") + " the access point a parameter for the date, or map the class to it without one");
             }
             return read;
         });
         return dataset(model, rows);
+    }
+
+    /** Whether {@code rows} are read, some of them, as a data product is deployed. */
+    public static boolean ofAProduct(TypedSpec rows) {
+        boolean[] found = new boolean[1];
+        eachRead(rows, read -> {
+            found[0] |= read instanceof TypedDeployedRead;
+            return read;
+        });
+        return found[0];
+    }
+
+    /** Whether {@code body}, a function's with every call in it written out, gives the same rows where each dataset it reads
+     *  is read as it is known now ({@link #known} at {@code %latest}): each goes through {@code latest()}, with nothing but
+     *  filters and a choice of columns between them. Where that is not seen, it does not. */
+    public static boolean asKnownNow(ModelContext model, List<TypedSpec> body) {
+        return body.stream().allMatch(of -> asKnownNow(model, of, false));
+    }
+
+    private static boolean asKnownNow(ModelContext model, TypedSpec of, boolean open) {
+        return switch (of) {
+            case TypedTableReference table -> open && table.historyOf() == null && table.versions() == null
+                    && table.incoming() == null && dataset(model, table) != null;
+            case TypedFilter filter -> asKnownNow(model, filter.source(), open || IngestReads.keepsTheOpen(filter.predicate()))
+                    && asKnownNow(model, filter.predicate(), false);
+            case TypedSelect select -> asKnownNow(model, select.source(), open);
+            case TypedVariable variable -> true;
+            // a class's rows, a function's that is not written out, and a text's: what they read is not seen here
+            case TypedGetAll rows -> false;
+            case TypedUserCall call -> false;
+            case TypedAccessPointRead read -> false;
+            case TypedRawSqlRelation text -> false;
+            default -> (!of.children().isEmpty() || Type.relationSchema(of.info().type()) == null)
+                    && of.children().stream().allMatch(child -> asKnownNow(model, child, false));
+        };
     }
 
     /** Whether {@code dataset}'s rows say the dates they hold for. */

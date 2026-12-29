@@ -518,6 +518,26 @@ final class IngestReads {
                                 IngestWords.OPEN_BATCH_ID, integer)), ExprType.one(Type.Primitive.BOOLEAN), null));
     }
 
+    /** Whether {@code predicate} keeps no row that a batch has closed: what {@code latest()} asks, or {@code asOf}, which asks
+     *  it first. */
+    static boolean keepsTheOpen(TypedLambda predicate) {
+        return predicate.body().size() == 1 && keepsTheOpen(predicate.body().getFirst(), predicate.parameters().getFirst());
+    }
+
+    private static boolean keepsTheOpen(TypedSpec holds, String row) {
+        if (!(holds instanceof TypedNativeCall call)) {
+            return false;
+        }
+        com.legend.model.FunctionId asks = call.callee().id();
+        if (asks.equals(com.legend.model.FunctionId.of(Pure.AND__BOOLEAN_1__BOOLEAN_1))) {
+            return call.args().stream().anyMatch(each -> keepsTheOpen(each, row));
+        }
+        return asks.equals(com.legend.model.FunctionId.of(Pure.EQUAL__ANY_MANY__ANY_MANY))
+                && call.args().get(0) instanceof TypedPropertyAccess read && read.property().equals(IngestWords.LAKE_OUT_ID)
+                && read.source() instanceof TypedVariable of && of.name().equals(row)
+                && call.args().get(1) instanceof TypedCInteger open && open.value().longValue() == IngestWords.OPEN_BATCH_ID;
+    }
+
     /** {@code table}, a dataset's: each version known at some time from {@code start} to {@code end}. */
     static TypedSpec knownBetween(ModelContext model, TypedTableReference table, TypedSpec start, TypedSpec end) {
         return asked(model, table, TypedTableReference.Versions.AT_A_DATE, (of, row) -> stood(model, row, recordedBy(

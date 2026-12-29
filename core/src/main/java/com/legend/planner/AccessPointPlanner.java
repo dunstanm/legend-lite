@@ -9,6 +9,8 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.DatedReads;
+import com.legend.compiler.spec.UserCallInliner;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedDeployedRead;
 import com.legend.compiler.spec.typed.TypedSort;
@@ -101,12 +103,12 @@ public final class AccessPointPlanner {
             known.put(deployment + " " + path, deployed);
         }
         TypedSpec its = new TypedDeployedRead(path, deployment, deployed.schema(), deployed.name(), deployed.asksItsReader(),
-                deployed.taken(), read.values(), deployed.columns(), read.info());
+                deployed.asKnownNow(), deployed.taken(), read.values(), deployed.columns(), read.info());
         return deployed.order().isEmpty() ? its : new TypedSort(its, deployed.order(), read.info());
     }
 
     /** What a deploy makes for an access point, as a read of it needs it said. */
-    private record Deployed(String schema, String name, boolean asksItsReader, List<SqlType> taken, List<OutputCol> columns,
+    private record Deployed(String schema, String name, boolean asksItsReader, boolean asKnownNow, List<SqlType> taken, List<OutputCol> columns,
             List<TypedSort.TypedSortKey> order) {
     }
 
@@ -123,8 +125,10 @@ public final class AccessPointPlanner {
         Protocol.PLakehouseAccessPoint point = ctx.findDataProduct(read.product()).orElseThrow().dataProduct()
                 .accessPointGroups().stream().flatMap(g -> g.accessPoints().stream()).filter(ap -> ap.id().equals(
                         read.accessPoint())).findFirst().orElseThrow();
-        SqlDdl text = written("the access point " + path, names.database, () -> text(ctx.onHistoryOf(deployment), deployment,
-                dialect, names, read.product(), names.schema(read.product()), point));
+        ModelContext onHistory = ctx.onHistoryOf(deployment);
+        SqlDdl text = written("the access point " + path, names.database, () -> text(onHistory, deployment, dialect, names,
+                read.product(), names.schema(read.product()), point));
+        TypedQuery its = read(onHistory, read.product(), point);
         List<String> named = text instanceof SqlDdl.CreateFunction function
                 ? function.returns().stream().map(SqlDdl.Returned::name).toList() : ((SqlDdl.CreateView) text).columns();
         List<OutputCol> outputs = body(text).outputs();
@@ -135,7 +139,8 @@ public final class AccessPointPlanner {
         }
         DeployedViews.Made made = made(path, text);
         return new Deployed(made.schema(), made.name(), java.util.Objects.requireNonNull(dialect.deployedViews())
-                .asksItsReader(body(text)), made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(
+                .asksItsReader(body(text)), DatedReads.asKnownNow(onHistory, new UserCallInliner(its.specs(), null, each -> null).inlineBody(
+                        its.body())), made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(
                         body(text)));
     }
 
@@ -287,13 +292,17 @@ public final class AccessPointPlanner {
                 : new DeployedViews.Made(path, ((SqlDdl.CreateView) text).schema(), ((SqlDdl.CreateView) text).name(), null);
     }
 
+    private static TypedQuery read(ModelContext ctx, String product, Protocol.PLakehouseAccessPoint point) {
+        return Compiler.queryResolved(ctx, DataProductAccessor.withItsOwnParameters(product, point.id(), point.func()
+                .parameters()));
+    }
+
     /** {@code point} of {@code product} as the view or the function it is deployed as: its body the statement lite's own
      *  read of it plans on the deployment, its columns that read's. */
     private static SqlDdl text(ModelContext ctx, String deployment, SqlDialect dialect, Names names, String product,
             String schema, Protocol.PLakehouseAccessPoint point) {
         String path = product + "." + point.id();
-        TypedQuery read = Compiler.queryResolved(ctx, DataProductAccessor.withItsOwnParameters(product, point.id(),
-                point.func().parameters()));
+        TypedQuery read = read(ctx, product, point);
         PlanMaker.Read planned = PlanMaker.readOfAFunction(read, deployment);
         SqlQuery body = asTheirParametersTake(ctx, planned.statement(), read.parameters());
         if (body == null || !(planned.plan().root() instanceof ExecutionPlan.TdsResult rows)) {
