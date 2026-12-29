@@ -35,6 +35,17 @@ final class PostgresDeployedViews extends DeployedViews {
     }
 
     @Override
+    public boolean ownersRights() {
+        return true;
+    }
+
+    /** {@inheritDoc} A table or a view, a schema, a function; then a right. */
+    @Override
+    public Refusals refusals() {
+        return new Refusals(List.of("42P01", "3F000", "42883"), List.of("42501"));
+    }
+
+    @Override
     public String held(String name) {
         return name.toLowerCase(Locale.ROOT);
     }

@@ -104,6 +104,8 @@ public final class KeyedPivot {
             }
             case SqlSource.Held h -> {
             }
+            case SqlSource.Deployed d -> {
+            }
             case SqlSource.Dual d -> {
             }
             case SqlSource.Values v -> {

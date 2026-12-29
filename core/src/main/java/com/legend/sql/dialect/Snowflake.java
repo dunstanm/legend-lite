@@ -289,6 +289,11 @@ public class Snowflake extends AnsiSqlRenderer {
                 + ") LANGUAGE SQL COMMENT = " + stringLit(f.comment()) + " AS $$ " + body + " $$";
     }
 
+    @Override
+    protected SqlWriter deployed(SqlWriter writer, SqlSource.Deployed d) {
+        return d.arguments().isEmpty() ? called(writer, d) : called(writer.append("TABLE("), d).append(")");
+    }
+
     /** The body of {@code f}, each time of it with the digits {@code f} says it returns: Snowflake takes a number or a text
      *  of fewer digits for the type declared, a time never, and an Iceberg table's have six. */
     private static SqlQuery asReturned(com.legend.sql.SqlDdl.CreateFunction f) {

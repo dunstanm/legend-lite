@@ -1493,11 +1493,11 @@ public final class PlanMaker {
     }
 
     /** {@code query}'s statements to be read before it is planned, every call in them inlined: each after the lets before
-     *  it, as a program's are planned one by one. An access point one reads is read through too, and served where the
-     *  statement is planned: no runtime yet. */
+     *  it, as a program's are planned one by one. An access point one reads is read through, to what its function reads:
+     *  what answers it is asked where the statement is planned, on a runtime. */
     static List<TypedSpec> inlined(TypedQuery query) {
         com.legend.compiler.spec.UserCallInliner inliner = new com.legend.compiler.spec.UserCallInliner(query.specs(),
-                null, read -> { });
+                null, read -> null);
         List<TypedSpec> body = query.body();
         List<TypedSpec> lets = new java.util.ArrayList<>();
         List<TypedSpec> inlined = new java.util.ArrayList<>();
@@ -1651,6 +1651,7 @@ public final class PlanMaker {
                     case SqlSource.Catalog c -> other[0] = true;
                     case SqlSource.GridReport g -> other[0] = true;
                     case SqlSource.Held h -> other[0] = true;   // a table its session holds, made by a step
+                    case SqlSource.Deployed d -> other[0] = true;
                     case SqlSource.Pivot p -> { }
                     case SqlSource.Unpivot up -> { }
                     case SqlSource.Cte c -> { }

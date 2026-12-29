@@ -136,10 +136,9 @@ public final class StoreResolver {
      *  nested resolution is made with it. */
     private final StampedCode outside;
 
-    /** Serves each data product's access point that a mapping's or a class's code reads ({@code UserCallInliner});
+    /** Says what answers each data product's access point that a mapping's or a class's code reads ({@code UserCallInliner});
      *  null: one it reads is refused by name. */
-    private final java.util.function.@com.legend.base.Nullable Consumer<
-            com.legend.compiler.spec.typed.TypedAccessPointRead> served;
+    private final com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served;
 
     private GraphEmission.@com.legend.base.Nullable SerializeTypeConfig serializeTypeCfg;
     private boolean checkedEnvelope;   // graphFetchChecked defect gate
@@ -167,15 +166,13 @@ public final class StoreResolver {
     /** {@link #StoreResolver(ModelContext, SpecCompiler)}, stamping the code {@code outside} names, the access points
      *  the mappings' and the classes' code reads served by {@code served}. */
     public StoreResolver(ModelContext ctx, SpecCompiler specs, StampedCode outside,
-            java.util.function.@com.legend.base.Nullable Consumer<
-                    com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
+            com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served) {
         this(new SourceLinks(Objects.requireNonNull(ctx, "ctx")), new java.util.LinkedHashSet<>(), specs, outside, served);
     }
 
     /** The resolver of a resolution that shares {@code links}, and what is being built, with the one it is nested in. */
     StoreResolver(SourceLinks links, java.util.LinkedHashSet<ClassSources.Asked> resolving, SpecCompiler specs, StampedCode outside,
-            java.util.function.@com.legend.base.Nullable Consumer<
-                    com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
+            com.legend.compiler.spec.AccessPointReads.@com.legend.base.Nullable Served served) {
         this.specs = Objects.requireNonNull(specs, "specs");
         this.outside = Objects.requireNonNull(outside, "outside");
         this.served = served;

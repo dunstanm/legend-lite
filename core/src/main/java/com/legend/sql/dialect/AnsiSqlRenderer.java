@@ -924,6 +924,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             case SqlSource.Held h -> throw new DialectCapability("a table its session holds (a relation let made by"
                     + " a step of its own) reached " + getClass().getSimpleName() + ": its database keeps no made table"
                     + " current, and a relation let is spliced into its readers there");
+            case SqlSource.Deployed d -> deployed(writer, d).append(" AS ").append(aliasIdent(d.alias()));
             case SqlSource.Subselect sub -> subselectSource(writer, sub, depth);
             // a cross-store plan variable is legend-engine's plan text (its VarSetPlaceHolder, a FreeMarker splice at its
             // execution): written by the compatibility edge's engine-text dialect until A2 (2026-11-19, CP-4), refused
@@ -968,6 +969,24 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
                 ? null : keptSchema();
         return writer.append(tableName(schema == null ? t.name() : schema + "." + t.name(), t.quoting()))
                 .append(t.call() ? "()" : "");
+    }
+
+    /** What is deployed for an access point, no alias after it ({@link SqlSource.Deployed}): refused here, written by a
+     *  dialect whose database reads it with its owner's rights ({@link DeployedViews#ownersRights}). */
+    protected SqlWriter deployed(SqlWriter writer, SqlSource.Deployed d) {
+        throw new DialectCapability("a read of what is deployed for " + d.accessPoint() + " is not built on " + product());
+    }
+
+    /** {@code d}'s name, and for a function its arguments, each of the type its parameter was made with: a database
+     *  finds a function by them. */
+    protected final SqlWriter called(SqlWriter writer, SqlSource.Deployed d) {
+        writer.append(keptName(d.schema(), d.name()));
+        String before = "(";
+        for (SqlSource.Deployed.Argument a : d.arguments()) {
+            writer.append(before).append("CAST(").expr(a.value(), 0).append(" AS ").append(argumentType(a.type())).append(")");
+            before = ", ";
+        }
+        return d.arguments().isEmpty() ? writer : writer.append(")");
     }
 
     /** A CTE's name, at its head and wherever a {@link SqlSource.Cte} reads it: as written. A dialect whose unquoted

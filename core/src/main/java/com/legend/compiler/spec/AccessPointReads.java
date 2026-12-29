@@ -29,6 +29,14 @@ import java.util.List;
  */
 public final class AccessPointReads {
 
+    /** What answers an access point that a planned statement reads: the planner's ({@code planner.DataProducts.served}). */
+    @FunctionalInterface
+    public interface Served {
+        /** What stands in {@code read}'s place: a read of what is deployed for it; null: its function, inlined. One that
+         *  the statement's runtime does not serve is refused by name. */
+        @com.legend.base.Nullable TypedSpec served(TypedAccessPointRead read);
+    }
+
     private AccessPointReads() {
     }
 

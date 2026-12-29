@@ -76,6 +76,23 @@ public abstract class DeployedViews {
         return List.of();
     }
 
+    /** Whether a view and a function read what is behind them with the rights of whoever made them, so that a reader
+     *  needs a right on the one alone. */
+    public abstract boolean ownersRights();
+
+    /** The codes the database refuses a statement with where what it names is not there, and where the reader may not
+     *  read it, each of its own ({@code SQLSTATE}, or the number it gives for one). A database that tells no reader
+     *  which of the two it is has one code in both. */
+    public record Refusals(List<String> notThere, List<String> notAllowed) {
+        public Refusals {
+            notThere = List.copyOf(notThere);
+            notAllowed = List.copyOf(notAllowed);
+        }
+    }
+
+    /** {@link Refusals} of a statement that reads a view or a function deployed here. */
+    public abstract Refusals refusals();
+
     /** {@code name}, a bare one, as the database's catalog holds it. */
     public abstract String held(String name);
 

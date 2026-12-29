@@ -107,12 +107,10 @@ public final class UserCallInliner {
         return queryLets;
     }
 
-    /** Serves each data product's access point a body reads ({@code #P{product.accessPoint}#}) before its function is
-     *  inlined in the read's place: the planner's ({@code planner.DataProducts.served}), which refuses one the runtime
-     *  cannot serve. Null: a read stands, for the inliner of the statement it is planned in, so that none is inlined
-     *  where nobody asks who serves it. */
-    private final java.util.function.@com.legend.base.Nullable Consumer<
-            com.legend.compiler.spec.typed.TypedAccessPointRead> served;
+    /** Says what stands in the place of each data product's access point a body reads ({@code #P{product.accessPoint}#}).
+     *  Null: a read stands, for the inliner of the statement it is planned in, so that none is inlined where nobody
+     *  asks who serves it. */
+    private final AccessPointReads.@com.legend.base.Nullable Served served;
 
     /** The access points being dissolved, outermost first: one met again inside its own function, through a function
      *  of the model the typer could not follow it into, refused by name, as the typer refuses a direct self-read. */
@@ -180,17 +178,16 @@ public final class UserCallInliner {
     }
 
     /** {@link #UserCallInliner(SpecCompiler, java.util.function.BiFunction)} for a statement that is planned: the
-     *  access points it reads served by {@code served}, then inlined. */
+     *  access points it reads as {@code served} says. */
     public UserCallInliner(SpecCompiler specs,
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook,
-            java.util.function.Consumer<com.legend.compiler.spec.typed.TypedAccessPointRead> served) {
+            AccessPointReads.Served served) {
         this(specs, hook, Objects.requireNonNull(served, "served"), false);
     }
 
     private UserCallInliner(SpecCompiler specs,
             java.util.function.@com.legend.base.Nullable BiFunction<TypedSpec, java.util.Set<String>, TypedSpec> hook,
-            java.util.function.@com.legend.base.Nullable Consumer<
-                    com.legend.compiler.spec.typed.TypedAccessPointRead> served,
+            AccessPointReads.@com.legend.base.Nullable Served served,
             boolean literalArmsAtRoot) {
         this.specs = Objects.requireNonNull(specs, "specs");
         this.hook = hook;
@@ -239,6 +236,7 @@ public final class UserCallInliner {
     private static boolean isAStoreRead(TypedSpec n) {
         return n instanceof com.legend.compiler.spec.typed.TypedGetAll
                 || n instanceof com.legend.compiler.spec.typed.TypedTableReference
+                || n instanceof com.legend.compiler.spec.typed.TypedDeployedRead
                 || n instanceof com.legend.compiler.spec.typed.TypedFrom
                 || n instanceof com.legend.compiler.spec.typed.TypedMilestonedAccess
                 || n instanceof com.legend.compiler.spec.typed.TypedViewRelation;
@@ -1777,16 +1775,20 @@ public final class UserCallInliner {
                                 src, pa.property(), pa.info());
             }
 
-            // #P{product.accessPoint}#: the access point's function applied, inlined as any call is once it is served
+            // #P{product.accessPoint}#: what is deployed for it, or its function applied, inlined as any call is
             case com.legend.compiler.spec.typed.TypedAccessPointRead read -> {
                 // its values first, outside its function: one may read this access point too
                 List<TypedSpec> values = list(read.values());
+                var given = sameRefs(values, read.values()) ? read
+                        : new com.legend.compiler.spec.typed.TypedAccessPointRead(read.product(), read.accessPoint(),
+                                read.target(), read.function(), values, read.info());
                 if (served == null) {
-                    yield sameRefs(values, read.values()) ? read
-                            : new com.legend.compiler.spec.typed.TypedAccessPointRead(read.product(),
-                                    read.accessPoint(), read.target(), read.function(), values, read.info());
+                    yield given;
                 }
-                served.accept(read);
+                TypedSpec deployed = served.served(given);
+                if (deployed != null) {
+                    yield deployed;
+                }
                 String name = read.product() + "." + read.accessPoint();
                 if (accessPointsDissolving.contains(name)) {
                     List<String> path = new ArrayList<>(accessPointsDissolving);

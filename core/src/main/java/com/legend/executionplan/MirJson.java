@@ -42,7 +42,7 @@ public final class MirJson {
     enum QueryTag { select, union, with }
 
     enum SourceTag { table, subselect, cte, join, pivot, values, dual, sourceUrl, rawSql, catalog, gridReport, listElements,
-        held }
+        held, deployed }
 
     enum ExprTag {
         rowOrder, storedRead, reduceCollection, membership, column, starExcept, star, stringLit, intLit, floatLit,
@@ -196,6 +196,23 @@ public final class MirJson {
                 o.put("identity", h.identity());
                 o.put("alias", h.alias());
                 o.put("outputs", outputCols(h.outputs()));
+            }
+            case SqlSource.Deployed d -> {
+                o.put("_type", SourceTag.deployed.name());
+                o.put("accessPoint", d.accessPoint());
+                o.put("deployment", d.deployment());
+                o.put("schema", d.schema());
+                o.put("name", d.name());
+                List<Object> arguments = new ArrayList<>();
+                for (SqlSource.Deployed.Argument a : d.arguments()) {
+                    Map<String, Object> its = new LinkedHashMap<>();
+                    its.put("value", expr(a.value()));
+                    its.put("type", type(a.type()));
+                    arguments.add(its);
+                }
+                o.put("arguments", arguments);
+                o.put("alias", d.alias());
+                o.put("outputs", outputCols(d.outputs()));
             }
             case SqlSource.Join j -> {
                 o.put("_type", SourceTag.join.name());
@@ -899,6 +916,15 @@ public final class MirJson {
                     readOutputCols(o.getArr("outputs")));
             case held -> new SqlSource.Held(o.getString("identity"), o.getString("alias"),
                     readOutputCols(o.getArr("outputs")));
+            case deployed -> {
+                List<SqlSource.Deployed.Argument> arguments = new ArrayList<>();
+                for (Json.Node n : o.getArr("arguments").items()) {
+                    Json.Obj a = (Json.Obj) n;
+                    arguments.add(new SqlSource.Deployed.Argument(readExpr(a.getObj("value")), readType(a.getObj("type"))));
+                }
+                yield new SqlSource.Deployed(o.getString("accessPoint"), o.getString("deployment"), o.getString("schema"),
+                        o.getString("name"), arguments, o.getString("alias"), readOutputCols(o.getArr("outputs")));
+            }
             case join -> {
                 Json.Obj on = objOrNull(o, "on");
                 yield new SqlSource.Join(readSource(o.getObj("left")), readSource(o.getObj("right")),

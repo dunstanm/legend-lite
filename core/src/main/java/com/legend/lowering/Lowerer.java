@@ -1545,6 +1545,8 @@ public final class Lowerer {
             case TypedViewRelation v -> relation(v.body());
             // an access point's read: inlined at G½, never here
             case com.legend.compiler.spec.typed.TypedAccessPointRead read -> throw read.escaped();
+            case com.legend.compiler.spec.typed.TypedDeployedRead read -> SqlSelect.starOf(DeployedReads.source(this,
+                    unswapped(read, "what is deployed for an access point"), List.copyOf(enclosing)));
 
             case com.legend.compiler.spec.typed.TypedRawSqlRelation raw -> rawGrid(unswapped(raw, "a raw SQL relation"));
             case com.legend.compiler.spec.typed.TypedCatalogGrid g -> catalogGrid(unswapped(g, "a catalog grid"));

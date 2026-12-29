@@ -392,6 +392,11 @@ public class Postgres extends AnsiSqlRenderer {
                         .sql() + "; END";
     }
 
+    @Override
+    protected SqlWriter deployed(SqlWriter writer, com.legend.sql.SqlSource.Deployed d) {
+        return called(writer, d);
+    }
+
     /** {@inheritDoc} A decimal's says no digits: Postgres holds each it is given, and drops a parameter's digits anyway. */
     @Override
     protected String argumentType(SqlType type) {

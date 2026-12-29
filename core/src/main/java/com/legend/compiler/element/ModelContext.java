@@ -292,6 +292,10 @@ public interface ModelContext extends StoreLookups {
      *  {@link #withConnectionData}'s. */
     ModelContext onHistoryOf(String deployment);
 
+    /** Whether this is {@link #onHistoryOf} {@code deployment}: what it lands and makes is planned here, so that its own
+     *  data products are read as the tables behind them. */
+    boolean isOnHistoryOf(String deployment);
+
     /** Whether {@code fqn} names a MODEL-store connection (Json/Xml/
      *  ModelChain) — defined, but carrying no database type, so dialect
      *  selection skips rather than refuses it. No default: a context that

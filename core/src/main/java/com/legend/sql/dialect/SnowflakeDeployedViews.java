@@ -33,6 +33,16 @@ final class SnowflakeDeployedViews extends DeployedViews {
     }
 
     @Override
+    public boolean ownersRights() {
+        return true;
+    }
+
+    @Override
+    public Refusals refusals() {
+        return new Refusals(List.of("42S02"), List.of("42S02"));
+    }
+
+    @Override
     public String held(String name) {
         return name.toUpperCase(Locale.ROOT);
     }
