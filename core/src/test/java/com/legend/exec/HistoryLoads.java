@@ -727,7 +727,7 @@ abstract class HistoryLoads {
     void whatLandsBeforeADeployIsRefusedByName() throws Exception {
         Project p = new Project(database(), several(), "").undeployed();
         // a database that is there and holds nothing: a read of a file makes none
-        p.change("CREATE TEMPORARY TABLE plain_other (x INTEGER)");
+        p.change("SELECT 1");
         List<String> lasting = lasting(p);
         String said = refused("a load", () -> p.load(null, "T", "ID,P,N\na,x,1\n"));
         assertTrue(said.contains("t::Feed has no table T yet: deploy t::Deployed first"), said);
