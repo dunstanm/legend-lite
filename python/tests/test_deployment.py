@@ -256,6 +256,7 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
+        (self.folder / "history.duckdb").unlink()
         cloud = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; };"
         model = FIXTURE["model"].replace("{CONNECTION}", cloud + " auth: GCPApplicationDefaultCredentials;")
         model = re.sub(r"deploys: \[ feed::Trades,[^\]]*\]", "deploys: [ feed::Trades ]", model)
@@ -263,7 +264,7 @@ class ALoad(OnAFile):
             _runs.LoadRefused, "a deployment on a BigQuery database is not run from Python yet"
         ):
             self.load(model)
-        self.assertEqual(self.held("SELECT table_name FROM batch_metadata"), [])
+        self.assertEqual(self.held("SELECT table_name FROM information_schema.tables"), [])
 
     def test_loads_at_once_all_land(self):
         # DuckDB refuses the later of two that add a batch to one ingest, and Python runs it again
