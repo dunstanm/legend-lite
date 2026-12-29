@@ -30,11 +30,16 @@ public final class JsonCursor {
     public static final int FALSE = 5;
     public static final int NULL = 6;
 
+    /** The most numbers a shape holds ({@link #shaped}). */
+    public static final int SHAPED_NUMBERS = 8;
+
     private final Json.Parser p;
     /** Whether a place names a text's line and column: not for a text written from a tree ({@link #of(Json.Node)}). */
     private final boolean placed;
     /** Whether the container entered last has given none of its members yet. */
     private boolean first;
+    /** The numbers the last {@link #shaped} read. */
+    private final int[] shapedNumbers = new int[SHAPED_NUMBERS];
 
     private JsonCursor(String text, Json.Config config, boolean placed, int at) {
         this.p = new Json.Parser(text, config);
@@ -207,6 +212,57 @@ public final class JsonCursor {
     public void nul() {
         p.skipWs();
         p.parseNull();
+    }
+
+    /**
+     * The object that is the next value, taken at once when the text spells it exactly as {@code shape} does: the
+     * shape's characters one for one, each {@code #} of it a whole number of one to nine digits with no sign and no
+     * zero before it, kept for {@link #shapedNumber}. A writer spells a small object it writes many thousands of times
+     * one way, and read so it costs one pass over its characters, where its fields read one by one cost a key looked
+     * up and a number parsed for each.
+     *
+     * <p>False, the cursor where it was, when the text spells the object any other way, or the object lies deeper
+     * than a document may go: the reader then reads it field by field, which accepts or refuses it as it does any
+     * object. {@code shape} is a JSON object, whitespace and all, with {@code #} where a number goes, and holds at
+     * most {@link #SHAPED_NUMBERS} of them.
+     */
+    public boolean shaped(String shape) {
+        p.skipWs();
+        if (p.depth >= p.config.maxDepth()) {
+            return false;
+        }
+        String text = p.src;
+        int end = text.length();
+        int at = p.pos;
+        int numbers = 0;
+        for (int i = 0, n = shape.length(); i < n; i++) {
+            char expected = shape.charAt(i);
+            if (expected != '#') {
+                if (at >= end || text.charAt(at) != expected) {
+                    return false;
+                }
+                at++;
+                continue;
+            }
+            int from = at;
+            int value = 0;
+            for (char c; at < end && (c = text.charAt(at)) >= '0' && c <= '9'; at++) {
+                value = value * 10 + (c - '0');
+            }
+            int digits = at - from;
+            if (digits == 0 || digits > 9 || (digits > 1 && text.charAt(from) == '0')) {
+                return false;
+            }
+            shapedNumbers[numbers++] = value;
+        }
+        p.pos = at;
+        first = false;
+        return true;
+    }
+
+    /** The {@code i}th number, from 0, of the object {@link #shaped} took last. */
+    public int shapedNumber(int i) {
+        return shapedNumbers[i];
     }
 
     /** The next value and all it holds, as {@link Json#parse} builds it. */

@@ -360,6 +360,68 @@ class OnePassReaderTest {
                 e.getMessage());
     }
 
+    private static final String SPANNED = """
+            Class my::A
+            {
+              name: String[1];
+              size: Integer[0..1];
+              derived() {$this.name + '!'}: String[1];
+            }
+
+            function my::f(a: my::A[1]): String[1]
+            {
+              $a.name + 'x'
+            }
+            """;
+
+    private static final String ENGINE_SPAN = "\\{\"endColumn\":(\\d+),\"endLine\":(\\d+),\"sourceId\":\"\","
+            + "\"startColumn\":(\\d+),\"startLine\":(\\d+)\\}";
+
+    /** A span is read to the same record however its JSON spells it: as the engine's writer does (taken at once,
+     *  {@code JsonCursor.shaped}), on many lines, or its fields in another order. */
+    @Test
+    void aSpanReadsTheSameHoweverItIsSpelled() {
+        String engine = PmcdParser.parseDocument(SPANNED);
+        assertTrue(engine.contains("\"sourceInformation\":{\"endColumn\":"), engine);
+        String reordered = engine.replaceAll(ENGINE_SPAN,
+                "{\"startLine\":$4,\"startColumn\":$3,\"sourceId\":\"\",\"endLine\":$2,\"endColumn\":$1}");
+        assertFalse(reordered.contains("{\"endColumn\":"), reordered);
+        // written again in the engine's spelling, each span's numbers are the ones read
+        assertEquals(engine, ProtocolEmitter.emit(ModelReader.read(engine)));
+        assertEquals(engine, ProtocolEmitter.emit(ModelReader.read(reordered)));
+        assertEquals(engine, ProtocolEmitter.emit(ModelReader.read(Json.toPretty(Json.parse(engine)))));
+    }
+
+    /** A span that is nearly the engine's spelling is read field by field, and refused there as any other is. */
+    @ParameterizedTest(name = "{0}")
+    @CsvSource(delimiter = '|', quoteCharacter = '`', value = {
+        "a number past an int | `{\"endColumn\":12345678901,\"endLine\":$2,\"sourceId\":\"\",\"startColumn\":$3,"
+                + "\"startLine\":$4}` | is out of an int's range: 12345678901",
+        "a number with a fraction | `{\"endColumn\":$1,\"endLine\":1.5,\"sourceId\":\"\",\"startColumn\":$3,"
+                + "\"startLine\":$4}` | endLine",
+        "a zero before a number | `{\"endColumn\":0$1,\"endLine\":$2,\"sourceId\":\"\",\"startColumn\":$3,"
+                + "\"startLine\":$4}` | Leading zeros",
+        "a field missing | `{\"endColumn\":$1,\"endLine\":$2,\"sourceId\":\"\",\"startColumn\":$3}` "
+                + "| has no 'startLine'",
+        "a field no rule takes | `{\"endColumn\":$1,\"endLine\":$2,\"sourceId\":\"\",\"startColumn\":$3,"
+                + "\"startLine\":$4,\"more\":1}` | 'more'",
+        "a text for a number | `{\"endColumn\":\"$1\",\"endLine\":$2,\"sourceId\":\"\",\"startColumn\":$3,"
+                + "\"startLine\":$4}` | endColumn",
+    })
+    void aSpanNearlyTheEnginesIsRefusedAsAnyOther(String what, String span, String says) {
+        String bad = PmcdParser.parseDocument(SPANNED).replaceAll(ENGINE_SPAN, span);
+        IllegalArgumentException e = assertThrows(IllegalArgumentException.class, () -> ModelReader.read(bad));
+        assertTrue(e.getMessage().contains(says), e.getMessage());
+        assertTrue(e.getMessage().contains("line 1"), e.getMessage());
+    }
+
+    /** A span naming its source is no span of the engine's spelling, and keeps its source's name. */
+    @Test
+    void aSpanNamingItsSourceKeepsTheName() {
+        String named = PmcdParser.parseDocument(SPANNED).replace("\"sourceId\":\"\"", "\"sourceId\":\"a.pure\"");
+        assertEquals(named, ProtocolEmitter.emit(ModelReader.read(named)));
+    }
+
     @Test
     void theTextAndTheTreeReadTheSameModel() {
         String json = SourceInformation.stripAll(PmcdParser.parseDocument("""

@@ -22,7 +22,8 @@ package org.teavm.classlib.java.lang;
  *  are both computed and differ are unequal at once (equal strings have equal hashes). The answer is the same.
  *  And 2026-12-20: join over an Iterable takes each element's text once and copies each once into a result of their
  *  exact length, where it appended them to a growing builder a character at a time; it answers as the JDK's join
- *  does, a null element written "null", where 0.15.0's threw.
+ *  does, a null element written "null", where 0.15.0's threw. And 2026-12-29: concat copies each string's characters
+ *  at once (getChars), where it read them one by one through charAt.
  */
 import java.nio.charset.IllegalCharsetNameException;
 import java.nio.charset.UnsupportedCharsetException;
@@ -475,13 +476,8 @@ public final class TString extends TObject implements TSerializable, TComparable
         }
 
         var buffer = new char[length() + str.length()];
-        int index = 0;
-        for (int i = 0; i < length(); ++i) {
-            buffer[index++] = charAt(i);
-        }
-        for (int i = 0; i < str.length(); ++i) {
-            buffer[index++] = str.charAt(i);
-        }
+        getChars(0, length(), buffer, 0);
+        str.getChars(0, str.length(), buffer, length());
         return TString.fromArray(buffer);
     }
 
