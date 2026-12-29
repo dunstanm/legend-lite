@@ -32,9 +32,9 @@ relation function lines". Two pull requests, in that order; each merge needs a g
 | A. Both kinds of association written over their two classes; the form over rows gone from them | built |
 | B. The faults above held by tests that run on data, a union at either end and a cross-store line among them | written (`AssociationOverClassesTest`; `ClassWritesExecutionTest` for writes) |
 | C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | done: 1,838 models in three editions, 5,913 statements over 900 random mappings |
-| D. An edit timed against `main`, JVM and Chromium, both modes: level or better | JVM: 7 to 16% faster on model joins, with 8 to 21% less memory; level on table joins. The table, and Chromium's once it is taken, are in the text of #746 |
+| D. An edit timed against `main`, JVM and Chromium, both modes: level or better | JVM: 7 to 16% faster on model joins, with 8 to 21% less memory. Chromium: 8 to 16% faster. Level elsewhere, in both. The tables are in the text of #746 |
 | E. The lists that hold legend-engine's tests, brought up to date: eight that were refused pass, none is lost | done (`docs/gates/log/2026-12-29-eight-of-legend-engine-s-tests-pass-an-association-over-its-two-classes.md`) |
-| F. #746: CI green, one review at tier 2, then the table of answers that move brought to the user, whose go the merge needs | open |
+| F. #746: CI green, one review at tier 2, then the table of answers that move brought to the user, whose go the merge needs | the review found two mappings answered wrongly, both cross-store lines between unions; fixed, and held against `main` on 900 random mappings whose pairs are worked out apart in SQL: none is wrong, 227 are on `main` (92 of 400, 135 of 500) |
 | G. The second pull request: a relation function's line checked where it is typed (item 2.10) | not started |
 
 **What A is, in the code:**
@@ -50,7 +50,8 @@ relation function lines". Two pull requests, in that order; each merge needs a g
    (`Pipelines.tablePrefix`, `readsOfConditions`). A condition that reads its own association is refused by name
    (`refuseCircular`).
 4. A union some of whose sets alone have a line carries a column of its own, `__lines_<end>`, true in their rows
-   (`StackBuilder`, `ClassSources.linedArms`); the condition asks for it.
+   (`StackBuilder`, `ClassSources.linedArms`); the condition asks for it. Two unions whose lines link some pairs of their
+   sets and not others are refused by name (`AssociationJoins.requireLinesAlike`).
 5. A relation a query reads twice is written once (`SharedRelations`), and now with the columns read of it alone, also
    where an `EXISTS` is one of its readers or its rows are a union's (`SubselectPrune`).
 6. Deleted: `XStorePureEnds`, `ModelJoinNesting`, `RelationReads`, `ResolvedEnd`, `ConditionReads`, and two natives.

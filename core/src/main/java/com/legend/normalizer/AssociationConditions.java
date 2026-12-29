@@ -98,17 +98,19 @@ final class AssociationConditions {
             // between two classes the function's first object is one of the first property's class; between two of one
             // class it is the object the first property is read of
             boolean self = classA.equals(classB);
-            List<Condition> lines = new ArrayList<>(first.length);
+            AssociationLines.End endA = AssociationLines.End.of(ad.property1().targetClass(), md);
+            AssociationLines.End endB = AssociationLines.End.of(ad.property2().targetClass(), md);
+            List<Line> lines = new ArrayList<>(first.length);
             for (int at = 0; at < first.length; at++) {
                 End read = new End("this", first[at] ? ownB : ownA);
                 End to = new End("that", first[at] ? ownA : ownB);
-                ValueSpecification written = xs.propertyMappings2().get(at).expression();
-                lines.add(first[at] != self ? new Condition(written, to, read) : new Condition(written, read, to));
+                AssociationMapping.Cross.XStoreProperty line = xs.propertyMappings2().get(at);
+                List<Map<String, String>> ofRead = columns(withItsSets(md, first[at] ? endB : endA, line.sourceSetId()), md);
+                List<Map<String, String>> ofTo = columns(withItsSets(md, first[at] ? endA : endB, line.targetSetId()), md);
+                lines.add(first[at] != self ? new Line(new Condition(line.expression(), to, read), List.of(ofTo, ofRead))
+                        : new Line(new Condition(line.expression(), read, to), List.of(ofRead, ofTo)));
             }
-            requireOne(lines, self ? columns(setsB) : columns(setsA), self ? columns(setsA) : columns(setsB),
-                    xs.associationName(), md.qualifiedName());
-            // the condition stays as its first line writes it, its operands in the author's order
-            return lines.get(0);
+            return one(lines, xs.associationName(), md.qualifiedName());
         }));
     }
 
@@ -304,18 +306,25 @@ final class AssociationConditions {
         return out;
     }
 
-    /** Each property that the first of {@code sets} maps to a column, by that column. */
-    private static Map<String, String> columns(List<ClassMapping> sets) {
+    /** A line's condition, and the column that each set it goes between maps a property to, by the condition's objects. */
+    private record Line(Condition condition, List<List<Map<String, String>>> columns) {
+    }
+
+    private static List<Map<String, String>> columns(Set<String> sets, ResolvedMapping md) {
+        return sets.stream().map(md::set).filter(set -> set != null && !(set instanceof ClassMapping.Union))
+                .map(AssociationConditions::columns).toList();
+    }
+
+    private static Map<String, String> columns(ClassMapping set) {
         Map<String, String> out = new HashMap<>();
-        ClassMapping first = sets.isEmpty() ? null : sets.get(0);
-        if (first instanceof ClassMapping.Relational r) {
+        if (set instanceof ClassMapping.Relational r) {
             for (PropertyMapping line : r.propertyMappings()) {
                 PropertyMapping body = line instanceof PropertyMapping.LocalProperty local ? local.body() : line;
                 if (body instanceof PropertyMapping.Column column) {
                     out.putIfAbsent(line.propertyName(), column.column());
                 }
             }
-        } else if (first instanceof ClassMapping.RelationFunction rf) {
+        } else if (set instanceof ClassMapping.RelationFunction rf) {
             for (ClassMapping.RelationFunction.Col line : rf.columns()) {
                 if (line.column() != null) {
                     out.putIfAbsent(line.property(), line.column());
@@ -327,17 +336,14 @@ final class AssociationConditions {
 
     // ---- the lines of one association state one condition --------------------------------------------------------
 
-    /** That the lines of a cross-store association state one condition: its function is one for both directions.
-     *  {@code ofFirst}, {@code ofSecond}: the columns of each object's properties. */
-    private static void requireOne(List<Condition> lines, Map<String, String> ofFirst, Map<String, String> ofSecond,
-            String association, String mapping) {
-        for (Condition line : lines) {
-            if (!same(line.written(), line, lines.get(0).written(), lines.get(0), List.of(ofFirst, ofSecond))) {
-                throw new UnsupportedMappingException("XStore association '" + association
+    /** The condition of a cross-store association, its function being one for both directions: that of its lines which is
+     *  every other's too over the sets the other names. It stays as its line writes it, its operands in the author's order. */
+    private static Condition one(List<Line> lines, String association, String mapping) {
+        return lines.stream().map(Line::condition).filter(c -> lines.stream().allMatch(line -> same(
+                line.condition().written(), line.condition(), c.written(), c, line.columns()))).findFirst()
+                .orElseThrow(() -> new UnsupportedMappingException("XStore association '" + association
                         + "' has direction-specific conditions; a single shared predicate is required for now (mapping="
-                        + mapping + ")");
-            }
-        }
+                        + mapping + ")"));
     }
 
     /** Which object of {@code condition} {@code value} is, 0 or 1; -1 where it is neither. */
@@ -349,18 +355,18 @@ final class AssociationConditions {
     /** Whether {@code a} and {@code b} are one condition: the same expression over the same objects, but for the order of
      *  the operands of an equality, a conjunction or a disjunction, which commute (the two lines write one predicate
      *  with {@code $this} and {@code $that} exchanged, {@code $this.id == $that.firmId} and {@code $this.firmId ==
-     *  $that.id}, and may order its conjuncts differently). Two properties of an object that are one column are one. */
+     *  $that.id}, and may order its conjuncts differently). Two properties of an object that are one
+     *  column in every set of {@code columns} are one. */
     private static boolean same(ValueSpecification a, Condition ofA, ValueSpecification b, Condition ofB,
-            List<Map<String, String>> columns) {
+            List<List<Map<String, String>>> columns) {
         if (a instanceof Variable va && b instanceof Variable vb) {
             int object = object(va, ofA);
             return object == object(vb, ofB) && (object >= 0 || va.name().equals(vb.name()));
         }
         if (a instanceof AppliedProperty pa && b instanceof AppliedProperty pb) {
             int object = object(pa.receiver(), ofA);
-            String column = object < 0 ? null : columns.get(object).get(pa.property());
             return same(pa.receiver(), ofA, pb.receiver(), ofB, columns) && (pa.property().equals(pb.property())
-                    || column != null && column.equals(columns.get(object).get(pb.property())));
+                    || object >= 0 && oneColumn(pa.property(), pb.property(), columns.get(object)));
         }
         if (a instanceof AppliedFunction fa && b instanceof AppliedFunction fb) {
             List<ValueSpecification> pa = fa.parameters();
@@ -380,6 +386,10 @@ final class AssociationConditions {
         return a.equals(b);
     }
 
+    private static boolean oneColumn(String a, String b, List<Map<String, String>> sets) {
+        return !sets.isEmpty() && sets.stream().allMatch(set -> set.get(a) != null && set.get(a).equals(set.get(b)));
+    }
+
     private static boolean commutes(AppliedFunction call) {
         return ResolvedNames.names(call, Pure.EQUAL__ANY_MANY__ANY_MANY.qualifiedName())
                 || ResolvedNames.names(call, Pure.AND__BOOLEAN_1__BOOLEAN_1.qualifiedName())
@@ -387,7 +397,7 @@ final class AssociationConditions {
     }
 
     private static boolean each(List<ValueSpecification> a, Condition ofA, List<ValueSpecification> b, Condition ofB,
-            List<Map<String, String>> columns) {
+            List<List<Map<String, String>>> columns) {
         if (a.size() != b.size()) {
             return false;
         }

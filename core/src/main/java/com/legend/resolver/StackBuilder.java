@@ -290,7 +290,7 @@ final class StackBuilder {
             end.getValue().forEach(i -> lined.put(i, new com.legend.compiler.spec.typed.TypedCBoolean(true,
                     ExprType.one(Type.Primitive.BOOLEAN))));
         }
-        addLocals(locals, cols, byName);
+        Map<String, TypedRefusal> apart = addLocals(classFqn, locals, cols, byName);
         // A4 — embedded constructors' leaves per arm
         Embedded emb = collectEmbedded(classFqn, srcs);
         for (var pe : emb.subs().entrySet()) {
@@ -397,6 +397,7 @@ final class StackBuilder {
             }
         }
         Map<String, TypedRefusal> refused = refused(classFqn, srcs);
+        apart.forEach(refused::putIfAbsent);
         cols.removeIf(c -> refused.containsKey(c.name()));
         byName.keySet().removeAll(refused.keySet());
         // A6 / A9 — the lifts: their source columns join the row
@@ -498,16 +499,27 @@ final class StackBuilder {
     }
 
     /** {@code locals}: the values the arms bind by names of their mapping's own, which an association's condition reads,
-     *  each by its arm; a column each where the arms that have one of a name give it one type. */
-    private static void addLocals(Map<String, Map<Integer, TypedSpec>> locals, List<Col> cols, Map<String, Col> byName) {
-        locals.entrySet().removeIf(e -> byName.containsKey(e.getKey())
-                || e.getValue().values().stream().map(v -> v.info().type()).distinct().count() > 1);
+     *  each by its arm: a column each where the arms that have one of a name give it one type, and the refusal of a read
+     *  of it, answered, where they do not. */
+    private static Map<String, TypedRefusal> addLocals(String classFqn, Map<String, Map<Integer, TypedSpec>> locals,
+            List<Col> cols, Map<String, Col> byName) {
+        Map<String, TypedRefusal> apart = new LinkedHashMap<>();
+        locals.keySet().removeAll(byName.keySet());
         locals.forEach((name, perArm) -> {
+            List<String> types = perArm.values().stream().map(v -> v.info().type()).distinct().map(Type::typeName)
+                    .toList();
+            if (types.size() > 1) {
+                apart.put(name, new TypedRefusal(name, classFqn, new com.legend.error.NotImplementedException(
+                        "the sets of a union map it as values of different types, '" + String.join("' and '", types)
+                                + "'"), perArm.values().iterator().next().info()));
+                return;
+            }
             Col c = new Col(name, perArm.values().iterator().next().info().type(), Multiplicity.Bounded.ZERO_ONE);
             c.perArm().putAll(perArm);
             byName.put(name, c);
             cols.add(c);
         });
+        return apart;
     }
 
     /** What the stack refuses because an arm does, by the stack's own name for it (a property, a subtype's, a local of

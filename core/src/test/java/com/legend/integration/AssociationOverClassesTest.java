@@ -158,6 +158,58 @@ class AssociationOverClassesTest {
         pairs(union + union("m::F", "f1", "f3") + crossStore("fk", "id", "p1 f1"), "P1", "F1 F3", pairs);
     }
 
+    /** Its function is one condition for every set its lines name: that of a line which is each other line's there. */
+    @Test
+    void ofLinesInTwoPropertiesTheOneConditionThatIsBoth() throws Exception {
+        String firms = PEOPLE + """
+                m::F[f1]: Relational { ~mainTable [m::DB] F1  n: [m::DB] F1.N1, id: [m::DB] F1.K1, area: [m::DB] F1.K1 }
+                m::F[f2]: Relational { ~mainTable [m::DB] F2  n: [m::DB] F2.N2, id: [m::DB] F2.K2, area: [m::DB] F2.Z2 }
+                """ + union("m::F", "f1", "f2");
+        String id = "firm[p1, f1]: $this.fk == $that.id";
+        String area = "firm[p1, f2]: $this.fk == $that.area";
+        String query = "m::P.all()->project(~[n: x|$x.n, to: x|$x.firm.n])";
+        for (String lines : List.of(id + ", " + area, area + ", " + id)) {
+            assertEquals(List.of("P1a F1a", "P1b F1b", "P1c F1b", "P1d null", "P1e null"), asked(firms
+                    + "m::A: XStore { " + lines + " }", query, AssociationOverClassesTest::cells), lines);
+            assertEquals("association 'm::A' is not mapped in mapping 'm::M' (XStore association 'm::A' has"
+                    + " direction-specific conditions; a single shared predicate is required for now (mapping=m::M))",
+                    refused(firms.replace("area: [m::DB] F1.K1", "area: [m::DB] F1.Z1") + "m::A: XStore { " + lines + " }",
+                            query), lines);
+        }
+    }
+
+    @Test
+    void ofLinesBetweenSomeOfTheSetsOfTwoUnionsARefusal() {
+        String unions = PEOPLE.replace("*", "") + FIRMS.replace("*", "") + """
+                m::P[p2]: Relational { ~mainTable [m::DB] P2  n: [m::DB] P2.N2, fk: [m::DB] P2.K2 }
+                m::F[f2]: Relational { ~mainTable [m::DB] F2  n: [m::DB] F2.N2, id: [m::DB] F2.K2 }
+                """ + union("m::P", "p1", "p2") + union("m::F", "f1", "f2") + crossStore("fk", "id", "p1 f1", "p1 f2", "p2 f1");
+        String some = "': lines that link some of the sets of two unions and not others are not supported yet";
+        String ofPeople = "property 'firm' of class 'm::P' leads from the set 'p1' to 'f1', 'f2', 'uF' and from the set"
+                + " 'p2' to 'f1" + some;
+        assertEquals(ofPeople, refused(unions, "m::P.all()->project(~[to: x|$x.firm.n])"));
+        assertEquals(ofPeople, refused(unions, "m::P.all()->filter(x|$x.firm->exists(y|$y.n == 'F2a'))->project(~[n: x|$x.n])"));
+        assertEquals("property 'staff' of class 'm::F' leads from the set 'f1' to 'p1', 'p2', 'uP' and from the set"
+                + " 'f2' to 'p1" + some, refused(unions, "m::F.all()->project(~[to: x|$x.staff.n])"));
+    }
+
+    @Test
+    void ofSetsWhoseOwnPropertyIsOfTwoTypesARefusal() {
+        String sets = PEOPLE + """
+                m::F[f1]: Relational { ~mainTable [m::DB] F1  n: [m::DB] F1.N1, +k: Integer[0..1]: [m::DB] F1.K1 }
+                m::F[f2]: Relational { ~mainTable [m::DB] F2  n: [m::DB] F2.N2, +k: String[1]: [m::DB] F2.N2 }
+                """ + union("m::F", "f1", "f2");
+        assertEquals("property 'k' of 'm::F' is not supported: the sets of a union map it as values of different types,"
+                + " 'Integer' and 'String'", refused(sets
+                + "m::A: ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm.k} }",
+                "m::P.all()->project(~[to: x|$x.firm.n])"));
+    }
+
+    private String refused(String mapping, String query) {
+        return assertThrows(RuntimeException.class, () -> asked(mapping, query, AssociationOverClassesTest::cells))
+                .getMessage();
+    }
+
     @Test
     void ofAClassMappedFromAnotherWhatItsLinesGive() throws Exception {
         pairs(PEOPLE + """

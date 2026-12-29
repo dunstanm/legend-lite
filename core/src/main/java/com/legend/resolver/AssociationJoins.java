@@ -1359,7 +1359,32 @@ final class AssociationJoins {
             throw notOfSet(cs.mappingFqn(), cs.classFqn(), "set '" + cs.setId() + "'", real, sets);
         }
         PredMaterial pm = predicateMaterial(cs.mappingFqn(), cs.classFqn(), of, assoc, real, targetClass);
+        if (pm.propertySpace() && binding != null) {
+            requireLinesAlike(cs, assoc, real, binding);
+        }
         return pm.propertySpace() && !sources.eachHasLinesOf(cs, sets) ? ofLinedSets(pm, real, cs) : pm;
+    }
+
+    /** Refuses {@code end} of a union whose sets it leads from to different sets: the condition is one for every pair of
+     *  a set of the one side and a set of the other, and would join two that no line does. */
+    private void requireLinesAlike(ClassSource union, com.legend.model.AssociationDefinition assoc, String end,
+            com.legend.model.MappingDefinition.AssociationBinding binding) {
+        Set<String> led = null;
+        String from = null;
+        for (ClassSource arm : sources.armsOf(union)) {
+            Set<String> to = new LinkedHashSet<>(linesOf(assoc, end, binding, set -> sources.hasLinesOf(arm, set)));
+            if (to.isEmpty()) {
+                continue;
+            }
+            if (led != null && !led.equals(to)) {
+                throw new NotImplementedException(CatalogFeature.SEVERAL_SETS, "property '" + end + "' of class '"
+                        + union.classFqn() + "' leads from the set '" + from + "' to '" + String.join("', '", led)
+                        + "' and from the set '" + arm.setId() + "' to '" + String.join("', '", to)
+                        + "': lines that link some of the sets of two unions and not others are not supported yet");
+            }
+            led = to;
+            from = arm.setId();
+        }
     }
 
     /** {@code pm} of a union for some of whose sets alone the association has lines of {@code end}: an object of another

@@ -415,6 +415,15 @@ public final class ClassSources {
         return root;
     }
 
+    /** The sets {@code source} is rows of: a union's, those of a union among them in its place; none of any other. */
+    List<ClassSource> armsOf(ClassSource source) {
+        List<ClassSource> arms = stacks.leavesOf(source);
+        return arms == null ? List.of() : arms.stream().flatMap(arm -> {
+            List<ClassSource> of = armsOf(arm);
+            return of.isEmpty() ? java.util.stream.Stream.of(arm) : of.stream();
+        }).toList();
+    }
+
     /** Whether {@code source} has the lines of the set {@code setId}: that set, one that extends it, or a union one of
      *  whose arms does. */
     boolean hasLinesOf(ClassSource source, String setId) {

@@ -222,7 +222,9 @@ properties' place, as it does everywhere else. The form over rows is left to tab
 - *Refused at compile, as legend-engine does:* a cross-store line that reads a property its class does not have; a line
   that a class mapped by a relation function has for itself (`+key: Integer[1]: COL`) and that names no column of it.
 - *Refused by name by the query that reaches it:* a condition that reads through an end that leads to many (rows were
-  repeated); in other words than before, a condition that reads its own association, and one that reads a joined table's
+  repeated); a cross-store association whose lines link some of the sets of two unions and not others, so that one
+  condition would join sets no line does (rows were lost); a condition that reads a property that a union's sets have for
+  themselves (`+k`) with different types; in other words than before, a condition that reads its own association, and one that reads a joined table's
   column whose name another of the class's columns could have.
 - *Told once and not twice:* a mistake in a model join. An association no longer reads a set's view, so a function lite
   lacks there no longer fails the association in legend-engine's edition.
