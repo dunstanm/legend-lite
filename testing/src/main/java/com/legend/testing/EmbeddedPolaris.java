@@ -47,6 +47,12 @@ public final class EmbeddedPolaris {
         return address + "/api";
     }
 
+    /** The server for a test in another language: its {@link #api()} in one line, and the server until its input ends. */
+    public static void main(String[] none) throws IOException {
+        System.out.println(shared().api());
+        System.in.transferTo(java.io.OutputStream.nullOutputStream());
+    }
+
     private static EmbeddedPolaris start() {
         try {
             Path server = Runfile.property("embedded.polaris.root").toRealPath().resolveSibling("server");

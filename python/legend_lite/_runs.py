@@ -14,6 +14,7 @@ import json
 import random
 import re
 import tempfile
+import threading
 import time
 from collections.abc import Callable, Iterator, Mapping, Sequence
 from dataclasses import dataclass
@@ -54,7 +55,7 @@ from ._types import is_boolean, is_decimal, is_integer, is_model_type, is_string
 # 73 the same day (the same page): a named value may be the query's own rows, and one may come with its type: a page's DuckDB's
 # 74 since 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md): a sequence may have statements sent ``first``, each
 # committed before its transaction begins, and others ``after`` it has committed, a statement others sent just ``before`` it, and
-# a connection name the ``catalogs`` its tables are in, which alone has any of these; refused by name here
+# a connection name the ``catalogs`` its tables are in, which alone has any of these (``run_command``, ``run_rows``)
 PLAN_VERSION = 74
 
 
@@ -72,10 +73,6 @@ def _plan_of(given: PlanText) -> dict[str, Any]:
         said = {"format": plan.get("format"), "version": plan.get("version")} if isinstance(plan, dict) else {}
         raise LoadRefused(
             f"not a legend-lite execution plan of version {PLAN_VERSION}: {json.dumps(said, separators=(',', ':'))}"
-        )
-    if (plan.get("root") or {}).get("first"):
-        raise LoadRefused(
-            "a plan with statements sent before its transaction is run by the server's commands, not here yet"
         )
     # the raises its statements can send, worded by the plan (_raised.declare_sites; phase D's option (D))
     declare_sites(plan, "a plan")
@@ -177,6 +174,8 @@ def run_write(plan: PlanText, connection: Any) -> None:
     if p.get("parameters"):
         raise LoadRefused("a plan that takes parameters is not run here: its program binds none")
     root: dict[str, Any] = p.get("root") or {}
+    if root.get("first") or root.get("after"):
+        raise LoadRefused("a plan of writes alone sends nothing before its transaction or after it")
     steps = cast("list[dict[str, Any]]", root.get("steps")) if root.get("_type") == "sequence" else [root]
     for step in steps:
         if step.get("_type") != "effect" or step.get("script") is not None:
@@ -192,7 +191,15 @@ def run_write(plan: PlanText, connection: Any) -> None:
     with _transaction(connection, target["transaction"]):
         for step in steps:
             sql = step["sql"]
-            send(connection, from_plan(sql["statement"]), list(statement_params(sql)), sql.get("sites"))
+            _sent(connection, sql, sql["statement"], statement_params(sql))
+
+
+def _sent(database: Database, sql: Mapping[str, Any], text: str, values: Sequence[Any]) -> list[tuple[Any, ...]]:
+    """The rows of a plan's statement ``sql``, its ``text`` sent with its ``values`` right after those it has ``before`` it,
+    whose answers stay in the session."""
+    for first in all_from_plan(sql.get("before", ())):
+        send(database, first).fetchall()
+    return send(database, from_plan(text), values, sql.get("sites")).fetchall()
 
 
 def _bound(connection: Database, bounds: Mapping[str, Sequence[str]] | None, name: str) -> None:
@@ -239,9 +246,19 @@ _CLASHES = (
 
 def _clashed(failure: BaseException) -> bool:
     """Whether DuckDB refused a transaction only because another changed the same thing first: its kind does not say it
-    alone (a commit whose log could not be written has it too), so its words are read."""
-    words = str(failure).removeprefix("TransactionContext Error: ").removeprefix("Failed to commit: ")
-    return type(failure).__name__ == "TransactionException" and words.startswith(_CLASHES)
+    alone (a commit whose log could not be written has it too), so its words are read, as Java's runner reads them
+    (DuckException.clash)."""
+    words = str(failure)
+    # a catalog's answer that another has made the table first, as it is made or as that is committed
+    made = "(Conflict_409)" in words and "AlreadyExistsException" in words
+    if type(failure).__name__ != "TransactionException":
+        return made and words.startswith("HTTP Error: ")
+    cause = words.removeprefix("TransactionContext Error: ").removeprefix("Failed to commit: ")
+    # and that a table is no longer as this transaction read it
+    moved = "(Conflict_409)" in cause and "CommitFailedException" in cause
+    return cause.startswith(_CLASHES) or (
+        cause.startswith("Failed to commit Iceberg transaction: ") and (made or moved)
+    )
 
 
 def command_connection(plan: PlanText) -> dict[str, Any]:
@@ -250,8 +267,8 @@ def command_connection(plan: PlanText) -> dict[str, Any]:
     return (first["target"] if first["_type"] == "load" else first["sql"]["target"])["database"]["connection"]
 
 
-def _command(plan: dict[str, Any], database: Database) -> tuple[list[dict[str, Any]], dict[str, Any]]:
-    """A command's steps and their one target, refused by name, before anything is sent, where one is no step of a load,
+def _command(plan: dict[str, Any], database: Database) -> tuple[dict[str, Any], dict[str, Any]]:
+    """A command's sequence and its one target, refused by name, before anything is sent, where one is no step of a load,
     a refresh or a deploy on ``database``."""
     root: dict[str, Any] = plan.get("root") or {}
     if plan.get("parameters") or root.get("_type") != "sequence":
@@ -272,12 +289,16 @@ def _command(plan: dict[str, Any], database: Database) -> tuple[list[dict[str, A
                     )
         elif kind not in ("effect", "check", "update", "tdsResult") or step.get("script") or step.get("count"):
             raise LoadRefused(f"a deployment's command has no step like this {kind}")
+    alone = [*root.get("first", []), *(joining["effect"] for joining in root.get("after", []))]
+    for step in alone:
+        if step["_type"] != "effect" or step.get("script"):
+            raise LoadRefused(f"a command sends statements alone outside its transaction, and no {step['_type']}")
     if [s["_type"] for s in steps].count("tdsResult") != 1:
         raise LoadRefused("a deployment's command answers one typed result")
-    targets = [step["target"] if step["_type"] == "load" else step["sql"]["target"] for step in steps]
+    targets = [step["target"] if step["_type"] == "load" else step["sql"]["target"] for step in [*steps, *alone]]
     if any(t != targets[0] for t in targets):
         raise LoadRefused("a plan's steps run on one database: these name several")
-    return steps, targets[0]
+    return root, targets[0]
 
 
 @contextlib.contextmanager
@@ -306,13 +327,17 @@ def _checked(ref: Mapping[str, Any], files: Mapping[str, Path]) -> Iterator[str]
 @runs("a deployment's command")
 def run_command(
     plan: PlanText, database: Database, files: Mapping[str, Path], lines: Callable[[Mapping[str, Any], str], None]
-) -> list[dict[str, Any]]:
+) -> tuple[list[dict[str, Any]], list[tuple[str, str]]]:
     """A load's, a refresh's or a deploy's plan run on ``database``, a session of its own: its steps in order in one
     transaction, all of them or none, and its answer's rows once it has committed, each by its columns' names. ``files``:
     each file its loads read, by its SHA-256. ``lines`` checks one before it is read or sent: given it as its plan names it
-    and its path, it refuses a line the database would take for another. Run again where another writer of a DuckDB file
-    clashed with it, as Java's runner does: it was taken back whole, and its answer was told to nobody."""
-    steps, target = _command(_plan_of(plan), database)
+    and its path, it refuses a line the database would take for another. Run again where another writer of a DuckDB file or
+    of a catalog's tables clashed with it, as Java's runner does: it was taken back whole, and its answer was told to nobody.
+
+    A catalog's tables are made ``first``, each by a commit of its own, and their small files are joined ``after`` it has
+    committed. That undoes nothing where it fails: beside the rows, each table whose files are not, and why."""
+    root, target = _command(_plan_of(plan), database)
+    first, steps = root.get("first", []), root["steps"]
     answer: list[dict[str, Any]] = []
 
     def deliver(part: dict[str, Any]) -> None:
@@ -342,8 +367,14 @@ def run_command(
 
     for sql in all_from_plan(target["session"]):
         send(database, sql).fetchall()
+    if first:
+        # refused where the caller left a transaction open, which they would join
+        with _transaction(database, target.get("transaction")):
+            pass
     for left in range(_RERUNS, -1, -1):
         try:
+            for made in first:
+                _sent(database, made["sql"], made["sql"]["statement"], statement_params(made["sql"]))
             with _transaction(database, target.get("transaction")):
                 for step in steps:
                     if step["_type"] == "load":
@@ -351,18 +382,31 @@ def run_command(
                             deliver(part)
                         continue
                     sql = step["sql"]
-                    sent = send(database, from_plan(sql["statement"]), statement_params(sql), sql.get("sites"))
-                    rows = sent.fetchall()
+                    rows = _sent(database, sql, sql["statement"], statement_params(sql))
                     if step["_type"] == "tdsResult":
                         names = [column["name"] for column in step["columns"]]
                         answer = [dict(zip(names, row, strict=True)) for row in rows]
-            return answer
+            break
         except Exception as refused:
             if left == 0 or not _clashed(refused):
                 raise
         # part of the pause is this run's own, so that two that clashed do not meet again
         time.sleep(0.005 * 2 ** (_RERUNS - left) * (1 + 3 * random.random()))
-    return answer
+    return answer, _joined(database, root.get("after", []))
+
+
+def _joined(database: Database, after: Sequence[Mapping[str, Any]]) -> list[tuple[str, str]]:
+    """Each table's small files joined, now that the command has landed: each table whose files are not, and why. A clash is
+    not said: the next command joins them."""
+    unjoined = []
+    for joining in after:
+        sql = joining["effect"]["sql"]
+        try:
+            _sent(database, sql, sql["statement"], statement_params(sql))
+        except Exception as refused:  # noqa: BLE001 -- the command has landed, whatever this raises
+            if not _clashed(refused):
+                unjoined.append((joining["joins"], str(refused)))
+    return unjoined
 
 
 def constant_rows(plan: dict[str, Any]) -> list[dict[str, Any]] | None:
@@ -400,7 +444,7 @@ def run_rows(plan: Mapping[str, Any], given: Given, database: Database) -> list[
 
     def rows(sql: dict[str, Any], keys: Sequence[Sequence[str]] = ()) -> list[tuple[Any, ...]]:
         text, values = given.sent(sql, keys, numbered=database.numbered)
-        return send(database, from_plan(text), values, sql.get("sites")).fetchall()
+        return _sent(database, sql, text, values)
 
     if not keyed:
         return _by_name([(c["name"], c) for c in root["columns"]], rows(root["sql"]))
@@ -609,6 +653,49 @@ def run_statements(target: Database, planned: Sequence[PlannedSql], what: str) -
     with in_run(what):
         for sql in planned:
             send(target, sql)
+
+
+# a catalog is attached to a database, which several sessions may share: one at a time looks for it and signs in
+_SIGNING_IN = threading.Lock()
+
+
+@runs("a session's sign-in to a catalog")
+def sign_in(
+    target: Database,
+    catalog: Mapping[str, Any],
+    attached: PlannedSql,
+    who: Callable[[], Mapping[str, str]],
+    signed_in: dict[str, Mapping[str, str]] | None,
+) -> None:
+    """``target`` signed in to ``catalog``, as a plan names it, by the statements it has for that and the id and the secret
+    that ``who`` answers; as it is where ``attached``, the planner's question, finds it signed in already. Refused where it
+    has something else by the catalog's name, or, on a file of lite's own opening, was signed in with another id or secret.
+    ``signed_in``: the id and the secret by each catalog on such a file; None on a connection of the caller's."""
+    # DuckDB finds what is attached by its name in any case
+    name, at = catalog["name"].lower(), (catalog["warehouse"], catalog["uri"].rstrip("/"))
+    with _SIGNING_IN:
+        for held, kind, warehouse, uri in send(target, attached).fetchall():
+            if held.lower() != name:
+                continue
+            if (kind, warehouse, (uri or "").rstrip("/")) != ("iceberg", *at):
+                raise ValueError(
+                    f"this DuckDB connection has something else attached as {catalog['name']} than the model's catalog,"
+                    f" {catalog['warehouse']} at {catalog['uri']}"
+                )
+            if signed_in is not None and signed_in.get(name) != who():
+                raise ValueError(
+                    f"this DuckDB file is signed in to {catalog['name']} already, and not by lite with the id and the secret"
+                    f" that connection '{catalog['connection']}' names: run this when what is running on the file has ended,"
+                    " or on a connection of your own (opens=)"
+                )
+            return
+        # a token is a page's way in
+        way = next(way for way in catalog["signsIn"] if "token" not in way["values"])
+        values = who()
+        send(target, from_plan(way["statement"]), [values[value] for value in way["values"]])
+        send(target, from_plan(catalog["attach"]))
+        if signed_in is not None:
+            signed_in[name] = values
 
 
 def ask(target: Database, sql: PlannedSql, what: str) -> list[tuple[Any, ...]]:
