@@ -1190,7 +1190,11 @@ _CORE_MANUAL_PROBES = {
     name = "core_tests_" + p,
     memory_mb = _CORE_TEST_MEMORY_MB,
     size = "large" if p in _CORE_TEST_LARGE else "medium",
-    data = _PRICING_PROJECT if p == "integration" else [],
+    data = {
+        # DuckDbClashedWritesTest's, the runners' shared cases of a clash
+        "exec": ["//engine-client:test/fixtures/clashes.json"],
+        "integration": _PRICING_PROJECT,
+    }.get(p, []),
     env = _PRICING_ENV if p == "integration" else {},
     # A7: the differential runs in //core:corpus_differential_test alone, where its data is declared; a manual probe
     # in its own target
@@ -1198,8 +1202,11 @@ _CORE_MANUAL_PROBES = {
         ["--exclude-classname=.*CorpusDifferentialTest"] if p == "integration" else []
     ) + ["--exclude-classname=" + c for c in _CORE_MANUAL_PROBES.get(p, [])],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
-    # what a server that opens Snowflake is started with (SnowflakeTokenTest)
-    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"] if p == "server" else [],
+    jvm_flags = {
+        "exec": ["-Dlite.clashes=$(rlocationpath //engine-client:test/fixtures/clashes.json)"],
+        # what a server that opens Snowflake is started with (SnowflakeTokenTest)
+        "server": ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
+    }.get(p, []),
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",

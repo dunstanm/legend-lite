@@ -461,7 +461,8 @@ const snowflake = runsOnSnowflake({ signIn, link: (file) => lite.deploymentLink(
 Each of these loads then refreshes the ingests marked `autoTrigger=true` whose materialized views read what it landed, as the
 server's command does, and answers in `next` what each of them did or why it failed.
 
-Python runs one on a DuckDB file, on Postgres or on Snowflake ([`python/README.md`](python/README.md)).
+Python runs one on a DuckDB file, on Postgres, on Snowflake, or by DuckDB on Iceberg tables in a catalog
+([`python/README.md`](python/README.md)).
 
 Lite's server runs one too, in Postgres as the person who asks, so Postgres's own grants say what they may do. It knows them
 by the Kerberos ticket their request hands on, so the server is started with a key (`--kerberos-keytab`) and the model's

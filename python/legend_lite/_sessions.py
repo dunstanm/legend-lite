@@ -1,14 +1,16 @@
 """THE SESSION A PLAN RUNS ON, opened for one run and closed after it, for the doors of a deployment's commands
 (deployment.py) and of a query (queries.py): the database the model names. A DuckDB file is opened by its path, or by the
-caller. A connection to Postgres or to Snowflake is the caller's own, opened with psycopg or Snowflake's connector, as
-whoever runs it: lite holds no password and no key. Any other database is refused by name."""
+caller, and signed in to the catalog its tables are in by the environment variables that the model names. A connection to
+Postgres or to Snowflake is the caller's own, opened with psycopg or Snowflake's connector, as whoever runs it: lite holds no
+password. Any other database is refused by name."""
 
 from __future__ import annotations
 
+import os
 from collections.abc import Callable
 from typing import Any
 
-from . import _host, compiler
+from . import _host, _runs, compiler
 from ._extra import require_duckdb
 from ._planned import Database, Postgres, Snowflake, connect
 from ._runs import LoadRefused
@@ -25,13 +27,11 @@ def one_road(opens: Callable[[], Any] | None) -> None:
 def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Database:
     """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``."""
     kind, at = connection["databaseType"], connection["specification"]
-    if catalogs := connection.get("catalogs"):
-        raise LoadRefused(
-            f"the tables are in the catalog {', '.join(c['name'] for c in catalogs)}, which nothing in Python signs in to"
-            " yet: the server's commands do"
-        )
+    catalogs = connection.get("catalogs", [])
     if kind == "DuckDB":
-        return _on_duckdb(at, opens, query)
+        return _in_catalogs(at, catalogs, opens, query) if catalogs else _on_duckdb(at, opens, query)
+    if catalogs:
+        raise LoadRefused(f"tables in a catalog are reached from Python on DuckDB, and not on {kind}")
     if kind == "Postgres":
         return _on_postgres(at, opens, "a query" if query else "a command")
     if kind == "Snowflake":
@@ -61,6 +61,39 @@ def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None, query: bool)
             f" rows of queries lite writes. Run `{'; '.join(_host.statements({'op': 'databaseSetup'}))}` on it first"
         )
     return database
+
+
+def _in_catalogs(
+    at: dict[str, Any], catalogs: list[dict[str, Any]], opens: Callable[[], Any] | None, query: bool
+) -> Database:
+    """A DuckDB session signed in to each of the ``catalogs`` that a plan's tables are in: the model's file, or the
+    connection ``opens`` answers, which may be signed in already. Refused where it has something else by a catalog's name."""
+    if opens is None:
+        # what is not set is said before the file is opened, which makes one that is not there
+        for catalog in catalogs:
+            _who_signs_in(catalog)
+    database = _on_duckdb(at, opens, query)
+    try:
+        for catalog in catalogs:
+            _runs.sign_in(database, catalog, lambda catalog=catalog: _who_signs_in(catalog))
+    except BaseException:
+        database.close()
+        raise
+    return database
+
+
+def _who_signs_in(catalog: dict[str, Any]) -> dict[str, str]:
+    """The id and the secret that ``catalog`` is signed in to with, each in the environment variable the model names."""
+    names = catalog["authentication"]
+    values = {}
+    for value, reference in (("id", "userNameVaultReference"), ("secret", "passwordVaultReference")):
+        variable = (names.get("baseVaultReference") or "") + names[reference]
+        values[value] = os.environ.get(variable, "")
+        if not values[value].strip():
+            raise ValueError(
+                f"connection '{catalog['connection']}' signs in with the environment variable {variable}, which is not set"
+            )
+    return values
 
 
 def _on_postgres(at: dict[str, Any], opens: Callable[[], Any] | None, what: str) -> Database:

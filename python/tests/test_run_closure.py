@@ -98,7 +98,12 @@ SEND_NAMES = frozenset({"send", "_urlopen", "urlopen"})
 # 2026-12-25 (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, its fourth step): a plan's transaction
 # (_runs._transaction), its bounds' statements run_write's and run_command's, runs both.
 # Its ninth step, the same day: one bound of it (_runs._bound), the plan's statements or the driver's own act.
-SENDING_HELPERS = frozenset({"_stream", "_reach", "arrow_chunks", "_urlopen", "_transaction", "_bound"})
+# 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, step 2, Python by itself): a statement after those its plan has before
+# it (_runs._sent: run_write's, run_command's and run_rows's, runs all), and what a command sends once it has landed
+# (_runs._joined, run_command's).
+SENDING_HELPERS = frozenset(
+    {"_stream", "_reach", "arrow_chunks", "_urlopen", "_transaction", "_bound", "_sent", "_joined"}
+)
 
 # What a module outside the run side takes from NO module, by name, alias, attribute or star: the one send, an opener
 # of a run, a sending helper (C5-P's audit M2, 2026-11-15: until then read only as taken from _planned and _runframe,
