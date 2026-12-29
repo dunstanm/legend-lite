@@ -49,6 +49,7 @@ class AccessPointPlannerTest {
                 Ingest t::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
                 [ TRADE( ID: BigInt[1], VENUE: Varchar(8), QTY: Double, DAY: StrictDate, SEEN: Timestamp ) pk=[ ID ]; ]
                 Deployment t::On { %s }
+                Deployment t::Tables { deploys: [ t::Trades ]; history: t::History keep [ appended: all, milestoned: versions ]; }
 
                 ###DataProduct
                 DataProduct t::Desk
@@ -176,6 +177,30 @@ class AccessPointPlannerTest {
                 .sql(), "WHEN ? = 0 THEN error(chr(31) || ('" + com.legend.sql.RaiseKind.token(1) + "') || chr(31))");
     }
 
+    /** On a database with accounts lite's own read of a deployed access point names what is deployed for it and nothing
+     *  behind it, so that a right on it is enough. A deployment that does not deploy it, or that has live tables, reads the
+     *  tables, as does the deploy's own text of a product that reads another. */
+    @Test
+    void whereADatabaseHasAccountsLiteReadsWhatIsDeployed() {
+        String at = "{n: Integer[1]|#P{t::Desk.at([], %2026-01-01, $n, %2026-01-01T00:00:00)}#->filter(t|$t.SHARE > 1.0)}";
+        java.util.function.BiFunction<String, String, String> read = (history, query) -> java.util.Objects.requireNonNull(
+                Compiler.query(model(history, POINTS), query).plan("t::On").sql()).replaceAll("\\s+", " ");
+        assertEquals("SELECT \"t0\".id AS \"ID\" FROM t__desk.trades AS \"t0\"", read.apply(SERVER, "|#P{t::Desk.trades}#->select(~[ID])"));
+        assertEquals("SELECT \"t0\".\"ID\" AS \"ID\" FROM \"T__DESK\".\"TRADES\" AS \"t0\"", read.apply(ACCOUNT, "|#P{t::Desk.trades}#->select(~[ID])"));
+        assertEquals("SELECT \"t0\".id AS \"ID\", \"t0\".share AS \"SHARE\" FROM t__desk.at(CAST(NULL AS VARCHAR), CAST(DATE '2026-01-01' AS DATE),"
+                + " CAST(? AS BIGINT), CAST(TIMESTAMP '2026-01-01T00:00:00' AS TIMESTAMP)) AS \"t0\" WHERE \"t0\".share > 1.0::float8", read.apply(SERVER, at));
+        assertEquals("SELECT \"t0\".\"ID\" AS \"ID\", \"t0\".\"SHARE\" AS \"SHARE\" FROM TABLE(\"T__DESK\".\"AT\"(CAST(NULL AS VARCHAR), CAST(DATE '2026-01-01'"
+                + " AS DATE), ?, CAST(TIMESTAMP '2026-01-01T00:00:00' AS TIMESTAMP_NTZ))) AS \"t0\" WHERE \"t0\".\"SHARE\" >"
+                + " CAST(1.0 AS NUMBER(2,1))", read.apply(ACCOUNT, at));
+        says(read.apply(FILE, "|#P{t::Desk.trades}#->select(~[ID])"), "FROM TRADE AS");
+        String others = POINTS + ", again: LH(|#P{t::Desk.trades}#->select(~[ID]))";
+        for (String history : List.of(SERVER, ACCOUNT)) {
+            saysNo(statements(AccessPointPlanner.deploy(model(history, others), "t::On")).stream().filter(s -> s.contains("CREATE OR REPLACE")
+                    && s.toLowerCase(java.util.Locale.ROOT).contains("again")).findFirst().orElseThrow().toLowerCase(java.util.Locale.ROOT)
+                    .replace("\"", ""), "from t__desk.trades");
+        }
+    }
+
     /** A date's text is the same whoever reads it: a view's text writes its digits where a reader's session could write
      *  them another way. Lite's own read is as it was, and on Snowflake as the view's, where it needs no session of lite's. */
     @Test
@@ -190,11 +215,11 @@ class AccessPointPlannerTest {
         says(view.apply(ACCOUNT), "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"", "'YYYY-MM-DD HH24:MI:SS.FF9'), '\\\\.?0+$', '')"
                 + " AS \"LATER\"");
         says(view.apply(FILE), "CAST(t0.DAY AS VARCHAR) AS TEXT", "CAST(t0.SEEN + to_days(1) AS VARCHAR) AS LATER");
-        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "CAST(\"t0\".day AS VARCHAR) AS \"TEXT\"");
-        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "TO_CHAR(\"t0\".\"DAY\", 'YYYY-MM-DD') AS \"TEXT\"");
-        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::On").sql(),
+        says(Compiler.query(model(SERVER, points), "|#P{t::Desk.days}#").plan("t::Tables").sql(),
                 "CAST(\"t0\".seen + 1 * INTERVAL '1 day' AS VARCHAR) AS \"LATER\"");
     }
 
@@ -227,10 +252,10 @@ class AccessPointPlannerTest {
                 ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
         saysNo(view, "TIMESTAMP '", "TIMESTAMP_FROM_PARTS(", "DATE '", "CAST('");
         // lite's own read says them so too, where it needs no session of lite's; one that is handed a value needs one
-        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::On").sql(),
+        says(Compiler.query(model(ACCOUNT, everyday), "|#P{t::Desk.p}#").plan("t::Tables").sql(),
                 "> TO_TIMESTAMP_NTZ('2026-12-20 09:00:00.500000000',", "TIMESTAMP_NTZ_FROM_PARTS(",
                 ">= TO_DATE('2026-12-10', 'YYYY-MM-DD')");
-        says(Compiler.query(model(ACCOUNT, everyday), "{n: Integer[1]|#P{t::Desk.p}#->filter(t|$t.ID > $n)}").plan("t::On")
+        says(Compiler.query(model(ACCOUNT, everyday), "{n: Integer[1]|#P{t::Desk.p}#->filter(t|$t.ID > $n)}").plan("t::Tables")
                 .sql(), "> TIMESTAMP '2026-12-20T09:00:00.5'", "TIMESTAMP_FROM_PARTS(", ">= DATE '2026-12-10'");
     }
 
@@ -253,7 +278,7 @@ class AccessPointPlannerTest {
                 + " SELECT", "= " + acting);
         says(made.apply(SERVER, "FUNCTION t__desk.mine_up_to("), "SECURITY DEFINER BEGIN ATOMIC", "= " + acting);
         saysNo(made.apply(SERVER, "VIEW t__desk.every "), "security_barrier", "session_user");
-        String own = Compiler.query(model(SERVER, points), "|#P{t::Desk.mine}#").plan("t::On").sql();
+        String own = Compiler.query(model(SERVER, points), "|#P{t::Desk.mine}#").plan("t::Tables").sql();
         says(own, "= current_user");
         saysNo(own, "session_user");
         // as legend-engine asks Snowflake for it, in lite's own read as in a view
@@ -264,7 +289,7 @@ class AccessPointPlannerTest {
         says(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"MINE_UP_TO\"("), "CREATE OR REPLACE SECURE FUNCTION", "= " + principal);
         saysNo(made.apply(ACCOUNT, "VIEW \"T__DESK\".\"EVERY\" "), "SECURE");
         saysNo(made.apply(ACCOUNT, "FUNCTION \"T__DESK\".\"EVERY_UP_TO\"("), "SECURE");
-        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::On").sql(), "= " + principal);
+        says(Compiler.query(model(ACCOUNT, points), "|#P{t::Desk.mine}#").plan("t::Tables").sql(), "= " + principal);
         says(made.apply(FILE, "VIEW t__Desk.mine "), "= current_user");
         says(made.apply(FILE, "MACRO t__Desk.mine_up_to("), "= current_user");
         // Snowflake is asked, before any is made, whether it tells a view a user: a view of the session's own made, read
@@ -393,7 +418,7 @@ class AccessPointPlannerTest {
             String view = statements(AccessPointPlanner.deploy(model(history, sorted), "t::On")).stream().filter(s ->
                     s.contains("VIEW") && s.contains("ORDER BY")).findFirst().orElseThrow();
             says(view, " ASC NULLS LAST");
-            saysNo(Compiler.query(model(history, sorted), "|#P{t::Desk.p}#").plan("t::On").sql(), " ASC");
+            saysNo(Compiler.query(model(history, sorted), "|#P{t::Desk.p}#").plan("t::Tables").sql(), " ASC");
         }
     }
 
