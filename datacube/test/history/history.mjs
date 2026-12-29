@@ -138,6 +138,7 @@ const refresh = () => asked(async (button) => {
   await button('Refresh…').click();
   await button('Refresh').click();
 });
+const deploy = (deployment) => asked((button) => button('Deploy').click(), deployment);
 const query = (id) => added('saved', async () => {
   await page.locator(`.dc-picker-row[data-query="${id}"]`).click();
   await page.locator('.dc-picker-row[data-deployment="desk::Kept"]').click();
@@ -169,6 +170,9 @@ try {
   await page.screenshot({ path: outPath('nothing-landed.png') });
 
   const KEPT = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+  const refused = await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1');
+  same('nothing lands before a deploy', refused, ['Nothing landed: desk::Trades has no table TRADE yet: deploy desk::Kept first']);
+  same('a deploy makes its tables and its data product', await deploy(), ['desk::Desk.current is deployed as the view desk__Desk.current.', KEPT]);
   same('file 1 lands, said in the window', await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1'), ['TRADE: batch 1 landed. Rows: 2 read, 2 added, 0 changed, 0 ended.', KEPT]);
   same('the grid open on the table shows its rows', await filled(empty, EVERY), [`a 10 1 ${OPEN}`, `b 5 1 ${OPEN}`]);
   same('the same delivery again', await load('ID,SYMBOL,QTY\na,AAPL,10\nb,MSFT,5\n', 'eod-1'), ['TRADE had landed already, as batch 1: nothing changed.', KEPT]);
@@ -181,7 +185,7 @@ try {
   await until(async () => JSON.stringify(await rowsOf(empty, EVERY)) === JSON.stringify(VERSIONS), 'the open grid read again');
   said.check('the open grid shows the correction', true);
   same('the views take it', (await refresh()).slice(0, 2), ['BY_SYMBOL: batch 2 landed. Rows: 2 read, 0 added, 1 changed, 0 ended.', 'SEEN: batch 2 landed. Rows: 1 read, 0 added, 1 changed, 0 ended.']);
-  same('the data product is deployed', (await asked((button) => button('Deploy').click())).slice(0, 1), ['desk::Desk.current is deployed as the view desk__Desk.current.']);
+  same('the data product is deployed', (await deploy()).slice(0, 1), ['desk::Desk.current is deployed as the view desk__Desk.current.']);
 
   const trades = await table('desk::Trades::TRADE');
   same('every version, from the picker', await filled(trades, EVERY), VERSIONS);
@@ -220,6 +224,8 @@ try {
     return notes.evaluateAll((all) => all.map((n) => n.firstChild.textContent));
   };
   const KEPT_HERE = "This history is in this tab's memory: it is gone when the tab is closed or reloaded.";
+  await button('Deploy').click();
+  await answered('day-deployed');
   await button('Load a file…').click();
   await page.locator('.dc-picker-list select').first().selectOption('desk::Unsayable');
   said.check('what the window cannot ask for is said, and nothing loaded without it',
@@ -275,6 +281,7 @@ try {
   // A DATASET THAT KEEPS BUSINESS DATES (docs/designs/2026-12-26-bitemporal-milestoning.md): one position, told of three
   // times, asked for a day and as known at a batch
   await menu('New Page');
+  same('a deployment of tables alone says that they are made', await deploy('desk::Dated'), ['Its tables are made.', KEPT]);
   for (const [batch, told] of ['2026-11-01,100', '2026-12-01,150', '2026-11-15,120'].entries()) {
     const [line] = await load(`ID,AS_OF,QTY\nP1,${told}\n`, '', 'desk::Dated');
     said.check(`what is told of P1, ${told}, lands`, line.startsWith(`POSITION: batch ${batch + 1} landed.`), line);

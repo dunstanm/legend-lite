@@ -14,9 +14,8 @@ type Rows = Pick<Answer, 'columns' | 'rows'>;
 export function deploymentAsks(model: string, deployment: string, elements: readonly unknown[], tables: readonly ProjectTable[], runs: LiteRuns, landed: () => void): DeploymentAsks {
   const its = tables.filter((t) => !t.accessPoint && t.on.includes(deployment));
   const ingests = (view: boolean): string[] => [...new Set(its.filter((t) => t.view === view).map((t) => t.of))];
-  const all = elements as readonly { readonly _type: string; readonly package?: string; readonly name: string; readonly deploys?: readonly string[]; readonly batchAttributesType?: string }[];
+  const all = elements as readonly { readonly _type: string; readonly package?: string; readonly name: string; readonly batchAttributesType?: string }[];
   const path = (e: (typeof all)[number]): string => (e.package ? `${e.package}::${e.name}` : e.name);
-  const products = new Set(all.filter((e) => e._type === 'dataProduct').map(path));
   const document: DeploymentAsks['document'] = (ingest) => {
     const cls = all.find((e) => e._type === 'ingestDefinition' && path(e) === ingest)?.batchAttributesType;
     return cls === undefined ? undefined : documentForm(elements, cls);
@@ -24,7 +23,6 @@ export function deploymentAsks(model: string, deployment: string, elements: read
   return {
     loads: ingests(false).map((ingest) => ({ ingest, datasets: its.filter((t) => t.of === ingest && !t.view).map((t) => t.name) })),
     refreshes: ingests(true),
-    deploys: all.find((e) => e._type === 'lakehouseDeployment' && path(e) === deployment)?.deploys?.some((d) => products.has(d)) ?? false,
     document,
     run: async (command) => {
       try {
@@ -102,9 +100,14 @@ function waiting({ name, command, answer: { columns, rows } }: Extract<Answer['n
 }
 
 function rowsSaid({ columns, rows }: Rows): SaidLine[] {
+  const deployed = columns.some((c) => c.name === 'access_point');
+  if (deployed && rows.length === 0) return [{ text: 'Its tables are made.' }];
   return rows.map((row) => {
     const of = Object.fromEntries(columns.map((c, i) => [c.name, row[i]]));
-    if (!('batch' in of)) return { text: `${of['access_point']} is deployed as the ${of['kind']} ${of['name']}.` };
+    if (deployed) {
+      return { text: ['view', 'function'].includes(of['kind'] as string) ? `${of['access_point']} is deployed as the ${of['kind']} ${of['name']}.`
+        : `${[of['access_point'], of['name']].filter((n) => n !== null).join(', ')}: ${of['kind']}.` };
+    }
     if (of['already_landed'] === true) return { text: `${of['dataset']} ${'read' in of ? 'was up to date' : 'had landed already'}, as batch ${of['batch']}: nothing changed.` };
     const counts = `${of['incoming']} read, ${of['inserted']} added, ${of['updated']} changed, ${of['terminated']} ended`;
     return { text: `${of['dataset']}: batch ${of['batch']} landed. Rows: ${counts}.` };
