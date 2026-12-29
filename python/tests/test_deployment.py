@@ -184,6 +184,9 @@ class TheSharedCases(OnAFile):
             with self.subTest(case["name"]):
                 self.fresh()
                 deployment = case.get("deployment", DEPLOYMENT)
+                deployed = case.get("deployed", deployment)
+                if deployed is not None:
+                    self.answer(deployed, {"deploy": {}})
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
                     if "broken" in step:
@@ -203,6 +206,13 @@ class TheSharedCases(OnAFile):
 
 
 class ALoad(OnAFile):
+    def setUp(self):
+        super().setUp()
+        self.deploy()
+
+    def deploy(self, **more):
+        ll.deploy(self.model(), DEPLOYMENT, **more)
+
     def load(self, model=None, **more):
         files = {"TRADE": self.delivered("trades[2026].csv", TWO)}
         return ll.load(model or self.model(), DEPLOYMENT, "feed::Trades", files, **more)
@@ -213,12 +223,15 @@ class ALoad(OnAFile):
         self.assertEqual(self.load(), [{**landed, "already_landed": True, "updated": 0, "terminated": 0}])
 
     def test_the_session_a_program_opens_is_its_loads_alone_and_closed(self):
+        (self.folder / "history.duckdb").unlink()
         opened = []
 
         def opens():
             opened.append(duckdb.connect(self.folder / "own.duckdb", config=SETTINGS))
             return opened[-1]
 
+        self.deploy(opens=opens)
+        opened.clear()
         self.assertEqual(self.load(opens=opens)[0]["inserted"], 2)
         with self.assertRaisesRegex(duckdb.ConnectionException, "closed"):
             opened[0].execute("SELECT 1")
@@ -236,7 +249,7 @@ class ALoad(OnAFile):
             _runs.LoadRefused, "a deployment on a BigQuery database is not run from Python yet"
         ):
             self.load(model)
-        self.assertEqual(self.held("SELECT table_name FROM information_schema.tables"), [])
+        self.assertEqual(self.held("SELECT table_name FROM batch_metadata"), [])
 
     def test_loads_at_once_all_land(self):
         # DuckDB refuses the later of two that add a batch to one ingest, and Python runs it again

@@ -60,7 +60,9 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 /**
  * DELIVERIES LANDED AS BATCHES on a history target, each run as a server runs one, over a model that keeps every row it
  * is given (docs/designs/2026-12-22-lakehouse-end-to-end.md, step 2): the same cases on each database lite keeps history
- * on.
+ * on. Each model is deployed before its first load or refresh, and every load and refresh makes nothing that lasts: by
+ * the statements of its plan, by what the database holds after it ({@link #lasting}), and by who sends them where the
+ * database has accounts ({@link #loading}).
  */
 abstract class HistoryLoads {
 
@@ -177,7 +179,17 @@ abstract class HistoryLoads {
 
         /** A model of several {@code ingests}, all deployed on {@code database}: a load is of the first, unless it says. */
         Project(Db database, List<Declared> ingests, String more) {
-            ctx = Compiler.compileModel("""
+            ctx = model(database, ingests, more);
+            Db theirs = loading(database);
+            loads = theirs.equals(database) ? ctx : model(theirs, ingests, more);
+            this.database = database;
+            this.ingest = ingests.getFirst().name();
+            target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
+                    .target();
+        }
+
+        private ModelContext model(Db database, List<Declared> ingests, String more) {
+            return Compiler.compileModel("""
                     ###Lakehouse
                     %s
                     Deployment t::Deployed
@@ -192,13 +204,41 @@ abstract class HistoryLoads {
                     """.formatted(ingests.stream().map(i -> "Ingest " + i.tagged() + i.name() + " " + i.lands() + " " + database.placed(
                             i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
                                     Collectors.joining(", ")), tables(), database.body(), beside(database) + more));
-            this.database = database;
-            this.ingest = ingests.getFirst().name();
-            target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
-                    .target();
         }
 
         private final String ingest;
+
+        /** The model as whoever loads and refreshes signs in to its database. */
+        private final ModelContext loads;
+
+        private boolean deployed;
+
+        /** What a deploy of the model says it did, a line for each of what it names. */
+        List<String> deploy() throws IOException {
+            List<String> said = new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Deploy()), Map.of(),
+                    environment(), signedIn()).run(new RunControl());
+            deployed = true;
+            deployed(this);
+            return said;
+        }
+
+        /** This project as it is where nobody has deployed it, or whoever did had another model. */
+        Project undeployed() {
+            deployed = true;
+            return this;
+        }
+
+        /** {@code plan}, a load's or a refresh's of {@link #loads}, once the model is deployed. */
+        private Planned toLand(java.util.function.Function<ModelContext, ExecutionPlan> plan, Map<String, Path> files)
+                throws IOException {
+            if (!deployed) {
+                deploy();
+            }
+            ExecutionPlan planned = plan.apply(loads);
+            assertEquals(List.of(), MAKES_WHAT_LASTS.matcher(com.legend.executionplan.PlanJson.write(planned)).results().map(
+                    java.util.regex.MatchResult::group).toList());
+            return new Planned(planned, files, environment(), signedIn(), () -> lasting(this));
+        }
 
         /** {@code delivery}'s plan: a dataset's name and its file's text, in turn. */
         Planned planned(@com.legend.base.Nullable String request, String... delivery) throws IOException {
@@ -220,15 +260,15 @@ abstract class HistoryLoads {
                 named.put(delivery[i], given(this, file, ref));
                 delivered.put(ref.digest(), file);
             }
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered,
-                    environment(), signedIn());
+            return toLand(ctx -> HistoryPlanner.load(ctx, "t::Deployed", ingest, named, mayBeEmpty, request), delivered);
         }
 
         /** The plan of {@code file}, delivered as it is for {@code dataset}. */
         Planned plannedFile(String dataset, Path file) throws IOException {
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, given(this, file, ref)),
-                    Set.of(), null), Map.of(ref.digest(), file), environment(), signedIn());
+            DatasetFile given = given(this, file, ref);
+            return toLand(ctx -> HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, given), Set.of(), null),
+                    Map.of(ref.digest(), file));
         }
 
         /** What the load {@code request} of the file at {@code address} for {@code dataset}, which its database reads by
@@ -239,8 +279,8 @@ abstract class HistoryLoads {
 
         /** The plan of {@link #loadAt}. */
         Planned plannedAt(String request, String dataset, String address) throws IOException {
-            return new Planned(HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
-                    null, false)), Set.of(), request), Map.of(), environment(), signedIn());
+            return toLand(ctx -> HistoryPlanner.load(ctx, "t::Deployed", ingest, Map.of(dataset, DatasetFile.Located.of(address,
+                    null, false)), Set.of(), request), Map.of());
         }
 
         /** What the load of {@code file}, delivered as it is for {@code dataset}, says it did. */
@@ -264,14 +304,12 @@ abstract class HistoryLoads {
 
         /** The plan that lands {@code ingest}'s views; {@code mayBeEmpty}: those that may have no rows. */
         Planned refreshing(String ingest, String... mayBeEmpty) throws IOException {
-            return new Planned(HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of(),
-                    environment(), signedIn());
+            return toLand(ctx -> HistoryPlanner.refresh(ctx, "t::Deployed", ingest, Set.of(mayBeEmpty)), Map.of());
         }
 
-        /** What {@code command}, one that lands no file, says it did. */
+        /** What {@code command}, a refresh, says it did. */
         List<String> run(DeploymentCommand command) throws IOException {
-            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", command), Map.of(), environment()).run(
-                    new RunControl());
+            return toLand(ctx -> DeploymentCommand.plan(ctx, "t::Deployed", command), Map.of()).run(new RunControl());
         }
 
         /** {@link #load}, of {@code rows} for the dataset T, its batch saying {@code attributes} of itself, or nothing. */
@@ -294,9 +332,9 @@ abstract class HistoryLoads {
                 @com.legend.base.Nullable String request, String rows, String... mayBeEmpty) throws IOException {
             Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows, encoding);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
-            return new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of(dataset, new DatasetFile.Handed(ref)),
-                    Set.of(mayBeEmpty), request, attributes == null ? null : com.legend.json.Json.parseObject(attributes))), Map.of(
-                            ref.digest(), file), environment()).run(new RunControl());
+            return toLand(ctx -> DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Load(ingest, Map.of(dataset,
+                    new DatasetFile.Handed(ref)), Set.of(mayBeEmpty), request, attributes == null ? null
+                            : com.legend.json.Json.parseObject(attributes))), Map.of(ref.digest(), file)).run(new RunControl());
         }
 
         /** What a refresh of {@code ingest}'s views says it did, a line for each view. */
@@ -369,6 +407,43 @@ abstract class HistoryLoads {
     }
 
     // ---- what a database does its own way
+
+    /** The making of anything in a statement that lasts longer than its session. */
+    static final java.util.regex.Pattern MAKES_WHAT_LASTS = java.util.regex.Pattern.compile("CREATE (OR REPLACE )?(?!OR REPLACE"
+            + "|(LOCAL )?TEMP)[A-Z]+ [^ ]+( [^ ]+)?");
+
+    /** {@code database}, as whoever loads and refreshes signs in to it: who may make nothing that lasts, where it has
+     *  accounts of its own. */
+    Db loading(Db database) {
+        return database;
+    }
+
+    /** Done once {@code p} is deployed: what whoever loads and refreshes it is granted. */
+    void deployed(Project p) throws IOException {
+    }
+
+    /** All that {@code p}'s database holds that lasts, but for rows; empty where the test does not ask. */
+    List<String> lasting(Project p) {
+        return List.of();
+    }
+
+    /** {@link #lasting} as far as any database's own list of its tables and schemas tells it. */
+    static List<String> tablesAndSchemas(Project p) {
+        String own = p.database.own();
+        return p.rows("SELECT table_schema, table_name FROM information_schema.tables" + (own == null ? "" : " WHERE table_schema"
+                + " LIKE '" + own + "%'") + " UNION ALL SELECT schema_name, '' FROM information_schema.schemata" + (own == null
+                        ? "" : " WHERE schema_name LIKE '" + own + "%'") + " ORDER BY 1, 2");
+    }
+
+    /** Whether a deploy names the tables that none of its ingests has. */
+    boolean namesOthersTables() {
+        return true;
+    }
+
+    /** Whether a deploy that is refused has made nothing by then. */
+    boolean refusesADeployFirst() {
+        return true;
+    }
 
     /** A lock on {@code table}, held in a session of its own until it is closed, that a refresh waits for where it lands
      *  the table's rows; null where these tests hold none. */
@@ -494,9 +569,14 @@ abstract class HistoryLoads {
     }
 
     /** A load's plan, and what it runs with. {@code own}: what opens it a session of its own, where no program of lite's
-     *  signs in to the database; else null. */
+     *  signs in to the database; else null. {@code lasting}: what the database holds that the plan makes nothing more of. */
     record Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment,
-            @com.legend.base.Nullable Supplier<Sessions.Session> own) {
+            @com.legend.base.Nullable Supplier<Sessions.Session> own, Supplier<List<String>> lasting) {
+
+        Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment,
+                @com.legend.base.Nullable Supplier<Sessions.Session> own) {
+            this(plan, files, environment, own, List::of);
+        }
 
         Planned(ExecutionPlan plan, Map<String, Path> files, Map<String, String> environment) {
             this(plan, files, environment, null);
@@ -507,6 +587,15 @@ abstract class HistoryLoads {
         }
 
         List<String> run(RunControl control, Map<String, String> environment) throws IOException {
+            List<String> before = lasting.get();
+            try {
+                return sent(control, environment);
+            } finally {
+                assertEquals(before, lasting.get());
+            }
+        }
+
+        private List<String> sent(RunControl control, Map<String, String> environment) throws IOException {
             StringWriter out = new StringWriter();
             if (own == null) {
                 ProductRun.run(plan, DataStores.files(files), new SignIn.Environment(environment), new Output.Csv(out),
@@ -612,6 +701,123 @@ abstract class HistoryLoads {
     /** Whether a table is held to its key as it is to its columns. */
     boolean holdsATableToItsKey() {
         return true;
+    }
+
+    // ---- what a deploy makes, and what is refused before it
+
+    private static final String MILESTONED = "Delta<" + HEADED + "> writeMode=BatchMilestoned";
+
+    private static final String KEYED = "[ T( ID: Varchar(8)[1], P: Varchar(8)[1], N: BigInt ) pk=[ ID ]; ]";
+
+    /** An ingest, one of another schema, and, where a refresh lands them, one of views of the first. */
+    private List<Declared> several() {
+        List<Declared> all = new ArrayList<>(List.of(new Declared("t::Feed", MILESTONED, KEYED), new Declared("t::Adds", "Delta<"
+                + HEADED + "> writeMode=AppendOnly", "datasetGroup=adds [ A( ID: BigInt ); ]")));
+        if (landsViews()) {
+            all.add(new Declared("t::Views", "", "[ V( |#I{t::Feed.T}#->latest()->select(~[ID, N]) ) pk=[ ID ]"
+                    + " writeMode=BatchMilestoned; ]"));
+        }
+        return all;
+    }
+
+    /** Before any deploy a load and a refresh are refused, each by the table it would land in and what makes it, and leave
+     *  nothing at all; and so is one whose table has gone since. */
+    @Test
+    void whatLandsBeforeADeployIsRefusedByName() throws Exception {
+        Project p = new Project(database(), several(), "").undeployed();
+        // a database that is there and holds nothing: a read of a file makes none
+        p.change("CREATE TEMPORARY TABLE plain_other (x INTEGER)");
+        List<String> lasting = lasting(p);
+        String said = refused("a load", () -> p.load(null, "T", "ID,P,N\na,x,1\n"));
+        assertTrue(said.contains("t::Feed has no table T yet: deploy t::Deployed first"), said);
+        if (landsViews()) {
+            said = refused("a refresh", () -> p.refresh("t::Views"));
+            assertTrue(said.contains("t::Views has no table V yet: deploy t::Deployed first"), said);
+        }
+        assertEquals(List.of(), p.everything());
+        assertEquals(lasting, lasting(p));
+        p.deploy();
+        assertEquals(List.of("T,1,false,1,1,0,0"), p.load(null, "T", "ID,P,N\na,x,1\n"));
+        p.change("DROP TABLE t");
+        List<String> before = p.everything();
+        for (String one : landsViews() ? List.of("a load", "a refresh") : List.of("a load")) {
+            said = refused(one, () -> one.equals("a load") ? p.load(null, "T", "ID,P,N\nb,x,1\n") : p.refresh("t::Views"));
+            assertTrue(said.contains("t::Feed has no table T yet: deploy t::Deployed first"), said);
+        }
+        assertEquals(before, p.everything());
+    }
+
+    /** A deploy again leaves every table as it is, and every row. */
+    @Test
+    void aDeployAgainChangesNothing() throws Exception {
+        Project p = new Project(database(), several(), "");
+        p.load(null, "T", "ID,P,N\na,x,1\nb,x,2\n");
+        p.load(null, "T", "ID,P,N\na,x,3\n");
+        p.loadOf("t::Adds", "A", "ID\n1\n");
+        if (landsViews()) {
+            p.refresh("t::Views");
+        }
+        List<String> rows = p.everything();
+        List<String> lasting = lasting(p);
+        assertEquals(List.of(), p.deploy());
+        assertEquals(List.of(), new Project(p.database, several(), "").deploy());
+        assertEquals(rows, p.everything());
+        assertEquals(lasting, lasting(p));
+        assertEquals(List.of("T,3,false,1,0,1,0"), p.load(null, "T", "ID,P,N\nb,x,4\n"));
+    }
+
+    /** A table that is there with other columns than its model's, or another key, refuses the deploy, in the words a load is
+     *  refused in, and stays as it is. */
+    @Test
+    void aDeployOverATableOfOtherColumnsOrAnotherKeyIsRefused() throws Exception {
+        Db database = database();
+        Project p = new Project(database, "t::Feed", MILESTONED, KEYED, "");
+        p.load(null, "T", "ID,P,N\na,x,1\n");
+        List<String> rows = p.everything();
+        List<String> lasting = lasting(p);
+        Map<String, String> others = new java.util.LinkedHashMap<>(Map.of(KEYED.replace("N: BigInt", "N: Double"),
+                "ID,P,N\na,x,1\n", KEYED.replace("N: BigInt", "N: BigInt, M: BigInt"), "ID,P,N,M\na,x,1,2\n"));
+        if (holdsATableToItsKey()) {
+            others.put(KEYED.replace("pk=[ ID ]", "pk=[ ID, P ]"), "ID,P,N\na,x,1\n");
+        }
+        java.util.regex.Pattern words = java.util.regex.Pattern.compile("the table T has no column [^,]*");
+        for (Map.Entry<String, String> other : others.entrySet()) {
+            Project its = new Project(database, "t::Feed", MILESTONED, other.getKey(), "");
+            String load = refused("a load of " + other.getKey(), () -> its.undeployed().load(null, "T", other.getValue()));
+            java.util.regex.Matcher said = words.matcher(load);
+            assertTrue(said.find(), load);
+            // beside a table that is missing
+            Project more = new Project(database, "t::Feed", MILESTONED, other.getKey().replace("; ]", "; NEW( ID: BigInt[1] )"
+                    + " pk=[ ID ]; ]"), "");
+            String deploy = refused("a deploy of " + other.getKey(), more::deploy);
+            assertTrue(deploy.contains(said.group()), said.group() + " in: " + deploy);
+            assertEquals(rows, p.everything());
+            if (refusesADeployFirst()) {
+                assertEquals(lasting, lasting(p));
+            }
+        }
+        assertEquals(List.of("T,2,false,1,1,0,0"), p.load(null, "T", "ID,P,N\nb,x,1\n"));
+    }
+
+    /** A table in a schema that a deploy lands in, and that none of its ingests has, is named, and stays; one in another schema
+     *  is not its to name. */
+    @Test
+    void aDeployNamesATableThatNoneOfItsIngestsHas() throws Exception {
+        Db database = database();
+        Declared feed = new Declared("t::Feed", MILESTONED, KEYED);
+        Project all = new Project(database, List.of(feed, new Declared("t::Gone", MILESTONED, KEYED.replace("T(", "GONE(")),
+                new Declared("t::Adds", MILESTONED, "datasetGroup=adds " + KEYED)), "");
+        assertEquals(List.of(), all.deploy());
+        all.loadOf("t::Gone", "GONE", "ID,P,N\na,x,1\n");
+        List<String> rows = all.everything();
+        List<String> lasting = lasting(all);
+        List<String> said = new Project(database, List.of(feed), "").deploy().stream().map(l -> l.toLowerCase(
+                java.util.Locale.ROOT)).filter(l -> !l.contains(".batch_")).toList();
+        assertEquals(namesOthersTables() ? 1 : 0, said.size(), said.toString());
+        assertTrue(said.stream().allMatch(l -> l.startsWith(",") && l.endsWith(".gone,table of no ingest it deploys")),
+                said.toString());
+        assertEquals(rows, all.everything());
+        assertEquals(lasting, lasting(all));
     }
 
     /** legend-engine's own append-only case (its loader's {@code AppendOnlyTest}): its files, a header written before

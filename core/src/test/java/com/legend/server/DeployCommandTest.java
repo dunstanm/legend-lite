@@ -46,6 +46,13 @@ class DeployCommandTest {
         return new Answer(code, out.toString(StandardCharsets.UTF_8), err.toString(StandardCharsets.UTF_8));
     }
 
+    /** {@code deployment} of {@code model} deployed, for a test of another command: a load and a refresh land in the tables a
+     *  deploy made. */
+    static void deployed(Path model, String deployment) {
+        Answer answer = deploy(Map.of(), List.of("--model", model.toString(), "--deployment", deployment));
+        assertEquals(DeployCommand.DEPLOYED, answer.code(), answer.err());
+    }
+
     private Path file(String name, String text) throws IOException {
         Path file = dir.resolve(name);
         Files.createDirectories(file.getParent());

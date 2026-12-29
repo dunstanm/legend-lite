@@ -56,11 +56,14 @@ final class SnowflakeIcebergLanding extends SnowflakeBatchLanding {
     }
 
     @Override
-    String madeWhereMissing(SqlDdl.CreateTable table, String sorted, String then) {
-        String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
-        return "BEGIN " + describes(table) + "; EXCEPTION WHEN OTHER THEN IF (SQLCODE = " + NO_ICEBERG_TABLE + ") THEN SELECT "
-                + raise(RaiseKind.TABLE_NOT_ICEBERG, name) + "; ELSE " + made(statement(iceberg.render(table)) + sorted) + then
-                + "END IF; END; ";
+    String described(SqlDdl.CreateTable table, String otherwise) {
+        return super.described(table, "IF (SQLCODE = " + NO_ICEBERG_TABLE + ") THEN SELECT " + raise(RaiseKind.TABLE_NOT_ICEBERG,
+                told(table)) + "; ELSE " + otherwise + "END IF; ");
+    }
+
+    @Override
+    String making(SqlDdl.CreateTable table, String sorted) {
+        return made(statement(iceberg.render(table)) + sorted);
     }
 
     @Override

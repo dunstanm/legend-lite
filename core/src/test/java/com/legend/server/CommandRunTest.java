@@ -71,6 +71,10 @@ class CommandRunTest {
                 """.formatted(byVenue, more, deployed, dir.resolve("history.duckdb").toString().replace('\\', '/')));
     }
 
+    private void deployed() {
+        DeployCommandTest.deployed(dir.resolve("model.pure"), "desk::OnFile");
+    }
+
     private Answer load(String rows) throws IOException {
         Path trades = Files.writeString(dir.resolve("trades.csv"), "ID,VENUE,QTY\n" + rows);
         return run(LoadCommand::run, "load", "--model", dir.resolve("model.pure").toString(), "--deployment",
@@ -89,6 +93,7 @@ class CommandRunTest {
     void whatFollowsALoadIsPrintedAfterIt() throws Exception {
         String rows = "a,XLON,1\nb,XLON,4\nc,XNYS,2\n";
         model("select(~[VENUE, QTY])", "", "");
+        deployed();
         Answer first = load(rows);
         assertEquals(LOADED + "TRADES,1,false,3,3,0,0\r\n" + REFRESHED
                 + "IDS,1,false,3,3,0,0,desk::Trades 1\r\n", first.out());
@@ -114,6 +119,7 @@ class CommandRunTest {
                 Ingest desk::Never autoTrigger=true barrier={latest | $latest->filter(r|$r.is_new)->size() == 2}
                 [ N( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
                 """, ", desk::Never");
+        deployed();
         Answer load = load("a,XLON,5\n");
         assertEquals(LoadCommand.LANDED, load.code(), load.err());
         assertTrue(load.out().contains(REFRESHED.replace(",read\r\n", ",read,waits_for\r\n")
@@ -130,7 +136,13 @@ class CommandRunTest {
     @Test
     void oneThatIsNotPlannedIsNamedAndTheRestAreRefreshed() throws Exception {
         String landed = LOADED + "TRADES,1,%s,1,1,0,0\r\n" + REFRESHED + "IDS,1,%s,1,1,0,0,desk::Trades 1\r\n";
+        // the view is edited after its deployment was deployed, which would be refused with it
+        model(BY_VENUE, "", "");
+        deployed();
         model(BY_VENUE + "->extend(~TO: v|$v.VENUE->regexpReplace('X', 'Y', $v.QTY > 1))", "", "");
+        assertEquals(new Answer(DeployCommand.REFUSED, "", "ERROR: the view desk::Views.BY_VENUE is not landed on DuckDB:"
+                + " regexpReplace replaceAll must be literal\n"), run(DeployCommand::run, "deploy", "--model", dir.resolve(
+                        "model.pure").toString(), "--deployment", "desk::OnFile"));
         assertEquals(new Answer(LoadCommand.REFUSED, landed.replace("%s", "false"), "ERROR: desk::Views is not refreshed:"
                 + " IllegalStateException: regexpReplace replaceAll must be literal\nERROR: desk::Large is not"
                 + " refreshed: it reads the views of desk::Views, not refreshed\n"), load("a,XLON,1\n"));
@@ -153,6 +165,7 @@ class CommandRunTest {
                 Ingest desk::Right autoTrigger=true
                 [ R( |#I{desk::Left.L}#->latest()->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
                 """, ", desk::Left, desk::Right");
+        deployed();
         assertEquals(new Answer(LoadCommand.REFUSED, LOADED + "TRADES,1,false,1,1,0,0\r\n", "ERROR: the ingests"
                 + " desk::Left and desk::Right are marked autoTrigger=true and read each other, so each one's refresh puts another"
                 + " behind: nothing that follows is refreshed. Take the mark off one of them, and refresh that one by"

@@ -87,6 +87,11 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
+    @Override
+    List<String> lasting(Project p) {
+        return tablesAndSchemas(p);
+    }
+
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
         aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE " + kinds().getLast());

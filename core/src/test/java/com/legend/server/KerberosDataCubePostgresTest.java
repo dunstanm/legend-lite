@@ -57,9 +57,9 @@ class KerberosDataCubePostgresTest {
             Ingest desk::Feed Delta<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
             [ FILL( ID: Varchar(8)[1], OWNER: Varchar(20)[1], QTY: BigInt[1] ) pk=[ ID ]; ]
             Deployment desk::OnPostgres { deploys: [ desk::Feed, desk::Desk ]; history: desk::Lake; }
-            Ingest {lake::landing.keepAtLeast = '50%'} desk::Stock Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned
+            Ingest {lake::landing.keepAtLeast = '50%'} desk::Stock Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned datasetGroup=fresh
             [ STOCK( ID: Varchar(8)[1], N: BigInt[1] ) pk=[ ID ]; ]
-            Ingest {lake::landing.keepAtLeast = '50%'} desk::Held autoTrigger=true
+            Ingest {lake::landing.keepAtLeast = '50%'} desk::Held autoTrigger=true datasetGroup=fresh
             [ HELD( |#I{desk::Stock.STOCK}#->latest()->select(~[ID, N]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
             Deployment desk::Fresh { deploys: [ desk::Stock, desk::Held, desk::StockDesk ]; history: desk::Lake; }
 
@@ -227,9 +227,11 @@ class KerberosDataCubePostgresTest {
         byte[] fills = "ID,OWNER,QTY\na1,alice,10\na2,alice,20\nb1,bob,5\n".getBytes(StandardCharsets.UTF_8);
         String digest = java.util.HexFormat.of().formatHex(com.legend.executionplan.DataStores.sha256().digest(fills));
         asAlice("PUT", LegendHttpServer.FILES + digest, fills);
-        asAlice("POST", LiteV1Planning.API + "deployment/run", Json.toCompact(Map.of("model", model(), "deployment",
-                "desk::OnPostgres", "command", Map.of("load", Map.of("ingest", "desk::Feed", "files", List.of(Map.of("dataset",
-                        "FILL", "name", "fills.csv", "size", fills.length, "digest", digest)))))).getBytes(StandardCharsets.UTF_8));
+        for (Map<String, ?> command : List.of(Map.of("deploy", Map.of()), Map.of("load", Map.of("ingest", "desk::Feed", "files",
+                List.of(Map.of("dataset", "FILL", "name", "fills.csv", "size", fills.length, "digest", digest)))))) {
+            asAlice("POST", LiteV1Planning.API + "deployment/run", Json.toCompact(Map.of("model", model(), "deployment",
+                    "desk::OnPostgres", "command", command)).getBytes(StandardCharsets.UTF_8));
+        }
         realm.change("GRANT SELECT ON ALL TABLES IN SCHEMA public TO bob");
     }
 
@@ -351,6 +353,11 @@ class KerberosDataCubePostgresTest {
         assertEquals(0, realm.sessions());
     }
 
+    private static String deploys(Firefox person, String deployment) throws Exception {
+        return does(person, "asks", deployment, "Deploy", "").replaceAll("desk::StockDesk\\.now is deployed as the [^\"]*",
+                "now is deployed");
+    }
+
     @Test
     void aFileIsLoadedItsViewsRefreshedAndItsProductDeployed() throws Exception {
         String fresh = "desk::Fresh (Postgres, through lite's server)";
@@ -363,8 +370,7 @@ class KerberosDataCubePostgresTest {
                             "ID,N\na,1\nb,2\nc,3\nd,4\n", "Load"));
             assertEquals("[\"a 1\",\"b 2\",\"c 3\",\"d 4\"]", does(hers, "waits", List.of("ID", "N"),
                     "[\"a 1\",\"b 2\",\"c 3\",\"d 4\"]"));
-            assertEquals("[\"now is deployed\"]", does(hers, "asks", fresh, "Deploy", "").replaceAll(
-                    "desk::StockDesk\\.now is deployed as the [^\"]*", "now is deployed"));
+            assertEquals("[\"now is deployed\"]", deploys(hers, fresh));
             String few = "\"Nothing landed: the snapshot of STOCK would leave 1 of the 4 rows it has now, and its ingest keeps at"
                     + " least 50%\"";
             assertEquals("[" + few + "]", does(hers, "asks", fresh, "Load a file\u2026", "ID,N\na,1\n", "Load"));
@@ -376,7 +382,7 @@ class KerberosDataCubePostgresTest {
             String said = does(his, "asks", fresh, "Load a file\u2026", "ID,N\na,1\nb,2\n", "Load");
             assertTrue(said.startsWith("[\"Nothing landed: ") && said.contains("permission denied"), said);
         }
-        assertEquals(List.of(List.of("1")), realm.asked("postgres", "SELECT count(*) FROM stock WHERE lake_out_id = 999999999"));
+        assertEquals(List.of(List.of("1")), realm.asked("postgres", "SELECT count(*) FROM fresh.stock WHERE lake_out_id = 999999999"));
         assertEquals(0, realm.sessions());
     }
 

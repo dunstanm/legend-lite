@@ -59,6 +59,7 @@ class ALoadOnPostgres(OnPostgres):
     def setUp(self):
         super().setUp()
         self.fresh()
+        ll.deploy(self.model(), DEPLOYMENT, opens=self.opens)
 
     def load(self, text=TWO, name="trades.csv", **more):
         files = {"TRADE": self.delivered(name, text)}

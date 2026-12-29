@@ -15,7 +15,7 @@ import { runOnWarehouse, runsOnWarehouse } from '../src/doors/warehouse-deployme
 import type { CommandRows, LiteRuns } from '../src/doors/runs.ts';
 import type { WasmGrammar } from '../src/legend/wasm-grammar.ts';
 import { BINDING_OPTIONS, signIn, WarehouseBinding, WarehouseEngine, type SqlApiModule } from '../src/warehouse.ts';
-import { CASES, DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
+import { CASES, DEPLOY, DEPLOYMENT, MODEL, sharedCases, trades, TWO } from './deployment-cases.ts';
 import { loadPlanner } from './planner.ts';
 import { cases, given, holds, modelOn, runtime } from './typed-answers.ts';
 import { asTest, unplanned } from './unplanned.ts';
@@ -105,6 +105,7 @@ describe("a query on lite's warehouse, as its owner and as a reader", () => {
 describe("a deployment's commands on lite's warehouse", () => {
   it('lands every one of the loads that come at once, each from a session of its own', async () => {
     const catalog = empty();
+    await runsOnWarehouse(await as('alice', catalog), planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     await runsOnWarehouse(await as('alice', catalog), planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO));
     const landed = await Promise.all([1, 2, 3, 4].map(async (n) =>
       (await runsOnWarehouse(await as('alice', catalog), planner).deploymentRun(MODEL, DEPLOYMENT, trades(`ID,SYMBOL,QTY,PX,AT\nn${n},AAPL,1,,\n`))).rows[0]![1]));
@@ -128,12 +129,13 @@ describe("a deployment's commands on lite's warehouse", () => {
     const catalog = empty();
     const reader = await as('rita', catalog);
     await assert.rejects(runsOnWarehouse(reader, planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO)), /only an owner may send a file/);
-    await assert.rejects(runsOnWarehouse(reader, planner).deploymentRun(MODEL, DEPLOYMENT, { deploy: {} }), /not allowed|only|may not/);
+    await assert.rejects(runsOnWarehouse(reader, planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY), /not allowed|only|may not/);
     assert.deepEqual(await rows(await as('alice', catalog), "SELECT table_name FROM information_schema.tables WHERE table_schema = 'main'"), []);
   });
 
   it('says that a load may have landed where the answer to its COMMIT is lost, and not where an earlier one is', async () => {
     const on = await as('alice', empty());
+    await runsOnWarehouse(on, planner).deploymentRun(MODEL, DEPLOYMENT, DEPLOY);
     const load = (): Promise<CommandRows> => runsOnWarehouse(on, planner).deploymentRun(MODEL, DEPLOYMENT, trades(TWO));
     /** `run`, the answer to the statement that has `words` in it lost: on its way, or `cut` while it is read. */
     const losing = async (words: string, run: () => Promise<unknown>, cut = false): Promise<void> => {

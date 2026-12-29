@@ -68,10 +68,11 @@ it('a page asks and commands Snowflake through the server, by a token of its own
       assert.deepEqual((await runs.queryRun(typed, skipped, runtime)).rows, [['2021-03-14T02:30:00']]);
     });
 
-    await t.test('a file lands once, its views follow or are refreshed, and its data product is deployed', async () => {
+    await t.test('a file lands once, its views follow or are refreshed, and its data product is deployed again', async () => {
       await asked(on, `CREATE SCHEMA ${OWN}`);
       const command = (its: Parameters<LiteRuns['deploymentRun']>[2]) => runs.deploymentRun(MODEL, `${OWN}::OnSnowflake`, its);
       const eod = { load: { ingest: `${OWN}::Trades`, request: 'eod', files: [{ dataset: 'TRADE', name: "the day's.csv", bytes: new TextEncoder().encode('ID,SYMBOL,QTY\na,"AAPL",10\nb,MSFT,5\nc,AAPL,1\n') }] } };
+      await command({ deploy: {} });
       for (const before of [false, true]) {
         const landed = await command(eod);
         assert.deepEqual(landed.rows, [['TRADE', 1, before, 3, 3, 0, 0]]);

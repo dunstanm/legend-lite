@@ -91,6 +91,17 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
     }
 
     @Override
+    List<String> lasting(Project p) {
+        return tablesAndSchemas(p);
+    }
+
+    /** {@inheritDoc} Each table is made in a commit of its own, before what is there is asked for its columns. */
+    @Override
+    boolean refusesADeployFirst() {
+        return false;
+    }
+
+    @Override
     Map<String, String> environment() {
         return Polaris.environment();
     }

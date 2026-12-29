@@ -179,6 +179,12 @@ class HistoryLoadsBigQueryTest extends HistoryLoads {
         return said(text).replaceAll("(:\\d\\d(?:\\.\\d*[1-9])?)\\.?0+$", "$1");
     }
 
+    /** {@inheritDoc} Not here so far. */
+    @Override
+    boolean namesOthersTables() {
+        return false;
+    }
+
     /** {@inheritDoc} A table once made stays, so a batch refused after leaves those it made, with no rows, and says of its
      *  ingest that no batch of it has landed. */
     @Override

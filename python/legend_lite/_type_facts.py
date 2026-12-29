@@ -187,6 +187,9 @@ RAISE_FORMS: dict[str, list[dict[str, object]]] = {
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s has a column the model does not declare', 'slots': [], 'shape': 'TEMPLATE'},
         {'arity': 3, 'emptySlot': -1, 'template': 'the table %1$s has no column %2$s of type %3$s, which the model declares', 'slots': [], 'shape': 'TEMPLATE'},
     ],
+    'TABLE_NOT_DEPLOYED': [
+        {'arity': 3, 'emptySlot': -1, 'template': '%1$s has no table %2$s yet: deploy %3$s first', 'slots': [], 'shape': 'TEMPLATE'},
+    ],
     'TABLE_NOT_ICEBERG': [
         {'arity': 1, 'emptySlot': -1, 'template': 'the table %1$s is there already and is no Iceberg table, and its deployment says \'as Iceberg\': a table is never turned into one, so give the ingest a dataset group of its own (datasetGroup=...)', 'slots': [], 'shape': 'TEMPLATE'},
     ],

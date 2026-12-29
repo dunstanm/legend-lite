@@ -17,8 +17,8 @@ import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
-/** The plan that deploys a deployment's access points: what each database's text says for itself, and what is refused
- *  by name. What a deploy does on a database is {@code exec.DeployedAccessPoints}'. */
+/** The plan that deploys a deployment's tables and its access points: what each database's text says for itself, and what is
+ *  refused by name. What a deploy does on a database is {@code exec.DeployedAccessPoints}' and {@code exec.HistoryLoads}'. */
 class AccessPointPlannerTest {
 
     private static final String FILE = "type: DuckDB; specification: DuckDB { path: '/tmp/x.duckdb'; }; auth: Test;";
@@ -396,12 +396,45 @@ class AccessPointPlannerTest {
         }
     }
 
+    /** The statements of the access points' own, after the tables'. */
+    private static List<String> ofTheAccessPoints(List<String> sent, String schemasMaking) {
+        return sent.subList(sent.indexOf(schemasMaking), sent.size());
+    }
+
+    /** The plan makes each table where it is missing before it makes any view, and asks each that is there for its columns
+     *  alone: no statement of it reads a row of an ingest's table, but for the view's own text, which its readers send. */
+    @Test
+    void aDeployMakesEachTableFirstAndReadsNoRow() {
+        String billed = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'lake'; };"
+                + " auth: GCPApplicationDefaultCredentials;";
+        for (String history : List.of(FILE, SERVER, ACCOUNT, billed)) {
+            String deploys = "deploys: [ %s ]; history: t::History keep [ appended: all, milestoned: versions ];";
+            List<String> sent = statements(AccessPointPlanner.deploy(model(history, POINTS, deploys.formatted("t::Trades")), "t::On"));
+            assertTrue(sent.stream().anyMatch(s -> TRADES_MAKING.matcher(s).find()), history + ": " + sent);
+            for (String s : sent) {
+                assertFalse(READS_TRADES.matcher(s).find(), history + ": " + s);
+            }
+            if (!history.equals(billed)) {
+                List<String> whole = statements(AccessPointPlanner.deploy(model(history, POINTS), "t::On"));
+                assertEquals(sent.subList(0, sent.size() - 1), whole.subList(0, sent.size() - 1), history);
+                assertTrue(whole.stream().skip(sent.size() - 1).noneMatch(s -> TRADES_MAKING.matcher(s).find()), history);
+            }
+        }
+    }
+
+    private static final java.util.regex.Pattern TRADES_MAKING = java.util.regex.Pattern.compile(
+            "(?i)CREATE TABLE (IF NOT EXISTS )?[^( ]*\\bTRADE\\b");
+
+    /** A read of the table's rows: DuckDB describes a table by a statement that begins so too. */
+    private static final java.util.regex.Pattern READS_TRADES = java.util.regex.Pattern.compile(
+            "(?i)\\b(FROM|JOIN|INTO|UPDATE|USING) (\\S+\\.)?[\"`]?TRADE\\b");
+
     /** The plan checks each name before it makes any, and answers last: what is made, what is left out, and what an
      *  earlier deploy left that the model no longer has. */
     @Test
     void theOrderOfADeploy() {
-        List<String> sent = statements(AccessPointPlanner.deploy(model(FILE, POINTS + ", gone: LH(Deephaven, |"
-                + "#I{t::Trades.TRADE}#->latest())"), "t::On"));
+        List<String> sent = ofTheAccessPoints(statements(AccessPointPlanner.deploy(model(FILE, POINTS + ", gone: LH(Deephaven, |"
+                + "#I{t::Trades.TRADE}#->latest())"), "t::On")), "Create Schema if not exists t__Desk;");
         assertEquals("Create Schema if not exists t__Desk;", sent.getFirst());
         says(sent.get(1), "lower(o.s) = 't__desk' AND lower(o.n) = 'trades' AND NOT ends_with(coalesce(o.c, ''), '(access point"
                 + " t::Desk.trades, deployed by legend-lite)')) > 0 THEN error(", "lower(o.n) = 'at'");

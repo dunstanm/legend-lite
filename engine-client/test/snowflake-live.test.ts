@@ -152,6 +152,7 @@ describe("a page's commands on a Snowflake account", () => {
     await asked(`CREATE SCHEMA ${OWN}`);
     await asked(`CREATE STAGE ${OWN}.LANDING`);
     await Promise.all([file('day/trades.csv', "('a', 'AAPL', 10), ('b', 'MSFT', 5), ('c', 'AAPL', 1)"), file('day/trades.csv_old', "('z', 'IBM', 9)")]);
+    await runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`, { deploy: {} });
   });
   after(async () => {
     await asked(`DROP DATABASE ROLE IF EXISTS ${OWN}_OWNER`);
@@ -159,7 +160,7 @@ describe("a page's commands on a Snowflake account", () => {
     for (const folder of [`legend-lite/${OWN}`, OWN]) await asked(`REMOVE '@~/${folder}'`);
   });
 
-  it('land a file where it is, once, refresh the views of it, and deploy them for any tool to read', async () => {
+  it('land a file where it is, once, refresh the views of it, and deploy them again for any tool to read', async () => {
     const command = (address: string, request: string) => runsOnSnowflake(on, planner).deploymentRun(MODEL, `${OWN}::OnSnowflake`,
       { load: { ingest: `${OWN}::Trades`, request, files: [{ dataset: 'TRADE', address }] } });
     const landed = await command('@LANDING/day/trades.csv', 'eod');

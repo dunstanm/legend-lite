@@ -216,12 +216,20 @@ abstract class DeployedAccessPoints {
         final Db database;
         final ExecutionPlan.Target target;
 
+        /** The ingests that {@link #deployment} lands, each with its one dataset. */
+        private final List<String> ingests;
+
+        /** Whether the tables that a load lands in are made. */
+        private boolean tables;
+
         Project(Db database, String points) {
             this(database, points, null);
         }
 
         /** {@code side}: the access points of a second data product the deployment deploys, or null for none. */
         Project(Db database, String points, @com.legend.base.Nullable String side) {
+            ingests = List.of("Trades", "Ticks", "Positions", "Fills", "Marks").stream().filter(i -> i.equals("Fills")
+                    || i.equals("Marks") || (points + side).contains("::" + i + ".")).toList();
             ctx = Compiler.compileModel("""
                     ###Lakehouse
                     Ingest %1$s::Trades Snapshot<CSV(parseHeader=true, quoteCharacter='"')> writeMode=BatchMilestoned %2$s
@@ -240,6 +248,8 @@ abstract class DeployedAccessPoints {
                       pk=[ NO ]; ]
                     Deployment %1$s::On
                     { deploys: [ %1$s::Desk, %1$s::Fills, %1$s::Marks%5$s ]; history: %1$s::History%8$s keep [ appended: all, milestoned: versions ]; }
+                    Deployment %1$s::Tables
+                    { deploys: [ %10$s ]; history: %1$s::History%8$s keep [ appended: all, milestoned: versions ]; }
 
                     ###DataProduct
                     DataProduct %1$s::Desk
@@ -289,7 +299,8 @@ abstract class DeployedAccessPoints {
                     points.formatted(database.own()).strip(), database.body(), side == null ? "" : ", " + database.own()
                             + "::Side", side == null ? "" : "DataProduct " + database.own() + "::Side { title: 'Side'"
                             + " accessPoints: [ tables ('Its tables') [ " + side.formatted(database.own()).strip()
-                            + " ] ] }", database.group() == null ? "" : database.group() + ".", tables(), beside(database)));
+                            + " ] ] }", database.group() == null ? "" : database.group() + ".", tables(), beside(database), ingests.stream()
+                            .map(i -> database.own() + "::" + i).collect(java.util.stream.Collectors.joining(", "))));
             this.database = database;
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan(deployment()).root()).sql()
                     .target();
@@ -316,6 +327,10 @@ abstract class DeployedAccessPoints {
 
         /** {@code rows} landed as the next batch of {@code ingest}, whose one dataset is {@code dataset}. */
         void load(String ingest, String dataset, String rows) throws IOException {
+            if (!tables) {
+                deploy(database.own() + "::Tables");
+                tables = true;
+            }
             Path file = Files.writeString(dir.resolve(dataset + "-" + ++files + ".csv"), rows);
             DataRef ref = DataStores.reference(file, DataRef.Csv.DEFAULT);
             ProductRun.run(HistoryPlanner.load(ctx, deployment(), database.own() + "::" + ingest, Map.of(dataset,
@@ -335,8 +350,12 @@ abstract class DeployedAccessPoints {
 
         /** What the deploy says it did, a line for each access point, any name in small letters. */
         List<String> deploy() throws IOException {
+            return deploy(deployment());
+        }
+
+        private List<String> deploy(String deployment) throws IOException {
             StringWriter out = new StringWriter();
-            ProductRun.run(AccessPointPlanner.deploy(ctx, deployment()), DataStores.none(),
+            ProductRun.run(AccessPointPlanner.deploy(ctx, deployment), DataStores.none(),
                     new SignIn.Environment(environment()), new Output.Csv(out), UUID.randomUUID(), new RunControl());
             return out.toString().lines().skip(1).map(l -> l.toLowerCase(Locale.ROOT)).toList();
         }

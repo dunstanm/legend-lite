@@ -32,6 +32,18 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
     }
 
     @Override
+    List<String> lasting(Project p) {
+        return p.rows("SELECT * FROM (SELECT 'schema' AS k, schema_name AS s, schema_name AS n FROM duckdb_schemas() WHERE NOT internal"
+                + " AND database_name = current_database() UNION ALL SELECT 'table', schema_name, table_name || ' ' || sql FROM"
+                + " duckdb_tables() WHERE NOT internal AND NOT temporary UNION ALL SELECT 'view', schema_name, view_name || ' ' ||"
+                + " sql FROM duckdb_views() WHERE NOT internal AND NOT temporary UNION ALL SELECT 'index', schema_name, index_name"
+                + " FROM duckdb_indexes() UNION ALL SELECT 'sequence', schema_name, sequence_name FROM duckdb_sequences() WHERE NOT"
+                + " temporary UNION ALL SELECT 'type', schema_name, type_name FROM duckdb_types() WHERE NOT internal AND"
+                + " database_name = current_database() UNION ALL SELECT 'function', schema_name, function_name FROM"
+                + " duckdb_functions() WHERE NOT internal) ORDER BY ALL");
+    }
+
+    @Override
     void landed(int loads) {
         assertTrue(loads >= 1, "one of them at least");
     }
