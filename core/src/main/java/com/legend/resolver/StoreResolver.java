@@ -1251,7 +1251,8 @@ public final class StoreResolver {
         // a NAVIGATE-SLOT hop off a COMPOSED source whose step was
         // stripped inside an earlier hop's target: the class's OWN step
         // spliced onto the composed row, then the slot route as usual
-        ClassSource withStep = hopBinding == null ? null
+        // (what a record holds at a step is read by a name that only the class's own source knows)
+        ClassSource withStep = hopBinding == null && RowReads.heldAt(hop) == null ? null
                 : navProvenance.spliceOwnStep(src, hop);
         if (withStep != null) {
             String oa = java.util.Objects.requireNonNull(

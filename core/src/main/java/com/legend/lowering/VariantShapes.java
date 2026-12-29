@@ -270,25 +270,62 @@ final class VariantShapes {
             return read.apply(from);
         }
         Through first = objects.get(0);
-        List<Through> below = objects.subList(1, objects.size());
         SqlExpr object = first.step() == null ? from : get(from, first.step());
-        UnaryOperator<SqlExpr> of = held -> readThrough(below, held, document, checked, lists, names, read, none);
+        if (names != null) {
+            return readAlong(objects, ListEncodings.ofOne(object, first.declared(), UnaryOperator.identity(), object),
+                    checked, lists, names, read, none);
+        }
+        List<Through> below = objects.subList(1, objects.size());
+        UnaryOperator<SqlExpr> of = held -> readThrough(below, held, document, checked, lists, null, read, none);
         boolean must = first.required() && document.pure();
         boolean asks = must || checked || document.pure() && below.stream().anyMatch(Through::required);
-        SqlExpr raise = !must && below.stream().noneMatch(Through::asked) ? null : SqlExpr.Call.of(SqlFn.ERROR,
+        SqlExpr raise = raise(must, below);
+        SqlExpr it = of.apply(object);
+        SqlExpr alone = !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(object,
+                com.legend.sql.JsonKind.OBJECT), it)), raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
+        return document.pure() ? ListEncodings.ofOne(object, first.declared(), of, alone) : alone;
+    }
+
+    /** What is raised where an object that must be there is not; null where nothing is. */
+    private static @com.legend.base.Nullable SqlExpr raise(boolean must, List<Through> below) {
+        return !must && below.stream().noneMatch(Through::asked) ? null : SqlExpr.Call.of(SqlFn.ERROR,
                 SqlExpr.RaiseText.placed(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]"));
-        UnaryOperator<SqlExpr> alone = held -> {
-            SqlExpr it = of.apply(held);
-            return !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(held,
-                    com.legend.sql.JsonKind.OBJECT), it)), raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
-        };
-        if (names == null) {
-            return document.pure() ? ListEncodings.ofOne(object, first.declared(), of, alone.apply(object))
-                    : alone.apply(object);
+    }
+
+    /** {@link #readThrough} of a Pure document's {@code objects}, {@code first} the outermost, each under a name: the
+     *  object reached so far is held in a list, which is empty once one on the way is not there, and each object's
+     *  function is over that list. None is written inside another, which a database pays double for. */
+    private static SqlExpr readAlong(List<Through> objects, SqlExpr first, boolean checked, boolean lists,
+            Supplier<String> names, UnaryOperator<SqlExpr> read, UnaryOperator<SqlExpr> none) {
+        SqlExpr reached = new SqlExpr.ArrayLit(List.of(first));
+        for (int i = 0;; i++) {
+            List<Through> below = objects.subList(i + 1, objects.size());
+            boolean must = objects.get(i).required();
+            boolean asks = must || checked || below.stream().anyMatch(Through::required);
+            SqlExpr raise = raise(must, below);
+            String x = names.get();
+            SqlExpr held = SqlExpr.Column.derived(null, x);
+            SqlExpr there = Scalars.isOfKind(held, com.legend.sql.JsonKind.OBJECT);
+            if (below.isEmpty()) {
+                SqlExpr it = read.apply(held);
+                SqlExpr value = !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(there, it)),
+                        raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
+                SqlExpr values = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), value), false, false, false,
+                        lists);
+                return lists ? values : SqlExpr.Call.of(SqlFn.LIST_GET, values, new SqlExpr.IntLit(1));
+            }
+            Through next = objects.get(i + 1);
+            SqlExpr to = get(held, java.util.Objects.requireNonNull(next.step()));
+            SqlExpr object = ListEncodings.ofOne(to, next.declared(), UnaryOperator.identity(), to);
+            if (!asks) {
+                reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), object), false, false, false, false);
+                continue;
+            }
+            SqlExpr one = new SqlExpr.ArrayLit(List.of(object));
+            reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), new SqlExpr.Case(List.of(
+                    new SqlExpr.Case.When(there, one)), raise != null ? raise : CanonicalRenderSql.emptyLike(one),
+                    SqlExpr.Reason.RAISE)), false, false, false, true);
         }
-        String x = names.get();
-        return ListEncodings.map(ListEncodings.ofOne(object, first.declared(), UnaryOperator.identity(), object),
-                new SqlExpr.Lambda(List.of(x), alone.apply(SqlExpr.Column.derived(null, x))), true, false, !lists, lists);
     }
 
     /** What the class says of the property {@code read} reads; a read's own multiplicity is that of the whole path. */
