@@ -34,8 +34,8 @@ relation function lines". Two pull requests, in that order; each merge needs a g
 | C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | done: 1,838 models in three editions, 5,913 statements over 900 random mappings |
 | D. An edit timed against `main`, JVM and Chromium, both modes: level or better | JVM: 7 to 16% faster on model joins, with 8 to 21% less memory. Chromium: 8 to 16% faster. Level elsewhere, in both. The tables are in the text of #746 |
 | E. The lists that hold legend-engine's tests, brought up to date: eight that were refused pass, none is lost | done (`docs/gates/log/2026-12-29-eight-of-legend-engine-s-tests-pass-an-association-over-its-two-classes.md`) |
-| F. #746: CI green, one review at tier 2, then the table of answers that move brought to the user, whose go the merge needs | the review found two mappings answered wrongly, both cross-store lines between unions; fixed, and held against `main` on 900 random mappings whose pairs are worked out apart in SQL: none is wrong, 227 are on `main` (92 of 400, 135 of 500) |
-| G. The second pull request: a relation function's line checked where it is typed (item 2.10) | built: the set's function says what it found of its lines (`compiler/spec/RelationLines`), and the check asks it; its pull request is stacked on #746 |
+| F. #746: CI green, one review at tier 2, then the table of answers that move brought to the user, whose go the merge needs | done: `d4e17e3c`. The review found two mappings answered wrongly, both cross-store lines between unions; fixed, and held against `main` on 900 random mappings whose pairs are worked out apart in SQL: none is wrong, 227 are on `main` before it. What still needs a condition for each pair of sets is refused by name (`docs/PARKED_WORK_LEDGER.md`, PARK-1) |
+| G. The second pull request: a relation function's line checked where it is typed (item 2.10) | built: the set's function says what it found of its lines (`compiler/spec/RelationLines`), and the check asks it; pull request 748 |
 
 **What A is, in the code:**
 
