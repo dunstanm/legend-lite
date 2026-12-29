@@ -232,6 +232,34 @@ public final class UserCallInliner {
     /** What a statement's reach of a store was found to be, per function it calls ({@link StatementEffects#reaches}). */
     private final Map<com.legend.model.FunctionId, Boolean> storeReach = new java.util.HashMap<>();
 
+    private TypedSpec accessPoint(com.legend.compiler.spec.typed.TypedAccessPointRead read) {
+        // its values first, outside its function: one may read this access point too
+        List<TypedSpec> values = list(read.values());
+        var given = sameRefs(values, read.values()) ? read
+                : new com.legend.compiler.spec.typed.TypedAccessPointRead(read.product(), read.accessPoint(),
+                        read.target(), read.function(), values, read.info());
+        if (served == null) {
+            return given;
+        }
+        TypedSpec deployed = served.served(given);
+        if (deployed != null) {
+            return deployed;
+        }
+        String name = read.product() + "." + read.accessPoint();
+        if (accessPointsDissolving.contains(name)) {
+            List<String> path = new ArrayList<>(accessPointsDissolving);
+            java.util.Collections.reverse(path);
+            path.add(name);
+            throw new TypeInferenceException(AccessPointReads.itself("access point", name, path));
+        }
+        accessPointsDissolving.push(name);
+        try {
+            return deepFoldInlined(reduceEval(values, read.function()));
+        } finally {
+            accessPointsDissolving.pop();
+        }
+    }
+
     /** What reads a store: an extent, a table, a from-envelope, a milestoned access, a view. */
     private static boolean isAStoreRead(TypedSpec n) {
         return n instanceof com.legend.compiler.spec.typed.TypedGetAll
@@ -1776,33 +1804,7 @@ public final class UserCallInliner {
             }
 
             // #P{product.accessPoint}#: what is deployed for it, or its function applied, inlined as any call is
-            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> {
-                // its values first, outside its function: one may read this access point too
-                List<TypedSpec> values = list(read.values());
-                var given = sameRefs(values, read.values()) ? read
-                        : new com.legend.compiler.spec.typed.TypedAccessPointRead(read.product(), read.accessPoint(),
-                                read.target(), read.function(), values, read.info());
-                if (served == null) {
-                    yield given;
-                }
-                TypedSpec deployed = served.served(given);
-                if (deployed != null) {
-                    yield deployed;
-                }
-                String name = read.product() + "." + read.accessPoint();
-                if (accessPointsDissolving.contains(name)) {
-                    List<String> path = new ArrayList<>(accessPointsDissolving);
-                    java.util.Collections.reverse(path);
-                    path.add(name);
-                    throw new TypeInferenceException(AccessPointReads.itself("access point", name, path));
-                }
-                accessPointsDissolving.push(name);
-                try {
-                    yield deepFoldInlined(reduceEval(values, read.function()));
-                } finally {
-                    accessPointsDissolving.pop();
-                }
-            }
+            case com.legend.compiler.spec.typed.TypedAccessPointRead read -> accessPoint(read);
 
             case TypedEval ev -> {
                 TypedSpec fn = rewrite(ev.fn());
