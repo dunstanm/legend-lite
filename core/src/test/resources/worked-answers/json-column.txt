@@ -427,7 +427,11 @@ s::Row.all()->project([x|$x.id, x|$x.doc.first, x|$x.doc.firm.name],['k','a','b'
 @@q ways row_o t::RT
 s::Row.all()->project([x|$x.id, x|$x.doc.orders.item],['k','a'])->sort(['k','a'])
 @@a
-!! NotImplementedException: multi-hop navigation doc.orders.item through an embedded/slot head is not supported yet [assocs=[]; head subNavs=-; head binding=TypedNewInstance]
+[1, pen]
+[2, null]
+[3, cup]
+[3, ink]
+[4, null]
 @@q ways row_g t::RT
 s::Row.all()->graphFetch(#{s::Row{id,doc{first,firm{name},orders{item}}}}#)->serialize(#{s::Row{id,doc{first,firm{name},orders{item}}}}#)
 @@a

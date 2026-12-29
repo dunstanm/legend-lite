@@ -197,7 +197,7 @@ s9-semi-structured-array-function	semi-structured	in	S9  semi-structured array f
 s9-semi-structured-array-index	semi-structured	in	S9  semi-structured array index	tested	right	
 s9-semi-structured-explode	semi-structured	in	S9  semi-structured explode	tested	refused	a function lite does not have; test data: a quoted CSV cell
 s9-semi-structured-filter	semi-structured	in	S9  semi-structured filter	tested	right	
-s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	refused	a property two steps past a nested or embedded object; test data: a quoted CSV cell
+s9-semi-structured-flatten	semi-structured	in	S9  semi-structured flatten	tested	right	
 s9-semi-structured-navigation	semi-structured	in	S9  semi-structured navigation	tested	right	
 s9-semi-structured-quoted-key	semi-structured	in	S9  semi-structured quoted key	tested	right	
 s9-semi-structured-store-filter	semi-structured	in	S9  semi-structured store filter	tested	right	

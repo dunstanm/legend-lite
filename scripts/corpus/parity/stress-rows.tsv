@@ -4904,12 +4904,12 @@ stress::NJ_Computed_Over / NJ_Computed_Over_suite / expected_rows	same	same		e2-
 stress::NJ_Computed_Tds / NJ_Computed_Tds_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-nested-object-s-computed-property nj-a-test-s-json
 stress::NJ_Computed_Under / NJ_Computed_Under_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-a-nested-object-s-computed-property nj-under-a-chain
 stress::NJ_First / NJ_First_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
-stress::NJ_First_Cut / NJ_First_Cut_suite / expected_rows	F178	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
+stress::NJ_First_Cut / NJ_First_Cut_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
 stress::NJ_First_Held / NJ_First_Held_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-the-first-of-a-list
-stress::NJ_First_Kept / NJ_First_Kept_suite / expected_rows	F178	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
+stress::NJ_First_Kept / NJ_First_Kept_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
 stress::NJ_First_Over / NJ_First_Over_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-over-a-chain nj-the-first-of-a-list
-stress::NJ_First_Tds / NJ_First_Tds_suite / expected_rows	F178	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
-stress::NJ_First_Totals / NJ_First_Totals_suite / expected_rows	F178	refused	a model-to-model object used as a whole value	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
+stress::NJ_First_Tds / NJ_First_Tds_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
+stress::NJ_First_Totals / NJ_First_Totals_suite / expected_rows	F178	refused	m5-m2m-transform	e2-pure-m2m-src nj-a-test-s-json nj-the-first-of-a-list
 stress::NJ_First_Under / NJ_First_Under_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-connection-s-json nj-the-first-of-a-list nj-under-a-chain
 stress::NJ_LineFilter / NJ_LineFilter_suite / expected_rows	same	same		e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
 stress::NJ_LineFilter_Cut / NJ_LineFilter_Cut_suite / expected_rows	F178	same		e2-pure-m2m-src nj-a-filter-in-a-line nj-a-test-s-json
@@ -5539,8 +5539,8 @@ stress::SD_Dates / SD_Dates_suite / expected_rows	same	same		a3-dynafunction q-p
 stress::SD_Explode / SD_Explode_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-projection s9-semi-structured-explode
 stress::SD_ExplodeAny / SD_ExplodeAny_suite / expected_rows	same	refused	a function lite does not have	d4-join-w-dynafunction q-emptiness-over-to-many q-projection s9-semi-structured-explode
 stress::SD_Fee / SD_Fee_suite / expected_rows	F90	same		a3-dynafunction q-projection
-stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
-stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	refused	a property two steps past a nested or embedded object	a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
+stress::SD_Flatten / SD_Flatten_suite / expected_rows	same	same		a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
+stress::SD_FlattenLegs / SD_FlattenLegs_suite / expected_rows	same	same		a9-binding-transformer q-navigation-depth-3 q-projection s9-semi-structured-flatten
 stress::SD_HopList / SD_HopList_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path
 stress::SD_Index / SD_Index_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-index
 stress::SD_LegCount / SD_LegCount_suite / expected_rows	same	same		a3-dynafunction q-projection s9-semi-structured-array-function s9-semi-structured-wildcard-path

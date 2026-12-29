@@ -1000,3 +1000,21 @@ WorkedAnswersTest#answers[#3795]	measured 2026-12-29 (a new test): first-of-a-li
 WorkedAnswersTest#answers[#3731]	measured 2026-12-29 (it answers on DuckDB, where it was refused): json-column: firstC/t0 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::P.all()->p
 WorkedAnswersTest#answers[#2241]	measured 2026-12-29 (it answers on DuckDB, where it was refused): mapped-features: T/first_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to fir
 WorkedAnswersTest#answers[#2335]	measured 2026-12-29 (it answers on DuckDB, where it was refused): mapped-features: J/first_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to fir
+WorkedAnswersTest#answers[#3799]	measured 2026-12-29 (a new test): table-column: own/tags answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wr
+WorkedAnswersTest#answers[#3800]	measured 2026-12-29 (a new test): table-column: own/items answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#3801]	measured 2026-12-29 (a new test): table-column: own/beside answers !! DialectCapability: a list's places over a list that is no literal reached H2, which 
+WorkedAnswersTest#answers[#3802]	measured 2026-12-29 (a new test): table-column: own/behind answers !! DialectCapability: a list's places over a list that is no literal reached H2, which 
+WorkedAnswersTest#answers[#3803]	measured 2026-12-29 (a new test): table-column: own/single_and_list answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#3808]	measured 2026-12-29 (a new test): table-column: own/filter_exists answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3809]	measured 2026-12-29 (a new test): table-column: own/filter_item answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3810]	measured 2026-12-29 (a new test): table-column: own/filter_tags answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3811]	measured 2026-12-29 (a new test): table-column: own/count answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#3812]	measured 2026-12-29 (a new test): table-column: own/sum answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3813]	measured 2026-12-29 (a new test): table-column: own/joined answers !! DialectCapability: a list's places over a list that is no literal reached H2, which 
+WorkedAnswersTest#answers[#3814]	measured 2026-12-29 (a new test): table-column: own/kept answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wr
+WorkedAnswersTest#answers[#3815]	measured 2026-12-29 (a new test): table-column: own/first answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to s::Row.all()
+WorkedAnswersTest#answers[#3817]	measured 2026-12-29 (a new test): table-column: own/there answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#3820]	measured 2026-12-29 (a new test): table-column: own/boss_items answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3651]	measured 2026-12-29 (it answers on DuckDB, where it was refused): json-column: ways/row_o answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+BindingMappingIntegrationTest#readsItsLists	measured 2026-12-29 (a new test): a list's places over a list that is no literal reached H2, which writes a literal's places alone here
+BindingMappingIntegrationTest#aPropertyDeclaredAgainIsTheSubclasss	measured 2026-12-29 (it answers on DuckDB, where it was refused): a list's places over a list that is no literal reached H2, which writes a literal's places alone here

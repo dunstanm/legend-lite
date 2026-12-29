@@ -1351,6 +1351,14 @@ public final class ClassSources {
                         .anyMatch(MappingDefinition.ClassBinding.Pure.class::isInstance);
     }
 
+    /** Whether a column of a table that {@code mappingFqn} maps may hold a document: one of its sets has a line read
+     *  through a Binding. No set's code is compiled to tell. */
+    boolean mayHoldDocuments(String mappingFqn) {
+        return ctx.findMapping(mappingFqn).stream().flatMap(m -> m.withIncludes(ctx::findMapping).stream())
+                .flatMap(m -> m.classBindings().stream())
+                .anyMatch(set -> set instanceof MappingDefinition.ClassBinding.Relational r && r.throughBinding());
+    }
+
     /** Whether one of the sets {@code mappingFqn} maps {@code classFqn} by is mapped in Pure. */
     boolean hasPureSet(String mappingFqn, String classFqn) {
         return ctx.findMapping(mappingFqn).stream().flatMap(m -> m.withIncludes(ctx::findMapping).stream())

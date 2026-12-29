@@ -1,0 +1,209 @@
+A JSON document in a table's column, asked straight of the class its table is mapped to, with no mapping in Pure over
+it. A single value that the table's own mapping reads of the document stays a read of the column. What that mapping
+leaves out (a list, what lies behind a list, an enumeration) is read of the document as a record: a list of values and a
+list of objects have a row for each, and two values of the same objects stay beside each other. A line of a mapping in
+Pure reads an enumeration of the document so too (t::P).
+
+@@seed own
+D|1|1|{"id":1,"first":"Ann","kind":"Co","tags":["x","y"],"firm":{"name":"Acme","kind":"Org","hq":{"city":"Rome"}},"orders":[{"item":"pen","qty":2,"at":{"city":"Oslo"}}]}
+D|2|1|{"id":2,"first":"Bob","tags":[],"orders":[]}
+D|3|2|{"id":3,"first":"Cy","tags":["z"],"firm":{"name":"Bolt"},"orders":[{"item":"cup","qty":1},{"item":"ink","qty":5,"at":{"city":"Kiel"}}]}
+D|4|3|null
+@@model own
+###Pure
+Enum s::Kind { Co, Org }
+Class s::Person { id: Integer[1]; first: String[1]; kind: s::Kind[0..1]; tags: String[*]; firm: s::Firm[0..1]; orders: s::Order[*]; }
+Class s::Firm { name: String[1]; kind: s::Kind[0..1]; hq: s::Hq[0..1]; }
+Class s::Hq { city: String[1]; }
+Class s::Order { item: String[1]; qty: Integer[1]; at: s::Hq[0..1]; }
+Class s::Row { id: Integer[1]; doc: s::Person[0..1]; boss: s::Row[0..1]; }
+Class t::P { k: Integer[1]; kind: s::Kind[0..1]; fk: s::Kind[0..1]; }
+###ExternalFormat
+Binding s::Json { contentType: 'application/json'; modelIncludes: [ s ]; }
+###Relational
+Database t::DB ( Table D (ID INTEGER PRIMARY KEY, BOSS INTEGER, DOC SEMISTRUCTURED) Join Boss(D.BOSS = {target}.ID) )
+###Mapping
+Mapping t::M
+(
+  *t::P: Pure { ~src s::Row k: $src.id, kind: $src.doc.kind, fk: $src.doc.firm.kind }
+  *s::Row[sr]: Relational { ~mainTable [t::DB]D id: [t::DB]D.ID, doc: Binding s::Json : [t::DB]D.DOC, boss: [t::DB]@Boss }
+)
+###Connection
+RelationalDatabaseConnection t::Conn { store: t::DB; type: DuckDB; specification: DuckDB { }; auth: Test; }
+###Runtime
+Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::Conn ] ]; }
+@@q own single t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.first, x|$x.doc.firm.name, x|$x.doc.firm.hq.city],['k','a','b','c'])->sort(['k'])
+@@a
+[1, Ann, Acme, Rome]
+[2, Bob, null, null]
+[3, Cy, Bolt, null]
+[4, null, null, null]
+@@q own tags t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.tags],['k','a'])->sort(['k','a'])
+@@a
+[1, x]
+[1, y]
+[2, null]
+[3, z]
+[4, null]
+@@q own items t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders.item],['k','a'])->sort(['k','a'])
+@@a
+[1, pen]
+[2, null]
+[3, cup]
+[3, ink]
+[4, null]
+@@q own beside t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders.item, x|$x.doc.orders.qty],['k','a','b'])->sort(['k','a'])
+@@a
+[1, pen, 2]
+[2, null, null]
+[3, cup, 1]
+[3, ink, 5]
+[4, null, null]
+@@q own behind t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders.item, x|$x.doc.orders.at.city],['k','a','b'])->sort(['k','a'])
+@@a
+[1, pen, Oslo]
+[2, null, null]
+[3, cup, null]
+[3, ink, Kiel]
+[4, null, null]
+@@q own single_and_list t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.first, x|$x.doc.orders.item],['k','a','b'])->sort(['k','b'])
+@@a
+[1, Ann, pen]
+[2, Bob, null]
+[3, Cy, cup]
+[3, Cy, ink]
+[4, null, null]
+@@q own enum t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.kind, x|$x.doc.firm.kind],['k','a','b'])->sort(['k'])
+@@a
+[1, Co, Org]
+[2, null, null]
+[3, null, null]
+[4, null, null]
+@@q own enum_filter t::RT
+s::Row.all()->filter(x|$x.doc.firm.kind == s::Kind.Org)->project([x|$x.id],['k'])
+@@a
+[1]
+@@q own enum_group t::RT
+s::Row.all()->groupBy([x|$x.doc.kind],[agg(x|$x.id, y|$y->count())],['a','n'])->sort(['a'])
+@@a
+[Co, 1]
+[null, 3]
+@@q own filter_single t::RT
+s::Row.all()->filter(x|$x.doc.firm.name == 'Bolt')->project([x|$x.id],['k'])
+@@a
+[3]
+@@q own filter_exists t::RT
+s::Row.all()->filter(x|$x.doc.orders->exists(o|$o.item == 'ink'))->project([x|$x.id],['k'])
+@@a
+[3]
+@@q own filter_item t::RT
+s::Row.all()->filter(x|$x.doc.orders.item == 'ink')->project([x|$x.id],['k'])
+@@a
+[3]
+@@q own filter_tags t::RT
+s::Row.all()->filter(x|$x.doc.tags->contains('z'))->project([x|$x.id],['k'])
+@@a
+[3]
+@@q own count t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders->size(), x|$x.doc.tags->size()],['k','a','b'])->sort(['k'])
+@@a
+[1, 1, 2]
+[2, 0, 0]
+[3, 2, 1]
+[4, 0, 0]
+@@q own sum t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders.qty->sum()],['k','a'])->sort(['k'])
+@@a
+[1, 2]
+[2, 0]
+[3, 6]
+[4, 0]
+@@q own joined t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.tags->joinStrings('+')],['k','a'])->sort(['k'])
+@@a
+[1, x+y]
+[2, ]
+[3, z]
+[4, ]
+@@q own kept t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders->filter(o|$o.qty > 1).item],['k','a'])->sort(['k','a'])
+@@a
+[1, pen]
+[2, null]
+[3, ink]
+[4, null]
+@@q own first t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders->first().item],['k','a'])->sort(['k'])
+@@a
+[1, pen]
+[2, null]
+[3, cup]
+[4, null]
+@@q own at t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc.orders->at(0).item],['k','a'])->sort(['k'])
+@@a
+!! NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported yet — only the metamodel store's ordered collections carry a row ordinal
+@@q own there t::RT
+s::Row.all()->project([x|$x.id, x|$x.doc->isEmpty(), x|$x.doc.firm->isNotEmpty(), x|$x.doc.orders->isEmpty()],['k','a','b','c'])->sort(['k'])
+@@a
+[1, false, true, false]
+[2, false, false, true]
+[3, false, true, false]
+[4, true, false, true]
+@@q own filter_there t::RT
+s::Row.all()->filter(x|$x.doc.firm->isNotEmpty())->project([x|$x.id],['k'])->sort(['k'])
+@@a
+[1]
+[3]
+@@q own boss_single t::RT
+s::Row.all()->project([x|$x.id, x|$x.boss.doc.first, x|$x.boss.doc.firm.name],['k','a','b'])->sort(['k'])
+@@a
+[1, Ann, Acme]
+[2, Ann, Acme]
+[3, Bob, null]
+[4, Cy, Bolt]
+@@q own boss_items t::RT
+s::Row.all()->project([x|$x.id, x|$x.boss.doc.orders.item],['k','a'])->sort(['k','a'])
+@@a
+[1, pen]
+[2, pen]
+[3, null]
+[4, cup]
+[4, ink]
+@@q own boss_boss_single t::RT
+s::Row.all()->project([x|$x.id, x|$x.boss.boss.doc.first],['k','a'])->sort(['k'])
+@@a
+!! NotImplementedException: multi-hop navigation boss.boss.doc.first through an embedded/slot head is not supported yet [assocs=[boss]; head subNavs=[boss]; head binding=TypedPropertyAccess]
+@@q own fetch t::RT
+s::Row.all()->graphFetch(#{s::Row{id,doc{first,kind,tags,firm{name,kind},orders{item,qty}}}}#)->serialize(#{s::Row{id,doc{first,kind,tags,firm{name,kind},orders{item,qty}}}}#)
+@@a
+!! NotImplementedException: 'doc' used as a whole value is read through a Binding: that, or whether it is there, is not supported yet -- read one of its properties
+@@q own fetch_single t::RT
+s::Row.all()->graphFetch(#{s::Row{id,doc{first,firm{name}}}}#)->serialize(#{s::Row{id,doc{first,firm{name}}}}#)
+@@a
+!! NotImplementedException: 'doc' used as a whole value is read through a Binding: that, or whether it is there, is not supported yet -- read one of its properties
+@@q own line_enum t::RT
+t::P.all()->project([x|$x.k, x|$x.kind, x|$x.fk],['k','a','b'])->sort(['k'])
+@@a
+[1, Co, Org]
+[2, null, null]
+[3, null, null]
+[4, null, null]
+@@q own line_enum_filter t::RT
+t::P.all()->filter(x|$x.fk == s::Kind.Org)->project([x|$x.k],['k'])
+@@a
+[1]
+@@q own line_enum_fetch t::RT
+t::P.all()->graphFetch(#{t::P{k,kind,fk}}#)->serialize(#{t::P{k,kind,fk}}#)
+@@a
+[{"k":1,"kind":"Co","fk":"Org"}]
+[{"k":2,"kind":null,"fk":null}]
+[{"k":3,"kind":null,"fk":null}]
+[{"k":4,"kind":null,"fk":null}]

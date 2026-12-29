@@ -189,29 +189,47 @@ class BindingMappingIntegrationTest {
     }
 
     @Test
-    @DisplayName("whether a document's object is there is refused, not answered as an embedded one's")
-    void refusesWhetherItIsThere() {
+    @DisplayName("whether a document's object is there is asked of the document, not answered as an embedded one's")
+    void asksWhetherItIsThere() {
+        // of the three deals: a document with dates, one with an empty object for them, and none
+        assertEquals("[[1, false, false], [2, false, false], [3, true, true]]", answer("b::Deal.all()->project([d|$d.id,"
+                + " d|$d.body.dates->isEmpty(), d|$d.body->isEmpty()], ['id', 'none', 'nobody'])->sort(asc('id'))"));
+        assertEquals("[[3]]", answer("b::Deal.all()->filter(d|$d.body.dates->isEmpty())->project([d|$d.id], ['id'])"));
+        assertEquals("[]", answer("b::Deal.all()->filter(d|$d.body->exists(b|$b.qty->isEmpty()))"
+                + "->project([d|$d.id], ['id'])"));
+    }
+
+    @Test
+    @DisplayName("whether it is there is refused behind another class's objects, and so is a fetch of it")
+    void refusesWhetherItIsThereBehindObjects() {
         for (String query : List.of(
-                "b::Deal.all()->project([d|$d.body.dates->isEmpty()], ['none'])",
-                "b::Deal.all()->filter(d|$d.body.dates->isEmpty())->project([d|$d.id], ['id'])",
-                "b::Deal.all()->filter(d|$d.body->exists(b|$b.qty->isEmpty()))->project([d|$d.id], ['id'])",
                 "b::Book.all()->filter(k|$k.deals->exists(d|$d.body.dates->isEmpty()))->project([k|$k.id], ['id'])",
                 "b::Deal.all()->graphFetch(#{b::Deal{id, body{qty}}}#)->serialize(#{b::Deal{id, body{qty}}}#)",
                 "b::Book.all()->graphFetch(#{b::Book{id, deals{body{qty}}}}#)"
                         + "->serialize(#{b::Book{id, deals{body{qty}}}}#)")) {
             assertTrue(refusal(MODEL, query).contains("is read through a Binding"), query);
         }
-        assertTrue(refusal(MODEL, "b::Deal.all()->project([d|$d.body->isEmpty()], ['none'])")
-                .contains("used as a whole value"));
     }
 
     @Test
-    @DisplayName("what is not read yet is refused: a to-many, an enumeration, a class inside itself, a format but JSON")
-    void refusesWhatItDoesNotRead() {
-        for (String property : List.of("tags", "legs.hop", "side", "parent.ref")) {
-            String refusal = refusal(MODEL, "b::Deal.all()->project([d|$d.body." + property + "], ['v'])");
-            assertTrue(refusal.contains("is not mapped") || refusal.contains("is not supported yet"), refusal);
-        }
+    @DisplayName("what the set's own object leaves out is read of the document: an enumeration, a class inside itself")
+    void readsWhatItsOwnObjectLeavesOut() {
+        assertEquals("[[1, BUY, null], [2, null, null], [3, null, null]]", answer("b::Deal.all()->project([d|$d.id,"
+                + " d|$d.body.side, d|$d.body.parent.ref], ['id', 'side', 'ref'])->sort(asc('id'))"));
+    }
+
+    @Test
+    @DisplayName("a list of a document's values, and one of its objects, has a row for each")
+    void readsItsLists() {
+        assertEquals("[[1, p], [1, q], [2, null], [3, null]]", answer("b::Deal.all()->project([d|$d.id, d|$d.body.tags],"
+                + " ['id', 'v'])->sort([asc('id'), asc('v')])"));
+        assertEquals("[[1, H1], [1, H2], [2, null], [3, null]]", answer("b::Deal.all()->project([d|$d.id,"
+                + " d|$d.body.legs.hop], ['id', 'v'])->sort([asc('id'), asc('v')])"));
+    }
+
+    @Test
+    @DisplayName("a format but JSON is refused")
+    void refusesAFormatButJson() {
         assertTrue(refusal(MODEL.replace("note: Binding b::Json", "note: Binding b::Xml"),
                 "b::Deal.all()->project([d|$d.note.text], ['v'])").contains("'note' of class 'b::Deal' is not mapped"));
     }
@@ -296,10 +314,11 @@ class BindingMappingIntegrationTest {
     }
 
     @Test
-    @DisplayName("a property a subclass declares again is the subclass's: a to-many one is refused, not read as its base's")
+    @DisplayName("a property a subclass declares again is the subclass's: a to-many one is a list, not read as its base's")
     void aPropertyDeclaredAgainIsTheSubclasss() {
         String model = MODEL.replace("Class b::Base { ref: String[0..1]; }",
                 "Class b::Base { ref: String[0..1]; tags: String[0..1]; }");
-        assertTrue(refusal(model, "b::Deal.all()->project([d|$d.body.tags], ['v'])").contains("is not mapped"));
+        assertEquals("[[1, p], [1, q], [2, null], [3, null]]", rows(model, "b::Deal.all()->project([d|$d.id,"
+                + " d|$d.body.tags], ['id', 'v'])->sort([asc('id'), asc('v')])").toString());
     }
 }

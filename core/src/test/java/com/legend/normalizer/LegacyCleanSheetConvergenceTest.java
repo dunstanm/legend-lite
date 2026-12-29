@@ -113,7 +113,7 @@ class LegacyCleanSheetConvergenceTest {
                 ? new MappingDefinition.ClassBinding.Relational(r.classFqn(), r.setId(),
                         r.extendsSetId(), r.root(), r.functionFqn(), r.primaryKeyColumns(),
                         MappingDefinition.ClassBinding.DeclaredKeys.NONE, r.source(),
-                            java.util.List.of(), r.propertyPins())
+                            java.util.List.of(), r.propertyPins(), r.throughBinding())
                 : b).toList();
     }
 
