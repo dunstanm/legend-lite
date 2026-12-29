@@ -371,7 +371,11 @@ class PlanTypesAreDataTest {
                     "SqlDdl$ColumnType$Scaled.kind", "SqlDdl$ColumnType$Sized.kind", "SqlExpr$Tagged$Candidate.kind",
                     "SqlExpr$TaggedList$Channel.kind", "SqlExpr$WindowCall$Frame$Bound$IntervalFollowing.unit",
                     "SqlExpr$WindowCall$Frame$Bound$IntervalPreceding.unit", "SqlSource$RawSql.writtenFor",
-                    "SqlSource$Table.storedTypes", "SqlType$Tagged$Slot.kind", "TestPlan$Verdict.arm")),
+                    "SqlSource$Table.storedTypes", "SqlType$Tagged$Slot.kind", "TestPlan$Verdict.arm",
+                    // what a database refuses a statement with, a SQLSTATE or a number of its own, that a site is told by
+                    // (2026-12-29, plan JSON v75 -- a new component,
+                    // docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md)
+                    "ExecutionPlan$Site.codes")),
                     // (TestPlan.words, the plan's audience's words' name: gone 2026-11-21, item 3's S3)
             Map.entry("a name: an element's, a column's, a table's, an alias, a path", Set.of(
                     // the equality function a test body's code compares by, its id (P7 of the one-edition program,
@@ -422,6 +426,11 @@ class PlanTypesAreDataTest {
                     "SqlExpr$StarExcept.table", "SqlExpr$StructGet.field", "SqlExpr$StructLit$Field.name",
                     "SqlSelect$Projection.alias", "SqlSelect$SortKey.outputName", "SqlSource$Catalog.alias",
                     "SqlSource$Cte.alias", "SqlSource$Cte.name", "SqlSource$GridReport.alias",
+                    // what is deployed for an access point, read by its schema and its name, and the two elements that a
+                    // refusal of it names (2026-12-29, plan JSON v75 -- new components,
+                    // docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md)
+                    "SqlSource$Deployed.accessPoint", "SqlSource$Deployed.alias", "SqlSource$Deployed.deployment",
+                    "SqlSource$Deployed.name", "SqlSource$Deployed.schema",
                     // (2026-12-19, phase 5 of docs/DEEPHAVEN_LANDING_PLAN_2026_12_17.md, its first unit: a read of a table
                     // the session holds, its alias as every other source's)
                     "SqlSource$Held.alias",

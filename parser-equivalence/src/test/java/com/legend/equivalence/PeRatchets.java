@@ -376,7 +376,12 @@ public final class PeRatchets {
                     + " a catalog, lite's own declared grammar, which legend-engine refuses",
             "own_corpus.matched:src/test/java/com/legend/compiler/spec/BodyScanTest.java 10 -> 0 (2026-12-28, the"
                     + " mapping compile's items 2.2 to 2.7): the test is renamed BodyNoteTest, after what it asks now, and its"
-                    + " 10 are on that file's row");
+                    + " 10 are on that file's row",
+            "own_corpus.rejected:src/test/java/com/legend/planner/DatedClassTest.java 1 -> 2 (2026-12-29,"
+                    + " docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md): its model of classes over"
+                    + " a data product, whose ###Lakehouse ingests, Deployment and ###DataProduct are lite's own"
+                    + " declared grammar, which legend-engine refuses (docs/OWN_CORPUS_DECISIONS.md §16"
+                    + " LITE-DESIGN-lakehouse), and whose access point's function is a %s the test fills");
 
     public static void main(String[] args) throws Exception {
         if (args.length != 1) {
