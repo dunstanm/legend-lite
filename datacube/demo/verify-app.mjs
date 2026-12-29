@@ -117,7 +117,9 @@ Deployment shop::OnPostgres { deploys: [ shop::Feed, shop::Desk ]; history: shop
 ###DataProduct
 DataProduct shop::Desk { title: 'Desk' accessPoints: [ tables ('Its tables') [
   big ('The big ones'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.QTY > 20)),
-  mine ('Its reader\\'s own'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())) ] ] }
+  mine ('Its reader\\'s own'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.OWNER == currentUserId())),
+  closed ('Not for this reader'): LH(|#I{shop::Feed.FILL}#->latest()->filter(f|$f.QTY < 20)),
+  later ('Not deployed yet'): LH(|#I{shop::Feed.FILL}#->latest()) ] ] }
 
 ###Relational
 Database shop::DB ( Table fill (id VARCHAR(8) PRIMARY KEY, qty BIGINT) )
@@ -174,7 +176,12 @@ DataSpace shop::Space
     }
     return (await tiles()).find((t) => !before.includes(t));
   };
-  return { page, open, menu };
+  /** What the grid of a tile says, whatever another beside it has said. */
+  const says = (tile) => page.waitForFunction((t) => {
+    const its = document.querySelector(`[data-tile="${t}"] [data-dc-cube]`)?.dataset.dcCube;
+    return its && document.querySelector(`.dc-app-overlay[data-dc-cube="${its}"] .dc-alert`)?.textContent;
+  }, tile, { timeout: 60_000 }).then((h) => h.jsonValue());
+  return { page, open, menu, says };
 }
 
 let browser;
@@ -278,21 +285,29 @@ try {
   // Postgres holds the rows: demo/sample-shop.sql)
   if (postgres) {
     const shown = { dataset: 'a1 10, b1 5, b1 50, r1 7', big: 'b1 50', class: 'a1 10, b1 5, b1 50, r1 7' };
-    const { page: desk, open, menu } = await lakehouse(fresh, address);
+    const { page: desk, open, menu, says } = await lakehouse(fresh, address);
     const holds = async (what, section, place, offer, columns) => {
       const tile = await open(section, place, offer);
       const rows = await desk.waitForFunction(([t, names]) => {
         const v = window.__dataPage?.grid(t)?.view;
-        if (!v || v.rows.rowCount === 0) return document.querySelector('.dc-alert')?.textContent;
+        if (!v || v.rows.rowCount === 0) return undefined;
         const of = names.map((n) => v.rows.columns.find((c) => c.name === n));
         return Array.from({ length: v.rows.rowCount }, (_, i) => of.map((c) => String(c?.values[i])).join(' ')).sort().join(', ');
-      }, [tile, columns], { timeout: 60_000 }).then((h) => h.jsonValue());
+      }, [tile, columns], { timeout: 60_000 }).then((h) => h.jsonValue(), () => says(tile));
       if (rows === shown[what]) ok(`${offer}, through the warehouse: ${rows}`); else bad(`${offer} shows ${rows}, not ${shown[what]}`);
     };
     await holds('dataset', 'tables', /OnPostgres/, 'shop::Feed::FILL', ['ID', 'QTY']);
     await holds('big', 'tables', /OnPostgres/, 'shop::Desk::big', ['ID', 'QTY']);
     await holds('class', 'models', /The shop: Fills/, 'shop::Fill', ['id', 'qty']);
-    const mine = await open('tables', /OnPostgres/, 'shop::Desk::mine').then(() => desk.locator('.dc-alert').first().textContent({ timeout: 60_000 }), (e) => e.message);
+    const refused = (point) => open('tables', /OnPostgres/, `shop::Desk::${point}`).then(says, (e) => e.message);
+    for (const [point, why] of [
+      ['later', 'is not there as this model has it: deploy shop::OnPostgres first. The database says: relation "shop__desk.later" does not exist'],
+      ['closed', 'this account may not read shop::Desk.closed (shop__desk.closed): ask for access to it. The database says: permission denied for view closed']]) {
+      const said = await refused(point);
+      if (said.includes(why) && said.includes(`shop::Desk.${point} (shop__desk.${point})`)) ok(`shop::Desk::${point} is refused: ${said}`);
+      else bad(`shop::Desk::${point} was not refused by its name and why: ${said}`);
+    }
+    const mine = await refused('mine');
     if (/asks who is querying \(currentUserId\(\)\)/.test(mine)) ok(`shop::Desk::mine is refused: ${mine}`);
     else bad(`shop::Desk::mine, which asks who is querying, was not refused by that name: ${mine}`);
     const commands = await menu('tables', /OnPostgres/).then(() => desk.locator('.dc-picker button').allTextContents());
