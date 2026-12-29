@@ -16,7 +16,6 @@ Given lite's server (server.py), it is planned and run there instead, on any dat
 
 from __future__ import annotations
 
-import contextlib
 from collections.abc import Callable
 from typing import Any
 
@@ -62,5 +61,5 @@ def run_query(
     connection = target["database"].get("connection")
     if connection is None or target["loads"]:
         raise LoadRefused(f"{runtime} names no database that holds its rows already, and a query runs on one")
-    with contextlib.closing(session(connection, opens, query=True)) as database:
+    with session(connection, opens, query=True) as database:
         return run_rows(plan, given, database)

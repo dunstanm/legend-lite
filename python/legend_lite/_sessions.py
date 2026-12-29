@@ -6,8 +6,11 @@ password. Any other database is refused by name."""
 
 from __future__ import annotations
 
+import contextlib
 import os
-from collections.abc import Callable
+import threading
+from collections.abc import Callable, Iterator, Mapping
+from dataclasses import dataclass, field
 from typing import Any
 
 from . import _host, _runs, compiler
@@ -24,14 +27,26 @@ def one_road(opens: Callable[[], Any] | None) -> None:
         )
 
 
-def session(connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False) -> Database:
-    """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``."""
+@contextlib.contextmanager
+def session(
+    connection: dict[str, Any], opens: Callable[[], Any] | None, *, query: bool = False
+) -> Iterator[Database]:
+    """A session on ``connection``, as a plan names it, for a deployment's command or for a ``query``, and closed after it."""
     kind, at = connection["databaseType"], connection["specification"]
     catalogs = connection.get("catalogs", [])
-    if kind == "DuckDB":
-        return _in_catalogs(at, catalogs, opens, query) if catalogs else _on_duckdb(at, opens, query)
-    if catalogs:
+    if catalogs and kind != "DuckDB":
         raise LoadRefused(f"tables in a catalog are reached from Python on DuckDB, and not on {kind}")
+    if catalogs:
+        with _in_catalogs(at, catalogs, opens, query) as database:
+            yield database
+        return
+    with contextlib.closing(_opened(kind, at, opens, query)) as database:
+        yield database
+
+
+def _opened(kind: str, at: dict[str, Any], opens: Callable[[], Any] | None, query: bool) -> Database:
+    if kind == "DuckDB":
+        return _on_duckdb(at, opens, query)
     if kind == "Postgres":
         return _on_postgres(at, opens, "a query" if query else "a command")
     if kind == "Snowflake":
@@ -63,23 +78,53 @@ def _on_duckdb(at: dict[str, Any], opens: Callable[[], Any] | None, query: bool)
     return database
 
 
+@contextlib.contextmanager
 def _in_catalogs(
     at: dict[str, Any], catalogs: list[dict[str, Any]], opens: Callable[[], Any] | None, query: bool
-) -> Database:
+) -> Iterator[Database]:
     """A DuckDB session signed in to each of the ``catalogs`` that a plan's tables are in: the model's file, or the
-    connection ``opens`` answers, which may be signed in already. Refused where it has something else by a catalog's name."""
+    connection ``opens`` answers, which may be signed in already, as whom only its caller knows. Refused where it has
+    something else by a catalog's name, and on the model's file where that is signed in to as another."""
     if opens is None:
         # what is not set is said before the file is opened, which makes one that is not there
         for catalog in catalogs:
             _who_signs_in(catalog)
-    database = _on_duckdb(at, opens, query)
-    try:
+    (attached,) = _host.statements({"op": "attachedDatabases"})
+    with (
+        _signed_in(at.get("path", ":memory:")) if opens is None else contextlib.nullcontext() as signed_in,
+        contextlib.closing(_on_duckdb(at, opens, query)) as database,
+    ):
         for catalog in catalogs:
-            _runs.sign_in(database, catalog, lambda catalog=catalog: _who_signs_in(catalog))
-    except BaseException:
-        database.close()
-        raise
-    return database
+            _runs.sign_in(database, catalog, attached, lambda catalog=catalog: _who_signs_in(catalog), signed_in)
+        yield database
+
+
+@dataclass
+class _File:
+    sessions: int = 0
+    signed_in: dict[str, Mapping[str, str]] = field(default_factory=dict)
+
+
+# DuckDB shares what is attached between the connections to one file, and does not say who signed in
+_FILES: dict[str, _File] = {}
+_FILES_LOCK = threading.Lock()
+
+
+@contextlib.contextmanager
+def _signed_in(path: str) -> Iterator[dict[str, Mapping[str, str]]]:
+    """The id and the secret that lite signed in to each catalog with on the DuckDB file at ``path``, held while a session of
+    lite's is open on it."""
+    at = os.path.realpath(path)
+    with _FILES_LOCK:
+        file = _FILES.setdefault(at, _File())
+        file.sessions += 1
+    try:
+        yield file.signed_in
+    finally:
+        with _FILES_LOCK:
+            file.sessions -= 1
+            if file.sessions == 0:
+                del _FILES[at]
 
 
 def _who_signs_in(catalog: dict[str, Any]) -> dict[str, str]:

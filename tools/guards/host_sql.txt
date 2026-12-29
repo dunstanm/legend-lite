@@ -64,9 +64,6 @@ studio/src/ui/editor.ts | "SELECT * FROM \"PARTY\".\"PARTY\"" | the SQL editor's
 query/src/ui/results.ts | "SELECT " | the plan's SQL shown for reading (formatSql): its first keyword written upper case, never run
 datacube/src/timeseries-ts.ts | "WITH " | a #TS query the tile writes (the timeseries language, docs/TS_LANGUAGE_BUILD_2026_10_30.md P6), not SQL: core's TsToPure reads it into Pure and the planner writes the statements (kept 2026-11-01, docs/TS_LIBRARY_DEFINES_THE_LANGUAGE_2026_10_31.md S5: red since P6, 2026-10-31)
 datacube/src/timeseries-ts.ts | "SELECT " | a #TS query the tile writes, as the line above
-# 2026-12-28 (docs/designs/2026-12-27-iceberg-tables.md, step 2, Python by itself): what a DuckDB connection is asked before
-# it is signed in to a catalog by the plan's own statements; it names no table and takes no value
-python/legend_lite/_planned.py | "SELECT database_name, type, path, options['endpoint'] FROM duckdb_databases()" | what a session has attached, which no host operation asks: the one question Python's binding spells
 
 [harnesses]
 datacube/demo/torture.mjs | builds its WEIRD fixture table in a DuckDB of its own (Node), the oracle the torture cases are judged against

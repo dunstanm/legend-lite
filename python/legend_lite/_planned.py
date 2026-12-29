@@ -14,8 +14,7 @@ Two kinds of text reach ``send`` that no reader here made, each by name:
   a statement the session's planner answered (:class:`Answered`, recorded as the headless engine answers each request), or
   it is refused by name (the orchestrator's ruling of 2026-11-12). The guard (python/tests/test_planned_guard.py) pins
   the crossing's callers.
-- Nothing else: Python spells no SQL of its own, but for the one question of what a session has attached
-  (:meth:`Database.attached`), which names no table and takes no value.
+- Nothing else: Python spells no SQL of its own.
 """
 
 from __future__ import annotations
@@ -467,14 +466,6 @@ class Database:
         if asked != "TRANSACTION":
             raise NotPlanned(f"a DuckDB session reads as of one moment in a transaction, and the plan asks for {asked}")
         self.begin()
-
-    def attached(self) -> list[tuple[str, str, str | None, str | None]]:
-        """Each database this session has attached: its name, its kind, where it is, and the address of the catalog it is in.
-        No other option is read: one may be a secret."""
-        _framed("what a session has attached read")
-        return self._con.execute(
-            "SELECT database_name, type, path, options['endpoint'] FROM duckdb_databases()"
-        ).fetchall()
 
     def close(self) -> None:
         self._con.close()

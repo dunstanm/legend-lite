@@ -17,7 +17,7 @@ from polaris_server import ID, SECRET, polaris, warehouse
 from test_deployment import DEPLOYMENT, SETTINGS, TWO, Watched
 
 import legend_lite as ll
-from legend_lite import _planned, _runs, compiler
+from legend_lite import _planned, _runs, _sessions, compiler
 from legend_lite.deployment import _measured
 
 ADDRESS = ""
@@ -335,6 +335,34 @@ class ALoadInACatalog(InACatalog):
                 lambda attaches=attaches, values=values: another(attaches, *values),
                 f"something else attached as {self.name} than the model's catalog, {self.warehouse} at {ADDRESS}",
             )
+
+    def test_a_run_never_uses_the_sign_in_of_another_on_the_same_file(self):
+        plan, _ = compiler.command_plan(self.model(), DEPLOYMENT, {"deploy": {}})
+        connection = _runs.command_connection(plan)
+        another = "signed in to .* already, and not by lite with the id and the secret that connection 'feed::Catalog' names"
+
+        def asks():
+            return ll.run_query(self.model(), "|#I{feed::Trades.TRADE}#->select(~[ID])", DEPLOYMENT)
+
+        def refused(words, run):
+            with mock.patch.dict(os.environ, LAKE_SECRET=WRONG), self.assertRaisesRegex(Exception, words):
+                run()
+
+        with _sessions.session(connection, None):
+            self.assertEqual([row["batch"] for row in self.load()], [1])
+            refused(another, self.load)
+        with _sessions.session(connection, None, query=True):
+            self.assertEqual(len(asks()), 2)
+            refused(another, asks)
+        # once the other has ended, the catalog itself is asked
+        refused("Unauthorized_401", self.load)
+        refused("Unauthorized_401", asks)
+        # and what the program attached to the file itself, lite does not know as whom
+        with contextlib.closing(duckdb.connect(self.file, config={**_planned.FIXED_SETTINGS})) as own:
+            own.execute(self.signs_in, [ID, SECRET])
+            own.execute(self.attaches)
+            with self.assertRaisesRegex(ValueError, another):
+                self.load()
 
     def test_a_connection_in_a_transaction_of_its_own_makes_no_table(self):
         def opens():

@@ -456,6 +456,14 @@ public sealed interface HostOperation {
     record DatabaseSetupHeld() implements HostOperation {
     }
 
+    /**
+     * Each database a session has attached, one row each: columns {@code name}, {@code type}, {@code path}, and
+     * {@code endpoint}, the address of the catalog it is in, where it is in one. No other setting of it is asked, since one
+     * may be a secret.
+     */
+    record AttachedDatabases() implements HostOperation {
+    }
+
     /** An Iceberg table's manifest lists, one row each, column {@code path}. */
     record IcebergManifestLists(String url) implements HostOperation {
     }

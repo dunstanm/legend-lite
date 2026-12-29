@@ -660,25 +660,42 @@ _SIGNING_IN = threading.Lock()
 
 
 @runs("a session's sign-in to a catalog")
-def sign_in(target: Database, catalog: Mapping[str, Any], who: Callable[[], Mapping[str, str]]) -> None:
+def sign_in(
+    target: Database,
+    catalog: Mapping[str, Any],
+    attached: PlannedSql,
+    who: Callable[[], Mapping[str, str]],
+    signed_in: dict[str, Mapping[str, str]] | None,
+) -> None:
     """``target`` signed in to ``catalog``, as a plan names it, by the statements it has for that and the id and the secret
-    that ``who`` answers; as it is where it is signed in already. Refused where it has something else by the catalog's name."""
-    name, at = catalog["name"], (catalog["warehouse"], catalog["uri"].rstrip("/"))
+    that ``who`` answers; as it is where ``attached``, the planner's question, finds it signed in already. Refused where it
+    has something else by the catalog's name, or, on a file of lite's own opening, was signed in with another id or secret.
+    ``signed_in``: the id and the secret by each catalog on such a file; None on a connection of the caller's."""
+    # DuckDB finds what is attached by its name in any case
+    name, at = catalog["name"].lower(), (catalog["warehouse"], catalog["uri"].rstrip("/"))
     with _SIGNING_IN:
-        # DuckDB finds what is attached by its name in any case
-        for held, kind, warehouse, uri in target.attached():
-            if held.lower() == name.lower():
-                if (kind, warehouse, (uri or "").rstrip("/")) == ("iceberg", *at):
-                    return
+        for held, kind, warehouse, uri in send(target, attached).fetchall():
+            if held.lower() != name:
+                continue
+            if (kind, warehouse, (uri or "").rstrip("/")) != ("iceberg", *at):
                 raise ValueError(
-                    f"this DuckDB connection has something else attached as {name} than the model's catalog,"
+                    f"this DuckDB connection has something else attached as {catalog['name']} than the model's catalog,"
                     f" {catalog['warehouse']} at {catalog['uri']}"
                 )
+            if signed_in is not None and signed_in.get(name) != who():
+                raise ValueError(
+                    f"this DuckDB file is signed in to {catalog['name']} already, and not by lite with the id and the secret"
+                    f" that connection '{catalog['connection']}' names: run this when what is running on the file has ended,"
+                    " or on a connection of your own (opens=)"
+                )
+            return
         # a token is a page's way in
         way = next(way for way in catalog["signsIn"] if "token" not in way["values"])
         values = who()
         send(target, from_plan(way["statement"]), [values[value] for value in way["values"]])
         send(target, from_plan(catalog["attach"]))
+        if signed_in is not None:
+            signed_in[name] = values
 
 
 def ask(target: Database, sql: PlannedSql, what: str) -> list[tuple[Any, ...]]:

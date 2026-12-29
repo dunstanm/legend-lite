@@ -97,6 +97,7 @@ final class HostOperationsJson {
             case "platform" -> new HostOperation.Platform();
             case "databaseSetup" -> new HostOperation.DatabaseSetup();
             case "databaseSetupHeld" -> new HostOperation.DatabaseSetupHeld();
+            case "attachedDatabases" -> new HostOperation.AttachedDatabases();
             case "icebergManifestLists" -> new HostOperation.IcebergManifestLists(string(o, "url"));
             case "icebergManifests" -> new HostOperation.IcebergManifests(stringList(o, "lists"));
             case "icebergDataFiles" -> new HostOperation.IcebergDataFiles(string(o, "url"));
@@ -131,6 +132,7 @@ final class HostOperationsJson {
             java.util.Map.entry("platform", List.of("op")),
             java.util.Map.entry("databaseSetup", List.of("op")),
             java.util.Map.entry("databaseSetupHeld", List.of("op")),
+            java.util.Map.entry("attachedDatabases", List.of("op")),
             java.util.Map.entry("icebergManifestLists", List.of("op", "url")),
             java.util.Map.entry("icebergManifests", List.of("op", "lists")),
             java.util.Map.entry("icebergDataFiles", List.of("op", "url")));

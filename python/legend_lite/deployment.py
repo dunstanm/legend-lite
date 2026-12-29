@@ -21,7 +21,6 @@ Given lite's server (server.py), a command is planned and run there instead, as 
 
 from __future__ import annotations
 
-import contextlib
 import hashlib
 import os
 import warnings
@@ -188,7 +187,7 @@ def _landed(
     not joined, though it has landed, and why."""
     plan, following = compiler.command_plan(model, deployment, command)
     connection = command_connection(plan)
-    with contextlib.closing(session(connection, opens)) as database:
+    with session(connection, opens) as database:
         rows, unjoined = run_command(plan, database, files, compiler.file_lines(connection["databaseType"]))
     return rows, following, unjoined
 
