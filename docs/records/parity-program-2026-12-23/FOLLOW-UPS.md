@@ -215,6 +215,15 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   (`docs: Binding … : D.DOCS`, read as `$src.docs.first`) and a document class that has lists only are refused as "its line passes on
   a property that its source's own mapping leaves out", though the mapping has the property. Also refused there, by their own names: the
   lists of a document that its Binding line reads through a join, and of a table with no primary key (their single values answer).
+- The first of a list of a source's objects, in a line (`$src.orders->filter(o|…)->first()`): a value that each object has is answered
+  (2026-12-29), and a fetch of the object. Refused in a column or a filter, the reader of rows having no cut over a list that a row leads
+  to: a `map` or a `filter` of the first, a property an object may lack, an object the first holds, a `toOne()` of it, and `at(n)`.
+  Over tables the first is any one, their rows having no order. In a query's own code over tables, `first()` of such a list is still
+  passed over (difference 46, the parity program's).
+- A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
+  (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
+- A test's CSV whose quoted cell writes a quote as `\"` is refused by name; legend-engine's loader reads it
+  (`model-to-model/step-2d/PLAN.md`). The user's to rule: 17 of legend-engine's JSON column tests and the 15 `SJ_` stress services stop there.
 - Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
   "UnfoldableRef"); and, of the objects a query's step leads to (`Firm.all().staff->graphFetch(…)`), a list that its line puts
   through a function of two values (`concat(@PT | T.TAG, '!')`). A list read through one join is answered there.

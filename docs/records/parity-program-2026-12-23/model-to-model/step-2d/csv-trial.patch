@@ -1,0 +1,26 @@
+diff --git a/core/src/main/java/com/legend/setup/CsvSeed.java b/core/src/main/java/com/legend/setup/CsvSeed.java
+index 3e28cdc7e5..3ea7af3d32 100644
+--- a/core/src/main/java/com/legend/setup/CsvSeed.java
++++ b/core/src/main/java/com/legend/setup/CsvSeed.java
+@@ -324,6 +324,11 @@ public final class CsvSeed {
+      *  quote of the text), or -1 where the text ends inside the cell. */
+     private static int closingQuote(String text, int from) {
+         for (int k = from; k < text.length(); k++) {
++            if (text.charAt(k) == '\\' && k + 1 < text.length()
++                    && (text.charAt(k + 1) == '"' || text.charAt(k + 1) == '\\')) {
++                k++;
++                continue;
++            }
+             if (text.charAt(k) == '"') {
+                 if (k + 1 < text.length() && text.charAt(k + 1) == '"') {
+                     k++;
+@@ -417,7 +422,8 @@ public final class CsvSeed {
+                 if (close < 0) {
+                     throw new Malformed("the test data ends inside a quoted cell of the record '" + line + "'");
+                 }
+-                out.add(line.substring(i + 1, close).replace("\"\"", "\""));
++                out.add(line.substring(i + 1, close).replace("\\\\", "\u0000").replace("\\\"", "\"")
++                        .replace("\u0000", "\\").replace("\"\"", "\""));
+                 i = afterClosingQuote(line, close + 1, 1);
+             } else {
+                 int comma = line.indexOf(',', i);
