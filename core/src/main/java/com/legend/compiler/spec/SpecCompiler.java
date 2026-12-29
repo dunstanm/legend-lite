@@ -650,7 +650,9 @@ public final class SpecCompiler {
                 com.legend.model.MappingExpansion record = recordsByMapping.get(md.qualifiedName());
                 // each rule on its own: a refusal of one is never the others' (PR #407's fifth audit, M1)
                 refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
-                        () -> RelationFunctionChecks.check(md, record, index, this));
+                        () -> RelationFunctionChecks.check(md, record, index, this,
+                                fqn -> !everyFunction && !written.containsKey(fqn) ? List.of()
+                                        : named(fqn, written, signatures)));
                 if (record != null) {
                     refusalOf(md.qualifiedName(), mappingFailures, everyFunction,
                             () -> AggregateViewChecks.check(record, this));
@@ -1171,13 +1173,12 @@ public final class SpecCompiler {
         return statements(islandPrograms(read, islandStatements), scope, islandStatements);
     }
 
-    /** The rows of the relation {@code line} is over, each mapped to what the line reads of it. */
-    TypedSpec typeLine(com.legend.model.MappingExpansion.RelationTyping line) {
-        com.legend.base.RunScope.planning("type a spec");
-        BodyBuilder b = new BodyBuilder(typer, Env.empty());
-        return b.map(b.written(line.relation()), line.row(), row -> line.expression() != null
-                ? b.written(line.expression(), row)
-                : b.read(row, java.util.Objects.requireNonNull(line.column(), "a line reads a column or an expression")));
+    /** What the writing of {@code set}'s function found of its lines; null where its rows are refused, which it is where
+     *  it is typed. */
+    @com.legend.base.Nullable RelationLines relationLines(TypedFunction set) {
+        ask(set);
+        BodyBuilder.Left of = left.get(set);
+        return of != null && of.parts() instanceof RelationLines lines ? lines : null;
     }
 
     /** {@code code} as this compiler's edition reads it ({@link Typer#takenUp}). */

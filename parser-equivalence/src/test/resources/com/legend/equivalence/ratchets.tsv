@@ -641,6 +641,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
 
+own_corpus.matched:src/test/java/com/legend/normalizer/RelationLinesByEditionTest.java	9
+
 own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
 
 own_corpus.matched:src/test/java/com/legend/normalizer/SetOverViewTest.java	6

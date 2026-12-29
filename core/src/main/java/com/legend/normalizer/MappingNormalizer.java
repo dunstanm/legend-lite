@@ -319,8 +319,8 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public List<com.legend.model.MappingExpansion.RelationTyping> relationTypings() {
-            return M2mTypings.relationTypings(pp, model);
+        public List<String> relationFunctions() {
+            return M2mTypings.relationFunctions(pp);
         }
 
         @Override
@@ -911,8 +911,9 @@ public final class MappingNormalizer {
      */
     private static TypedSpec synthRelationFunction(BodyBuilder b, ResolvedMapping md, ClassMapping.RelationFunction rf) {
         ResolvedRelation resolved = md.resolved(rf);
-        return b.map(java.util.Objects.requireNonNull(resolved.rows().get()).read(b), RELATION_ROW,
-                row -> relationInstance(b, resolved.block(), row, md));
+        TypedSpec rows = java.util.Objects.requireNonNull(resolved.rows().get()).read(b);
+        com.legend.compiler.spec.RelationLines rule = b.relationLines(md.qualifiedName());
+        return b.map(rows, RELATION_ROW, row -> relationInstance(b, resolved.block(), row, md, rule));
     }
 
     /** The name a line's expression reads a relation-function set's row by. */
@@ -921,7 +922,7 @@ public final class MappingNormalizer {
     /** The instance the lines of {@code block} make over {@code row}: an embedded block is an inner instance over
      *  the same row, an Inline line the sibling set's in its place. */
     private static TypedSpec relationInstance(BodyBuilder b, ResolvedRelation.Block block, TypedSpec row,
-            ResolvedMapping md) {
+            ResolvedMapping md, com.legend.compiler.spec.@com.legend.base.Nullable RelationLines rule) {
         Map<String, BodyBuilder.Field> fields = new LinkedHashMap<>();
         for (ResolvedRelation.Line line : block.lines()) {
             ClassMapping.RelationFunction.Col c = line.written();
@@ -931,14 +932,17 @@ public final class MappingNormalizer {
                         new UnsupportedMappingException("Relation set's Inline '" + property + "' returns to set '"
                                 + c.inlineSetId() + "', which is being spliced; mapping=" + md.qualifiedName())));
                 case ResolvedRelation.Spliced spliced -> fields.put(property, b.field(property, false,
-                        spliced.stored().get(), () -> relationInstance(b, spliced.block(), row, md)));
+                        spliced.stored().get(), () -> relationInstance(b, spliced.block(), row, md, null)));
                 case ResolvedRelation.Embedded embedded -> fields.put(property, b.field(property, false,
-                        embedded.stored().get(), () -> relationInstance(b, embedded.block(), row, md)));
+                        embedded.stored().get(), () -> relationInstance(b, embedded.block(), row, md, rule)));
                 case ResolvedRelation.Value value -> {
                     BoundDocument.Shape document = value.document() == null ? null : value.document().get();
                     // a line whose Binding is not read yet is left out of the instance: a query that reads it is refused
                     if (value.document() == null || document != null) {
-                        fields.put(property, relationField(b, value, document, row));
+                        fields.put(property, relationField(b, value, document, row, rule));
+                    } else if (rule != null) {
+                        rule.leftOut(property, java.util.Objects.requireNonNull(value.unread()).get(),
+                                () -> relationRead(b, c, row));
                     }
                 }
             }
@@ -949,24 +953,37 @@ public final class MappingNormalizer {
     /** What a column or an expression line of a Relation set, over {@code row}, gives its property, through its
      *  {@code document} where it has one. */
     private static BodyBuilder.Field relationField(BodyBuilder b, ResolvedRelation.Value value,
-            BoundDocument.@com.legend.base.Nullable Shape document, TypedSpec row) {
+            BoundDocument.@com.legend.base.Nullable Shape document, TypedSpec row,
+            com.legend.compiler.spec.@com.legend.base.Nullable RelationLines rule) {
         ClassMapping.RelationFunction.Col c = value.written();
         ClassDefinition.PropertyDefinition stored = value.stored().get();
         ValueSpecification expression = c.expr();
         EnumerationMapping enumeration = value.enumeration();
         boolean truths = expression != null && truth(stored) && holdsTruths(expression);
         if (expression != null && !truths && enumeration == null && document == null) {
-            return b.fieldAsWritten(c.property(), c.local(), stored, expression, row);
+            BodyBuilder.Field field = b.fieldAsWritten(c.property(), c.local(), stored, expression, row);
+            if (rule != null && stored != null && field.asItIs() != null) {
+                rule.reads(c.property(), stored.multiplicity(), field.asItIs());
+            }
+            return field;
         }
         return b.field(c.property(), c.local(), stored, () -> {
-            TypedSpec read = expression == null ? b.read(row, java.util.Objects.requireNonNull(c.column(),
-                    "column read on an embedded ~func col"))
-                    : truths ? truths(b, expression, row) : b.written(expression, row);
+            TypedSpec read = truths ? truths(b, java.util.Objects.requireNonNull(expression), row)
+                    : relationRead(b, c, row);
+            if (rule != null && stored != null) {
+                rule.reads(c.property(), stored.multiplicity(), read);
+            }
             if (enumeration != null) {
                 read = decode(b, enumeration, read, null);
             }
             return document == null ? read : BoundDocument.instance(b, document, read);
         });
+    }
+
+    /** What the line {@code c} of a Relation set reads of {@code row}: its column, or its expression. */
+    private static TypedSpec relationRead(BodyBuilder b, ClassMapping.RelationFunction.Col c, TypedSpec row) {
+        return c.expr() != null ? b.written(c.expr(), row)
+                : b.read(row, java.util.Objects.requireNonNull(c.column(), "column read on an embedded ~func col"));
     }
 
 
