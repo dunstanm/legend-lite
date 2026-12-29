@@ -207,6 +207,11 @@ final class DatabricksBatchLanding extends LandingInOneText {
         return all;
     }
 
+    @Override
+    public boolean answersAMaking() {
+        return false;
+    }
+
     private String asDeclared(Deployed.Rows rows) {
         SqlDdl.CreateTable table = rows.table();
         return asking(asDeclared(table, new SqlDdl.CreateTable(null, table.table(), table.quoting(), table.columns(), true)).sql());

@@ -935,12 +935,14 @@ class HistoryPlannerTest {
     }
 
     private static String statements(ExecutionPlan plan) {
-        return ((ExecutionPlan.Sequence) plan.root()).steps().stream().flatMap(step -> switch (step) {
-            case ExecutionPlan.Check c -> Stream.of(c.sql().statement());
-            case ExecutionPlan.Update u -> Stream.of(u.sql().statement());
-            case ExecutionPlan.TdsResult r -> Stream.of(r.sql().statement());
-            default -> Stream.of();
-        }).collect(Collectors.joining("\n"));
+        ExecutionPlan.Sequence sequence = (ExecutionPlan.Sequence) plan.root();
+        return Stream.concat(sequence.first().stream().map(e -> e.sql().statement()), sequence.steps().stream().flatMap(step ->
+                switch (step) {
+                    case ExecutionPlan.Check c -> Stream.of(c.sql().statement());
+                    case ExecutionPlan.Update u -> Stream.of(u.sql().statement());
+                    case ExecutionPlan.TdsResult r -> Stream.of(r.sql().statement());
+                    default -> Stream.of();
+                })).collect(Collectors.joining("\n"));
     }
 
     /** Where every statement costs a trip and holds back other loads, a batch is sent as few: one text that makes its files'

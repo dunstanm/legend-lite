@@ -76,7 +76,7 @@ class AccessPointPlannerTest {
 
     /** Each statement the plan sends, in order. */
     private static List<String> statements(ExecutionPlan plan) {
-        return ((ExecutionPlan.Sequence) plan.root()).steps().stream().map(step -> switch (step) {
+        return ((ExecutionPlan.Sequence) plan.root()).all().stream().map(step -> switch (step) {
             case ExecutionPlan.Effect e -> e.sql().statement();
             case ExecutionPlan.Check c -> c.sql().statement();
             case ExecutionPlan.TdsResult r -> r.sql().statement();
@@ -483,6 +483,14 @@ class AccessPointPlannerTest {
         says(elsewhere.getLast(), "'t::Desk.trades'", "'t::Desk.at'",
                 "'left out: access points are not deployed as views on BigQuery so far'");
         saysNo(String.join("\n", elsewhere), "CREATE OR REPLACE VIEW", "t__Desk");
+
+        // and with no data product at all, an answer of the same columns and no row
+        List<String> alone = statements(AccessPointPlanner.deploy(model("type: BigQuery; specification: BigQuery {"
+                + " projectId: 'p'; defaultDataset: 'lake'; }; auth: GCPApplicationDefaultCredentials;", POINTS,
+                "deploys: [ t::Trades ]; history: t::History keep [ appended: all, milestoned: versions ];"), "t::On"));
+        says(String.join("\n", alone), "CREATE TABLE IF NOT EXISTS `TRADE`");
+        assertTrue(alone.getLast().startsWith("SELECT `r`.`access_point` AS `access_point`, `r`.`name` AS `name`, `r`.`kind` AS"
+                + " `kind`\nFROM "), alone.getLast());
     }
 
     @Test

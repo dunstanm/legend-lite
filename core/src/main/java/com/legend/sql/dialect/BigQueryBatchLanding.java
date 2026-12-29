@@ -364,6 +364,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
         return all;
     }
 
+    @Override
+    public boolean answersAMaking() {
+        return false;
+    }
+
     private String made(Deployed table) {
         return switch (table) {
             case Deployed.Rows r -> statement(dialect.render(r.table())) + lying(r) + "; ";

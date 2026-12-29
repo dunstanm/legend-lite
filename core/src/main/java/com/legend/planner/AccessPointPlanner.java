@@ -167,7 +167,7 @@ public final class AccessPointPlanner {
             rows.add(leftOut(rows.size(), u, null));
         }
         if (rows.isEmpty()) {
-            return leftOut(0, new DeployedViews.Unmade("", null, ""), new SqlExpr.BoolLit(false));
+            rows.add(leftOut(0, new DeployedViews.Unmade("", null, ""), new SqlExpr.BoolLit(false)));
         }
         SqlSource all = new SqlSource.Subselect(rows.size() == 1 ? rows.getFirst() : SqlUnion.ofBranches(rows, true), "r",
                 null);

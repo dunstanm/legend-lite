@@ -14,7 +14,6 @@ import com.legend.sql.dialect.BatchLanding;
 import com.legend.sql.dialect.DeployedViews;
 import com.legend.sql.dialect.LandingInOneText;
 import com.legend.sql.dialect.LandingInSteps;
-import com.legend.sql.dialect.RenderedStatement;
 import com.legend.sql.dialect.SqlDialect;
 
 import java.util.ArrayList;
@@ -79,10 +78,20 @@ final class DeployedTables {
         return List.copyOf(all.collect(Collectors.toCollection(LinkedHashSet::new)));
     }
 
-    /** What is sent before the deploy's transaction, each committed by itself: the making of what is in a catalog. */
+    /** What is sent before the deploy's transaction, each committed by itself: the making of what is in a catalog, and of what
+     *  a database makes by a text that answers nothing. */
     List<ExecutionPlan.Effect> first() {
-        return on.catalog() == null ? List.of() : Stream.concat(schemas().stream(), tables()).map(on::whereMissing)
-                .map(this::sent).toList();
+        return switch (on) {
+            case LandingInSteps landing -> landing.catalog() == null ? List.of() : Stream.concat(schemas().stream(), tables())
+                    .map(on::whereMissing).map(this::sent).toList();
+            case LandingInOneText landing -> landing.answersAMaking() ? List.of() : making(landing).map(s ->
+                    new ExecutionPlan.Effect(s, null)).toList();
+        };
+    }
+
+    private Stream<ExecutionPlan.Sql> making(LandingInOneText landing) {
+        return kept.isEmpty() ? Stream.of() : landing.making(schemas(), deployed().toList()).stream().map(s -> PlanMaker.sql(s,
+                dialect, target));
     }
 
     /** The steps that make them, or, in a catalog, hold them to their models. */
@@ -106,8 +115,8 @@ final class DeployedTables {
                 }
             }
             case LandingInOneText landing -> {
-                for (RenderedStatement s : landing.making(schemas(), deployed().toList())) {
-                    steps.add(new ExecutionPlan.Check(PlanMaker.sql(s, dialect, target)));
+                if (landing.answersAMaking()) {
+                    making(landing).map(ExecutionPlan.Check::new).forEach(steps::add);
                 }
             }
         }

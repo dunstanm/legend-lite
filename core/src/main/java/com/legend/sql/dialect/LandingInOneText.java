@@ -157,6 +157,10 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
      *  be asked that. */
     public abstract List<RenderedStatement> making(List<SqlDdl.CreateSchema> schemas, List<Deployed> tables);
 
+    /** Whether each text of {@link #making} answers rows, as a question does. Where it answers none, a driver asked it as one
+     *  refuses it once it has run. */
+    public abstract boolean answersAMaking();
+
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);
 

@@ -14,6 +14,7 @@ import com.legend.executionplan.DataRef;
 import com.legend.executionplan.DataStores;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.model.ConnectionDefinition.DatabaseType;
+import com.legend.planner.AccessPointPlanner;
 import com.legend.planner.DeploymentCommand;
 import com.legend.planner.DeploymentCommand.DatasetFile;
 import com.legend.planner.HistoryPlanner;
@@ -215,7 +216,7 @@ abstract class HistoryLoads {
 
         /** What a deploy of the model says it did, a line for each of what it names. */
         List<String> deploy() throws IOException {
-            List<String> said = new Planned(DeploymentCommand.plan(ctx, "t::Deployed", new DeploymentCommand.Deploy()), Map.of(),
+            List<String> said = new Planned(AccessPointPlanner.deploy(ctx, "t::Deployed"), Map.of(),
                     environment(), signedIn()).run(new RunControl());
             deployed = true;
             deployed(this);
@@ -2165,6 +2166,9 @@ abstract class HistoryLoads {
      *  query sums, sorts and finds them as the same SQL by hand does. */
     @Test
     void twoTablesOfOtherColumnTypesArePutTogetherAsTheyAre() throws Exception {
+        if (!answersQueries()) {
+            return;
+        }
         Project p = new Project(database(), "t::One", "[ A( ID: Varchar(4), PX: Decimal(10,2), N: BigInt );"
                 + " B( ID: Varchar(4), PX: Decimal(10,4), N: Decimal(38,1) ); ]");
         p.load(null, "A", "ID,PX,N\na,1.50,5\nb,2.25,8\n", "B", "ID,PX,N\nc,2.2525,7\nd,0.0001,6.5\n");

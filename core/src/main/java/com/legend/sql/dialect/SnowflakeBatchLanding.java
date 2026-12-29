@@ -247,6 +247,12 @@ class SnowflakeBatchLanding extends LandingInOneText {
         return List.of(asked, made);
     }
 
+    /** {@inheritDoc} A block answers one row. */
+    @Override
+    public boolean answersAMaking() {
+        return true;
+    }
+
     private String laid(SqlDdl.CreateTable table, String sorted) {
         return described(table, making(table, sorted));
     }
