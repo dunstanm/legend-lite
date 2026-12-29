@@ -236,9 +236,12 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   CSV format with the backslash as its escape, and what that makes of those is not matched.
 - The 15 `SJ_` stress services (a JSON column in a table's own mapping) stop at their data, and not at a backslash: `semi::SurfaceData`
   (`99-semi-services.pure`, written by `scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare. Legend-engine
-  reads it, taking each quote as a switch (register S191, amended 2026-11-11); lite refuses it by name. To run them on lite the
-  corpus writes the document's quotes in a form both read, once legend-engine's reader of a service's test data is read from the
-  pinned sources; its answers are then asked of legend-engine again.
+  reads it, taking each quote as a switch (register S191, amended 2026-11-11); lite refuses it by name. Read from the pinned
+  sources, 2026-12-29: a connection's test data goes through `meta::alloy::service::execution::setUpDataSQLs`
+  (`datasourceSpecification.pure:128`), the reader that takes each quote as a switch, and not through `parseCSV`, which legend-engine's
+  own Pure tests of a JSON column use (`setUpDataSQLsV2`). So no form of a quoted document is known that both read: a doubled quote
+  stays two for legend-engine, and what it makes of a backslash is not read yet. Either lite's reader learns that rule for such a
+  cell, which changes a row the user ruled, or the 15 stay refused at their data. Not asked of the user yet.
 - **A document that does not fit its class's shape** (found 2026-12-29, on the user's questions about a list of one; the facts are
   in `MODEL-TO-MODEL-PLAN.md`, "Start here"). A list where the class has one object (`"firm": [{…}]`, of one or of two) reads as
   no object, with no error: by a table's column on the session branch (measured) and on `main` (measured for #727). One value
