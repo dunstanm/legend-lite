@@ -114,6 +114,9 @@ class KerberosDataCubePostgresTest {
               (await until(() => document.querySelector('.dc-picker-tab[data-section="' + section + '"]'), 'the picker')).click();
               await select(0, 'Desk');
             };
+            // what a tile's own grid says, whatever another beside it has said
+            const alertOf = (tile) => { const its = document.querySelector('[data-tile="' + tile + '"] [data-dc-cube]')?.dataset.dcCube;
+              return its && document.querySelector('.dc-app-overlay[data-dc-cube="' + its + '"] .dc-alert'); };
             const rows = (tile, columns) => {
               const v = window.__dataPage.grid(tile)?.view;
               if (!v) return null;
@@ -136,7 +139,7 @@ class KerberosDataCubePostgresTest {
                   return !document.querySelector('.dc-picker'); }, 'opened');
                 const tile = await until(() => tiles().find((t) => !before.includes(t)), 'on the page');
                 window.__tile = tile;
-                return until(() => { const why = document.querySelector('.dc-alert');
+                return until(() => { const why = alertOf(tile);
                   if (why) throw new Error(why.textContent);
                   return rows(tile, columns); }, 'filled');
               },
