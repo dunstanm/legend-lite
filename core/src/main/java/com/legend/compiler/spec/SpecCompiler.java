@@ -627,6 +627,8 @@ public final class SpecCompiler {
         }
         // the signatures of those written: the joins' check types an association's function before its turn below
         java.util.Map<String, TypedFunction> signatures = new java.util.HashMap<>();
+        // the functions the joins' check answers for, which have no turn of their own
+        java.util.Set<String> saidOfJoins = new java.util.HashSet<>();
         // a mapping's ModelJoins as legend-engine compiles them (legend-pure has no ModelJoin: every edition)
         java.util.Map<String, com.legend.model.MappingExpansion> recordsByMapping = new java.util.HashMap<>();
         ctx.index().ifPresent(index -> {
@@ -634,8 +636,10 @@ public final class SpecCompiler {
                 recordsByMapping.put(record.mappingFqn(), record);
                 if (!boot.contains(record.mappingFqn())) {
                     refusalOf(record.mappingFqn(), mappingFailures, everyFunction,
-                            () -> ModelJoinChecks.check(record, this,
-                                    function -> conditionOf(function, written, signatures)));
+                            () -> ModelJoinChecks.check(record, this, fqn -> {
+                                List<TypedFunction> functions = named(fqn, written, signatures);
+                                return functions.size() == 1 ? functions.get(0) : null;
+                            }, everyFunction, saidOfJoins));
                 }
             }
         });
@@ -709,7 +713,7 @@ public final class SpecCompiler {
             if (mappingFailure != null) {
                 walls.put(fqn, mappingFailure);
             }
-            if (ofRefusedClasses.contains(fqn)) {
+            if (ofRefusedClasses.contains(fqn) || saidOfJoins.contains(fqn)) {
                 continue;
             }
             // a mapping's function: its signature typed here (never indexed); else the model's overloads
@@ -806,30 +810,6 @@ public final class SpecCompiler {
         com.legend.model.FunctionDefinition mappings = written.get(fqn);
         return mappings == null ? ctx.findFunction(fqn)
                 : List.of(signatures.computeIfAbsent(fqn, f -> ctx.signatureOf(mappings)));
-    }
-
-    /** How {@code function}, the one a mapping's association is written as, typed its condition over the ends' rows
-     *  ({@link #named}'s arguments). Null where that is not one function of the edition being typed, or anything is
-     *  refused or noted of it: that is said where its body is checked. */
-    @com.legend.base.Nullable ConditionReads conditionOf(String function,
-            java.util.Map<String, com.legend.model.FunctionDefinition> written,
-            java.util.Map<String, TypedFunction> signatures) {
-        if (!everyFunction() && !written.containsKey(function)) {
-            // the index, asked for it, would expand its mapping
-            return null;
-        }
-        try {
-            List<TypedFunction> functions = named(function, written, signatures);
-            if (functions.size() != 1) {
-                return null;
-            }
-            TypedFunction fn = functions.get(0);
-            compile(fn);
-            return left.get(fn) instanceof BodyBuilder.Left of && of.parts() instanceof ConditionReads reads
-                    && !noted.containsKey(fn) && !typer.ofAnotherEdition(fn) ? reads : null;
-        } catch (com.legend.error.LegendCompileException | com.legend.error.NotImplementedException refused) {
-            return null;
-        }
     }
 
     /** Whether {@code tf} is the message function of a class's or a function's constraint ({@code ~message}). */

@@ -906,9 +906,8 @@ public final class MappingNormalizer {
      * β-inlines as the pipeline (it is zero-arg by grammar), then the
      * standard map terminal projects the constructor:
      * {@code <fn body> -> map(row | ^Class(prop = $row.COL, ...))}.
-     * Mapping-local ({@code +}) columns are XStore association keys — not
-     * class properties; they are omitted from the constructor and consumed
-     * by XStore association support when it lands.
+     * A property of the set alone ({@code +key}) is a local of the
+     * constructor, for an association's condition to read.
      */
     private static TypedSpec synthRelationFunction(BodyBuilder b, ResolvedMapping md, ClassMapping.RelationFunction rf) {
         ResolvedRelation resolved = md.resolved(rf);
@@ -928,8 +927,6 @@ public final class MappingNormalizer {
             ClassMapping.RelationFunction.Col c = line.written();
             String property = c.property();
             switch (line) {
-                case ResolvedRelation.Local local -> {
-                }
                 case ResolvedRelation.Returning returning -> fields.put(property, b.refused(property, false,
                         new UnsupportedMappingException("Relation set's Inline '" + property + "' returns to set '"
                                 + c.inlineSetId() + "', which is being spliced; mapping=" + md.qualifiedName())));
@@ -959,9 +956,9 @@ public final class MappingNormalizer {
         EnumerationMapping enumeration = value.enumeration();
         boolean truths = expression != null && truth(stored) && holdsTruths(expression);
         if (expression != null && !truths && enumeration == null && document == null) {
-            return b.fieldAsWritten(c.property(), false, stored, expression, row);
+            return b.fieldAsWritten(c.property(), c.local(), stored, expression, row);
         }
-        return b.field(c.property(), false, stored, () -> {
+        return b.field(c.property(), c.local(), stored, () -> {
             TypedSpec read = expression == null ? b.read(row, java.util.Objects.requireNonNull(c.column(),
                     "column read on an embedded ~func col"))
                     : truths ? truths(b, expression, row) : b.written(expression, row);
@@ -970,87 +967,6 @@ public final class MappingNormalizer {
             }
             return document == null ? read : BoundDocument.instance(b, document, read);
         });
-    }
-
-    /**
-     * XStore association over two ends with rows (a Relation set's, or a
-     * table-backed set's column view): the end
-     * expression ({@code $this.id == $that.firmId}) reads the two relations'
-     * COLUMNS (mapping-local {@code +} columns
-     * included — that is what they exist for) and rides the SAME
-     * {@code legacyAssocPredicate(a, b, srcRel, tgtRel, {s,t|cond})}
-     * emission the table-backed path uses: the relation args type the
-     * lambda's rows through the ordinary kernel, and the resolver reads
-     * the oriented condition off the call.
-     */
-    static TypedSpec synthXStore(BodyBuilder b, ResolvedMapping md,
-            AssociationMapping.Cross xs, boolean selfAssoc, ResolvedAssociation.Cross resolved) {
-        ResolvedEnd endA = resolved.a().found();
-        TypedSpec rowsA = ResolvedEnd.rows(b, endA, md.views());
-        ResolvedEnd endB = resolved.b().found();
-        TypedSpec rowsB = ResolvedEnd.rows(b, endB, md.views());
-        Found<List<ResolvedAssociation.Condition>> conditions = resolved.conditions();
-        if (conditions == null) {
-            // route A (docs/XSTORE_LEG.md): property-space emission, sets pinned by id
-            return XStorePureEnds.linked(b, md, xs, resolved, selfAssoc, endA, endB);
-        }
-        // ORIENTATION (the resolver's associationJoin contract): for
-        // DISTINCT end classes the cond binds (srcRow=classA-row,
-        // tgtRow=classB-row), so a property1 line's $that (the property1
-        // destination = classA) maps to srcRow. A SELF-association cannot
-        // orient by class — the pinned convention is "property1's
-        // destination on tgtRow" (the table-backed emission binds {target}
-        // there), which is the INVERSE mapping (audit 8 S1).
-        List<ResolvedAssociation.Condition> lines = conditions.found();
-        List<XStorePureEnds.Stated> stated = new ArrayList<>(lines.size());
-        for (int at = 0; at < lines.size(); at++) {
-            boolean thatFirst = resolved.first()[at] != selfAssoc;
-            ResolvedAssociation.Condition line = lines.get(at);
-            stated.add(new XStorePureEnds.Stated(line.written(), Map.of(
-                    line.first(), new XStorePureEnds.Side(!thatFirst, false, line.ofFirst().reads()),
-                    line.second(), new XStorePureEnds.Side(thatFirst, false, line.ofSecond().reads()))));
-        }
-        XStorePureEnds.requireOne(stated, xs.associationName(), md.qualifiedName());
-        boolean thatFirst = resolved.first()[0] != selfAssoc;
-        // the condition stays as it was written ($this.entityIdFk == $that.entityId, never re-ordered):
-        // $this and $that are the oriented rows, each property the column its set binds it to
-        return b.linkedAsWritten(
-                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
-                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
-                (src, tgt) -> lines.get(0).over(b, thatFirst ? tgt : src, thatFirst ? src : tgt));
-    }
-
-    /**
-     * ModelJoin association: the condition reads the columns of its two
-     * ends' rows and rides the legacyAssocPredicate emission (same
-     * contract as {@link #synthXStore}).
-     */
-    static TypedSpec synthModelJoin(BodyBuilder b, ResolvedMapping md,
-            ResolvedAssociation.Joined resolved) {
-        TypedSpec rowsA = ResolvedEnd.rows(b, resolved.a().found(), md.views());
-        TypedSpec rowsB = ResolvedEnd.rows(b, resolved.b().found(), md.views());
-        ResolvedAssociation.Reading read = resolved.read().found();
-        for (Found<ResolvedAssociation.Nested> found : read.hops()) {
-            // a NESTED HOP ($employees.address.city): the nested end is joined in beside the row (the engine
-            // golden's side subselect: person ⟕ address on Person_Address's condition), the stock NAVIGATE step
-            // every @Join property emission uses, so demand/materialization/prefixing are the ONE slot machinery
-            ResolvedAssociation.Nested hop = found.found();
-            TypedSpec nested = java.util.Objects.requireNonNull(ResolvedEnd.rows(b, hop.end(), md.views()),
-                    "the nested end's rows");
-            TypedSpec beside = b.joinAsWritten(
-                    java.util.Objects.requireNonNull(hop.fromFirst() ? rowsA : rowsB, "the end's rows"),
-                    hop.property(), nested, (from, to) -> hop.condition().found().over(b, from, to));
-            if (hop.fromFirst()) {
-                rowsA = beside;
-            } else {
-                rowsB = beside;
-            }
-        }
-        ResolvedAssociation.Condition condition = read.condition().found();
-        return b.linkedAsWritten(
-                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
-                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
-                (src, tgt) -> condition.checkedOver(b, src, tgt));
     }
 
 

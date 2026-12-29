@@ -1364,15 +1364,12 @@ final class AssociationJoins {
         }
         var cf = specs.compile(fns.get(0));
         TypedSpec last = cf.body().get(cf.body().size() - 1);
-        if (!(last instanceof TypedNativeCall call)
-                || !call.callee().qualifiedName().equals(com.legend.builtin.Pure.LEGACY_ASSOC_PREDICATE_FQN)
-                || call.args().size() != 5
-                || !(call.args().get(4) instanceof TypedLambda cond)) {
-            throw new IllegalStateException("resolver bug: association predicate body"
-                    + " for '" + assoc.qualifiedName() + "' is not the"
-                    + " legacyAssocPredicate(a,b,src,tgt,cond) emission: "
-                    + last.getClass().getSimpleName());
-        }
+        // the function of an association mapped through joins says which rows of two tables go together; any other is
+        // Pure over an object of each class
+        boolean overRows = last instanceof TypedNativeCall call
+                && call.callee().qualifiedName().equals(com.legend.builtin.Pure.LEGACY_ASSOC_PREDICATE_FQN);
+        TypedLambda cond = overRows ? (TypedLambda) ((TypedNativeCall) last).args().get(4)
+                : overObjects(fns.get(0), last);
         // ORIENTATION: the predicate fn's params are (a: classA, b: classB)
         // and the cond's (srcRow, tgtRow) are their tables' rows in that
         // order (H1's emission). The TypedJoin condition binds
@@ -1402,10 +1399,18 @@ final class AssociationJoins {
         boolean reverse = classFqn.equals(targetClass)
                 ? !forward.equals(real)
                 : !parentIsA;
-        boolean propSpace = call.args().get(2)
-                instanceof com.legend.compiler.spec.typed.TypedCString;
-        return new PredMaterial(cond, reverse, propSpace, targetSet(mappingFqn, classFqn, real, targetClass,
+        return new PredMaterial(cond, reverse, !overRows, targetSet(mappingFqn, classFqn, real, targetClass,
                 linesOf(assoc, real, binding, of)));
+    }
+
+    /** {@code body}, that of an association's function {@code fn}, as the condition on its two objects. */
+    private static TypedLambda overObjects(com.legend.compiler.element.TypedFunction fn, TypedSpec body) {
+        var one = com.legend.compiler.element.type.Multiplicity.Bounded.ONE;
+        var objects = fn.parameters();
+        return new TypedLambda(objects.stream().map(com.legend.compiler.element.TypedParameter::name).toList(),
+                List.of(body), new ExprType(new Type.FunctionType(
+                        objects.stream().map(o -> new Type.Param(o.type(), o.multiplicity())).toList(),
+                        new Type.Param(Type.Primitive.BOOLEAN, one)), one));
     }
 
     /** The refusal of {@code property}, an association's end, of a {@code set}: its lines are those of {@code sets}, and
