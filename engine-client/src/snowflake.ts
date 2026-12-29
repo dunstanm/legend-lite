@@ -6,6 +6,7 @@
 import type { OneRequest, WholeStatement } from './plan-runner.ts';
 import type { PlanText } from './planned-sql.ts';
 import { failure } from './raised.ts';
+import { refusedWith } from './refusals.ts';
 import type { Scalar } from './result.ts';
 import { sending } from './run-frame.ts';
 import type { SignInAsked, SnowflakePerson } from './snowflake-person.ts';
@@ -173,8 +174,7 @@ const CALLED = /^Uncaught exception of type 'STATEMENT_ERROR' on line \d+ at pos
 
 /** A request's failure: Snowflake's own words of the statement that failed, without those of what ran it around them: a
  *  procedure; or its splitter, where it is one of several, which name the line of the text it begins on; a raise of lite's by
- *  that statement's own sites. The splitter gives its own number in place of that statement's, so what a site is told by its
- *  number alone is in Snowflake's words there. */
+ *  that statement's own sites. The splitter gives its own number in place of that statement's. */
 function refused({ message, code }: Said, statements: readonly WholeStatement[]): Error {
   if (statements.length === 1) {
     // its number, which it writes with six digits
@@ -187,7 +187,7 @@ function refused({ message, code }: Said, statements: readonly WholeStatement[])
     begins += s.sql.split('\n').length + 1;
     return here;
   });
-  return failure(words ?? message, failed?.sql ?? together(statements), {}, failed?.sites ?? []);
+  return failure(words ?? message, failed?.sql ?? together(statements), {}, failed?.sites ?? [], refusedWith(words ?? message));
 }
 
 /** Some milliseconds, fewer where `signal` ends them. */

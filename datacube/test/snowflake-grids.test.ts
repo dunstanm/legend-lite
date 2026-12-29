@@ -7,6 +7,7 @@ import assert from 'node:assert/strict';
 import { after, before, describe, it } from 'node:test';
 
 import type { LitePlanner } from '../src/lite-planner.ts';
+import { neverLanded } from '../src/never-landed.ts';
 import { snowflakeGrids } from '../src/outside-grids.ts';
 import { snowflakePerson } from '../src/snowflake-sign-in.ts';
 import { plannerFor } from './catalog-builder.ts';
@@ -96,8 +97,36 @@ describe("a grid's rows straight from Snowflake", () => {
     const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])');
     const said = "SQL compilation error:\nObject 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.";
     answers = [json({ access_token: 'given' }), json({ code: '002003', message: said }, 422)];
-    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (DESK__DESK.TRADE)'
-      + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${said}` });
+    const message = 'desk::Desk.trade (DESK__DESK.TRADE)'
+      + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${said}`;
+    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message });
+    // in words that no site of the statement was told by
+    assert.equal(await neverLanded(new Error(said), module, MODEL, 'desk::OnCloud'), undefined);
+    assert.equal((await neverLanded(new Error('relation "desk__trades.trade" does not exist'), module, MODEL, 'desk::OnCloud'))?.message,
+      'desk::Trades.TRADE has no table yet: deploy desk::OnCloud first.');
+    assert.equal(await neverLanded(new Error('relation "desk__desk.trade" does not exist'), module, MODEL, 'desk::OnCloud'), undefined);
+  });
+
+  it('say so too of a query sent as one of several statements, whose number is that of what parts them', async () => {
+    const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
+    const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])->extend(~[DAY: x|\'2026-12-01\'->parseDate()])');
+    answers = [json({ access_token: 'given' })];
+    // each as an account answered
+    for (const said of ["Object 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.",
+      "Schema 'LAKE.DESK__DESK' does not exist or not authorized. Your primary role LOADER or one of your secondary roles must have USAGE or any other privilege granted on SCHEMA LAKE.DESK__DESK.",
+      'Unable to run the SELECT command. You must specify the database to use by either setting the database field in the body of the request or by setting the DEFAULT_NAMESPACE property for the current user.']) {
+      const own = said.startsWith('Unable') ? said : `SQL compilation error:\n${said}`;
+      answers.push(() => {
+        const { statement } = JSON.parse(String(heard.at(-1)!.init.body)) as { statement: string };
+        assert.match(statement, /\n;\n/, 'several statements');
+        const line = statement.slice(0, statement.lastIndexOf('\n;\n') + 3).split('\n').length;
+        return json({ code: '100132', sqlState: 'P0000', message: 'JavaScript execution error: Uncaught Execution of multiple statements failed on statement "'
+          + `SELECT "t0"."ID" AS "ID", CAS..." (at line ${line}, position 0).\n${own} in SYSTEM$MULTISTMT at '    throw \`Execution of multiple statements failed on statement {0} `
+          + "(at line {1}, position {2}).\`.replace('{1}', LINES[i])' position 4\nstackstrace: \nSYSTEM$MULTISTMT line: 10" }, 422)();
+      });
+      await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (DESK__DESK.TRADE)'
+        + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${own}` });
+    }
   });
 
   it('say why where the service gives no token', async () => {

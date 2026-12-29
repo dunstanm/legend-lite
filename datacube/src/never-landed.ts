@@ -12,12 +12,16 @@ export async function neverLanded(e: unknown, module: LitePlanner, model: string
   const { raise, operands } = (e ?? {}) as { raise?: unknown; operands?: unknown };
   if (raise !== undefined || operands !== undefined) return undefined;
   const words = e instanceof Error ? e.message : '';
-  const postgres = /relation "(?:[^"]*\.)?([^".]+)" does not exist/.exec(words)?.[1];
+  const postgres = /relation "([^"]+)" does not exist/.exec(words)?.[1];
   const [, kind, whole = ''] = /(Object|Schema) '([^']+)' does not exist or not authorized/.exec(words) ?? [];
   if (postgres === undefined && kind === undefined) return undefined;
-  const lands = (await module.tables(model)).filter((t) => !t.accessPoint && t.on.includes(runtime));
+  const table = postgres ?? whole;
+  const all = await module.tables(model);
+  // a data product's view may have the bare name of a dataset's table
+  if (all.some((t) => t.accessPoint && `.${table}`.toLowerCase().endsWith(`.${t.of.replaceAll('::', '__')}.${t.name}`.toLowerCase()))) return undefined;
+  const lands = all.filter((t) => !t.accessPoint && t.on.includes(runtime));
   if (lands.length === 0) return undefined;
   const said = kind === 'Schema' ? `There is no schema ${whole} yet: deploy ${runtime} first.`
-    : nothingLanded(postgres ?? whole.slice(whole.lastIndexOf('.') + 1), runtime, lands);
+    : nothingLanded(table.slice(table.lastIndexOf('.') + 1), runtime, lands);
   return said === undefined ? undefined : new Error(kind === undefined ? said : `${said} Or you may not read it. Snowflake says: ${words}`, { cause: e });
 }
