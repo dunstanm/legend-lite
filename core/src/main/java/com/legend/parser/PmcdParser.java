@@ -135,7 +135,7 @@ public final class PmcdParser {
 
     /** Parse {@code source} into the engine's full PMCD JSON: the records of {@link #parseModel}, emitted. */
     public static String parseDocument(String source) {
-        return parseDocument(source, true, LEVEL);
+        return ProtocolEmitter.emit(parseModel(source));
     }
 
     /**
