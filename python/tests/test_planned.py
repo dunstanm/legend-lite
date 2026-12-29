@@ -1505,6 +1505,9 @@ class ARaiseIsWorded(unittest.TestCase):
         class Refusal(Exception):
             """A database's refusal, with what its driver says of it."""
 
+            sqlstate: str | None = None
+            errno: int | None = None
+
         fixture = json.loads(Path(os.environ["LEGEND_LITE_RAISE_FIXTURE"]).read_text(encoding="utf-8"))
         # the sites are the statement's (PlanJson v56; phase D's Phase 2): declared first, as a plan read does
         declare_statement_sites(fixture["statement"], fixture["sites"])
