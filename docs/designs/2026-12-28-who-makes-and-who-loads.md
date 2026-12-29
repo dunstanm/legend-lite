@@ -4,6 +4,8 @@
 whether the page should say that deploy creates and owns everything, users create nothing lasting, queries and loads run
 as the user, and a separate account handles access. And the same day, "Yes", asked "Are you OK with leaving the lock and
 record tables as they are, and with deploy refusing any data product change except new logic or new columns at the end?"
+And on 2026-12-29, "Yes", asked "Should a data product with columns that aren't fixed be a compile error once a deployment
+includes it, with deploy refusing as a whole when the database can't run one?"
 
 Asked for by the user, 2026-12-28: "I don't want to do fake security or fake sense of not being able to see the data as
 platform. But it would be ideal to: 1/ have platform least privilege as possible 2/ not have users be able to create
@@ -51,11 +53,12 @@ the right to read and write, on every database, so it is alerted on too.
    tables, and the schema's record, locks and dates. One that is there with the same columns and key is left as it is; with
    others it is refused by name, as a load refuses it today. Deploy never drops a table. It names each table in its schemas
    that no deployed ingest has.
-   - **The tables hang on nothing else,** since every load needs them. A deployment that serves no data product is a deploy
-     of its tables alone. **To be decided by the user:** an access point that the database cannot keep as a view or a
-     function, such as a pivot that does not list its values, is named in the answer with why, and all the rest is
-     deployed. Today one such access point refuses the whole deploy.
-   - **BigQuery** gets its tables so, and nothing more is built for it: its data products are not deployed, as today.
+   - **A deployment that serves no data product** is a deploy of its tables alone.
+   - **A data product that its database cannot run,** such as a full join on no equality on Postgres, refuses the whole
+     deploy by name, before anything is changed, as today. Downside: an app's first load waits for its first deploy to
+     succeed. Once its tables are there, a later deploy that is refused stops no load.
+   - **BigQuery and Databricks** get their tables so. No data product is deployed on either so far, and the answer names
+     each. Nothing more is built for BigQuery.
    - **A schema** is asked for only where it is missing. On Snowflake the entitlements service's account makes it (below).
 2. **A load and a refresh make nothing lasting.** Where a table is missing they refuse and say what to do: "desk::Trades
    has no table TRADES yet: deploy desk::OnSnowflake first". Downside: trying lite on a DuckDB file takes a deploy before
@@ -65,6 +68,10 @@ the right to read and write, on every database, so it is alerted on too.
    other parameters of a function, or a view where a function was. A breaking change is a new data product, with access of
    its own. So no view or function that people read is ever dropped by a deploy. Downside: some changes that would break
    nobody are refused too, a wider decimal among them, since Postgres takes none of a view in place.
+   - **What is wrong with the product itself is an error at compile,** once a deployment includes it: columns that only its
+     rows can name, as of a pivot that does not list its values, since they could come, move or go on any day; two columns
+     that are one name to a database; a function that answers no table. A query may have such a pivot still. Downside: its
+     author lists the values, and adds each new one by hand.
 4. **No statement of lite's gives, takes or restores access.** Postgres lets everybody call a new function, which a deploy
    takes back itself today. An administrator sets it once instead, for deploy's account (`ALTER DEFAULT PRIVILEGES FOR ROLE
    ... REVOKE EXECUTE ON FUNCTIONS FROM PUBLIC`), and a deploy that has a function to make is refused where that is not set,
@@ -96,7 +103,6 @@ each other.
 - **Nobody can stop a person from copying what they may read** to a place of their own.
 - **A person who loads from a page** needs the loading account's rights, and so can change those rows by hand. For
   production the team's own account loads, and no person has its login.
-
 - **On Postgres an administrator sets up the entitlements service once,** since only the owner of a thing, or one whom the
   owner's defaults name, can give access to it: `ALTER DEFAULT PRIVILEGES FOR ROLE <deploy> GRANT ... TO <the service> WITH
   GRANT OPTION`. Making the service a member of deploy's role would work too, and would let it do all that deploy can: not
@@ -106,6 +112,8 @@ each other.
 
 - `2026-12-23-access-points-as-views.md`: a deploy makes the tables, before any load (its point 2 and "What it will not
   do"); a function's parameters stay (point 4); lite takes back no right, and none is lost (point 7).
+- `2026-12-26-any-query-as-a-view-or-a-product.md`: a pivot that does not list its values is no data product that a
+  deployment may include, where that page has it "read through lite, not deployed".
 - `2026-12-27-iceberg-tables.md` and `2026-12-25-load-and-refresh-from-anywhere.md`: a first load makes no table.
 
 ## What it will not do
@@ -151,7 +159,8 @@ And on Postgres 16, a view and a function that a reader may use, deployed again:
 - On Postgres, Snowflake and DuckDB: deploy on an empty database, then each load and refresh by an account that may make
   nothing. Every existing loading case runs so, not a few new ones.
 - A load before any deploy is refused by name, and leaves nothing.
-- A deployment with an access point that cannot be a view, and one with no data product, still get their tables, and load.
+- A deployment with no data product gets its tables, and loads. One with a product its database cannot run is refused whole,
+  with nothing changed. One with a product of columns that are not fixed does not compile.
 - No statement of a deploy's plan reads a row of an ingest's table.
 - On every database: each change of point 3 that is refused, refused with nothing changed; each that is taken, taken with
   the reader's access as it was.
@@ -159,5 +168,5 @@ And on Postgres 16, a view and a function that a reader may use, deployed again:
 
 ## Tier and landing
 
-Tier 2. Three pull requests, after DuckDB's loads into Iceberg tables: (1) points 1 and 2; (2) points 3 to 5; (3) point 6.
+Tier 2. Three pull requests, after DuckDB's loads into Iceberg tables: (1) points 1 and 2; (2) points 3 to 5, the errors at compile among them; (3) point 6.
 The first two need `run-cloud`. The tests that load without a deploy change what they do first, not what they expect.
