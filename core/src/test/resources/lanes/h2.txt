@@ -978,3 +978,25 @@ WorkedAnswersTest#answers[#3769]	measured 2026-12-29 (a new test): json-column: 
 WorkedAnswersTest#answers[#3770]	measured 2026-12-29 (a new test): json-column: unlinedchildC/g1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
 WorkedAnswersTest#answers[#3773]	measured 2026-12-29 (a new test): json-column: handedlistC/t0 answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
 WorkedAnswersTest#answers[#3774]	measured 2026-12-29 (a new test): json-column: handedlistC/g1 answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3775]	measured 2026-12-29 (a new test): first-of-a-list: doc/first_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3776]	measured 2026-12-29 (a new test): first-of-a-list: doc/first_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3777]	measured 2026-12-29 (a new test): first-of-a-list: doc/head_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3778]	measured 2026-12-29 (a new test): first-of-a-list: doc/values_first_column answers !! DialectCapability: LIST_GET reached a dialect without a list encodin
+WorkedAnswersTest#answers[#3779]	measured 2026-12-29 (a new test): first-of-a-list: doc/values_first_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3780]	measured 2026-12-29 (a new test): first-of-a-list: doc/object_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#3781]	measured 2026-12-29 (a new test): first-of-a-list: doc/object_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3782]	measured 2026-12-29 (a new test): first-of-a-list: doc/object_filter answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3783]	measured 2026-12-29 (a new test): first-of-a-list: doc/unfiltered_fetch answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#3784]	measured 2026-12-29 (a new test): first-of-a-list: col/first_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t:
+WorkedAnswersTest#answers[#3785]	measured 2026-12-29 (a new test): first-of-a-list: col/first_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3786]	measured 2026-12-29 (a new test): first-of-a-list: col/head_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3787]	measured 2026-12-29 (a new test): first-of-a-list: col/values_first_column answers !! DialectCapability: LIST_GET reached a dialect without a list encodin
+WorkedAnswersTest#answers[#3788]	measured 2026-12-29 (a new test): first-of-a-list: col/values_first_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3789]	measured 2026-12-29 (a new test): first-of-a-list: col/object_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H
+WorkedAnswersTest#answers[#3790]	measured 2026-12-29 (a new test): first-of-a-list: col/object_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3791]	measured 2026-12-29 (a new test): first-of-a-list: col/object_filter answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t
+WorkedAnswersTest#answers[#3792]	measured 2026-12-29 (a new test): first-of-a-list: col/unfiltered_fetch answers !! DialectCapability: a list's places over a list that is no literal reach
+WorkedAnswersTest#answers[#3795]	measured 2026-12-29 (a new test): first-of-a-list: tab/head_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::
+WorkedAnswersTest#answers[#3731]	measured 2026-12-29 (it answers on DuckDB, where it was refused): json-column: firstC/t0 answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to t::P.all()->p
+WorkedAnswersTest#answers[#2241]	measured 2026-12-29 (it answers on DuckDB, where it was refused): mapped-features: T/first_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to fir
+WorkedAnswersTest#answers[#2335]	measured 2026-12-29 (it answers on DuckDB, where it was refused): mapped-features: J/first_columns answers !! DialectCapability: LIST_GET reached a dialect without a list encoding to fir

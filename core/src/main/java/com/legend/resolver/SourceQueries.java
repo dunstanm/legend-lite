@@ -480,8 +480,52 @@ final class SourceQueries {
         return v instanceof Mapped m && m.at() != null && m.at().stream().anyMatch(d -> VarUse.reads(d, name));
     }
 
+    /** {@code objects}, where they are the first of a list that a row leads to and that may hold several; else null.
+     *  A reader of rows passes over that first, which a graph and a question of the whole list do not. */
+    private static @com.legend.base.Nullable TypedNativeCall firstOfAList(TypedSpec objects) {
+        TypedSpec first = objects;
+        while (Pipelines.unwrapToOne(first) != first) {
+            first = Pipelines.unwrapToOne(first);
+        }
+        if (!(first instanceof TypedNativeCall c && ClassSorts.isFirstLike(c)
+                && Type.asClassType(c.info().type()) instanceof Type.ClassType)) {
+            return null;
+        }
+        TypedSpec list = c.args().get(0);
+        while (list instanceof TypedFilter f) {   // what a filter keeps of one object is one at most
+            list = f.source();
+        }
+        TypedSpec from = list;
+        while (Questions.stepFrom(from) instanceof TypedSpec before) {
+            from = before;
+        }
+        return !toOne(list) && from instanceof TypedVariable ? c : null;
+    }
+
+    /** Refuses {@code objects}, each to be read as {@code what} says, where they are {@link #firstOfAList}. */
+    private static void apiece(TypedSpec objects, String what) {
+        if (firstOfAList(objects) != null) {
+            throw new Cannot(what + " of the first of a list of objects");
+        }
+    }
+
+    /** {@code pa} of {@code objects}, the {@code first} of a list: the first of the values that the list's objects
+     *  have, where each has one. */
+    private TypedSpec ofTheFirst(TypedNativeCall first, TypedSpec objects, TypedPropertyAccess pa) {
+        boolean each = Type.asClassType(first.info().type()) instanceof Type.ClassType owner
+                && sources.ctx().findProperty(owner.fqn(), pa.property()).filter(p -> p.multiplicity()
+                        instanceof Multiplicity.Bounded b && b.isToOne() && b.lower() > 0).isPresent();
+        if (objects != first || !each || Type.asClassType(pa.info().type()) instanceof Type.ClassType) {
+            throw new Cannot("'" + pa.property() + "' of the first of a list of objects");
+        }
+        TypedSpec list = apart(first.args().get(0));
+        return first.withChildren(List.of(new TypedPropertyAccess(list, pa.property(),
+                new ExprType(pa.info().type(), Multiplicity.Bounded.ZERO_MANY)))).withInfo(pa.info());
+    }
+
     /** What {@code value} gives of each of {@code objects}, one of them called {@code each}. */
     private Val each(TypedSpec objects, String each, Function<TypedVariable, Val> value) {
+        apiece(objects, "a function");
         TypedVariable v = new TypedVariable(each, ExprType.one(objects.info().type()));
         return over(value.apply(v), n -> {
             TypedSpec path = Type.asClassType(n.info().type()) instanceof Type.ClassType ? walkedOn(n, each, objects) : null;
@@ -543,6 +587,14 @@ final class SourceQueries {
 
     /** {@code whole}: it may give the object itself. */
     private TypedLambda lambda(TypedLambda l, Val of, TypedSpec base, Env env, boolean whole) {
+        return lambda(l, of, base, env, whole, false);
+    }
+
+    /** {@code asked}: it is part of a question of the objects as a whole. */
+    private TypedLambda lambda(TypedLambda l, Val of, TypedSpec base, Env env, boolean whole, boolean asked) {
+        if (!asked) {
+            apiece(base, "a function");
+        }
         if (l.parameters().size() != 1) {
             throw new Cannot("a lambda of " + l.parameters().size() + " parameters");
         }
@@ -636,7 +688,8 @@ final class SourceQueries {
         if (head instanceof Plain p) {
             List<TypedSpec> args = new ArrayList<>(List.of(p.n()));
             c.args().stream().skip(1).forEach(a -> args.add(p.by() != null && a instanceof TypedLambda l
-                    && l.parameters().size() == 1 ? lambda(l, p, p.n(), env) : plain(a, env)));
+                    && l.parameters().size() == 1 ? lambda(l, p, p.n(), env, false, SUMS.contains(id))
+                    : plain(a, env)));
             return new Plain(c.withChildren(args), p.by());
         }
         Mapped m = (Mapped) head;
@@ -650,8 +703,8 @@ final class SourceQueries {
                     + " filter may leave that object out");
         }
         List<TypedSpec> args = new ArrayList<>(List.of(m.base()));
-        c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l ? lambda(l, m, m.base(), env)
-                : plain(a, env)));
+        c.args().stream().skip(1).forEach(a -> args.add(a instanceof TypedLambda l
+                ? lambda(l, m, m.base(), env, false, !keeps) : plain(a, env)));
         TypedSpec out = c.withChildren(args);
         return keeps ? m.seen(out.withInfo(at(m.base(), c.info()))) : new Plain(out);
     }
@@ -842,6 +895,9 @@ final class SourceQueries {
         if (to != null || isAnothers((Plain) of, pa.property())) {
             return to != null ? to : absent(objects, pa.info());
         }
+        if (firstOfAList(objects) instanceof TypedNativeCall first) {
+            return ((Plain) of).leading(ofTheFirst(first, objects, pa));
+        }
         TypedSpec from = pa.info().multiplicity().isMany() ? apart(objects) : objects;
         return ((Plain) of).leading(new TypedPropertyAccess(from, pa.property(), of(from, pa.info())));
     }
@@ -851,6 +907,9 @@ final class SourceQueries {
             return read(m, ma.property(), dates, ma.sweep());
         }
         Val to = linked(of, ma.property(), dates, ma.sweep());
+        if (to == null) {
+            apiece(base(of), "'" + ma.property() + "'");
+        }
         return to != null ? to : isAnothers((Plain) of, ma.property()) ? nothing(ma.info().type())
                 : ((Plain) of).leading(new TypedMilestonedAccess(base(of), ma.property(), dates, ma.sweep(),
                         of(base(of), ma.info())));

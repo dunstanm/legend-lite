@@ -1622,7 +1622,10 @@ Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
 @@q firstC t0 t::RT
 t::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
 @@a
-!! NotImplementedException: object-space expression node TypedSortBy is not substitutable yet (H2 vocabulary)
+[1, ink]
+[2, null]
+[3, cup]
+[4, pen]
 @@q firstC g1 t::RT
 t::P.all()->graphFetch(#{t::P{k,o{i,it,q}}}#)->serialize(#{t::P{k,o{i,it,q}}}#)
 @@a

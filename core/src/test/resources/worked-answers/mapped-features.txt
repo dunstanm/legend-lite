@@ -554,7 +554,10 @@ some::P.all()->graphFetch(#{some::P{k,o{i,it,q}}}#)->serialize(#{some::P{k,o{i,i
 @@q T first_columns t::RT
 first::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
 @@a
-!! NotImplementedException: object-space expression node TypedSortBy is not substitutable yet (H2 vocabulary)
+[1, ink]
+[2, null]
+[3, cup]
+[4, pen]
 @@q T first_fetch t::RT
 first::P.all()->graphFetch(#{first::P{k,o{i,it,q}}}#)->serialize(#{first::P{k,o{i,it,q}}}#)
 @@a
@@ -1395,7 +1398,10 @@ some::P.all()->graphFetch(#{some::P{k,o{i,it,q}}}#)->serialize(#{some::P{k,o{i,i
 @@q J first_columns t::RT
 first::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
 @@a
-!! NotImplementedException: object-space expression node TypedSortBy is not substitutable yet (H2 vocabulary)
+[1, ink]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J first_fetch t::RT
 first::P.all()->graphFetch(#{first::P{k,o{i,it,q}}}#)->serialize(#{first::P{k,o{i,it,q}}}#)
 @@a
