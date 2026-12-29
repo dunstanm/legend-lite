@@ -178,6 +178,23 @@ class AssociationOverClassesTest {
         }
     }
 
+    /** A set that extends one a line names has the line too, over its own columns. */
+    @Test
+    void ofLinesThatDifferInASetThatExtendsTheirsARefusal() {
+        String firms = PEOPLE + """
+                m::F[f1]: Relational { ~mainTable [m::DB] F1  n: [m::DB] F1.N1, id: [m::DB] F1.K1, area: [m::DB] F1.K1 }
+                *m::F[f1x] extends [f1]: Relational { ~mainTable [m::DB] F1  area: [m::DB] F1.Z1 }
+                """;
+        String id = "firm[p1, f1]: $this.fk == $that.id";
+        String area = "staff[f1, p1]: $this.area == $that.fk";
+        for (String lines : List.of(id + ", " + area, area + ", " + id)) {
+            assertEquals("association 'm::A' is not mapped in mapping 'm::M' (XStore association 'm::A' has"
+                    + " direction-specific conditions; a single shared predicate is required for now (mapping=m::M))",
+                    refused(firms + "m::A: XStore { " + lines + " }",
+                            "m::F.all()->project(~[n: x|$x.n, to: x|$x.staff.n])"), lines);
+        }
+    }
+
     @Test
     void ofLinesBetweenSomeOfTheSetsOfTwoUnionsARefusal() {
         String unions = PEOPLE.replace("*", "") + FIRMS.replace("*", "") + """

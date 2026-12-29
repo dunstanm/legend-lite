@@ -105,12 +105,12 @@ final class AssociationConditions {
                 End read = new End("this", first[at] ? ownB : ownA);
                 End to = new End("that", first[at] ? ownA : ownB);
                 AssociationMapping.Cross.XStoreProperty line = xs.propertyMappings2().get(at);
-                List<Map<String, String>> ofRead = columns(withItsSets(md, first[at] ? endB : endA, line.sourceSetId()), md);
-                List<Map<String, String>> ofTo = columns(withItsSets(md, first[at] ? endA : endB, line.targetSetId()), md);
+                Set<String> ofRead = withItsSets(md, first[at] ? endB : endA, line.sourceSetId());
+                Set<String> ofTo = withItsSets(md, first[at] ? endA : endB, line.targetSetId());
                 lines.add(first[at] != self ? new Line(new Condition(line.expression(), to, read), List.of(ofTo, ofRead))
                         : new Line(new Condition(line.expression(), read, to), List.of(ofRead, ofTo)));
             }
-            return one(lines, xs.associationName(), md.qualifiedName());
+            return one(lines, xs.associationName(), md);
         }));
     }
 
@@ -306,13 +306,20 @@ final class AssociationConditions {
         return out;
     }
 
-    /** A line's condition, and the column that each set it goes between maps a property to, by the condition's objects. */
-    private record Line(Condition condition, List<List<Map<String, String>>> columns) {
+    /** A line's condition, and the sets it goes between, by the condition's objects. */
+    private record Line(Condition condition, List<Set<String>> sets) {
     }
 
-    private static List<Map<String, String>> columns(Set<String> sets, ResolvedMapping md) {
-        return sets.stream().map(md::set).filter(set -> set != null && !(set instanceof ClassMapping.Union))
+    /** Whether two properties are one column in each of {@code sets}, and in each set that extends one and so has its
+     *  lines. */
+    private static boolean oneColumn(String a, String b, Set<String> sets, ResolvedMapping md) {
+        List<String> named = List.copyOf(sets);
+        List<Map<String, String>> columns = java.util.stream.Stream.concat(md.classMappings().stream(),
+                md.includedSets().values().stream()).filter(set -> !(set instanceof ClassMapping.Union)
+                        && (sets.contains(ResolvedMapping.idOf(set))
+                                || md.extendedMember(named, ResolvedMapping.idOf(set)) >= 0))
                 .map(AssociationConditions::columns).toList();
+        return !columns.isEmpty() && columns.stream().allMatch(of -> of.get(a) != null && of.get(a).equals(of.get(b)));
     }
 
     private static Map<String, String> columns(ClassMapping set) {
@@ -338,12 +345,12 @@ final class AssociationConditions {
 
     /** The condition of a cross-store association, its function being one for both directions: that of its lines which is
      *  every other's too over the sets the other names. It stays as its line writes it, its operands in the author's order. */
-    private static Condition one(List<Line> lines, String association, String mapping) {
+    private static Condition one(List<Line> lines, String association, ResolvedMapping md) {
         return lines.stream().map(Line::condition).filter(c -> lines.stream().allMatch(line -> same(
-                line.condition().written(), line.condition(), c.written(), c, line.columns()))).findFirst()
+                line.condition().written(), line.condition(), c.written(), c, line.sets(), md))).findFirst()
                 .orElseThrow(() -> new UnsupportedMappingException("XStore association '" + association
                         + "' has direction-specific conditions; a single shared predicate is required for now (mapping="
-                        + mapping + ")"));
+                        + md.qualifiedName() + ")"));
     }
 
     /** Which object of {@code condition} {@code value} is, 0 or 1; -1 where it is neither. */
@@ -356,17 +363,17 @@ final class AssociationConditions {
      *  the operands of an equality, a conjunction or a disjunction, which commute (the two lines write one predicate
      *  with {@code $this} and {@code $that} exchanged, {@code $this.id == $that.firmId} and {@code $this.firmId ==
      *  $that.id}, and may order its conjuncts differently). Two properties of an object that are one
-     *  column in every set of {@code columns} are one. */
+     *  column in every one of its {@code sets} are one. */
     private static boolean same(ValueSpecification a, Condition ofA, ValueSpecification b, Condition ofB,
-            List<List<Map<String, String>>> columns) {
+            List<Set<String>> sets, ResolvedMapping md) {
         if (a instanceof Variable va && b instanceof Variable vb) {
             int object = object(va, ofA);
             return object == object(vb, ofB) && (object >= 0 || va.name().equals(vb.name()));
         }
         if (a instanceof AppliedProperty pa && b instanceof AppliedProperty pb) {
             int object = object(pa.receiver(), ofA);
-            return same(pa.receiver(), ofA, pb.receiver(), ofB, columns) && (pa.property().equals(pb.property())
-                    || object >= 0 && oneColumn(pa.property(), pb.property(), columns.get(object)));
+            return same(pa.receiver(), ofA, pb.receiver(), ofB, sets, md) && (pa.property().equals(pb.property())
+                    || object >= 0 && oneColumn(pa.property(), pb.property(), sets.get(object), md));
         }
         if (a instanceof AppliedFunction fa && b instanceof AppliedFunction fb) {
             List<ValueSpecification> pa = fa.parameters();
@@ -374,20 +381,16 @@ final class AssociationConditions {
             if (!fa.function().equals(fb.function()) || pa.size() != pb.size()) {
                 return false;
             }
-            return each(pa, ofA, pb, ofB, columns) || pa.size() == 2 && commutes(fa)
-                    && same(pa.get(0), ofA, pb.get(1), ofB, columns) && same(pa.get(1), ofA, pb.get(0), ofB, columns);
+            return each(pa, ofA, pb, ofB, sets, md) || pa.size() == 2 && commutes(fa)
+                    && same(pa.get(0), ofA, pb.get(1), ofB, sets, md) && same(pa.get(1), ofA, pb.get(0), ofB, sets, md);
         }
         if (a instanceof PureCollection ca && b instanceof PureCollection cb) {
-            return each(ca.values(), ofA, cb.values(), ofB, columns);
+            return each(ca.values(), ofA, cb.values(), ofB, sets, md);
         }
         if (a instanceof LambdaFunction la && b instanceof LambdaFunction lb) {
-            return la.parameters().equals(lb.parameters()) && each(la.body(), ofA, lb.body(), ofB, columns);
+            return la.parameters().equals(lb.parameters()) && each(la.body(), ofA, lb.body(), ofB, sets, md);
         }
         return a.equals(b);
-    }
-
-    private static boolean oneColumn(String a, String b, List<Map<String, String>> sets) {
-        return !sets.isEmpty() && sets.stream().allMatch(set -> set.get(a) != null && set.get(a).equals(set.get(b)));
     }
 
     private static boolean commutes(AppliedFunction call) {
@@ -397,12 +400,12 @@ final class AssociationConditions {
     }
 
     private static boolean each(List<ValueSpecification> a, Condition ofA, List<ValueSpecification> b, Condition ofB,
-            List<List<Map<String, String>>> columns) {
+            List<Set<String>> sets, ResolvedMapping md) {
         if (a.size() != b.size()) {
             return false;
         }
         for (int i = 0; i < a.size(); i++) {
-            if (!same(a.get(i), ofA, b.get(i), ofB, columns)) {
+            if (!same(a.get(i), ofA, b.get(i), ofB, sets, md)) {
                 return false;
             }
         }
