@@ -1,6 +1,7 @@
 # A data product is the only thing one team uses of another's
 
-**Signed off:** not yet.
+**Signed off:** the user, 2026-12-29, on the design and the answers that move: "Okay merge 750 but why didn't we fix past date and
+business dates while we have been waiting?"
 
 The user, 2026-12-29: "Teams should not be able to see/use other people's ingest specs, only data products that's an
 invariant - data product is the public API. Its a graph/DAG so data products need to know when their inputs are refreshed so
@@ -50,8 +51,12 @@ Its first step has a page of its own, `2026-12-29-lite-reads-a-product-as-it-is-
 - A query of another deployment's ingest works today, and will not.
 - On Postgres and Snowflake lite reads a product as its last deploy made it, so:
   - it must be deployed first, and an edit is seen after the next deploy;
-  - until step 3, a class with dates that reads a product is answered for now alone: a past date, answered today, is refused;
-  - one that cannot be saved as a view or a function, or that sorts by a column it does not show, cannot be deployed or read;
+  - until its second form is built, a class with a processing date that reads a product is answered for now alone: a past date,
+    answered before, is refused;
+  - a class with a business date that reads a product is refused at every date, now too: rule 3 gives a time alone, so what the
+    second form takes for a business date is still to be said here;
+  - one that cannot be saved as a view or a function, that sorts by a column it does not show, or that sorts
+    before its rows are made distinct or grouped, cannot be deployed or read;
   - on Postgres one with a parameter is slower where the query filters its answer;
   - an error raised inside it keeps its words and loses its kind, and a Decimal from a function that takes one can have more
     digits. The step's own page has these in full.
@@ -59,8 +64,8 @@ Its first step has a page of its own, `2026-12-29-lite-reads-a-product-as-it-is-
 
 ## Order and proof
 
-(1) A person with the product alone reads it by Python, the server and DataCube. (2) The wall, and views and products over
-another team's product. (3) The two of each access point. (4) When it was refreshed. Each on Postgres with every pull
+(1) A person with the product alone reads it by Python, the server and DataCube. (2) The two of each access point. (3) The
+wall, and views and products over another team's product. (4) When it was refreshed. Each on Postgres with every pull
 request, by teams with accounts of their own: the second builds on the first's product with nothing else, a third reads
 that, and every number is worked out apart from lite. On Snowflake with our one user, so rights are not proven there.
 

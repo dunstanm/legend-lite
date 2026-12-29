@@ -1,6 +1,7 @@
 # Lite reads a data product as it is deployed
 
-**Signed off:** not yet.
+**Signed off:** the user, 2026-12-29, on this page and the answers that move: "Okay merge 750 but why didn't we fix past date and
+business dates while we have been waiting?"
 
 Amends `2026-12-23-access-points-as-views.md`, which says that lite's own reads never use the deployed view.
 
@@ -34,11 +35,13 @@ So whoever uses a product in DataCube or Python must be given the raw tables too
   the function's rows (40 ms against 0.04 ms, of 100,000 rows, as measured for the page this amends). A view has no such cost.
 - **An access point that cannot be saved as a view or a function cannot be read there at all.** Before, whoever had its tables
   could.
-- **An access point sorted by a column that it does not show can no longer be deployed or read** on those two databases: a view
-  keeps no order. The refusal names the column. Its owner shows it, sorts after the select, or takes the sort away.
+- **An access point sorted by a column that it does not show, or sorted before its rows are made distinct or grouped, can no
+  longer be deployed or read** on those two databases: a view keeps no order. The refusal names the column. Its owner shows it,
+  sorts after the select, or takes the sort away. One cut to a single row is not refused.
 - **These answers move**, where the tables answered before:
-  - A class with a date, read from a product, is answered for `%latest` alone. A past date, a range, a business date and every
+  - A class with a processing date, read from a product, is answered for `%latest` alone. A past date, a range and every
     version are refused: no date can be asked inside a view.
+  - A class with a business date, read from a product, is refused at every date, `%latest` too, for the same reason.
   - An error raised inside a product keeps its words and loses its kind (`DIVIDE_BY_ZERO`).
   - A Decimal from a function that takes one is longer: 18 digits after the point on Snowflake (`5000000000.000000000000000000`),
     and on Postgres what the calculation gives. The value is the same.
