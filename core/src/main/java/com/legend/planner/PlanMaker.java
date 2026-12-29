@@ -92,7 +92,26 @@ public final class PlanMaker {
      *  Data fill, and a model whose fill could not be written was refused on every road). */
     public static ExecutionPlan plan(TypedQuery query, @Nullable String given, Set<Feature> features,
             boolean projectDatabase) {
-        return read(query, given, features, projectDatabase).plan();
+        HistoryPlanner.LastBatches last = new HistoryPlanner.LastBatches(query.context(), () -> runtimeOf(query, given));
+        ExecutionPlan plan = read(query, given, features, projectDatabase, last).plan();
+        if (last.before().isEmpty()) {
+            return plan;
+        }
+        return ExecutionPlan.reading(plan.parameters(), switch (plan.root()) {
+            case ExecutionPlan.TdsResult t -> new ExecutionPlan.TdsResult(t.shape(), t.columns(), t.sql().after(last.before()));
+            case ExecutionPlan.Keyed k -> new ExecutionPlan.Keyed(k.keys().after(last.before()), k.keysOf(), k.admitted(),
+                    k.keyFields(), k.outputs(), k.perKeyAt(), k.body(), k.snapshot(), k.maxColumns(), k.shape());
+            case ExecutionPlan.Constant c -> c;
+            case ExecutionPlan.Sequence s -> throw severalSteps();
+            case ExecutionPlan.Update u -> throw severalSteps();
+            case ExecutionPlan.Check c -> throw severalSteps();
+            case ExecutionPlan.Effect e -> throw severalSteps();
+            case ExecutionPlan.Load l -> throw severalSteps();
+        });
+    }
+
+    private static IllegalStateException severalSteps() {
+        return new IllegalStateException("a question whose tables' last batches are asked first is one statement");
     }
 
     /** A query's plan and, where the plan is one statement that answers a relation's rows or a value, that
@@ -111,9 +130,11 @@ public final class PlanMaker {
     }
 
     /** {@link #read(TypedQuery, String, Set, boolean)} of a function's body, whose parameters are the function's: its
-     *  statement is no run's, and is written by its dialect's {@link SqlDialect#ofAFunction}. */
+     *  statement is no run's, and is written by its dialect's {@link SqlDialect#ofAFunction}. Nothing is asked before it,
+     *  so it looks the last batches of its tables up itself, where {@link #plan} asks them first. */
     static Read readOfAFunction(TypedQuery query, String given) {
-        return read(query, given, Set.of(), false, java.util.function.UnaryOperator.identity(), SqlDialect::ofAFunction);
+        return read(query, given, Set.of(), false, HistoryPlanner.LastBatches.inItsText(query.context(), given),
+                SqlDialect::ofAFunction);
     }
 
     /** {@link #read(TypedQuery, String, Set, boolean)} of a query whose body, once it stands on the tables it reads, is
@@ -1286,7 +1307,7 @@ public final class PlanMaker {
         // the raise sites its render wrote, planned: each token's kind, where and operands, no words (phase D's Phase 2,
         // 2026-11-16; stage B's B1, 2026-11-20)
         return new ExecutionPlan.Sql(rendered.sql(), slots, target, carried, regions, null, content,
-                sites(rendered.sites()), request, rendered.alone(), null);
+                sites(rendered.sites()), request, rendered.alone(), null, List.of());
     }
 
     /** The per-key regions a dialect's render wrote, as the plan's. */
@@ -1536,6 +1557,9 @@ public final class PlanMaker {
                     named.refused());
         }
         ExecutionPlan.Database database = database(decided, named);
+        if (database instanceof ExecutionPlan.Database.Declared d && readsItsHistory(ctx, runtime)) {
+            database = new ExecutionPlan.Database.Declared(ConnectionPlans.ofHistory(ctx, runtime), d.project());
+        }
         ExecutionPlan.Target bare = Targets.of(database, dialect);
         // the runtime's declared test data, each its own load
         // established on acquisition (L2, 2026-11-09: until then the target's setup steps)
@@ -1547,6 +1571,12 @@ public final class PlanMaker {
         }
         loads.addAll(LoadPlanner.targetLoads(declared, bare));
         return Targets.of(database, dialect, loads);
+    }
+
+    /** Whether a query on {@code place}, a runtime or a deployment, reads what a deployment's history target keeps. */
+    private static boolean readsItsHistory(ModelContext ctx, String place) {
+        return ctx.findDeployment(place).map(d -> d.deployment().live() == null && d.deployment().history() != null)
+                .orElse(false);
     }
 
     /** The database the compiler {@code decided}: the platform's own engine, or the declared connection's, a

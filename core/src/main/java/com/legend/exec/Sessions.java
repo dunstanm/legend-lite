@@ -800,22 +800,38 @@ public final class Sessions {
         return open(url, connector, settings, false, java.util.List.of());
     }
 
+    /** {@link #open(Opening.Url, DatabaseConnector, ExecutionPlan.DatabaseSettings, boolean, List, List)} of a plan that
+     *  names no catalog's table. */
+    static Session open(Opening.Url url, DatabaseConnector connector,
+            com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings, boolean writes,
+            java.util.List<com.legend.executionplan.PlannedSql> opening) {
+        return open(url, connector, settings, writes, opening, java.util.List.of());
+    }
+
     /** {@link #open(Opening.Url, DatabaseConnector, ExecutionPlan.DatabaseSettings)} for a session that reads, or one
      *  that {@code writes} (which alone may make a kept file that is not there): where the connector keeps its
      *  files ({@link DatabaseConnector#keepsFiles}), a connection of this session's own to the file, which the pool
      *  keeps open ({@link ConnectionPool#join}); where the connector's connections are pooled ({@link DatabaseConnector#pooled}: the serving path's step
      *  6, pooling), a connection from the server database's pool ({@link ConnectionPool#borrow}), set up by {@code opening},
      *  its target's session statements, as it was opened, and given back when the session closes; else a connection
-     *  opened for this session alone, on which the target's session statements run as before. */
+     *  opened for this session alone, on which the target's session statements run as before. {@code catalogs}: those its
+     *  statements name tables of, told to the file as it is opened; no other database is told of any. */
     static Session open(Opening.Url url, DatabaseConnector connector,
             com.legend.executionplan.ExecutionPlan.@com.legend.base.Nullable DatabaseSettings settings, boolean writes,
-            java.util.List<com.legend.executionplan.PlannedSql> opening) {
+            java.util.List<com.legend.executionplan.PlannedSql> opening, java.util.List<DatabaseConnector.Catalog> catalogs) {
         com.legend.base.RunScope.opening("a session opened");
         asDeclared(connector, settings);
+        if (!catalogs.isEmpty() && !connector.keepsFiles()) {
+            throw new IllegalStateException("a " + connector.type() + " database is told of no catalog, and its plan names "
+                    + catalogs + ": a planner defect");
+        }
         if (connector.keepsFiles()) {
             Session session = ConnectionPool.inUse().<DatabaseConnector.OpenFile, Session, RuntimeException>join(
                     KEPT_FILES, new ConnectionPool.Key(java.util.List.of(url.url())),
-                    () -> connector.keepFile(url.url(), writes), file -> file.connect(writes),
+                    () -> connector.keepFile(url.url(), writes), file -> {
+                        catalogs.forEach(file::attach);
+                        return file.connect(writes);
+                    },
                     com.legend.base.RunScope.waitControl());
             session.state().settingsHeld(settings);
             return session;

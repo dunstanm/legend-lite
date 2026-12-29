@@ -297,6 +297,11 @@ def read_plan_data(plan: dict[str, Any]) -> Plan:
         raise PlanParamsRefused(
             "a pivot whose columns only the data names is not run here: name its columns in the query"
         )
+    if isinstance(statement, dict) and statement.get("before"):
+        # its text alone would find no row
+        raise PlanParamsRefused(
+            "a query that asks for its tables' last batches first is run by run_query, and has no one statement to give"
+        )
     if not (isinstance(root, dict) and isinstance(statement, dict) and isinstance(root.get("columns"), list)):
         raise PlanParamsRefused(
             f"a query's plan runs here as one statement's typed result, not a "

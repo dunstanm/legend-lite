@@ -140,7 +140,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      *  statement's own stamp and every stamp a slot of it reads (the execution id as upstream, 2026-11-12). */
     public static void stamps(Node node, java.util.Set<String> into) {
         switch (node) {
-            case Sequence s -> s.steps().forEach(step -> stamps(step, into));
+            case Sequence s -> s.all().forEach(step -> stamps(step, into));
             case TdsResult t -> t.sql().stamps(into);
             case Keyed k -> {
                 k.keys().stamps(into);
@@ -216,13 +216,40 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * beside its lets and its verdicts): its snapshot is the sequence's transaction, opened at the isolation the keyed
      * result asks where the session owns it. A verdict group may be a step (S1b): a program's, run by
      * {@code PlanRunner.program}, whose answer may be no rows at all (a body ending in an assert).
+     *
+     * <p>{@code first}: what is sent before that transaction, each statement committed by itself: the making of tables
+     * in a catalog that takes none beside another change. Each asks for nothing where its table is there, so a run
+     * again, or one that ends after them, leaves nothing to undo.
+     *
+     * <p>{@code after}: what is sent once that transaction has committed, each by itself: what it changed stands, whatever
+     * becomes of them.
      */
-    public record Sequence(List<Node> steps) implements Node {
+    public record Sequence(List<Effect> first, List<Node> steps, List<Joining> after) implements Node {
         public Sequence {
+            first = List.copyOf(first);
             steps = List.copyOf(steps);
+            after = List.copyOf(after);
             if (steps.isEmpty()) {
                 throw new IllegalArgumentException("a sequence has at least one step");
             }
+        }
+
+        public Sequence(List<Node> steps) {
+            this(List.of(), steps, List.of());
+        }
+
+        /** The statement that joins the small files of {@code table}, which the sequence has changed. Where another
+         *  transaction changed the table first it is left for the next time; where it fails for any other reason, whoever
+         *  ran the plan is told, beside its answer. */
+        public record Joining(String table, Effect effect) {
+        }
+
+        /** Every step, in the order they are sent. */
+        public List<Node> all() {
+            List<Node> all = new java.util.ArrayList<>(first);
+            all.addAll(steps);
+            after.forEach(a -> all.add(a.effect()));
+            return all;
         }
     }
 
@@ -764,13 +791,18 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
      * session has set it up already, and passes this by.
      * {@code named}: the same statement with each value it takes named once ({@link Named}), for a host that hands them
      * over so; null where it takes none, and where every host hands over one for each {@code ?}, as Java does everywhere.
+     * {@code before}: the statements sent just before it on its own session, each time it is sent: what the connection
+     * keeps of their answers is what it reads, and the runner reads none of it (DuckDB's Iceberg tables,
+     * docs/designs/2026-12-27-iceberg-tables.md, point 5).
      */
     public record Sql(String statement, List<Slot> slots, Target target,
             com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
             @com.legend.base.Nullable String stamp, java.util.Map<String, String> content,
             List<Site> sites, @com.legend.base.Nullable Request request,
-            java.util.@com.legend.base.Nullable Map<String, String> alone, @com.legend.base.Nullable Named named) {
+            java.util.@com.legend.base.Nullable Map<String, String> alone, @com.legend.base.Nullable Named named,
+            List<String> before) {
         public Sql {
+            before = List.copyOf(before);
             sites = Site.numbered(sites);
             Objects.requireNonNull(statement, "statement");
             slots = List.copyOf(slots);
@@ -809,6 +841,9 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                     throw new IllegalArgumentException("a statement that goes alone is its text and the settings beside it:"
                             + " it binds no parameter, holds no region and mints no stamp");
                 }
+                if (!before.isEmpty()) {
+                    throw new IllegalArgumentException("a statement that goes alone has none sent before it");
+                }
             }
             if (named != null && slots.isEmpty()) {
                 throw new IllegalArgumentException("a statement that takes no value names none");
@@ -826,6 +861,11 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                         + " sends a statement's text has none for it");
             }
             return PlannedSql.fromPlan(statement, sites);
+        }
+
+        /** {@link #before}, as {@link #planned} gives this one. */
+        public List<PlannedSql> plannedBefore() {
+            return before.stream().map(asked -> PlannedSql.fromPlan(asked, List.of())).toList();
         }
 
         /** The executions this statement reads, added to {@code into}: its own stamp, and each slot's that reads one
@@ -853,7 +893,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 com.legend.sql.@com.legend.base.Nullable SqlQuery tree, List<Region> regions,
                 @com.legend.base.Nullable String stamp, java.util.Map<String, String> content, List<Site> sites,
                 @com.legend.base.Nullable Request request) {
-            this(statement, slots, target, tree, regions, stamp, content, sites, request, null, null);
+            this(statement, slots, target, tree, regions, stamp, content, sites, request, null, null, List.of());
         }
 
         /** A statement whose render wrote no raise (a setup's, a session's, a probe's). */
@@ -865,7 +905,7 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
 
         /** This statement, sending the raise sites {@code planned} (its render's, planned). */
         public Sql raising(List<Site> planned) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request, alone, named);
+            return new Sql(statement, slots, target, tree, regions, stamp, content, planned, request, alone, named, before);
         }
 
         /** A statement binding no payload. */
@@ -895,17 +935,22 @@ public record ExecutionPlan(List<Parameter> parameters, Node root, boolean write
                 throw new com.legend.error.NotImplementedException("an execution's stamp on " + target.database().type()
                         + ": its statement is sent as its request, which binds no stamp");
             }
-            return new Sql(statement, slots, target, tree, regions, name, content, sites, request, null, null);
+            return new Sql(statement, slots, target, tree, regions, name, content, sites, request, null, null, before);
+        }
+
+        /** This statement, {@code asked} just before it. */
+        public Sql after(List<String> asked) {
+            return new Sql(statement, slots, target, tree, regions, stamp, content, sites, request, null, named, asked);
         }
 
         /** This statement as a host takes it: on {@code target}, and {@code by} the names of its values where it has them. */
         public Sql handed(Target target, @com.legend.base.Nullable Named by) {
-            return new Sql(statement, slots, target, tree, regions, stamp, content, sites, request, alone, by);
+            return new Sql(statement, slots, target, tree, regions, stamp, content, sites, request, alone, by, before);
         }
 
         /** This statement minting no stamp. */
         public Sql unstamped() {
-            return new Sql(statement, slots, target, tree, regions, null, content, sites, request, alone, named);
+            return new Sql(statement, slots, target, tree, regions, null, content, sites, request, alone, named, before);
         }
 
         /** A statement of no slot and no tree, final for {@code target}: a schema probe's, a setup's, a session

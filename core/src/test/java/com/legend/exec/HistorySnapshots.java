@@ -685,6 +685,9 @@ abstract class HistorySnapshots {
     /** A key has a row for each of its versions, so a class read over them all gives each version its own total. */
     @Test
     void aClassOverEveryVersionTotalsEachAlone() throws Exception {
+        if (!on.itsConnectionFindsThem()) {
+            return;
+        }
         HistoryLoads.Db database = on.database();
         HistoryLoads.Project p = project(database, "[ BOOKS( ID: BigInt[1], NAME: Varchar(20) ) pk=[ ID ]; LINES( ID:"
                 + " BigInt[1], BOOK: BigInt, QTY: BigInt ) pk=[ ID ]; ]", """

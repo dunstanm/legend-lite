@@ -2103,6 +2103,7 @@ public class MariaDb extends AnsiSqlRenderer {
             case GUID -> writer.append("CAST(UUID() AS CHAR)");
             case RANDOM -> writer.append("RAND()");
             case FORMAT -> format(writer, a);
+            case ASKED_BEFORE -> throw askedNothingBefore();
             case CURRENT_USER_FN -> writer.append("SUBSTRING_INDEX(CURRENT_USER(), '@', 1)");
 
             // ---- temporal

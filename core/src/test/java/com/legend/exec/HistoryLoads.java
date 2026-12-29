@@ -125,6 +125,21 @@ abstract class HistoryLoads {
         return "";
     }
 
+    /** What a model says beside {@code database}, for {@link #tables} to name: nothing. */
+    String beside(Db database) {
+        return "";
+    }
+
+    /** The table that records {@code ingest}'s batches. */
+    String record(String ingest) {
+        return "batch_metadata";
+    }
+
+    /** How a table that holds rows of another ingest's is refused by its name. */
+    String anothers(String table) {
+        return "the table " + table + " holds another ingest's rows";
+    }
+
     @AfterEach
     void letGo() {
         Sessions.releaseKeptFiles();
@@ -176,7 +191,7 @@ abstract class HistoryLoads {
                     %s
                     """.formatted(ingests.stream().map(i -> "Ingest " + i.tagged() + i.name() + " " + i.lands() + " " + database.placed(
                             i.datasets())).collect(Collectors.joining("\n")), ingests.stream().map(Declared::name).collect(
-                                    Collectors.joining(", ")), tables(), database.body(), more));
+                                    Collectors.joining(", ")), tables(), database.body(), beside(database) + more));
             this.database = database;
             this.ingest = ingests.getFirst().name();
             target = ((ExecutionPlan.TdsResult) Compiler.query(ctx, "|1 + 1").executionPlan("t::Deployed").root()).sql()
@@ -549,6 +564,11 @@ abstract class HistoryLoads {
 
     /** Whether a refresh lands views on this database yet. */
     boolean landsViews() {
+        return true;
+    }
+
+    /** Whether the history target's connection finds the tables of history by itself, with no deployment. */
+    boolean itsConnectionFindsThem() {
         return true;
     }
 
@@ -936,8 +956,7 @@ abstract class HistoryLoads {
             String name = datasets.replaceAll(".*\\[ |'", "");
             // a file of its own, and one the first ingest has landed, whose request has the same id
             for (String file : List.of("ID\n3\n", "ID\n2\n")) {
-                assertTrue(refused(datasets, () -> other.load(null, name, file)).contains(
-                        "the table trades holds another ingest's rows"), datasets);
+                assertTrue(refused(datasets, () -> other.load(null, name, file)).contains(anothers("trades")), datasets);
                 assertEquals(landed, first.everything(), datasets);
             }
         }
@@ -956,7 +975,7 @@ abstract class HistoryLoads {
         List<String> before = first.everything();
         for (int batch = 2; batch <= 4; batch++) {
             assertTrue(refused("added", () -> added.load(null, "Orders", "ID\n", "Trades", "ID\n3\n")).contains(
-                    "the table trades holds another ingest's rows"));
+                    anothers("trades")));
             assertEquals(before, first.everything());
             new Project(database, "t::Other", "[ Orders" + columns).load(null, "Orders", "ID\n" + batch + "\n");
             before = first.everything();
@@ -980,7 +999,7 @@ abstract class HistoryLoads {
         List<String> before = first.rows("SELECT * FROM Trades ORDER BY 1");
         for (String file : List.of("ID\n1\n", "ID\n9\n")) {
             assertTrue(refused("unrecorded", () -> first.load(null, "Trades", file)).contains(
-                    "the table trades holds rows that no batch in batch_metadata brought"));
+                    "the table trades holds rows that no batch in " + record("t::First") + " brought"));
             assertEquals(before, first.rows("SELECT * FROM Trades ORDER BY 1"));
         }
     }
@@ -1751,6 +1770,48 @@ abstract class HistoryLoads {
         return p.rows("SELECT id, n FROM t").stream().sorted().toList();
     }
 
+    // ---- a document read
+
+    /** Every read of a document reads its JSON, whichever table keeps it: one brought by a file, one a view keeps, one whose
+     *  days a later batch cut. Its texts have what JSON writes with a backslash. Answers the project, whose T, A, KEPT and D
+     *  hold them. */
+    final Project aDocumentIsReadAsItsJson() throws Exception {
+        String columns = "K: Varchar(4), V: Variant ) pk=[ ID ]; ]";
+        String texts = "$r.V->toMany(@String)->joinStrings('|')";
+        Project p = new Project(database(), List.of(
+                new Declared("t::Feed", "Delta<" + HEADED + "> writeMode=BatchMilestoned", "[ T( ID: BigInt[1], " + columns),
+                new Declared("t::Added", "Delta<" + HEADED + "> writeMode=AppendOnly", "[ A( ID: BigInt[1], " + columns),
+                new Declared("t::Dated", "Delta<" + HEADED + "> businessTemporalField=AS_OF"
+                        + " writeMode=BatchMilestonedBusinessTemporal", "[ D( ID: BigInt[1], AS_OF: StrictDate[1], " + columns),
+                new Declared("t::Kept", "", "[ KEPT( |#I{t::Feed.T}#->latest()->extend(~[TEXTS: r|if($r.ID == 1, |" + texts
+                        + ", |'none')])->select(~[ID, K, V, TEXTS]) ) pk=[ ID ] writeMode=BatchMilestoned; ]")), "");
+        String documents = "1,a,\"[\"\"caf\\u00e9\"\",\"\"a\\tb\"\"]\"\n2,b,\"{\"\"l\"\":[\"\"x\\\"\"y\"\"],\"\"n\"\":[1,2]}\"\n"
+                + "3,b,\"\"\"caf\\u00e9\"\"\"\n4,b,\n";
+        p.loadOf("t::Feed", "T", "ID,K,V\n" + documents);
+        p.loadOf("t::Added", "A", "ID,K,V\n" + documents);
+        p.loadOf("t::Dated", "D", "ID,AS_OF,K,V\n" + documents.replaceAll("(?m)^(\\d),", "$1,2026-11-01,"));
+        p.loadOf("t::Dated", "D", "ID,AS_OF,K,V\n1,2026-12-01,c,[]\n");
+        p.refresh("t::Kept");
+        Map<String, List<String>> answers = new java.util.LinkedHashMap<>();
+        answers.put("->filter(r|$r.ID == 1)->extend(~[A: r|" + texts + ", B: r|$r.V->toMany(@String)->at(0), C: r|$r.V->get(0)"
+                + "->to(@String)])->select(~[A, B, C])", List.of("A,B,C", "caf\u00e9|a\tb,caf\u00e9,caf\u00e9"));
+        answers.put("->filter(r|$r.ID == 2)->extend(~[A: r|$r.V->get('l')->toMany(@String)->joinStrings('|'), B: r|$r.V"
+                + "->get('n')->toMany(@Integer)->sum()])->select(~[A, B])", List.of("A,B", "\"x\"\"y\",3"));
+        answers.put("->filter(r|$r.ID == 3)->filter(r|$r.V->to(@String) == 'caf\u00e9')->select(~[ID])", List.of("ID", "3"));
+        answers.put("->select(~[ID, K, V])->filter(r|$r.V->isEmpty())", List.of("ID,K,V", "4,b,"));
+        answers.put("->filter(r|$r.ID == 1)->select(~[ID, K, V])->pivot(~K, ~[N: x|$x.ID: y|$y->sum()])->extend(~[A: r|" + texts
+                + "])->select(~[A])", List.of("A", "caf\u00e9|a\tb"));
+        for (String from : List.of("#I{t::Feed.T}#->latest()", "#I{t::Added.A}#", "#I{t::Kept.KEPT}#->latest()",
+                "#I{t::Dated.D}#->asOf(%2026-11-15)")) {
+            for (Map.Entry<String, List<String>> asked : answers.entrySet()) {
+                assertEquals(asked.getValue(), p.query("|" + from + asked.getKey()), from + asked.getKey());
+            }
+        }
+        assertEquals(List.of("TEXTS", "caf\u00e9|a\tb", "none"), p.query("|#I{t::Kept.KEPT}#->latest()->select(~[TEXTS])"
+                + "->distinct()->sort(~TEXTS->ascending())"));
+        return p;
+    }
+
     // ---- a delivery cleaned as it lands
 
     private boolean cleans() {
@@ -1962,6 +2023,43 @@ abstract class HistoryLoads {
             List<String> before = p.everything();
             String said = refused(key.getKey(), () -> p.load(null, "T", "ID,N\n1,2\n"));
             assertTrue(said.contains(key.getValue()) && said.contains(", which the model declares"), said);
+            assertEquals(before, p.everything());
+        }
+    }
+
+    /** A key is told by its columns' names, whatever is in them and in either case, as its database holds a name: the model
+     *  may write one another way, and no two keys are taken for one. */
+    final void aKeyIsToldByItsColumnsNames() throws Exception {
+        String kept = "Delta<" + HEADED + "> writeMode=BatchMilestoned";
+        Db database = database();
+        List<List<String>> spelled = List.of(List.of("T( ID: BigInt[1], Day: BigInt[1], N: BigInt ) pk=[ ID, Day ];", "ID,Day,N"),
+                List.of("T( id: BigInt[1], DAY: BigInt[1], N: BigInt ) pk=[ DAY, id ];", "id,DAY,N"),
+                List.of("T( DAY: BigInt[1], Id: BigInt[1], N: BigInt ) pk=[ Id, DAY ];", "DAY,Id,N"));
+        for (int i = 0; i < spelled.size(); i++) {
+            assertEquals(List.of("T," + (i + 1) + ",false,1," + (i == 0 ? "1,0,0" : "0,1,0")), new Project(database, "t::Said",
+                    kept, "[ " + spelled.get(i).get(0) + " ]", "").load(null, "T", spelled.get(i).get(1) + "\n1,1," + i + "\n"),
+                    spelled.get(i).get(0));
+        }
+        String columns = "'/x': BigInt[1], '$a': BigInt[1], 'a, b': BigInt[1], a: BigInt[1], b: BigInt[1],"
+                + " '$v': BigInt";
+        String header = "/x,$a,\"a, b\",a,b,$v\n";
+        int tables = 0;
+        for (String key : List.of("'/x'", "'$a'", "'a, b'", "a, b")) {
+            String table = "T" + ++tables;
+            for (int i = 0; i < 2; i++) {
+                assertEquals(List.of(table + "," + (i + 1) + ",false,1," + (i == 0 ? "1,0,0" : "0,1,0")), new Project(database,
+                        "t::Named" + table, kept, "[ " + table + "( " + columns + " ) pk=[ " + key + " ]; ]", "").load(null, table,
+                        header + "1,1,1,1,1," + i + "\n"), key);
+            }
+        }
+        // each key, another's near it, and the column told of
+        for (List<String> other : List.of(List.of("T3", "a, b", "a, b"), List.of("T3", "'a, b', b", "b"), List.of("T4", "'a, b'",
+                "a, b"), List.of("T4", "b", "a"), List.of("T1", "'/x', '$a'", "$a"))) {
+            Project p = new Project(database, "t::Named" + other.get(0), kept, "[ " + other.get(0) + "( " + columns + " ) pk=[ "
+                    + other.get(1) + " ]; ]", "");
+            List<String> before = p.everything();
+            String said = refused(other.get(1), () -> p.load(null, other.get(0), header + "1,1,1,1,1,2\n"));
+            assertTrue(said.contains("the table " + other.get(0) + " has no column " + other.get(2) + " of type BIGINT"), said);
             assertEquals(before, p.everything());
         }
     }

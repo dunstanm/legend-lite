@@ -150,6 +150,8 @@ final class DuckDbHostOperations implements HostOperations {
             case HostOperation.DatabaseSetupHeld s -> List.of("SELECT count(*) AS n FROM duckdb_settings()"
                     + " WHERE name = 'disabled_optimizers' AND list_contains(string_split(value, ','), "
                     + literal(PULLUP) + ")");
+            case HostOperation.AttachedDatabases a -> List.of("SELECT database_name AS name, type, path,"
+                    + " options['endpoint'] AS endpoint FROM duckdb_databases()");
             case HostOperation.IcebergManifestLists l -> List.of(
                     "SELECT manifest_list AS path FROM iceberg_snapshots(" + literal(l.url()) + ")");
             case HostOperation.IcebergManifests m -> List.of("SELECT DISTINCT manifest_path AS path FROM read_avro(["

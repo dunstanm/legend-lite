@@ -471,6 +471,10 @@ class TypedSpecChildrenTest {
             // property, raised where a query reads it -- a value, not a typed child
             return new com.legend.error.TypeInferenceException("refused");
         }
+        if (type == com.legend.sql.NameQuoting.Catalog.class) {
+            // TypedTableReference.in: where a table's name is looked up, not a typed child
+            return new com.legend.sql.NameQuoting.Catalog("lake", "desk");
+        }
         throw new IllegalStateException("TypedSpecChildrenTest needs a dummy rule for "
                 + type.getName() + " — add one when introducing new node component types");
     }

@@ -539,12 +539,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     // (raw, a raw statement as written, the spelling arm the tests' harness's dialects overrode: deleted by the setup-SQL
     // build, 2026-12-05, with SqlDialect.raw)
 
-    /** Whether this dialect reads a column STORED as {@code t} other than as the database holds
-     *  it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
+    /** Whether this dialect reads a column STORED as {@code t}, of the table {@code named} so, other than as the
+     *  database holds it ({@link SqlExpr.StoredRead}). Base: a type Pure cannot name ({@code OTHER},
      *  {@code DISTINCT}) is a Pure String, read as text; every other type is read as held -- a
      *  nested value ({@code JSON}, {@code ARRAY}, {@code OBJECT}) included, as the database
      *  holds it (ruled 2026-10-02). */
-    protected boolean readsStored(com.legend.sql.SqlDdl.ColumnType t) {
+    protected boolean readsStored(com.legend.sql.NameQuoting named, com.legend.sql.SqlDdl.ColumnType t) {
         return readsAsText(t);
     }
 
@@ -2927,6 +2927,9 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      */
     protected String tableName(String name, com.legend.sql.NameQuoting quoting) {
         int dot = name.indexOf('.');
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), dot <= 0 ? null : name.substring(0, dot), name.substring(dot + 1));
+        }
         if (dot <= 0) {
             // a name the store declared quoted ({@code Table "Orders"}) keeps its case: delimited
             return quoting.table() ? delimited(name) : ident(name);
@@ -3070,7 +3073,8 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** A schema's creation ({@link com.legend.sql.SqlDdl.CreateSchema}): the ANSI statement here; a database whose
      *  creation does more than create writes its own (Snowflake's moves the session into the new schema). */
     protected String createSchema(com.legend.sql.SqlDdl.CreateSchema cs) {
-        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + storedName(cs.schema(), cs.quoted()) + ";";
+        return "Create Schema " + (cs.ifNotExists() ? "if not exists " : "") + (cs.in() != null
+                ? inCatalog(cs.in(), cs.schema(), null) : storedName(cs.schema(), cs.quoted())) + ";";
     }
 
     /** The words that make a table of the database's own, before its name. */
@@ -3221,6 +3225,12 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         throw unmeasuredWrite("a MERGE");
     }
 
+    /** {@link com.legend.sql.SqlFn#ASKED_BEFORE} where no question is answered in more statements than one. */
+    static DialectCapability askedNothingBefore() {
+        return new DialectCapability("a question that reads what the statement before it asked is written for DuckDB's Iceberg"
+                + " tables alone so far");
+    }
+
     private DialectCapability unmeasuredWrite(String what) {
         return new DialectCapability(what + " on " + getClass().getSimpleName() + ": no spelling measured on its"
                 + " database (the store writes run on DuckDB, H2 and Postgres, the writes design's leg 2)");
@@ -3237,7 +3247,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
     /** The standard {@code UPDATE t AS alias SET c = value, ... [WHERE condition]} (an assigned column unqualified,
      *  as every measured database requires; the values and the condition read the row through the alias). */
     protected final SqlWriter standardUpdate(com.legend.sql.SqlDml.Update u) {
-        SqlSelect read = storedReadsOver(u.table(), u.alias(), u.storedTypes(),
+        SqlSelect read = storedReadsOver(u.table(), u.quoting(), u.alias(), u.storedTypes(),
                 u.assignments().stream().map(com.legend.sql.SqlDml.Update.Assignment::value).toList(), u.where());
         SqlWriter writer = newWriter().append("UPDATE ").append(ddlQualified(u.schema(), u.table(), u.quoting()))
                 .append(" AS ").append(aliasIdent(u.alias())).append(" SET ");
@@ -3254,7 +3264,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
 
     /** The standard {@code DELETE FROM t AS alias [WHERE condition]}. */
     protected final SqlWriter standardDeleteWhere(com.legend.sql.SqlDml.DeleteWhere dw) {
-        SqlSelect read = storedReadsOver(dw.table(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
+        SqlSelect read = storedReadsOver(dw.table(), dw.quoting(), dw.alias(), dw.storedTypes(), List.of(), dw.where());
         SqlWriter writer = newWriter().append("DELETE FROM ").append(ddlQualified(dw.schema(), dw.table(), dw.quoting()))
                 .append(" AS ").append(aliasIdent(dw.alias()));
         if (read.where() != null) {
@@ -3268,7 +3278,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  other than as held is read so at every reference, as in a query; the other passes rewrite a query's shape and
      *  have nothing to rewrite in a column's value or a row's condition), its projections and condition read back in
      *  order. */
-    private SqlSelect storedReadsOver(String table, String alias,
+    private SqlSelect storedReadsOver(String table, com.legend.sql.NameQuoting quoting, String alias,
             java.util.Map<String, com.legend.sql.SqlDdl.ColumnType> storedTypes, List<SqlExpr> values,
             @com.legend.base.Nullable SqlExpr where) {
         List<SqlSelect.Projection> ps = new java.util.ArrayList<>();
@@ -3279,7 +3289,7 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
             ps.add(new SqlSelect.Projection(new SqlExpr.IntLit(1), "__v", null));
         }
         SqlSelect scope = SqlSelect.starOf(new com.legend.sql.SqlSource.Table(table, alias, List.of(), false, storedTypes,
-                com.legend.sql.NameQuoting.BARE)).withProjections(ps).withWhere(where);
+                quoting)).withProjections(ps).withWhere(where);
         return (SqlSelect) new StoredReads(this::readsStored).rewriteRoot(scope);
     }
 
@@ -3383,9 +3393,20 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
      *  statement that creates or fills a table and the query that reads it name one table; the default schema spells
      *  bare. */
     final String ddlQualified(@com.legend.base.Nullable String schema, String table, com.legend.sql.NameQuoting quoting) {
+        if (quoting.in() != null) {
+            return inCatalog(quoting.in(), schema, table);
+        }
         return schema == null || schema.isEmpty() || "default".equals(schema)
                 ? storedName(table, quoting.table())
                 : storedName(schema, quoting.schema()) + "." + storedName(table, quoting.table());
+    }
+
+    /** The name of {@code table} in {@code schema} of the catalog {@code in}, or in the catalog's own where {@code schema}
+     *  is null; of that schema alone where {@code table} is null. Refused here: a dialect whose database reads a
+     *  catalog beside its own writes it. */
+    protected String inCatalog(com.legend.sql.NameQuoting.Catalog in, @com.legend.base.Nullable String schema,
+            @com.legend.base.Nullable String table) {
+        throw new DialectCapability("a table of the catalog " + in.name() + " is not read on " + product());
     }
 
     /** {@inheritDoc} A declared-quoted name delimited by this dialect's quote character, its case kept; a bare one by

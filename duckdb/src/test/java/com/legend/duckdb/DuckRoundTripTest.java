@@ -8,6 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
+import com.legend.json.Json;
 import com.legend.testing.Runfile;
 import java.math.BigDecimal;
 import java.nio.file.Files;
@@ -506,22 +507,19 @@ class DuckRoundTripTest {
         }
     }
 
-    /** DuckDB gives every failed COMMIT, and more, the kind of a clash: its words tell them apart. */
+    /** DuckDB gives every failed COMMIT, and more, the kind of a clash: its words tell them apart. The cases are every
+     *  runner's. */
     @Test
-    void aClashIsToldFromAnotherFailureOfATransaction() {
-        for (String another : List.of("Conflict on update!", "Failed to commit: Transaction conflict: attempting to"
-                + " insert into table \"T\" but it has been altered by a different transaction",
-                "Failed to commit: PRIMARY KEY or UNIQUE constraint violation: duplicate key \"9\"")) {
-            assertTrue(new DuckException(Duck.ERROR_TRANSACTION, "TransactionContext Error: " + another).clash(),
-                    another);
-            assertFalse(new DuckException(0, another).clash(), another);
-        }
-        for (String own : List.of("Failed to commit: Cannot open file \"/Conflict on /t.wal\": Permission denied",
-                "Failed to commit: Could not write file \"t.wal\": No space left on device",
-                "Attempting to write to database \"B\" in a transaction that has already modified database \"A\" - a"
-                        + " single transaction can only write to a single attached database.",
-                "Cannot write to database \"A\" - transaction is launched in read-only mode")) {
-            assertFalse(new DuckException(Duck.ERROR_TRANSACTION, "TransactionContext Error: " + own).clash(), own);
+    void aClashIsToldFromAnotherFailureOfATransaction() throws Exception {
+        String transaction = "TransactionContext Error: ";
+        for (Json.Node n : Json.parseObject(Files.readString(Runfile.property("lite.clashes"))).getArr("failures").items()) {
+            Json.Obj failure = (Json.Obj) n;
+            String words = failure.getString("words");
+            DuckException refused = new DuckException(words.startsWith(transaction) ? Duck.ERROR_TRANSACTION : 0, words);
+            assertEquals(failure.getBool("clash"), refused.clash(), failure.getString("says"));
+            if (words.startsWith(transaction)) {
+                assertFalse(new DuckException(0, words).clash(), words);
+            }
         }
     }
 

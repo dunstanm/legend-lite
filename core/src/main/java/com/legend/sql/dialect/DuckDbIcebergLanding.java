@@ -1,0 +1,96 @@
+// Copyright 2026 Legend Contributors
+// SPDX-License-Identifier: Apache-2.0
+
+package com.legend.sql.dialect;
+
+import com.legend.base.Nullable;
+import com.legend.sql.NameQuoting;
+import com.legend.sql.SqlDdl;
+import com.legend.sql.SqlQuery;
+
+import java.util.List;
+import java.util.Set;
+import java.util.stream.Collectors;
+
+/** DuckDB's {@link BatchLanding} where the tables are Iceberg ones, in a catalog it is told of: a batch is the one its own
+ *  file takes, and what differs is how a table is named and made, and in which types. */
+final class DuckDbIcebergLanding extends DuckDbBatchLanding {
+
+    private final NameQuoting.Catalog catalog;
+
+    DuckDbIcebergLanding(NameQuoting.Catalog catalog) {
+        super(new DuckDb());
+        this.catalog = catalog;
+    }
+
+    /** The type a table keeps a column of {@code t} in. An Iceberg table has whole numbers of 32 and of 64 bits, and a
+     *  document as its text: DuckDB writes no column of the third version of the format, which has one. */
+    private static SqlDdl.ColumnType kept(SqlDdl.ColumnType t) {
+        return t instanceof SqlDdl.ColumnType.Plain p ? switch (p.kind()) {
+            case SMALLINT, TINYINT -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.INTEGER);
+            case JSON -> new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.VARCHAR);
+            case BIGINT, INTEGER, FLOAT, DOUBLE, REAL, BIT, DATE, TIME, TIMESTAMP, TIMESTAMP_NS, TIMESTAMP_FINEST,
+                    VARCHAR, OTHER, DISTINCT, ARRAY, OBJECT -> t;
+        } : t;
+    }
+
+    /** Whether a table keeps a column of {@code t} as its text, which is read back as what it is. */
+    static boolean asItsText(SqlDdl.ColumnType t) {
+        return t instanceof SqlDdl.ColumnType.Plain p && p.kind() == SqlDdl.ColumnType.Kind.JSON;
+    }
+
+    @Override
+    public NameQuoting.Catalog catalog() {
+        return catalog;
+    }
+
+    @Override
+    public String asking(int n, SqlQuery number) {
+        return "SET VARIABLE " + DuckDb.asked(n) + " = (" + dialect.renderStatement(number).sql() + ")";
+    }
+
+    /** {@inheritDoc} A batch adds a file to each table it changes, and one more that says which rows it took out: DuckDB
+     *  leaves a table alone until twenty have gathered. */
+    @Override
+    public String joining(SqlDdl.CreateTable table) {
+        return "SELECT * FROM iceberg_rewrite_data_files(" + literal(named(table)) + ", min_input_files => 20)";
+    }
+
+    @Override
+    public SqlDdl.CreateTable keeping(SqlDdl.CreateTable table, Set<String> finest) {
+        return new SqlDdl.CreateTable(table.schema(), table.table(), table.quoting().within(catalog), table.columns(),
+                table.temporary(), table.ifNotExists());
+    }
+
+    @Override
+    public String defaultSchema() {
+        return catalog.schema();
+    }
+
+    /** {@inheritDoc} The second version of the format, which every catalog and engine reads. It keeps no key and no
+     *  check. */
+    @Override
+    public String whereMissing(SqlDdl what) {
+        return what instanceof SqlDdl.CreateTable t ? "CREATE TABLE IF NOT EXISTS " + named(t) + "(" + columns(t)
+                + ") WITH ('format-version' = '2');" : super.whereMissing(what);
+    }
+
+    /** {@inheritDoc} {@code table} itself is made before the batch, by {@link #whereMissing}. */
+    @Override
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
+        return List.of("CREATE TEMPORARY TABLE " + named(made) + "(" + columns(made) + ");");
+    }
+
+    private String columns(SqlDdl.CreateTable table) {
+        return table.columns().stream().map(c -> dialect.ddlIdentifier(c.name(), c.declaredQuoted()) + " "
+                + dialect.ddlType(kept(c.type())) + (c.primaryKey() || c.notNull() ? " NOT NULL" : "")).collect(
+                        Collectors.joining(", "));
+    }
+
+    /** {@inheritDoc} Its list of every database's columns has none of a catalog's table that no statement has read yet. */
+    @Override
+    String columnsOf(SqlDdl.CreateTable table) {
+        return "SELECT lower(column_name) AS name, column_type AS type, row_number() OVER () AS place FROM (DESCRIBE "
+                + named(table) + ")";
+    }
+}

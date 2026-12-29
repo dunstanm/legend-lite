@@ -36,12 +36,19 @@ junit_test(
     memory_mb = 512,
     srcs = glob(["src/test/java/com/legend/duckdb/*.java"]),
     # (its library, and the native access its downcalls need, every junit_test's: tools/junit/defs.bzl)
-    data = [":duckdb"],
-    jvm_flags = ["-Dduckdb.binding.jar=$(rlocationpath :duckdb)"],
+    data = [
+        ":duckdb",
+        "//engine-client:test/fixtures/clashes.json",
+    ],
+    jvm_flags = [
+        "-Dduckdb.binding.jar=$(rlocationpath :duckdb)",
+        "-Dlite.clashes=$(rlocationpath //engine-client:test/fixtures/clashes.json)",
+    ],
     select = ["--select-package=com.legend.duckdb"],
     deps = [
         ":duckdb",
         "//base",
+        "//json",
         "//testing",
         "@maven_test//:com_tngtech_archunit_archunit",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",

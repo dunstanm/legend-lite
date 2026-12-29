@@ -1,7 +1,7 @@
 """A DATA QUALITY RULE CHECKED, from Python (docs/designs/2026-12-24-data-quality-rules.md): how many rows break each of its
 validations, or how many objects each constraint it names of a class, or how many rows two relations that it compares do not
-hold alike, and as many of those as are asked for. A rule is a query as any other, which ``run_query`` runs: on DuckDB, on
-Postgres and Snowflake by a connection the caller opens, or by lite's server.
+hold alike, and as many of those as are asked for. A rule is a query as any other, which ``run_query`` runs: on DuckDB,
+its tables in a catalog too, on Postgres and Snowflake by a connection the caller opens, or by lite's server.
 
     import legend_lite as ll
 

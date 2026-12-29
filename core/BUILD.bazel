@@ -830,6 +830,8 @@ legend_java_library(
             # pooling, 2026-12-13): the embedded Postgres in its runfiles
             "src/test/java/com/legend/exec/ServerPoolPostgresTest.java",
             "src/test/java/com/legend/server/SilentNetworkPostgresTest.java",
+            # a load into a catalog's tables is :history_loads_iceberg_test's alone: it reads the catalog
+            "src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java",
             # a query run as the person who sent it is :kerberos_postgres_test's alone
             "src/test/java/com/legend/server/Firefox.java",
             "src/test/java/com/legend/server/KerberosCallersPostgresTest.java",
@@ -1188,7 +1190,11 @@ _CORE_MANUAL_PROBES = {
     name = "core_tests_" + p,
     memory_mb = _CORE_TEST_MEMORY_MB,
     size = "large" if p in _CORE_TEST_LARGE else "medium",
-    data = _PRICING_PROJECT if p == "integration" else [],
+    data = {
+        # DuckDbClashedWritesTest's, the runners' shared cases of a clash
+        "exec": ["//engine-client:test/fixtures/clashes.json"],
+        "integration": _PRICING_PROJECT,
+    }.get(p, []),
     env = _PRICING_ENV if p == "integration" else {},
     # A7: the differential runs in //core:corpus_differential_test alone, where its data is declared; a manual probe
     # in its own target
@@ -1196,8 +1202,11 @@ _CORE_MANUAL_PROBES = {
         ["--exclude-classname=.*CorpusDifferentialTest"] if p == "integration" else []
     ) + ["--exclude-classname=" + c for c in _CORE_MANUAL_PROBES.get(p, [])],
     exclude_tags = _CORE_TEST_EXCLUDED_TAGS,
-    # what a server that opens Snowflake is started with (SnowflakeTokenTest)
-    jvm_flags = ["--add-opens=java.base/java.nio=ALL-UNNAMED"] if p == "server" else [],
+    jvm_flags = {
+        "exec": ["-Dlite.clashes=$(rlocationpath //engine-client:test/fixtures/clashes.json)"],
+        # what a server that opens Snowflake is started with (SnowflakeTokenTest)
+        "server": ["--add-opens=java.base/java.nio=ALL-UNNAMED"],
+    }.get(p, []),
     runtime_deps = [
         ":core_tests_lib",
         ":drivers",
@@ -2411,6 +2420,70 @@ junit_test(
         ":core",
         ":test_backends",
         "//base",
+        "//testing",
+        "@maven_test//:org_junit_jupiter_junit_jupiter_api",
+    ],
+    visibility = ["//gates:__pkg__"],
+)
+
+# The same loading tests with their tables in a catalog of Iceberg tables, a Polaris each part starts for itself
+# (//testing EmbeddedPolaris). On Linux x86-64 alone: they have been run on no other platform. Manual, since Polaris is a
+# download of 425 MB, in the PR lane //gates:servers with the other embedded servers.
+junit_test(
+    name = "history_loads_iceberg_test",
+    # no network but its own: DuckDB downloads an extension it is not given, and no test would say so
+    tags = ["block-network", "manual"],
+    # the catalog's server has 512 MB of its own
+    memory_mb = 1536,
+    # each part a program of its own; a load is a dozen questions to the catalog, so a hundred of them take a minute or two
+    shard_count = 8,
+    srcs = [
+        "src/test/java/com/legend/exec/DeployedAccessPoints.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsDuckDbIcebergTest.java",
+        "src/test/java/com/legend/exec/DeployedAccessPointsDuckDbTest.java",
+        "src/test/java/com/legend/exec/DuckDbExtensions.java",
+        "src/test/java/com/legend/exec/HistoryBusinessDates.java",
+        "src/test/java/com/legend/exec/HistoryDates.java",
+        "src/test/java/com/legend/exec/HistoryDesk.java",
+        "src/test/java/com/legend/exec/HistoryIncrementals.java",
+        "src/test/java/com/legend/exec/HistoryLoads.java",
+        "src/test/java/com/legend/exec/HistoryLoadsDuckDbIcebergTest.java",
+        "src/test/java/com/legend/exec/HistorySnapshots.java",
+        "src/test/java/com/legend/exec/HistoryViews.java",
+        "src/test/java/com/legend/exec/KeptQuestions.java",
+        "src/test/java/com/legend/exec/Polaris.java",
+        "src/test/java/com/legend/server/LoadIntoACatalogDuckDbTest.java",
+    ],
+    data = _HISTORY_LOADS_DATA + [
+        # DuckDB's own extensions for such tables, as Python's package carries them
+        "//python:wheel_duckdb",
+        "@embedded_polaris//:polaris",
+        "@embedded_polaris//:polaris/POLARIS_ROOT",
+    ],
+    target_compatible_with = compatible_with(["linux_x86_64"]),
+    jvm_flags = [
+        # most of a case is a program starting: compiled quickly, not well
+        "-XX:TieredStopAtLevel=1",
+        "-XX:+UseSerialGC",
+        "-Dduckdb.extensions.root=$(rlocationpath //python:wheel_duckdb)",
+        "-Dembedded.polaris.root=$(rlocationpath @embedded_polaris//:polaris/POLARIS_ROOT)",
+        "-Dlegend.engine.appended=$(rlocationpath %s)" % _APPENDED_CASE,
+        "-Dlite.parquet.cases=$(rlocationpath %s)" % _PARQUET_CASE,
+        "-Dlegend.engine.snapshots=$(rlocationpath %s)" % _SNAPSHOT_CASE,
+        "-Dlegend.engine.incrementals=$(rlocationpath %s)" % _INCREMENTAL_CASE,
+    ],
+    select = [
+        "--select-class=com.legend.exec.DeployedAccessPointsDuckDbIcebergTest",
+        "--select-class=com.legend.exec.HistoryLoadsDuckDbIcebergTest",
+        "--select-class=com.legend.server.LoadIntoACatalogDuckDbTest",
+    ],
+    runtime_deps = [":drivers"],
+    deps = [
+        ":core",
+        ":test_backends",
+        "//base",
+        "//duckdb",
+        "//json",
         "//testing",
         "@maven_test//:org_junit_jupiter_junit_jupiter_api",
     ],

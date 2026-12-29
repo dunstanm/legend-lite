@@ -43,8 +43,10 @@ public final class CrossStoreGuard {
             onDeployment(body, ctx, runtimeFqn);
             var on = ctx.findDeployment(runtimeFqn).orElseThrow().deployment();
             List<TypedSpec> held = viewsAsHeld(body, ctx, view -> DeploymentPlanner.heldAs(ctx, runtimeFqn, view));
-            return on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection()) ? held
-                    : appendedWithoutKeys(held, ctx);
+            List<TypedSpec> keyed = on.live() != null && DeploymentPlanner.keepsAnAppendedKey(ctx, on.live().connection())
+                    ? held : appendedWithoutKeys(held, ctx);
+            return on.live() != null || on.history() == null || on.history().catalog() == null ? keyed
+                    : named(keyed, ctx, HistoryPlanner.landing(ctx, on.history()));
         }
         var rt = ctx.findRuntime(runtimeFqn).orElseThrow(() -> new IllegalStateException(
                 "runtime '" + runtimeFqn + "' is not defined: Compiler.executesOn refuses that before execution"));
@@ -175,6 +177,25 @@ public final class CrossStoreGuard {
             out.add(kept);
         }
         return same ? body : out;
+    }
+
+    /** {@code body} with each table named as {@code on} keeps it ({@link HistoryPlanner#named}). A node two statements
+     *  share stays one node. */
+    private static List<TypedSpec> named(List<TypedSpec> body, ModelContext ctx, com.legend.sql.dialect.BatchLanding on) {
+        var done = new java.util.IdentityHashMap<TypedSpec, TypedSpec>();
+        return body.stream().map(n -> named(n, ctx, on, done)).toList();
+    }
+
+    private static TypedSpec named(TypedSpec n, ModelContext ctx, com.legend.sql.dialect.BatchLanding on,
+            java.util.Map<TypedSpec, TypedSpec> done) {
+        TypedSpec was = done.get(n);
+        if (was != null) {
+            return was;
+        }
+        TypedSpec its = n instanceof TypedTableReference t ? HistoryPlanner.named(ctx, on, t)
+                : n.mapChildren(c -> named(c, ctx, on, done));
+        done.put(n, its);
+        return its;
     }
 
     private static TypedSpec withoutKeys(TypedSpec n, ModelContext ctx, java.util.Map<TypedSpec, TypedSpec> done) {

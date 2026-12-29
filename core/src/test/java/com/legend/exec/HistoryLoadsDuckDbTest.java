@@ -90,6 +90,16 @@ class HistoryLoadsDuckDbTest extends HistoryLoads {
         assertEquals(List.of("a,1", "a,3", "b,2", "c,4"), p.rows("SELECT id, n FROM t ORDER BY 1, 2"));
     }
 
+    @Test
+    void aTablesKeyIsToldByItsColumnsNames() throws Exception {
+        aKeyIsToldByItsColumnsNames();
+    }
+
+    @Test
+    void everyReadOfADocumentReadsItsJson() throws Exception {
+        aDocumentIsReadAsItsJson();
+    }
+
     /** A document read of a JSON file is kept as its file writes it, without the spaces between its parts. Its JSON
      *  functions would write a number again as a double does, so a line's texts and numbers are tagged before they
      *  read it: a number keeps its digits, and no text of the file is taken for a tag, whatever it holds. */

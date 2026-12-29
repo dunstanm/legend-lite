@@ -5,6 +5,7 @@ package com.legend.planner;
 
 import com.legend.Compiler;
 import com.legend.compiler.element.ModelContext;
+import com.legend.executionplan.Connection;
 import com.legend.executionplan.DataRef;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.PlanJson;
@@ -81,12 +82,23 @@ class HistoryPlannerTest {
             }
             """;
 
+    /** A catalog of Iceberg tables: lite's own words, which legend-engine's grammar has none of. */
+    private static final String LAKE = """
+            ###Connection
+            RelationalDatabaseConnection t::Lake
+            {
+              store: t::DB; type: Iceberg;
+              specification: Iceberg { uri: 'https://catalog.test:8181/api/catalog/'; warehouse: 'desk\\'s'; };
+              auth: UserNamePassword { userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; };
+            }
+            """;
+
     private static final List<String> KEEPING = List.of("t::File", "t::Server", "t::Cloud", "t::Billed");
 
     private static final String TRADES = "TRADES( ID: Varchar(20)[1], QTY: BigInt ) pk=[ ID ];";
 
     private static ModelContext model(String ingests, String deploys, String history) {
-        return Compiler.compileModel(CONNECTIONS + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
+        return Compiler.compileModel(CONNECTIONS + LAKE + "###Lakehouse\n" + ingests + "\nDeployment t::D { deploys: [ " + deploys
                 + " ]; history: " + history + "; }");
     }
 
@@ -149,6 +161,142 @@ class HistoryPlannerTest {
         assertEquals(2, times("Create Iceberg Table ", kept), kept);
         assertTrue(kept.contains("Create Iceberg Table if not exists BATCH_METADATA("), kept);
         assertTrue(!statements(load(model(appended(dated), "t::Trades", "t::Cloud"), "a", Set.of())).contains("Iceberg"));
+    }
+
+    /** A DuckDB target keeps its tables in a catalog it names, and no other database's does: each table is made before the
+     *  load's transaction, by a commit of its own, the ingest's own lock and record among them, and the plan says where the
+     *  catalog is and what signs in, by names alone. */
+    @Test
+    void whoKeepsTablesInACatalog() {
+        String in = " as Iceberg(catalog=t::Lake, namespace='trades')";
+        String dated = "TRADES( ID: Varchar(20)[1], QTY: SmallInt, SEEN: Timestamp, DOC: Variant ) pk=[ ID ];";
+        assertEquals(List.of(), problems(snapshots(dated), "t::File" + in));
+        for (String on : List.of("t::Server", "t::Billed", "t::Bricks")) {
+            refused(snapshots(TRADES), on + in, "history target " + on + " says as Iceberg(catalog=t::Lake), and is a ");
+        }
+        refused(snapshots(TRADES), "t::Cloud" + in, "it keeps Iceberg tables in its own catalog (as Iceberg, with no catalog"
+                + " named)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Cloud"), "t::Cloud is a Snowflake connection: its catalog takes"
+                + " one table in a commit from a program outside it");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Server"), "t::Server is a Postgres connection, and no catalog"
+                + " of tables (type: Iceberg)");
+        refused(snapshots(TRADES), "t::File" + in.replace("Lake", "Nowhere"), "t::Nowhere is no connection the model declares");
+        refused(snapshots(TRADES), "t::InMemory" + in, "is a database in the memory of the program that opens it");
+
+        ExecutionPlan plan = load(model(snapshots(dated), "t::Trades", "t::File" + in), "a", Set.of());
+        ExecutionPlan.Sequence steps = (ExecutionPlan.Sequence) plan.root();
+        String at = "\"desk's at catalog.test:8181\".\"trades\".";
+        String made = "CREATE TABLE IF NOT EXISTS " + at;
+        assertEquals(List.of(made + "\"batch_lock_t__trades\"", made + "\"batch_metadata_t__trades\"", made + "\"trades\"",
+                "Create Schema if not exists \"desk's at catalog.test:8181\".\"trades\";"), steps.first().stream().map(e ->
+                        e.sql().statement().replaceAll("\\(.*", "")).sorted().toList());
+        String trades = steps.first().stream().map(e -> e.sql().statement()).filter(s -> s.startsWith(made + "\"trades\""))
+                .findFirst().orElseThrow();
+        assertEquals(made + "\"trades\"(ID VARCHAR(20) NOT NULL, QTY INTEGER, SEEN TIMESTAMP, DOC VARCHAR,"
+                + " LAKE_DIGEST VARCHAR(64) NOT NULL, LAKE_IN_ID BIGINT NOT NULL, LAKE_OUT_ID BIGINT NOT NULL)"
+                + " WITH ('format-version' = '2');", trades);
+        String sent = statements(plan);
+        assertTrue(!sent.contains("CREATE TABLE") && sent.contains("INSERT INTO " + at + "\"trades\""), sent);
+
+        String json = com.legend.executionplan.PlanJson.write(plan);
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(json));
+        assertTrue(json.contains("\"catalogs\":[{\"name\":\"desk's at catalog.test:8181\"") && json.contains("LAKE_SECRET"), json);
+        assertTrue(!sent.contains("LAKE_SECRET") && steps.first().stream().noneMatch(e -> e.sql().statement().contains(
+                "LAKE_SECRET")), "a statement signs in");
+
+        Connection.Catalog its = ((ExecutionPlan.Database.Declared) ((ExecutionPlan.Load) steps.steps().getFirst()).target()
+                .database()).connection().catalogs().getFirst();
+        String secret = "CREATE OR REPLACE TEMPORARY SECRET \"desk's at catalog.test:8181\" (TYPE iceberg, ";
+        assertEquals(List.of(new Connection.SignIn(secret + "CLIENT_ID ?, CLIENT_SECRET ?, OAUTH2_SERVER_URI"
+                + " 'https://catalog.test:8181/api/catalog/v1/oauth/tokens', OAUTH2_SCOPE 'PRINCIPAL_ROLE:ALL')", List.of(
+                        Connection.SignIn.Value.id, Connection.SignIn.Value.secret)), new Connection.SignIn(secret + "TOKEN ?)",
+                                List.of(Connection.SignIn.Value.token))), its.signsIn());
+        assertEquals("ATTACH OR REPLACE 'desk''s' AS \"desk's at catalog.test:8181\" (TYPE iceberg, SECRET"
+                + " \"desk's at catalog.test:8181\", ENDPOINT 'https://catalog.test:8181/api/catalog',"
+                + " REMOVE_FILES_ON_DELETE false)", its.attach());
+    }
+
+    /** A question over several tables of a catalog asks for the last batch of each ingest first, a view's before those of
+     *  what the view reads, and reads each table as of it; one of a single table, or of a database's own, asks for none. */
+    @Test
+    void aQuestionOfACatalogsTablesAsksForTheirLastBatchesFirst() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]\nIngest t::Views [ NEWEST( |#I{t::Trades.TRADES}#->latest()->select(~[ID]) ) pk=[ ID ]"
+                + " writeMode=BatchMilestoned; ]";
+        String deploys = "t::Trades, t::Prices, t::Views";
+        ModelContext lake = model(ingests, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String joined = "->latest()->select(~[ID])->join(#I{%s}#->latest()->select(~[ID])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})";
+        String both = "|#I{t::Trades.TRADES}#" + joined.formatted("t::Views.NEWEST");
+        ExecutionPlan plan = Compiler.query(lake, both).executionPlan("t::D");
+        ExecutionPlan.Sql sent = ((ExecutionPlan.TdsResult) plan.root()).sql();
+        String of = "SET VARIABLE lite_asked_%d = (SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\"."
+                + "\"batch_lock_t__%s\" AS l WHERE l.ingest = 't::%s')";
+        assertEquals(List.of(of.formatted(1, "views", "Views"), of.formatted(2, "trades", "Trades")), sent.before().stream().map(
+                s -> s.replaceAll("\\s+", " ")).toList());
+        assertTrue(sent.statement().contains("getvariable('lite_asked_1')") && sent.statement().contains(
+                "getvariable('lite_asked_2')"), sent.statement());
+        assertEquals(plan, com.legend.executionplan.PlanJson.read(com.legend.executionplan.PlanJson.write(plan)));
+
+        String twoSources = "|#I{t::Prices.PRICES}#->select(~[ID])->join(#I{t::Trades.TRADES}#->latest()->select(~[ID])"
+                + "->rename(~ID, ~ON), JoinKind.INNER, {a, b|$a.ID == $b.ON})";
+        assertEquals(2, before(lake, twoSources));
+        assertEquals(1, before(lake, "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Trades.TRADES|metadata}#"
+                + "->select(~[batch_status]), JoinKind.INNER, {a, b|true})"));
+        assertEquals(0, before(lake, "|#I{t::Trades.TRADES}#" + joined.formatted("t::Trades.TRADES")));
+        assertEquals(0, before(model(ingests, deploys, "t::File"), both));
+    }
+
+    /** A deployed view of several tables of a catalog has the same lookups in its own text, and nothing a session has set;
+     *  one of a single table, or of a database's own, has none. */
+    @Test
+    void aDeployedViewOfACatalogsTablesLooksTheirLastBatchesUp() {
+        String ingests = snapshots(TRADES) + "\nIngest t::Prices Delta<CSV> writeMode=AppendOnly [ PRICES( ID: Varchar(20)[1],"
+                + " AT: BigInt ) pk=[ ID ]; ]";
+        String points = "\n###DataProduct\nDataProduct t::Desk { title: 'Desk' accessPoints: [ tables ('Tables') ["
+                + " one: LH(|#I{t::Trades.TRADES}#->latest()->select(~[ID])), several: LH("
+                + "|#I{t::Trades.TRADES}#->latest()->select(~[ID])->join(#I{t::Prices.PRICES}#->select(~[ID, AT])->rename(~ID, ~ON), JoinKind.INNER,"
+                + " {a, b|$a.ID == $b.ON})) ] ] }\n###Lakehouse\n";
+        String deploys = "t::Trades, t::Prices, t::Desk";
+        ModelContext lake = model(ingests + points, deploys, "t::File as Iceberg(catalog=t::Lake, namespace='desk')");
+        String several = view(lake, "several");
+        for (String ingest : List.of("Trades", "Prices")) {
+            String lookup = "(SELECT l.batch_id AS batch_id FROM \"desk's at catalog.test:8181\".\"desk\".\"batch_lock_t__"
+                    + ingest.toLowerCase(java.util.Locale.ROOT) + "\" AS l WHERE l.ingest = 't::" + ingest + "')";
+            assertTrue(several.contains(lookup), lookup + " in: " + several);
+        }
+        assertTrue(!several.contains("getvariable"), several);
+        assertTrue(!view(lake, "one").contains("batch_lock"), view(lake, "one"));
+        assertTrue(!view(model(ingests + points, deploys, "t::File"), "several").contains("batch_lock"));
+    }
+
+    /** The text of the view that the deployment t::D makes of the access point {@code point}. */
+    private static String view(ModelContext ctx, String point) {
+        return ((ExecutionPlan.Sequence) AccessPointPlanner.deploy(ctx, "t::D").root()).steps().stream().map(step ->
+                step instanceof ExecutionPlan.Effect e ? e.sql().statement().replaceAll("\\s+", " ") : "").filter(s -> s.startsWith(
+                        "CREATE OR REPLACE VIEW t__Desk." + point)).findFirst().orElseThrow();
+    }
+
+    private static int before(ModelContext ctx, String question) {
+        return ((ExecutionPlan.TdsResult) Compiler.query(ctx, question).executionPlan("t::D").root()).sql().before().size();
+    }
+
+    /** A key's text is another's only where the two are one key: one name in either case, and in either order. */
+    @Test
+    void noTwoKeysHaveOneText() {
+        List<List<String>> keys = List.of(List.of("a", "b"), List.of("a, b"), List.of("a\", \"b"), List.of("a\"", "b"), List.of(
+                "a", "\"b"), List.of("a", "b "), List.of("a"), List.of("\"a\""), List.of("$a"), List.of("/a"), List.of("a,b"));
+        Set<String> texts = new java.util.HashSet<>();
+        for (List<String> key : keys) {
+            assertTrue(texts.add(keyText(key)), key + " is " + keyText(key));
+        }
+        assertEquals("\"a\", \"b\"", keyText(List.of("B", "a")));
+        assertEquals("\"a\"\", \"\"b\"", keyText(List.of("a\", \"b")));
+    }
+
+    private static String keyText(List<String> names) {
+        return HistoryPlanner.Batch.keyText(names.stream().map(n -> new com.legend.sql.SqlDdl.Column(n, true,
+                new com.legend.sql.SqlDdl.ColumnType.Plain(com.legend.sql.SqlDdl.ColumnType.Kind.VARCHAR), true, true)).toList());
     }
 
     /** A view keeps in nanoseconds the times it reads from a column kept so, whatever it does with them and through another

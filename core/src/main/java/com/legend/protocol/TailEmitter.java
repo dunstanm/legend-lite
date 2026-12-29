@@ -476,7 +476,15 @@ final class TailEmitter {
     }
 
     private static void deploymentTarget(StringBuilder b, Protocol.PDeploymentTarget t) {
-        b.append("{\"connection\":");
+        b.append('{');
+        if (t.catalog() != null) {
+            b.append("\"catalog\":{\"connection\":");
+            ProtocolEmitter.str(b, t.catalog().connection());
+            b.append(",\"namespace\":");
+            ProtocolEmitter.str(b, t.catalog().namespace());
+            b.append("},");
+        }
+        b.append("\"connection\":");
         ProtocolEmitter.str(b, t.connection());
         if (t.format() != null) {
             b.append(",\"format\":");
