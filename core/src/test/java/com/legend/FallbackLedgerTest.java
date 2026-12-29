@@ -95,7 +95,10 @@ class FallbackLedgerTest {
             // 2026-12-29, the mapping compile's plan, item 2.11: a model join's function is its condition over the two
             // classes, and is typed once, so the record looks up no association for it (3 -> 2). The package's total
             // goes from 23 to 22
-            Map.entry("M2mTypings.java", 2),
+            // 2026-12-29, the same plan, item 2.10: a relation-function set's line is held to its property where the
+            // set's function is written, so no program of the record's looks up the set's class for it (2 -> 1). The
+            // package's total goes from 22 to 21
+            Map.entry("M2mTypings.java", 1),
             // 2026-12-25, the single walk of a relational set (PR #628): the build's embedded and inline
             // materializers are the walk's line step (SetWalk.embedded, inline), which refuses a class the model
             // lacks where they took the miss behind a guard (9 -> 7)
