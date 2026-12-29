@@ -638,7 +638,7 @@ public final class SpecCompiler {
                     refusalOf(record.mappingFqn(), mappingFailures, everyFunction,
                             () -> ModelJoinChecks.check(record, this, fqn -> {
                                 List<TypedFunction> functions = named(fqn, written, signatures);
-                                return functions.size() == 1 ? functions.get(0) : null;
+                                return functions.isEmpty() ? null : functions.get(0);
                             }, everyFunction, saidOfJoins));
                 }
             }

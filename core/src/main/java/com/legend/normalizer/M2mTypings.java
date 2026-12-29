@@ -127,6 +127,7 @@ final class M2mTypings {
     static List<com.legend.model.MappingExpansion.ModelJoinTyping> modelJoins(ResolvedMapping pp, ModelBuilder model) {
         List<com.legend.model.MappingExpansion.ModelJoinTyping> out = new ArrayList<>();
         java.util.Map<String, Set<JoinSet>> sets = null;
+        Set<String> functions = new java.util.HashSet<>();
         for (int at = 0; at < pp.associationMappings().size(); at++) {
             if (!(pp.associationMappings().get(at) instanceof com.legend.model.AssociationMapping.ModelJoin mj)
                     || !(pp.resolvedAssociation(at) instanceof ResolvedAssociation.OfObjects join)) {
@@ -134,6 +135,8 @@ final class M2mTypings {
                 continue;
             }
             String function = com.legend.compiler.SynthFqn.mappingAssoc(pp.qualifiedName(), mj.associationName());
+            // (of two mappings of one association, the function at the path is the first's)
+            boolean its = functions.add(function);
             ResolvedAssociation.Condition condition = join.condition().value();
             if (condition == null) {
                 // the function says what its parameters are refused for
@@ -154,7 +157,7 @@ final class M2mTypings {
             List<com.legend.model.MappingExpansion.Program> programs = new ArrayList<>();
             for (JoinSet b : seconds) {
                 for (JoinSet a : firsts) {
-                    if (a.equals(first) && b.equals(second)) {
+                    if (its && a.equals(first) && b.equals(second)) {
                         itself = true;
                     } else {
                         programs.add(joinProgram(mj.lambda(), List.of(condition.second().variable(),

@@ -35,8 +35,8 @@ final class ModelJoinChecks {
     private static final ExprType HOLDS = ExprType.one(Type.Primitive.BOOLEAN);
 
     /**
-     * Refuse the mapping's first ModelJoin that breaks a rule, its refusal the mapping's. {@code functions}: the
-     * function at a path, null where that is not one. {@code said}: takes the path of each function that is not typed
+     * Refuse the mapping's first ModelJoin that breaks a rule, its refusal the mapping's. {@code functions}: the first
+     * function at a path, null where there is none. {@code said}: takes the path of each function that is not typed
      * besides, being refused here, or being no typing of legend-engine's; {@code everyFunction}: the edition types
      * every body all the same, where nothing here types this one.
      */
