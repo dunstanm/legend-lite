@@ -51,8 +51,9 @@ Its first step has a page of its own, `2026-12-29-lite-reads-a-product-as-it-is-
 - A query of another deployment's ingest works today, and will not.
 - On Postgres and Snowflake lite reads a product as its last deploy made it, so:
   - it must be deployed first, and an edit is seen after the next deploy;
-  - until its second form is built, a class with a processing date that reads a product is answered for now alone: a past date,
-    answered before, is refused;
+  - until its second form is built, a class with a processing date that reads a product is answered for now alone, and only where
+    the product's function reads every dataset through `latest()`: a past date, answered before, is refused, and so is any
+    date over a product that keeps older rows;
   - a class with a business date that reads a product is refused at every date, now too: rule 3 gives a time alone, so what the
     second form takes for a business date is still to be said here;
   - one that cannot be saved as a view or a function, that sorts by a column it does not show, or that sorts

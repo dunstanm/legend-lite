@@ -39,7 +39,8 @@ So whoever uses a product in DataCube or Python must be given the raw tables too
   longer be deployed or read** on those two databases: a view keeps no order. The refusal names the column. Its owner shows it,
   sorts after the select, or takes the sort away. One cut to a single row is not refused.
 - **These answers move**, where the tables answered before:
-  - A class with a processing date, read from a product, is answered for `%latest` alone. A past date, a range and every
+  - A class with a processing date, read from a product, is answered for `%latest` alone, and only where the product's function
+    reads every dataset through `latest()`; over any other product it is refused at every date. A past date, a range and every
     version are refused: no date can be asked inside a view.
   - A class with a business date, read from a product, is refused at every date, `%latest` too, for the same reason.
   - An error raised inside a product keeps its words and loses its kind (`DIVIDE_BY_ZERO`).
