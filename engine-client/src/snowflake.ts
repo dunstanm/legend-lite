@@ -173,7 +173,8 @@ const CALLED = /^Uncaught exception of type 'STATEMENT_ERROR' on line \d+ at pos
 
 /** A request's failure: Snowflake's own words of the statement that failed, without those of what ran it around them: a
  *  procedure; or its splitter, where it is one of several, which name the line of the text it begins on; a raise of lite's by
- *  that statement's own sites. */
+ *  that statement's own sites. The splitter gives its own number in place of that statement's, so what a site is told by its
+ *  number alone is in Snowflake's words there. */
 function refused({ message, code }: Said, statements: readonly WholeStatement[]): Error {
   if (statements.length === 1) {
     // its number, which it writes with six digits
