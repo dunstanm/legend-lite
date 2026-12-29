@@ -656,8 +656,11 @@ function startup(bundle = join(DEMO, 'bundle.js'), outputs: ReadonlyMap<string, 
  *  455,800 -> 455,900 (2026-12-27, docs/designs/2026-12-27-iceberg-tables.md, step 1, on the same standing word): the
  *  raise table says why a load that keeps Iceberg tables refuses a table that is there already as an ordinary one (one
  *  kind more, and nothing else of the page's). Measured 455,828 on Linux x86-64; the rest is room for Linux arm64's 13
- *  more. */
-const BUDGET = 455_900;
+ *  more.
+ *  455,900 -> 456,100 (2026-12-29, docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md, on the same standing
+ *  word): the raise table says why a data product is not read, not deployed or not allowed, by the product's name (four
+ *  kinds more). Measured 456,081 on Linux x86-64; the rest is room for Linux arm64's 13 more. */
+const BUDGET = 456_100;
 
 /** THE TRADING DESK's offer (demo/market-sim/local-host.ts, with deephaven/market/desk.ts and model.ts), a chunk of its
  *  own that the grid page fetches beside DuckDB's start (demo/boot.ts), outside BUDGET, which walks the page's static
