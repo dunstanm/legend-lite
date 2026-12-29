@@ -48,7 +48,13 @@ Its first step has a page of its own, `2026-12-29-lite-reads-a-product-as-it-is-
 - A time that has only just passed can still change, since a load is seen a moment after the time it records. And the second
   form fixes the data, not the logic: a changed query answers for old times too.
 - A query of another deployment's ingest works today, and will not.
-- A product must be deployed before lite reads it on Postgres and Snowflake.
+- On Postgres and Snowflake lite reads a product as its last deploy made it, so:
+  - it must be deployed first, and an edit is seen after the next deploy;
+  - until step 3, a class with dates that reads a product is answered for now alone: a past date, answered today, is refused;
+  - one that cannot be saved as a view or a function, or that sorts by a column it does not show, cannot be deployed or read;
+  - on Postgres one with a parameter is slower where the query filters its answer;
+  - an error raised inside it keeps its words and loses its kind, and a Decimal from a function that takes one can have more
+    digits. The step's own page has these in full.
 - DuckDB on an Iceberg catalog cannot share a product yet: its views are in the deployer's own file.
 
 ## Order and proof
