@@ -297,7 +297,7 @@ public final class Lowerer {
                 return body;
             }
             String name = SqlWith.SHARED_PREFIX + frame.written.size();
-            frame.written.add(new SqlWith.Cte(name, body));
+            frame.written.add(new SqlWith.Cte(name, SharedRelations.unframed(body)));
             if (!SaidColumns.ofATable(body, frame.said)) {
                 frame.said.add(name);
             }
