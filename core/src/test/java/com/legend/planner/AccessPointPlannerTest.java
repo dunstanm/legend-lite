@@ -518,6 +518,20 @@ class AccessPointPlannerTest {
                 + " `kind`\nFROM "), alone.getLast());
     }
 
+    /** A read of the product says by which of its database's codes it is told that the product is not there, or may not be
+     *  read: on Snowflake a view's reader who may not use its database is told that their session has none. */
+    @Test
+    void aReadOfTheProductSaysTheCodesItIsRefusedBy() {
+        String points = "all: LH(|#I{t::Trades.TRADE}#->latest()), p: LH(n: Integer[1]|#I{t::Trades.TRADE}#->latest()->filter(t|$t.ID == $n))";
+        java.util.function.BiFunction<String, String, List<List<String>>> codes = (history, point) -> Compiler.query(model(history,
+                points), "|#P{t::Desk." + point + "}#").plan("t::On").plan().answerSql().sites().stream().map(
+                        com.legend.executionplan.ExecutionPlan.Site::codes).toList();
+        assertEquals(List.of(List.of("2003", "90105")), codes.apply(ACCOUNT, "all"));
+        assertEquals(List.of(List.of("2143")), codes.apply(ACCOUNT, "p(1)"));
+        assertEquals(List.of(List.of("42P01"), List.of("42501")), codes.apply(SERVER, "all"));
+        assertEquals(List.of(List.of("42883", "3F000"), List.of("42501")), codes.apply(SERVER, "p(1)"));
+    }
+
     @Test
     void whatIsRefusedByName() {
         String rows = "#I{t::Trades.TRADE}#->latest()";

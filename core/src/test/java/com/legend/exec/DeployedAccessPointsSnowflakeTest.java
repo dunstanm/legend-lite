@@ -327,6 +327,35 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         });
     }
 
+    /** Whoever may not use the database the product is in is told the product's name all the same: here a session of the one
+     *  user's without their roles. */
+    @org.junit.jupiter.api.Test
+    void aReaderWhoMayNotUseTheDatabaseIsToldTheProductsName() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String own = p.database.own();
+        account();
+        try (Sessions.Session held = session(p)) {
+            Fixture theirs = Fixture.on(held);
+            String role = theirs.texts("SELECT CURRENT_ROLE()").getFirst().getFirst();
+            theirs.executeAll("USE ROLE PUBLIC", "USE SECONDARY ROLES NONE");
+            try {
+                for (String read : List.of("trades", "at('XLON', %2026-01-01)")) {
+                    String said = String.valueOf(org.junit.jupiter.api.Assertions.assertThrows(com.legend.error.DataError.class, () ->
+                            Execution.run(Compiler.query(p.ctx, "|#P{" + own + "::Desk." + read + "}#"), p.deployment(),
+                                    SessionSource.given(held), PlanSessions.refusing("a read"), ProductRun.Establish.AS_GIVEN,
+                                    new Output.Csv(new java.io.StringWriter()))).getMessage());
+                    assertTrue(said.startsWith(own + "::Desk." + read.replaceAll("\\(.*", "") + " (" + own.toUpperCase(Locale.ROOT)
+                            + "__DESK.") && said.contains("or this account may not read it: deploy " + p.deployment()
+                            + " first, or ask for access to it. The database says: "), said);
+                }
+            } finally {
+                theirs.executeAll("USE ROLE " + role, "USE SECONDARY ROLES ALL");
+            }
+        }
+    }
+
     /** What a grid asks of the trades: its rows, its groups by each of its aggregates, and its window columns. */
     private static List<String> aGridsQueries() {
         String trades = "|#I{%1$s::Trades.TRADE}#->latest()->select(~[ID, VENUE, QTY, DAY, PX, SEEN, OK])";
