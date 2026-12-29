@@ -2988,7 +2988,7 @@ public final class StoreResolver {
             top = readTheDates(hopReads, flatSegs, ops, top);
             if (extent == null && flatSegs.stream().flatMap(List::stream).anyMatch(FlattenOps::cuts)) {
                 cs = cs.withRows(temporal.fetched(cs.pipeline(), g));
-                g = g.ofEveryVersion();
+                g = g.atItsDates();
             }
         }
         Map<String, Substitution.AssocSub> flattenAssocs = new LinkedHashMap<>();
@@ -3025,7 +3025,7 @@ public final class StoreResolver {
         ClassSource all = ofAQuestion ? chain.cs()
                 : chain.cs().withRows(temporal.fetched(chain.cs().pipeline(), g));
         return new OpChain(chain.top(), chain.tree(), chain.implicitSerialize(), new ArrayList<>(ops.subList(0, cut)),
-                ofAQuestion ? g : g.ofEveryVersion(), chain.context(),
+                ofAQuestion ? g : g.atItsDates(), chain.context(),
                 left(all, ops.subList(cut, ops.size()), chain.context()), chain.flattenAssocs());
     }
 

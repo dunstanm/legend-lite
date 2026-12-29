@@ -315,6 +315,13 @@ abstract class DeployedAccessPoints {
                     Class %1$s::Shown { id: Integer[1]; venue: String[0..1]; }
                     Class <<temporal.processingtemporal>> %1$s::ShownOn { id: Integer[1]; venue: String[0..1]; }
                     Class <<temporal.processingtemporal>> %1$s::VersionOn { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::Held { key: String[1]; }
+                    Class <<temporal.processingtemporal>> %1$s::Part { id: Integer[1]; symbol: String[0..1]; qty: Integer[0..1]; }
+                    Association %1$s::Parts { held: %1$s::Held[0..1]; parts: %1$s::Part[*]; }
+                    function %1$s::heldNow(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.held}# }
+                    function %1$s::partsNow(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.parts}# }
+                    function %1$s::heldRows(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{%1$s::Marks.MARK}# }
+                    function %1$s::partRows(): meta::pure::metamodel::relation::Relation<Any>[1] { #I{%1$s::Fills.FILL}# }
                     function %1$s::versions(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.versions}# }
                     function %1$s::shown(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.trades}# }
 
@@ -338,6 +345,20 @@ abstract class DeployedAccessPoints {
                       *%1$s::Shown: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
                       *%1$s::ShownOn: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
                       *%1$s::VersionOn: Relation { ~func %1$s::versions():Relation<Any>[1] id: ID, venue: VENUE }
+                    )
+
+                    Mapping %1$s::PartsOfProducts
+                    (
+                      *%1$s::Held: Relation { ~func %1$s::heldNow():Relation<Any>[1] key: KEY }
+                      *%1$s::Part: Relation { ~func %1$s::partsNow():Relation<Any>[1] id: ID, symbol: SYMBOL, qty: QTY }
+                      %1$s::Parts: XStore { parts[%1$s_Held, %1$s_Part]: $this.key == $that.symbol }
+                    )
+
+                    Mapping %1$s::PartsOfRows
+                    (
+                      *%1$s::Held: Relation { ~func %1$s::heldRows():Relation<Any>[1] key: KEY }
+                      *%1$s::Part: Relation { ~func %1$s::partRows():Relation<Any>[1] id: ID, symbol: SYMBOL, qty: QTY }
+                      %1$s::Parts: XStore { parts[%1$s_Held, %1$s_Part]: $this.key == $that.symbol }
                     )
 
                     ###Runtime
@@ -828,6 +849,73 @@ abstract class DeployedAccessPoints {
         for (String refused : List.of(versions, now.replace("%latest", "%2026-12-24"), now.replace("%latest", "%2026-12-01, %2026-12-24"))) {
             String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query(refused), refused)
                     .getMessage());
+            assertTrue(said.startsWith("a class with a date is not read yet from " + own + "::Desk."), said);
+        }
+    }
+
+    /** What a dated class's row asks of the dated rows it leads to is asked of those of the date it is read at, a row that a
+     *  later batch corrected, moved or deleted not among them: of datasets, and of data products that give what is known now,
+     *  where a view is asked. Every version of a product's rows is still refused. */
+    @Test
+    void whatADatedRowAsksOfOthersIsAskedOfThoseOfItsDate() throws Exception {
+        Project p = new Project(database(), "held: LH(|#I{%1$s::Marks.MARK}#->latest()->select(~[KEY])),"
+                + " parts: LH(|#I{%1$s::Fills.FILL}#->latest()->select(~[ID, SYMBOL, QTY]))");
+        String marks = "NO,KEY,MARKED,PRICE,SECTOR\n1,AAA,2026-01-05,1,x\n2,BBB,2026-01-05,1,x\n3,CCC,2026-01-05,1,x\n";
+        String fills = "ID,DESK,SYMBOL,DAY,QTY,PX,FEE,LOT,RATE\n%s";
+        String row = ",A,%s,2026-01-05,%s,1,1,l,r\n";
+        p.load("Marks", "MARK", marks);
+        p.load("Fills", "FILL", fills.formatted("1" + row.formatted("AAA", "10") + "2" + row.formatted("AAA", "20") + "3"
+                + row.formatted("BBB", "5") + "4" + row.formatted("CCC", "7")));
+        // the first corrected, the third deleted, the fourth another's
+        p.load("Fills", "FILL", fills.formatted("1" + row.formatted("AAA", "11") + "2" + row.formatted("AAA", "20") + "4"
+                + row.formatted("AAA", "7")));
+        p.deploy();
+        String own = p.database.own();
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        for (String parts : List.of("$x.parts", "$x.parts(%latest)")) {
+            asked.put("->filter(x|" + parts + "->exists(y|$y.qty == 10))->project(~[key: x|$x.key])", List.of());
+            asked.put("->filter(x|" + parts + "->exists(y|$y.qty == 11))->project(~[key: x|$x.key])", List.of("AAA"));
+            asked.put("->filter(x|" + parts + "->isEmpty())->project(~[key: x|$x.key])", List.of("BBB", "CCC"));
+            asked.put("->filter(x|" + parts + "->isNotEmpty())->project(~[key: x|$x.key])", List.of("AAA"));
+            asked.put("->project(~[key: x|$x.key, n: x|" + parts + "->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+            asked.put("->project(~[key: x|$x.key, n: x|" + parts + ".id->count()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+            asked.put("->filter(x|" + parts + ".qty->sum() > 30)->project(~[key: x|$x.key])", List.of("AAA"));
+        }
+        asked.put("->filter(x|$x.parts->exists(y|$y.held->exists(z|$z.parts->exists(w|$w.qty == 11))))->project(~[key: x|$x.key])",
+                List.of("AAA"));
+        asked.put("->project(~[key: x|$x.key, n: x|$x.parts->filter(y|$y.held.parts->size() > 2)->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+        asked.put("->limit(3)->project(~[key: x|$x.key, n: x|$x.parts->size()])", List.of("AAA,3", "BBB,0", "CCC,0"));
+        asked.put("->map(x|$x.parts)->project(~[id: x|$x.id, qty: x|$x.qty])", List.of(",", ",", "1,11", "2,20", "4,7"));
+        asked.put("->limit(3)->map(x|$x.parts)->project(~[id: x|$x.id, qty: x|$x.qty])", List.of(",", ",", "1,11", "2,20", "4,7"));
+        asked.put("->project(~[key: x|$x.key, qty: x|$x.parts.qty])", List.of("AAA,11", "AAA,20", "AAA,7", "BBB,", "CCC,"));
+        List<String> wrong = new java.util.ArrayList<>();
+        asked.forEach((query, rows) -> {
+            for (String[] over : new String[][] {{"PartsOfRows", "On"}, {"PartsOfProducts", "Tables"}, {"PartsOfProducts", "On"}}) {
+                String read = "|" + own + "::Held.all(%latest)" + query + "->withMapping(" + own + "::" + over[0] + ")";
+                String got;
+                try {
+                    got = inOrder(p.query(own + "::" + over[1], read)).toString();
+                } catch (Exception e) {
+                    got = String.valueOf(e.getMessage());
+                }
+                if (!got.equals(rows.toString())) {
+                    wrong.add(over[0] + " on " + over[1] + " " + query + "\n  is " + got + "\n  not " + rows);
+                }
+            }
+        });
+        assertEquals("", String.join("\n", wrong));
+        if (!readsWhatIsDeployed()) {
+            return;
+        }
+        for (String every : List.of("allVersions()->project(~[key: x|$x.key])",
+                "all(%latest)->project(~[key: x|$x.key, qty: x|$x.partsAllVersions.qty])",
+                "all(%latest)->filter(x|$x.partsAllVersions->exists(y|$y.qty == 10))->project(~[key: x|$x.key])",
+                "all(%latest)->filter(x|$x.partsAllVersions->isEmpty())->project(~[key: x|$x.key])",
+                "all(%latest)->project(~[key: x|$x.key, n: x|$x.partsAllVersions->size()])",
+                "all(%latest)->limit(3)->map(x|$x.partsAllVersions)->project(~[qty: x|$x.qty])",
+                "all(%latest)->filter(x|$x.parts(%2026-12-24)->isEmpty())->project(~[key: x|$x.key])")) {
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query("|" + own
+                    + "::Held." + every + "->withMapping(" + own + "::PartsOfProducts)"), every).getMessage());
             assertTrue(said.startsWith("a class with a date is not read yet from " + own + "::Desk."), said);
         }
     }

@@ -123,8 +123,10 @@ public final class DatedReads {
                 : eachDataset(model, rows, table -> IngestReads.knownNow(model, table), other -> other);
     }
 
-    /** {@code rows}, each dataset among them that is read at no date yet asked for every version it keeps. */
+    /** {@code rows}, each dataset among them that is read at no date yet asked for every version it keeps. Refused where a
+     *  data product's rows are among them ({@link #asked}). */
     public static TypedSpec everyVersion(ModelContext model, TypedSpec rows) {
+        asked(model, rows, false);
         return eachDataset(model, rows, table -> table.historyOf() != null || table.versions() != null ? table
                 : table.asking(TypedTableReference.Versions.EVERY), other -> other);
     }

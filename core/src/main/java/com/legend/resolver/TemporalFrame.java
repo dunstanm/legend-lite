@@ -785,13 +785,14 @@ final class TemporalFrame {
         return cond;
     }
 
-    /** {@code rows}, those of the versions that {@code g} fetches: its range of dates, each of its dates, or the one in
-     *  force at them. */
+    /** {@code rows}, those of the versions that {@code g} fetches: every one, its range of dates, each of its dates, or the
+     *  one in force at them. One that asks for none of these is of a class that keeps no dates, or of rows that were read at
+     *  their dates before ({@link TypedGetAll#atItsDates}, {@link QuestionPlanner}). */
     TypedSpec fetched(TypedSpec rows, TypedGetAll g) {
         List<TypedSpec> dates = g.milestoning();
         if (dates.isEmpty()) {
             MilestoningStrategy strategy = temporalStrategy(g.classFqn());
-            if (strategy == null || DatedReads.asked(ctx, rows, false) == null) {
+            if (strategy == null || !g.versionSweep()) {
                 return rows;
             }
             // every version of a class with a business date alone: every period known now
