@@ -136,8 +136,8 @@ class AccessPointPlannerTest {
                         + " t__desk.trades;");
         saysNo(made, "current_date");
         String function = made(SERVER, "CREATE OR REPLACE FUNCTION");
-        says(function, "FUNCTION t__desk.at(venue VARCHAR, since DATE, n BIGINT, \"from\" TIMESTAMP) RETURNS TABLE(id BIGINT,"
-                + " share DOUBLE PRECISION) LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC SELECT", "IS NOT DISTINCT FROM $1",
+        says(function, "FUNCTION t__desk.at(\"venue\" VARCHAR, \"since\" DATE, \"n\" BIGINT, \"from\" TIMESTAMP) RETURNS TABLE("
+                + "\"id\" BIGINT, \"share\" DOUBLE PRECISION) LANGUAGE sql STABLE SECURITY DEFINER BEGIN ATOMIC SELECT", "IS NOT DISTINCT FROM $1",
                 ">= CASE WHEN $2 IS NULL THEN CAST(",
                 "ELSE $2 END", "ELSE $3 END = 0 THEN", "('Division by zero')", "ELSE $4 END; END;",
                 "REVOKE ALL ON FUNCTION t__desk.at(VARCHAR, DATE, BIGINT, TIMESTAMP) FROM PUBLIC;",
@@ -297,7 +297,7 @@ class AccessPointPlannerTest {
                 model(history, points), "t::On")).stream().filter(s -> s.contains(begins)).findFirst().orElseThrow();
         says(made.apply(FILE, "CREATE OR REPLACE MACRO"), "p(venues, above)", "list_contains((SELECT CAST(venues AS VARCHAR[])), t0.VENUE)",
                 "ELSE (above + CAST(0 AS DECIMAL(1, 0))) END");
-        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(venues VARCHAR[], above NUMERIC)", "venue = ANY($1)", "ELSE $2 END");
+        says(made.apply(SERVER, "CREATE OR REPLACE FUNCTION"), "p(\"venues\" VARCHAR[], \"above\" NUMERIC)", "venue = ANY($1)", "ELSE $2 END");
         says(made.apply(ACCOUNT, "CREATE OR REPLACE FUNCTION"), "(\"VENUES\" ARRAY, \"ABOVE\" DECIMAL(38, 18))",
                 "IS NULL THEN NULL ELSE ARRAY_CONTAINS(TO_VARIANT(\"t0\".\"VENUE\"), \"VENUES\") END)", "ELSE \"ABOVE\" END");
         // lite's own query is handed no list on Snowflake, as before

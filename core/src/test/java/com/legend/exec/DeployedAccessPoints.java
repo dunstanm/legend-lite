@@ -778,6 +778,26 @@ abstract class DeployedAccessPoints {
         };
     }
 
+    /** An access point, its parameters and its columns named by words that a database keeps for its own use. */
+    @Test
+    void aDatabasesOwnWordsNameAnAccessPointsParametersAndColumns() throws Exception {
+        List<String> words = List.of("least", "time", "position", "values", "interval", "row", "between", "left", "user", "table");
+        String columns = FILL + "->filter(x|$x.ID <= 2)->extend(~[" + words.stream().map(w -> w + ": x|$x.ID + " + words.indexOf(w))
+                .collect(java.util.stream.Collectors.joining(", ")) + "])->select(~[" + String.join(", ", words) + "])";
+        String sum = words.stream().map(w -> "$" + w).collect(java.util.stream.Collectors.joining(" + "));
+        Project p = new Project(database(), "left: LH(|" + columns + "), least: LH({" + words.stream().map(w -> w + ": Integer[1]")
+                .collect(java.util.stream.Collectors.joining(", ")) + "|" + columns + "->extend(~SUM: x|" + sum + ")})");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> rows = List.of("1,2,3,4,5,6,7,8,9,10", "2,3,4,5,6,7,8,9,10,11");
+        assertEquals(rows, inOrder(p.query("|#P{" + p.point("left") + "}#")));
+        assertEquals(rows.stream().map(r -> r + ",55").toList(), inOrder(p.query("|#P{" + p.point("least")
+                + "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)}#")));
+        assertEquals(List.of("1", "2"), inOrder(p.query("|#P{" + p.point("least")
+                + "(1, 2, 3, 4, 5, 6, 7, 8, 9, 10)}#->filter(x|$x.time > $x.least)->groupBy(~[least], ~[values: x|$x.position :"
+                + " y|$y->sum()])->select(~[least])")));
+    }
+
     /** A function takes a list of an enumeration's values, none of them meaning all where it asks, and refuses one that holds
      *  a text that is none of them, or a missing one, wherever it stands in the list. */
     @Test
