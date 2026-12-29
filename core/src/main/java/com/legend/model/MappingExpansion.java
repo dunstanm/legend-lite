@@ -175,27 +175,7 @@ public interface MappingExpansion {
      */
     List<Program> aggregateTypings();
 
-    /**
-     * Each property a relation-function set of the mapping maps (its columns, an embedded column's too), as
-     * legend-engine's MappingValidator and legend-pure's RelationFunctionInstanceSetImplementationValidator check it:
-     * {@code declared}, the property's multiplicity, must subsume that of what the property's line reads of a row of
-     * the set's relation ({@code compiler.spec.RelationFunctionChecks}).
-     */
-    List<RelationTyping> relationTypings();
-
-    /** One property of a relation-function set: its declared multiplicity, and what its line reads of a row (named
-     *  {@code row}) of {@code relation}, the set's: a {@code column}, or an {@code expression} over the row.
-     *  {@code ownRead}: nothing else reads the line (one read through a Binding, which the set's function leaves out),
-     *  so what does not type is the line's own refusal, never left to the set's function. */
-    record RelationTyping(String property, com.legend.protocol.Multiplicity.Concrete declared,
-            com.legend.protocol.spec.ValueSpecification relation, String row,
-            @com.legend.base.Nullable String column,
-            com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification expression, boolean ownRead) {
-        public RelationTyping {
-            Objects.requireNonNull(property, "property");
-            Objects.requireNonNull(declared, "declared");
-            Objects.requireNonNull(relation, "relation");
-            Objects.requireNonNull(row, "row");
-        }
-    }
+    /** The path of the function each relation-function set of the mapping is written as, in the sets' order: typing it
+     *  answers for its lines ({@code compiler.spec.RelationLines}). */
+    List<String> relationFunctions();
 }

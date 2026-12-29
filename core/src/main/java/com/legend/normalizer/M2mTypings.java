@@ -306,63 +306,23 @@ final class M2mTypings {
         return fn instanceof LambdaFunction lf ? lf.body() : List.of(fn);
     }
 
-    /** Each property of the mapping's relation-function sets as a program over the set's relation: the relation mapped
-     *  by a lambda over its row ({@code src}) whose body reads the property's column or expression, as the
-     *  expansion's own function reads it (MappingNormalizer.synthRelationFunction); with the property's declared
-     *  multiplicity. A set whose function the model does not hold as one zero-parameter expression has none. */
-    static List<com.legend.model.MappingExpansion.RelationTyping> relationTypings(ResolvedMapping pp,
-            ModelBuilder model) {
-        List<com.legend.model.MappingExpansion.RelationTyping> out = new ArrayList<>();
+    /** The path of the function each relation-function set of the mapping is written as. */
+    static List<String> relationFunctions(ResolvedMapping pp) {
+        List<String> out = new ArrayList<>();
+        ResolvedMapping view = pp.expansionView();
+        java.util.Map<String, Long> setsPerClass = MappingNormalizer.setsPerClass(view);
         for (ClassMapping cm : pp.classMappings()) {
-            if (!(cm instanceof ClassMapping.RelationFunction rf)) {
-                continue;
-            }
-            // a set whose function the model does not hold as one of no parameter and one expression has none: the
-            // record's and the type-checker's own refusals say why
-            ValueSpecification pipeline = ResolvedRelation.rows(rf, model).written();
-            if (pipeline != null) {
-                relationColumns(rf.columns(), rf.className(), pipeline, model, out);
+            if (cm instanceof ClassMapping.RelationFunction rf) {
+                out.add(MappingNormalizer.classFunctionFqn(view.qualifiedName(), rf,
+                        MappingNormalizer.setDiscriminated(setsPerClass, rf)));
             }
         }
         return out;
     }
 
-    private static void relationColumns(List<ClassMapping.RelationFunction.Col> cols, String ownerFqn,
-            ValueSpecification pipeline, ModelBuilder model, List<com.legend.model.MappingExpansion.RelationTyping> out) {
-        ClassDefinition owner = MissProbe.knownMiss(model.knowledge().hierarchyClass(ownerFqn));
-        if (owner == null) {
-            return;
-        }
-        for (ClassMapping.RelationFunction.Col c : cols) {
-            if (c.local() || c.inlineSetId() != null) {
-                continue;
-            }
-            if (c.isEmbedded()) {
-                if (model.knowledge().propertyType(owner, c.property()) instanceof TypeExpression.NameRef nr) {
-                    relationColumns(c.embedded(), nr.name(), pipeline, model, out);
-                }
-                continue;
-            }
-            // a line whose Binding lite does not read through: the set's function leaves the property out
-            // (MappingNormalizer.putRelationCols), so this program alone reads its column, whatever the property is (an association's
-            // end too: legend-engine's MappingValidator checks every line's multiplicity, a transformer's included)
-            boolean ownRead = c.binding() != null
-                    && BoundDocument.shape(ownerFqn, c.property(), c.binding(), model) == null;
-            Multiplicity mult = ownRead ? multiplicity(owner, c.property(), model)
-                    : model.knowledge().propertyMultiplicity(owner, c.property());
-            if (!(mult instanceof Multiplicity.Concrete declared)) {
-                continue;
-            }
-            if (c.expr() != null || c.column() != null) {
-                out.add(new com.legend.model.MappingExpansion.RelationTyping(c.property(), declared, pipeline,
-                        MappingNormalizer.RELATION_ROW, c.column(), c.expr(), ownRead));
-            }
-        }
-    }
-
     /** The property's declared multiplicity: a stored property's (the class's or a supertype's), else an association
      *  end's that the class owns. */
-    private static @com.legend.base.Nullable Multiplicity multiplicity(ClassDefinition owner, String property,
+    static @com.legend.base.Nullable Multiplicity multiplicity(ClassDefinition owner, String property,
             ModelBuilder model) {
         Multiplicity stored = model.knowledge().propertyMultiplicity(owner, property);
         if (stored != null) {

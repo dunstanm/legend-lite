@@ -104,6 +104,13 @@ public final class BodyBuilder {
         left.accept(new Left(parts, t.notes()));
     }
 
+    /** Takes what is found of the lines of a relation-function set of {@code mapping}, now to be written. */
+    public RelationLines relationLines(String mapping) {
+        RelationLines lines = new RelationLines(mapping);
+        leave(lines);
+        return lines;
+    }
+
     // =====================================================================
     //  Rows
     // =====================================================================
