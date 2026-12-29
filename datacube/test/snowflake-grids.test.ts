@@ -14,7 +14,10 @@ import { plannerFor } from './catalog-builder.ts';
 const MODEL = `###Lakehouse
 Ingest desk::Trades Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned
 [ TRADE( ID: Varchar(8)[1], QTY: BigInt ) pk=[ ID ]; ]
-Deployment desk::OnCloud { deploys: [ desk::Trades ]; history: desk::Cloud; }
+Deployment desk::OnCloud { deploys: [ desk::Trades, desk::Desk ]; history: desk::Cloud; }
+
+###DataProduct
+DataProduct desk::Desk { accessPoints: [ rows [ trade: LH(|#I{desk::Trades.TRADE}#->latest()) ] ] }
 
 ###Relational
 Database desk::DB ( )
@@ -86,6 +89,15 @@ describe("a grid's rows straight from Snowflake", () => {
     // another table's is Snowflake's own words
     answers.push(json({ code: '002003', message: "SQL compilation error:\nObject 'LAKE.DESK.OTHER' does not exist or not authorized." }, 422));
     await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: "SQL compilation error:\nObject 'LAKE.DESK.OTHER' does not exist or not authorized." });
+  });
+
+  it('say of a data product what lite says, whose database words name a view and may be a table of the same name', async () => {
+    const grid = snowflakeGrids(module, 'https://sign-in.example/').rows('Snowflake', MODEL, 'desk::OnCloud');
+    const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])');
+    const said = "SQL compilation error:\nObject 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.";
+    answers = [json({ access_token: 'given' }), json({ code: '002003', message: said }, 422)];
+    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (desk__desk.trade)'
+      + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${said}` });
   });
 
   it('say why where the service gives no token', async () => {

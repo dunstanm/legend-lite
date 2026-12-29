@@ -394,6 +394,9 @@ class KerberosDataCubePostgresTest {
             opened(hers, "");
             assertTrue(does(hers, "open", "tables", fresh, "desk::Stock::STOCK", List.of("ID")).contains(
                     "desk::Stock.STOCK has no table yet: deploy desk::Fresh first."));
+            String none = does(hers, "open", "tables", fresh, "desk::StockDesk::now", List.of("ID"));
+            assertTrue(none.contains("desk::StockDesk.now (desk__stockdesk.now) is not there as this model has it: deploy"
+                    + " desk::Fresh first. The database says: "), none);
             assertEquals("[\"now is deployed\"]", deploys(hers, fresh));
             assertEquals("[\"STOCK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.\",\"HELD: batch 1 landed. Rows: 4 read,"
                     + " 4 added, 0 changed, 0 ended.\"]", does(hers, "asks", fresh, "Load a file\u2026",
@@ -411,6 +414,12 @@ class KerberosDataCubePostgresTest {
             opened(his, "");
             String said = does(his, "asks", fresh, "Load a file\u2026", "ID,N\na,1\nb,2\n", "Load");
             assertTrue(said.startsWith("[\"Nothing landed: ") && said.contains("permission denied"), said);
+        }
+        try (Firefox theirs = browser("carol", true)) {
+            opened(theirs, "");
+            String said = does(theirs, "open", "tables", fresh, "desk::StockDesk::now", List.of("ID"));
+            assertTrue(said.contains("this account may not read desk::StockDesk.now (desk__stockdesk.now): ask for access to it."
+                    + " The database says: ") && said.contains("permission denied for schema desk__stockdesk"), said);
         }
         assertEquals(List.of(List.of("1")), realm.asked("postgres", "SELECT count(*) FROM fresh.stock WHERE lake_out_id = 999999999"));
         assertEquals(0, realm.sessions());
