@@ -58,12 +58,18 @@ export function raiseIn(message: string): { readonly site?: readonly [number, ..
  * its planned words (a PlanRaise), any other raised text (a user's `fail` message) that text, a database's own error
  * its words -- each a QueryError of `sql`, `options` its cause. A token the statement `sql` does not declare, or one with
  * other counts than its kind sends, is refused by name, the database's error kept as its cause. `sites`: the statement's
- * own, where its plan gives them.
+ * own, where its plan gives them. `code`: what the database refused it with, a SQLSTATE or a number of its own, which one of
+ * the sites may be told by.
  */
-export function failure(message: string, sql: string, options: { cause?: unknown }, sites = declaredSites(sql)): QueryError {
+export function failure(message: string, sql: string, options: { cause?: unknown }, sites = declaredSites(sql), code?: string): QueryError {
   const raise = raiseIn(message);
-  // no envelope: the database's own failure, its words verbatim
-  if (raise === undefined) return new DatabaseError(message, sql, options);
+  if (raise === undefined) {
+    const told = code === undefined ? undefined : sites?.find((site) => site.codes?.includes(code));
+    // no envelope: the database's own failure, its words verbatim
+    if (told === undefined) return new DatabaseError(message, sql, options);
+    const operands = [...(told.operands ?? []).slice(0, -1), { string: message }];
+    return new PlanRaise(told.kind, sentence({ ...told, operands }), sql, options, operands);
+  }
   if (raise.site === undefined) return new QueryError(raise.text, sql, options);
   const [n, ...counts] = raise.site;
   const site = sites?.[n - 1];
@@ -81,6 +87,9 @@ export function failure(message: string, sql: string, options: { cause?: unknown
 export interface RaiseSiteFacts {
   readonly kind: string;
   readonly operands?: readonly Readonly<Record<string, unknown>>[];
+  /** Where the statement raises no token for it: what the database refuses the statement with then; its last operand is then
+   *  the database's words. */
+  readonly codes?: readonly string[];
 }
 
 /** A site's sentence, the one catalog's (error.ErrorKind's forms, generated: RAISE_FORMS): the first form that takes

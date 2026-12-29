@@ -180,12 +180,16 @@ class PlanJsonTest {
                 new Operand.Instant("2017-01-01T10:30:00+0000"), Operand.Computed.IT);
         Sql sql = new Sql("select 1", List.of(), t, null).raising(List.of(
                 new ExecutionPlan.Site(1, com.legend.sql.RaiseKind.DIVIDE_BY_ZERO, every),
-                new ExecutionPlan.Site(2, com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of())));
+                new ExecutionPlan.Site(2, com.legend.sql.RaiseKind.SHIFT_OUT_OF_RANGE, List.of()),
+                new ExecutionPlan.Site(3, com.legend.sql.RaiseKind.PRODUCT_NOT_FOUND, List.of(new Operand.Text("t::Desk.trades"),
+                        new Operand.Text("t::Prod"), Operand.Computed.IT), List.of("2003", "2143"))));
         ExecutionPlan plan = ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.VALUE,
                 List.of(new Column("value", "Integer", new Multiplicity(1, 1), "BIGINT", null, null)), sql));
         assertEquals(plan, PlanJson.read(PlanJson.write(plan)));
         assertTrue(PlanJson.write(plan).contains("{\"float\":\"0.30000000000000004\"}"), PlanJson.write(plan));
         assertTrue(PlanJson.write(plan).contains("{\"decimal\":\"12.3400\"}"), PlanJson.write(plan));
+        // what tells a site is written where the statement raises no token for it, and nowhere else
+        assertEquals(2, PlanJson.write(plan).split("\"codes\":", -1).length, PlanJson.write(plan));
     }
 
     /** A statement that goes alone reads back with what a request gives beside it, and one that does not says nothing of it;
@@ -352,8 +356,9 @@ class PlanJsonTest {
         // (docs/designs/2026-12-25-load-and-refresh-from-anywhere.md, step 5); 70 since 2026-12-26: a statement that asks
         // nothing of its session says so (docs/designs/2026-12-26-query-from-anywhere.md, step 1); 71 the same day: a
         // delivered file's text is the one value of a statement (the same page's step 2); 74 since 2026-12-28: a sequence's
-        // statements sent first, and a connection's catalogs (docs/designs/2026-12-27-iceberg-tables.md)
-        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":74,"), json);
+        // statements sent first, and a connection's catalogs (docs/designs/2026-12-27-iceberg-tables.md); 75 since
+        // 2026-12-29: a site told by its database's codes (docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md)
+        assertTrue(json.startsWith("{\"format\":\"legend-lite-plan\",\"version\":75,"), json);
     }
 
     /** A target on a database that is sent requests, with nothing else said: found by asking each type, so the test
@@ -508,14 +513,14 @@ class PlanJsonTest {
      *  v66 plan (a JSON array's keys of their own) never read as a v67 one; a v67 plan (no file its database reads where
      *  it is) never read as a v68 one; a v68 plan (no count behind a raise's token) never read as a v69 one; a v69 plan
      *  never read as a v70 one; a v70 plan never read as a v71 one; a v71 plan never read as a v72 one;
-     *  a v73 plan never read as a v74 one. */
+     *  a v73 plan never read as a v74 one; a v74 plan never read as a v75 one. */
     @Test
     void aV55PlanIsRefusedByItsVersion() {
         Target t = target(new ConnectionSpecification.InMemory(), new AuthenticationSpec.TestAuth());
         String json = PlanJson.write(ExecutionPlan.reading(List.of(), new TdsResult(TdsResult.Shape.RELATION, List.of(),
                 new Sql("select 1", List.of(), t, null))));
-        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73)) {
-            String older = json.replace("\"version\":74,", "\"version\":" + old + ",");
+        for (int old : List.of(55, 56, 57, 58, 59, 60, 61, 62, 63, 64, 65, 66, 67, 68, 69, 70, 71, 72, 73, 74)) {
+            String older = json.replace("\"version\":75,", "\"version\":" + old + ",");
             assertTrue(!older.equals(json), json);
             var refused = assertThrows(IllegalArgumentException.class, () -> PlanJson.read(older));
             assertTrue(refused.getMessage().contains("not a legend-lite-plan v74 plan (format legend-lite-plan, version "

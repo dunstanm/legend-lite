@@ -271,11 +271,24 @@ def raised_kind(message: str, statement: str) -> str | None:
     return _DECLARED[statement][int(token.group(1)) - 1]["kind"]
 
 
+def refused_words(failure: BaseException, statement: str, given: list[dict[str, Any]] | None = None) -> str | None:
+    """The words of the database's own refusal ``failure`` of ``statement``, where one of its sites is told by the code that
+    the database gives, a SQLSTATE or a number of its own: the site's last operand is what the database said. None where none
+    is."""
+    codes = {str(code) for code in (getattr(failure, "sqlstate", None), getattr(failure, "errno", None)) if code is not None}
+    for site in _DECLARED.get(statement, []) if given is None else given:
+        if codes.intersection(site.get("codes", ())):
+            return sentence({**site, "operands": [*site["operands"][:-1], {"string": str(failure)}]})
+    return None
+
+
 def worded(failure: BaseException, statement: str, given: list[dict[str, Any]] | None = None) -> BaseException | None:
-    """``failure`` of ``statement`` again, of its type, its words the raise's (``raised_words``) -- or None where it holds
-    no raise. The caller raises it outside its ``except``, as ``_reads.redacted``'s copy is, so the envelope's text is not
+    """``failure`` of ``statement`` again, of its type, its words the raise's (``raised_words``) or, where a site of the
+    statement is told by its code, that one's (``refused_words``) -- or None where neither is. The caller raises it outside its ``except``, as ``_reads.redacted``'s copy is, so the envelope's text is not
     chained."""
     words = raised_words(str(failure), statement, given)
+    if words is None:
+        words = refused_words(failure, statement, given)
     if words is None:
         return None
     out = copy.copy(failure)

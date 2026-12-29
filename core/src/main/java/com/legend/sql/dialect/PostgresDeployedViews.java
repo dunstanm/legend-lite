@@ -3,6 +3,7 @@
 
 package com.legend.sql.dialect;
 
+import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 
 import java.util.List;
@@ -39,10 +40,11 @@ final class PostgresDeployedViews extends DeployedViews {
         return true;
     }
 
-    /** {@inheritDoc} A table or a view, a schema, a function; then a right. */
+    /** {@inheritDoc} A view that is not there, in a schema or without; a function, and its schema; then a right. */
     @Override
-    public Refusals refusals() {
-        return new Refusals(List.of("42P01", "3F000", "42883"), List.of("42501"));
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of(new Refusal(RaiseKind.PRODUCT_NOT_DEPLOYED, read.arguments().isEmpty() ? List.of("42P01")
+                : List.of("42883", "3F000")), new Refusal(RaiseKind.PRODUCT_NOT_ALLOWED, List.of("42501")));
     }
 
     @Override

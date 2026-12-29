@@ -200,8 +200,7 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         asked.put("|" + trades + "->select(~[ID, QTY])->join(#P{t::Desk.at('XLON', %2026-01-01)}#->select(~[ID, DAY])"
                 + "->rename(~ID, ~ITS), JoinKind.INNER, {a, b|$a.ID == $b.ITS})->select(~[ID, QTY, DAY])",
                 List.of("1,2.5,2026-12-24"));
-        Project theirs = new Project(new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
-                + " 'ITS_'; userNameVaultReference: 'READER'; passwordVaultReference: 'PASSWORD'; };"), "t", null), FIRST);
+        Project theirs = signedIn(database);
         for (Map.Entry<String, List<String>> one : asked.entrySet()) {
             assertEquals(one.getValue(), p.query(one.getKey()), one.getKey());
             assertEquals(one.getValue(), through(theirs, reader, one.getKey(), Map.of()), one.getKey());
@@ -212,6 +211,47 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         assertEquals(List.of("2,XNYS"), through(theirs, reader, given, Map.of("venue", "XNYS")));
         refused("permission denied for table trade", () -> through(theirs, reader, "|#I{t::Trades.TRADE}#->latest()",
                 Map.of()));
+    }
+
+    /** A product that is not deployed, or that its reader may not read, is refused by its access point's name and the one an
+     *  administrator gives rights on, with what to do and the database's own words: of who has every table too. */
+    @Test
+    void whatIsNotDeployedOrNotTheirsIsRefusedByTheProductsName() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        String view = "t::Desk.trades (t__desk.trades)";
+        String function = "t::Desk.at (t__desk.at(VARCHAR, DATE))";
+        String trades = "|#P{t::Desk.trades}#->size()";
+        String at = "|#P{t::Desk.at('XLON', %2026-01-01)}#->size()";
+        String notThere = " is not there as this model has it: deploy " + p.deployment() + " first. The database says: ERROR: ";
+        refused(view + notThere + "relation \"t__desk.trades\" does not exist", () -> p.query(trades));
+        refused(function + notThere + "schema \"t__desk\" does not exist", () -> p.query(at));
+        refused("the database refused a statement that reads " + view + " and something else: one of them is not there (deploy "
+                + p.deployment() + " first), or this account may not use it (ask for access to it). The database says: ERROR: ",
+                () -> p.query("|#P{t::Desk.trades}#->select(~[ID])->concatenate(#I{t::Trades.TRADE}#->latest()->select(~[ID]))"));
+        p.deploy();
+        assertEquals(List.of("3"), p.query(trades));
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "REVOKE EXECUTE ON FUNCTION " + p.deployed("at")
+                + "(VARCHAR, DATE) FROM PUBLIC");
+        Project theirs = signedIn(database);
+        for (String named : List.of(view, function)) {
+            refused("this account may not read " + named + ": ask for access to it. The database says: ERROR: permission denied"
+                    + " for schema t__desk", () -> through(theirs, reader, named.equals(view) ? trades : at, Map.of()));
+        }
+        p.change("GRANT USAGE ON SCHEMA t__desk TO " + reader);
+        refused("this account may not read " + view + ": ask for access to it. The database says: ERROR: permission denied for"
+                + " view trades", () -> through(theirs, reader, trades, Map.of()));
+        refused("this account may not read " + function + ": ask for access to it. The database says: ERROR: permission denied"
+                + " for function at", () -> through(theirs, reader, at, Map.of()));
+    }
+
+    /** The project on {@code database} as whoever signs in reads it. */
+    private Project signedIn(Db database) {
+        return new Project(new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'ITS_'; userNameVaultReference: 'READER'; passwordVaultReference: 'PASSWORD'; };"), "t", null), FIRST);
     }
 
     /** {@code query} answered by lite as a server answers it for {@code user}, given {@code values}. */

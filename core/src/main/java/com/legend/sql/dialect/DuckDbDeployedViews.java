@@ -35,8 +35,8 @@ final class DuckDbDeployedViews extends DeployedViews {
     }
 
     @Override
-    public Refusals refusals() {
-        return new Refusals(List.of(), List.of());
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of();
     }
 
     @Override

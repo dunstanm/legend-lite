@@ -4,6 +4,7 @@
 package com.legend.sql.dialect;
 
 import com.legend.sql.DialectCapability;
+import com.legend.sql.RaiseKind;
 import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
@@ -37,9 +38,10 @@ final class SnowflakeDeployedViews extends DeployedViews {
         return true;
     }
 
+    /** {@inheritDoc} By Snowflake's own numbers: its SQLSTATE of a function that is not there is a syntax error's. */
     @Override
-    public Refusals refusals() {
-        return new Refusals(List.of("42S02"), List.of("42S02"));
+    List<Refusal> refusals(com.legend.sql.SqlSource.Deployed read) {
+        return List.of(new Refusal(RaiseKind.PRODUCT_NOT_FOUND, List.of(read.arguments().isEmpty() ? "2003" : "2143")));
     }
 
     @Override

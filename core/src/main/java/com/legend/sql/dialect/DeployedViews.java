@@ -9,6 +9,7 @@ import com.legend.sql.SqlDdl;
 import com.legend.sql.SqlExpr;
 import com.legend.sql.SqlFn;
 import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlSource;
 import com.legend.sql.SqlType;
 
 import java.util.ArrayList;
@@ -80,18 +81,24 @@ public abstract class DeployedViews {
      *  needs a right on the one alone. */
     public abstract boolean ownersRights();
 
-    /** The codes the database refuses a statement with where what it names is not there, and where the reader may not
-     *  read it, each of its own ({@code SQLSTATE}, or the number it gives for one). A database that tells no reader
-     *  which of the two it is has one code in both. */
-    public record Refusals(List<String> notThere, List<String> notAllowed) {
-        public Refusals {
-            notThere = List.copyOf(notThere);
-            notAllowed = List.copyOf(notAllowed);
+    /** Codes the database refuses a statement with, each a SQLSTATE or a number of its own, and what they say of a view or a
+     *  function that the statement reads. */
+    public record Refusal(RaiseKind kind, List<String> codes) {
+        public Refusal {
+            codes = List.copyOf(codes);
         }
     }
 
-    /** {@link Refusals} of a statement that reads a view or a function deployed here. */
-    public abstract Refusals refusals();
+    /** How a statement that reads {@code read} is refused where that is not there, and where its reader may not read it. */
+    abstract List<Refusal> refusals(SqlSource.Deployed read);
+
+    /** {@code read}'s access point, and in brackets what whoever gives rights on it calls it: its name as the database's
+     *  catalog holds it, a function's with its parameters' types. */
+    final String said(SqlSource.Deployed read) {
+        String types = read.arguments().stream().map(a -> dialect.argumentType(a.type())).collect(Collectors.joining(", "));
+        return read.accessPoint() + " (" + held(read.schema()) + "." + held(read.name())
+                + (read.arguments().isEmpty() ? "" : "(" + types + ")") + ")";
+    }
 
     /** {@code name}, a bare one, as the database's catalog holds it. */
     public abstract String held(String name);
