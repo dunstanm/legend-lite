@@ -169,6 +169,61 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         refused("permission denied for view trades", () -> read(p, reader, UTC, its));
     }
 
+    /** A person given the product and nothing else reads each kind of its access points through lite, whatever a query does
+     *  with it, and gets what its owner gets; what the product reads stays closed to them. */
+    @Test
+    void aReaderGivenTheProductAloneReadsItThroughLite() throws Exception {
+        Db database = database();
+        Project p = new Project(database, FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String reader = "ap_reader_" + Long.toHexString(System.nanoTime());
+        roles.add(reader);
+        p.change("CREATE ROLE " + reader + " LOGIN", "GRANT USAGE ON SCHEMA t__desk TO " + reader, "GRANT SELECT ON "
+                + p.deployed("trades") + " TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("at")
+                        + "(VARCHAR, DATE) TO " + reader, "GRANT EXECUTE ON FUNCTION " + p.deployed("every")
+                                + "(BIGINT, DOUBLE PRECISION, BOOLEAN, TIMESTAMP) TO " + reader);
+        String trades = "#P{t::Desk.trades}#";
+        Map<String, List<String>> asked = new java.util.LinkedHashMap<>();
+        asked.put("|" + trades + "->select(~[ID, VENUE, QTY, DAY, PX, OK, DAYTEXT])->sort(ascending(~ID))", List.of(
+                "1,XLON,2.5,2026-12-24,1.5000,true,2026-12-24", "2,XNYS,3.5,2026-12-23,2.2500,false,2026-12-23",
+                "3,,4.5,2026-12-20,3.0000,true,2026-12-20"));
+        asked.put("|" + trades + "->filter(t|($t.QTY > 3) && ($t.DAY >= %2026-12-21))->select(~[ID])", List.of("2"));
+        asked.put("|" + trades + "->groupBy(~[OK], ~[N: t|$t.ID : y|$y->count(), TOTAL: t|$t.QTY : y|$y->sum()])"
+                + "->sort(ascending(~OK))", List.of("false,1,3.5", "true,2,7.0"));
+        asked.put("|" + trades + "->size()", List.of("3"));
+        asked.put("|#P{t::Desk.at('XLON', %2026-01-01)}#", List.of("1,XLON,2026-12-24"));
+        asked.put("|#P{t::Desk.at([], %2026-01-01)}#->select(~[ID])", List.of("3"));
+        asked.put("|#P{t::Desk.at('XNYS', %2026-01-01)}#->filter(t|$t.DAY > %2026-12-01)->groupBy(~[VENUE], ~[N: t|$t.ID :"
+                + " y|$y->count()])", List.of("XNYS,1"));
+        asked.put("|#P{t::Desk.every(1, 3.0, true, %2026-12-20T09:00:00)}#", List.of("3,3.0"));
+        asked.put("|" + trades + "->select(~[ID, QTY])->join(#P{t::Desk.at('XLON', %2026-01-01)}#->select(~[ID, DAY])"
+                + "->rename(~ID, ~ITS), JoinKind.INNER, {a, b|$a.ID == $b.ITS})->select(~[ID, QTY, DAY])",
+                List.of("1,2.5,2026-12-24"));
+        Project theirs = new Project(new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+                + " 'ITS_'; userNameVaultReference: 'READER'; passwordVaultReference: 'PASSWORD'; };"), "t", null), FIRST);
+        for (Map.Entry<String, List<String>> one : asked.entrySet()) {
+            assertEquals(one.getValue(), p.query(one.getKey()), one.getKey());
+            assertEquals(one.getValue(), through(theirs, reader, one.getKey(), Map.of()), one.getKey());
+        }
+        assertEquals(List.of("3"), p.query("|#I{t::Trades.TRADE}#->latest()->filter(t|($t.VENUE == []) && ($t.DAY >="
+                + " %2026-01-01))->select(~[ID])"));
+        String given = "{venue: String[1]|#P{t::Desk.at($venue, %2026-01-01)}#->select(~[ID, VENUE])}";
+        assertEquals(List.of("2,XNYS"), through(theirs, reader, given, Map.of("venue", "XNYS")));
+        refused("permission denied for table trade", () -> through(theirs, reader, "|#I{t::Trades.TRADE}#->latest()",
+                Map.of()));
+    }
+
+    /** {@code query} answered by lite as a server answers it for {@code user}, given {@code values}. */
+    private static List<String> through(Project theirs, String user, String query, Map<String, ?> values)
+            throws java.io.IOException {
+        java.io.StringWriter out = new java.io.StringWriter();
+        com.legend.Execution.runOnProjectDatabases(com.legend.Compiler.query(theirs.ctx, query), theirs.deployment(), null, values,
+                new com.legend.caller.SignIn.Environment(Map.of("ITS_READER", user, "ITS_PASSWORD", "none is asked")),
+                new com.legend.result.Output.Csv(out), new com.legend.base.RunControl());
+        return out.toString().lines().skip(1).toList();
+    }
+
     /** A reader whose session writes a date another way reads the text lite answers: the view's text says the digits. The
      *  driver takes no session of another style, so the reader is a function that sets it for its own call. */
     @Test

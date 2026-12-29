@@ -36,7 +36,7 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * A COMPANY'S SIGN-IN, FOR A TEST: a Kerberos server (Apache Kerby, in this process; or MIT's own, {@link MitLoginServer})
- * that knows alice, bob, lite's server and a database, and what its people do at their own machines.
+ * that knows alice, bob, carol, lite's server and a database, and what its people do at their own machines.
  */
 public class EmbeddedKerberos implements AutoCloseable {
 
@@ -119,7 +119,7 @@ public class EmbeddedKerberos implements AutoCloseable {
         kdc.getKdcConfig().setBoolean(KdcConfigKey.PREAUTH_REQUIRED, false);
         kdc.init();
         kdc.start();
-        for (String person : List.of("alice", "bob", LATE)) {
+        for (String person : List.of("alice", "bob", "carol", LATE)) {
             kdc.createPrincipal(person, password(person));
         }
         kdc.createPrincipals("HTTP/localhost", "postgres/localhost");
