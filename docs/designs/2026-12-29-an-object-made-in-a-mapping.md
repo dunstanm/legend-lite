@@ -52,6 +52,19 @@ Pure's answers, which are legend-engine's wherever legend-engine is not wrong:
 
 ## The approach
 
+**Two constraints, the user's** (2026-12-29: "I hope your suggestion is to reuse all the stuff we have for Mapping
+Normalizer and not reinvent new concepts or mechanisms - and make sure everything gets pushed down to database"):
+
+- **Nothing new.** The normalizer gives every set of a mapping one form: for each object of its source, an object made
+  of its lines (`ClassSources.PureSet`: the extent, and the `^Class(…)` of the lines). An embedded mapping and a
+  document in a column are that form too. A `^Class(…)` written in a line is the same form, and is read by the code
+  that reads a set: no kind of node, no reader and no form of SQL is added. What is reused is the form and its reader;
+  the normalizer gains no pass, since the object stands inside a line that the type-checker types, which the normalizer
+  does not look inside.
+- **The database works out every value.** `firm: ^t::Firm(name = $src.firmName, city = $src.city->toUpper())` read as
+  `firm.city` is `upper(CITY)` in the query's own SELECT; fetched, its nested JSON is put together by the database as
+  any fetch's is. No join, no query of its own, and nothing in Java.
+
 The rewrite already has the notion it needs: objects seen through a set (`SourceQueries.Mapped`: the objects, and the
 set). Nothing in it says the objects are rows. So:
 

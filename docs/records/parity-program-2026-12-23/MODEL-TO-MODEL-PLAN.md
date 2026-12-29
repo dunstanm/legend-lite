@@ -57,6 +57,17 @@ into the same query over its source, and the ordinary planner answers it.
    are a chain (40 objects in 12 ms; SQLite answers again), and a list of objects reached through a step is found in its class's own
    source (a fault `main` has over tables too: `Firm.all().staff->graphFetch(#{Person{name, nicks}}#)`). **The user was asked whether
    to put it on the pull request for a fourth review.** Do not push it there, review it or merge without their word.
+
+   **What the three reviews have in common, and the choice put to the user (2026-12-29).** A person's `firm`, a single object, that a
+   JSON document writes as a list of one (`"firm": [{"name": "Bolt"}]`): legend-engine's reader takes it as the object; a database's
+   own read finds nothing. `main` reads it as nothing (`data -> 'firm' ->> 'name'`: null, measured). #727's first version read it in
+   a fetch and not in a column; its first review asked for one rule, and the rule chosen was to accept it in every read, which asks
+   "an object, or a list of one?" at each object on the way. The second and third reviews' faults were both in how those questions
+   are written one after another. **Keep:** legend-engine's answer, more SQL for good (a value behind ten objects: 8,100 characters
+   against 440), the chain stays, a fourth review. **Cut:** `main`'s answer and `main`'s SQL, the chain and its tests deleted, one way
+   to read a document and a column (step 2c reads a column so, the same in a column, a filter, a line and a fetch), and a register
+   row for the difference from legend-engine, which is silent. Recommended to the user: cut, with accepting a list of one as an edge
+   case for later. Theirs to rule.
 3. **Then the steps in "The order",** each from the latest `main`.
 
 ## The order
