@@ -206,9 +206,17 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   tables; a column of a line that computes (`k: $src.k + '?'`) through a list whose sets have a `~filter` in both of two mapped
   layers ("reached substitution unlifted"; the fetch and the count are right).
 - More SQL than `main`'s: at each object on the way to what a line reads, the SQL asks whether the record holds the object or a list
-  of one. That adds the same for each object, whatever lies behind them: on DuckDB a list behind ten takes 5,895 characters where
-  `main` takes 2,082, and a value 7,095 where it takes 427. SQLite, whose expressions may be 1,000 levels deep, refuses one value
-  behind eight or more objects that `toOne()` holds, or that stand below a list's elements; `main` answers the second.
+  of one. That adds the same text for each object, whatever lies behind them: on DuckDB a list behind ten takes about 5,700
+  characters where `main` takes 2,100, and a value 8,100 where it takes 440. Each object's question is a function over a list of at
+  most one, and they are a chain, none written inside another: DuckDB pays double for each function inside another (written so, a
+  list behind 14 objects took 1.8 s and one behind 16 ran out of memory; as a chain, 40 take 12 ms). SQLite answers behind 12 as
+  `main` does, and a value behind 12 that `toOne()` holds, which `main` refuses on every database.
+- Refused by name: an object below one that a line reads behind two or more others, where both are fetched (`v: $src.n.n` to a
+  class with a set of its own, fetched as `v{k, n{k}}`: "graph child 'n' … only association children are supported yet"). The
+  object itself and its lists are answered, with `toOne()` at any of the objects too.
+- Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
+  "UnfoldableRef"); and, of the objects a query's step leads to (`Firm.all().staff->graphFetch(…)`), a list that its line puts
+  through a function of two values (`concat(@PT | T.TAG, '!')`). A list read through one join is answered there.
 - Over tables only, refused in a fetch and wrong in a column: a line's `reverse()`, `tail()`, `init()` and `concatenate('z')` of a
   list behind a step (`$src.firms.name->reverse()`). Over a JSON document they are right.
 

@@ -897,6 +897,10 @@ final class GraphEmission {
             }
         }
         ListRead list = ListRead.of(cs, classFqn, node.property(), inner, ctx);
+        if (list == null && !cs.composedPrefix().isEmpty() && classFqn.equals(cs.classFqn())) {
+            list = ListRead.joined(cs, sources.get(cs.mappingFqn(), classFqn, cs.setId(), cs.context()),
+                    node.property(), ctx);
+        }
         if (list == null || !(list.step() instanceof ListRead.Step step)) {
             return null;
         }
