@@ -158,6 +158,16 @@ public final class PmcdParser {
         return sourceInformation ? json : com.legend.protocol.SourceInformation.stripAll(json);
     }
 
+    /** The elements of {@code source} at {@code dialect} as a JSON array, their spans in it
+     *  ({@link ProtocolEmitter#emitElements}): of the kinds in {@code kinds} alone, or every one where it is null.
+     *  Chosen kinds are an unknown part of the text, so their JSON starts with no room and grows. */
+    public static String parseElements(String source, GrammarLevel dialect,
+            @com.legend.base.Nullable java.util.Set<String> kinds) {
+        TokenStream tokens = Lexer.tokenize(source);
+        return ProtocolEmitter.emitElements(parse(tokens, source, dialect).model().elements(), kinds,
+                kinds == null ? jsonRoom(tokens) : 0);
+    }
+
     /** More than a document's JSON takes for each token of its text: the most over six large models is 59. */
     private static final int JSON_ROOM_A_TOKEN = 64;
 

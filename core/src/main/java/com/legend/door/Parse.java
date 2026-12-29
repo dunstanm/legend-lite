@@ -61,8 +61,8 @@ public final class Parse {
      *  element's {@code _type}), or every one where it is null. */
     public static String elementsJson(String source, @com.legend.base.Nullable java.util.Set<String> kinds) {
         com.legend.base.RunScope.planning("parse a model (phases A and B)");
-        return com.legend.protocol.SourceInformation.stripAll(com.legend.protocol.ProtocolEmitter.emitElements(
-                PmcdParser.parse(source, GrammarLevel.LEGEND_LITE).model().elements(), kinds));
+        return com.legend.protocol.SourceInformation.stripAll(
+                PmcdParser.parseElements(source, GrammarLevel.LEGEND_LITE, kinds));
     }
 
     /** A model's text as its protocol JSON at LEGEND-ENGINE'S grammar (its refusals and its shapes): the edge's

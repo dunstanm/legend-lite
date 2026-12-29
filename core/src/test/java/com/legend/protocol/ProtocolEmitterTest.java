@@ -11,6 +11,7 @@ import org.junit.jupiter.api.Test;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
  * Structural facts of {@link ProtocolEmitter} that need no referee: an absent
@@ -60,8 +61,14 @@ class ProtocolEmitterTest {
             PureModelContextData model = new PureModelContextData(List.of(c));
             String written = ProtocolEmitter.emit(model);
             assertEquals(span != null, written.contains("sourceInformation"), written);
+            String elements = ProtocolEmitter.emitElements(List.of(c), null, 1024);
+            assertTrue(written.contains(elements), elements);
             for (int room : new int[] {0, 1, written.length() - 1, written.length(), 1 << 20}) {
                 assertEquals(written, ProtocolEmitter.emit(model, room), "started with room for " + room);
+                assertEquals(elements, ProtocolEmitter.emitElements(List.of(c), null, room),
+                        "the elements, started with room for " + room);
+                assertEquals("[]", ProtocolEmitter.emitElements(List.of(c), java.util.Set.of("mapping"), room),
+                        "no element of the kind asked for, started with room for " + room);
             }
         }
     }
