@@ -47,9 +47,11 @@ class ParkedWorkLedgerTest {
             // and the property-space path each compared its lines' re-written copies; both state their lines as
             // written with views now and call one comparison (XStorePureEnds.agreed). The row is re-pointed,
             // not closed: one shared predicate is still required.
+            // 2026-12-29, the mapping compile's plan, item 2.11: the comparison's class is AssociationConditions
+            // (XStorePureEnds is deleted). Re-pointed, not closed: one shared predicate is still required.
             Map.entry("PARK-1 xstore per-end predicates",
                     new Anchor("has direction-specific conditions",
-                            List.of("XStorePureEnds.java"))),
+                            List.of("AssociationConditions.java"))),
             // PARK-2: no common-subexpression pass in the normal lowering
             // path, so a union read twice is built twice. The CTE builder is
             // reachable ONLY from the opt-in parity post-processor.

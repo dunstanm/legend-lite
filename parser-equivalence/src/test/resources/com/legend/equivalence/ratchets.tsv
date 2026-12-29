@@ -317,6 +317,8 @@ own_corpus.matched:src/test/java/com/legend/integration/AssociationIntegrationTe
 
 own_corpus.matched:src/test/java/com/legend/integration/AssociationLinesTest.java	7
 
+own_corpus.matched:src/test/java/com/legend/integration/AssociationOverClassesTest.java	22
+
 own_corpus.matched:src/test/java/com/legend/integration/BindingMappingIntegrationTest.java	19
 
 own_corpus.matched:src/test/java/com/legend/integration/CalendarColumnIntegrationTest.java	6
@@ -638,6 +640,8 @@ own_corpus.matched:src/test/java/com/legend/normalizer/MappingRecordTest.java	19
 own_corpus.matched:src/test/java/com/legend/normalizer/ModelNormalizerTest.java	11
 
 own_corpus.matched:src/test/java/com/legend/normalizer/RefusalInvariantTest.java	11
+
+own_corpus.matched:src/test/java/com/legend/normalizer/RelationLinesByEditionTest.java	9
 
 own_corpus.matched:src/test/java/com/legend/normalizer/ResolvedRelationTest.java	7
 

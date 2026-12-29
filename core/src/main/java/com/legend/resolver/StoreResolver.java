@@ -1017,6 +1017,11 @@ public final class StoreResolver {
                 end -> ctx.findAssociationOf(src.classFqn(), end).isPresent());
         Set<String> allHeads = new LinkedHashSet<>(downstreamHeads);
         allHeads.addAll(bsp.hopTailHeads());
+        final Set<List<String>> targetReads = new LinkedHashSet<>(downstreamPaths);
+        for (List<String> read : assocMaterial.readsOfConditions(t, downstreamPaths, allHeads)) {
+            targetReads.add(read);
+            allHeads.add(read.get(0));
+        }
         for (String h : allHeads) {
             TypedSpec hb = t.bindings().get(SyntheticHeads.realHead(h));
             if (hb == null) {
@@ -1034,7 +1039,6 @@ public final class StoreResolver {
         final Set<String> fSlotDemand =
                 Pipelines.closeOverConditions(t.pipeline(), tSlotDemand);
         final Set<String> fNavDemand = tNavDemand;
-        final Set<List<String>> targetReads = new LinkedHashSet<>(downstreamPaths);
         bsp.hopTailHeads().forEach(h -> targetReads.add(List.of(h)));
         Pipelines.Materialized[] innerM = new Pipelines.Materialized[1];
         Map<String, NavMaterializer.NavMat> nestedMats = new LinkedHashMap<>();
@@ -1281,7 +1285,7 @@ public final class StoreResolver {
             navProvenance.register(provOut, sn.getKey(), aj.prefix(),
                     sn.getValue(), aj.target());
         }
-        final Pipelines.Materialized m = joinedFor(src, belowOps);
+        final Pipelines.Materialized m = joinedFor(src, belowOps, Set.of(hop));
         TypedSpec left = m.pipeline();
         // a CHAINED association hop (the parent is itself a flattened
         // source): a COLUMN-space condition reads the parent class's
@@ -2554,8 +2558,9 @@ public final class StoreResolver {
                 && ctx.findProperty(hopCls, "milestoning").isEmpty();
     }
 
+    /** The joins {@code paths}, a query's own reads, go through; {@code read}: those and what the ends' conditions read. */
     private AssocPlan registerAssociationJoins(ClassSource cs,
-            Set<List<String>> paths, Context context,
+            Set<List<String>> paths, Set<List<String>> read, Context context,
             Map<String, TypedNavigate> navSteps,
             Map<String, String> extraNavHeads,
             Map<String, List<List<String>>> extraNavTails,
@@ -2568,14 +2573,14 @@ public final class StoreResolver {
         // Per chain-prefix leaf demand: hop 'firm' materializes its OWN
         // slots feeding 'country'.
         Map<String, Set<String>> leavesByChain = new LinkedHashMap<>();
-        for (List<String> path : paths) {
+        for (List<String> path : read) {
             for (int i = 0; i + 1 < path.size(); i++) {
                 leavesByChain.computeIfAbsent(String.join(".", path.subList(0, i + 1)),
                         k -> new LinkedHashSet<>()).add(path.get(i + 1));
             }
         }
         Map<String, Set<List<String>>> tailsByChain =
-                assocMaterial.chainNavTails(cs, paths);
+                assocMaterial.chainNavTails(cs, read);
         for (List<String> path : paths) {
             if (path.size() < 2) {
                 continue;
@@ -2652,15 +2657,15 @@ public final class StoreResolver {
                             + SyntheticHeads.realHead(path.get(hop))
                             + "' at '" + chainKey + "') is not supported yet");
                 }
-                AssociationJoins.AssocJoin aj = assocMaterial.associationJoin(temporal, parent, path.get(hop), context, false,
-                        leavesByChain.getOrDefault(chainKey, Set.of()), chainKey,
-                        tailsByChain.getOrDefault(chainKey, Set.of()));
-                if (hop == 0) {
-                    // SOURCE-SIDE nested condition reads register the
-                    // parent's own assoc join first (navigate() rule)
-                    aj = assocMaterial.withSourceNestedAssocs(temporal, cs,
-                            aj, context, assocJoins, joinsByChain, assocs);
-                }
+                Set<String> leaves = leavesByChain.getOrDefault(chainKey, Set.of());
+                Set<List<String>> past = tailsByChain.getOrDefault(chainKey, Set.of());
+                AssociationJoins.AssocJoin aj = hop == 0
+                        // what its condition reads of the root's own ends joins the root first
+                        ? assocMaterial.joinOfRows(temporal, parent, path.get(hop), context, leaves, past,
+                                assocMaterial.joinedBeside(temporal, cs, context, assocJoins, joinsByChain, assocs,
+                                        leavesByChain, tailsByChain))
+                        : assocMaterial.associationJoin(temporal, parent, path.get(hop), context, false, leaves, chainKey,
+                                past);
                 if (hop == 0 && !cs.composedPrefix().isEmpty()
                         && aj.condition() != null) {
                     // a head hop off a COMPOSED source (the chain's last
@@ -3134,7 +3139,7 @@ public final class StoreResolver {
     private TypedSpec belowOpsApplied(ClassSource src, List<TypedSpec> ops,
             Context context) {
         ops = questions.planned(ops, src, temporal, context);
-        BelowScope bsc = belowScope(src, ops, context, joinedFor(src, ops));
+        BelowScope bsc = belowScope(src, ops, context, joinedFor(src, ops, Set.of()));
         return FlattenOps.applyBelow(bsc.pipeline(), ops, bsc.sub());
     }
 
@@ -3144,8 +3149,9 @@ public final class StoreResolver {
     }
 
     /** {@code src}'s rows with the tables that {@code ops} read joined to them, each at its dates. */
-    private Pipelines.Materialized joinedFor(ClassSource src, List<TypedSpec> ops) {
-        Set<List<String>> reads = readsBelow(src, ops);
+    private Pipelines.Materialized joinedFor(ClassSource src, List<TypedSpec> ops, Set<String> ends) {
+        Set<List<String>> reads = new LinkedHashSet<>(readsBelow(src, ops));
+        reads.addAll(assocMaterial.readsOfConditions(src, reads, ends));
         Pipelines.Materialized m = Pipelines.materialize(src.pipeline(), tablesRead(src, reads), src.classFqn());
         return new Pipelines.Materialized(temporal.applyJoinTemporalFilters(m.pipeline(), src, JoinDates.of(temporal,
                 src, null, temporal.root(), reads, navigationsOf(src, reads), m.slotPrefixes())), m.slotPrefixes(),
@@ -3411,13 +3417,19 @@ public final class StoreResolver {
         // the nav-date chains are prepended for registration
         List<String> firstReadHeads = InnerDemand.firstReadHeads(projectionPaths, filterPaths);
         paths = InnerDemand.withNavDatePaths(paths, chainSpecs.values());
+        Set<String> ends = new LinkedHashSet<>(aggDemands.keySet());
+        if (tree != null) {
+            ends.addAll(InnerDemand.fetched(written != null ? ofTheRow(tree) : readOfRoot(ofTheRow(tree), cs0)));
+        }
+        final Set<List<String>> read = assocMaterial.withReadsOfConditions(cs0, paths, ends,
+                phase1.flattenAssocs().keySet());
 
         // View-join pruning on the FRAME path: un-read join-navigating
         // view columns release their frame slots (Pipelines.narrowFrameSource)
-        final ClassSource cs = Pipelines.narrowFrameSource(cs0, paths);
-        paths.forEach(cs::refuseUnreadable);
+        final ClassSource cs = Pipelines.narrowFrameSource(cs0, read);
+        read.forEach(cs::refuseUnreadable);
 
-        NavPlan navPlan = registerNavigations(cs, paths,
+        NavPlan navPlan = registerNavigations(cs, read,
                 InnerDemand.occurrenceSplitChains(filterPaths, projectionPaths));
         Set<String> dateAliases = InnerDemand.navDateAliases(
                 chainSpecs.values(), navPlan.navHeadByAlias());
@@ -3443,7 +3455,7 @@ public final class StoreResolver {
                 navMats, navHeadByAlias, assocs, dateAliases,
                 navPlan.compositeConds(),
                 InnerDemand.stepOrder(firstReadHeads, navHeadByAlias),
-                InnerDemand.navDateConsumers(chainSpecs, navHeadByAlias), paths);
+                InnerDemand.navDateConsumers(chainSpecs, navHeadByAlias), read);
         Pipelines.Materialized m = rootPipe.m();
         final TypedSpec materializedPipe = rootPipe.materializedPipe();
 
@@ -3451,7 +3463,7 @@ public final class StoreResolver {
                 registerExistsSubs(cs, paths, filterPaths,
                         withTerminal(ops, top), context, assocs);
 
-        AssocPlan assocPlan = registerAssociationJoins(cs, paths, context,
+        AssocPlan assocPlan = registerAssociationJoins(cs, paths, read, context,
                 navSteps, extraNavHeads, extraNavTails, assocs,
                 navPlan.corrNavHeads(), navPlan.navTails(),
                 navPlan.compositeConds().keySet(), phase1.flattenAssocs());

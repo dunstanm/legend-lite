@@ -148,32 +148,22 @@ public interface MappingExpansion {
     /**
      * Each ModelJoin association mapping of the mapping (its own, in order), as legend-engine compiles it
      * (HelperMappingBuilder's processModelJoinAssociationMapping and PropertyMappingBuilder at the pin): its lambda's
-     * two parameters paired with the association's ends, by type or by name; then its body as a program for each pair
-     * of sets it is compiled over (findAllSetsForClassOrSubtypes: the sets of each end's class or a subtype of it, the
-     * mapping's own and its includes'), the parameters typed by the sets' classes and each set's local properties read
-     * as values of their declared types. The type-checker types each program, a Boolean[1]
-     * ({@code compiler.spec.ModelJoinChecks}). legend-pure has no ModelJoin, so every edition holds them.
+     * two parameters paired with the association's ends, by type or by name; then its body, a Boolean[1], typed for
+     * each pair of sets it is compiled over (findAllSetsForClassOrSubtypes: the sets of each end's class or a subtype
+     * of it, the mapping's own and its includes'), the parameters typed by the sets' classes and each set's local
+     * properties read as values of their declared types ({@code compiler.spec.ModelJoinChecks}). legend-pure has no
+     * ModelJoin, so every edition holds them.
      */
     List<ModelJoinTyping> modelJoins();
 
-    /** A ModelJoin association mapping: the parameters it could not pair ({@code unpaired}, its refusal's kind and
-     *  operands), or the programs its body is typed as, one for each pair of sets that differ in their class or their
-     *  local properties. {@code function}: the path of the function the association is written as. */
-    record ModelJoinTyping(AssociationMapping.ModelJoin mapping, String function,
-            @com.legend.base.Nullable Unpaired unpaired, List<Program> programs) {
+    /** A ModelJoin association mapping. {@code function}: the path of the function it is written as, which refuses
+     *  parameters it cannot pair. {@code itself}: that function's own typing answers for a pair of sets, or refuses.
+     *  {@code programs}: the body for each pair of sets it does not answer for, which differ in their class or in the
+     *  local properties the body reads. */
+    record ModelJoinTyping(String function, boolean itself, List<Program> programs) {
         public ModelJoinTyping {
-            Objects.requireNonNull(mapping, "mapping");
             Objects.requireNonNull(function, "function");
             programs = List.copyOf(programs);
-        }
-    }
-
-    /** A ModelJoin's parameters that pair with no end: the refusal's kind and its operands, as data (the record
-     *  constructs no error; the type-checker raises it). */
-    record Unpaired(com.legend.error.CompileKind kind, List<String> operands) {
-        public Unpaired {
-            Objects.requireNonNull(kind, "kind");
-            operands = List.copyOf(operands);
         }
     }
 
@@ -185,27 +175,7 @@ public interface MappingExpansion {
      */
     List<Program> aggregateTypings();
 
-    /**
-     * Each property a relation-function set of the mapping maps (its columns, an embedded column's too), as
-     * legend-engine's MappingValidator and legend-pure's RelationFunctionInstanceSetImplementationValidator check it:
-     * {@code declared}, the property's multiplicity, must subsume that of what the property's line reads of a row of
-     * the set's relation ({@code compiler.spec.RelationFunctionChecks}).
-     */
-    List<RelationTyping> relationTypings();
-
-    /** One property of a relation-function set: its declared multiplicity, and what its line reads of a row (named
-     *  {@code row}) of {@code relation}, the set's: a {@code column}, or an {@code expression} over the row.
-     *  {@code ownRead}: nothing else reads the line (one read through a Binding, which the set's function leaves out),
-     *  so what does not type is the line's own refusal, never left to the set's function. */
-    record RelationTyping(String property, com.legend.protocol.Multiplicity.Concrete declared,
-            com.legend.protocol.spec.ValueSpecification relation, String row,
-            @com.legend.base.Nullable String column,
-            com.legend.protocol.spec.@com.legend.base.Nullable ValueSpecification expression, boolean ownRead) {
-        public RelationTyping {
-            Objects.requireNonNull(property, "property");
-            Objects.requireNonNull(declared, "declared");
-            Objects.requireNonNull(relation, "relation");
-            Objects.requireNonNull(row, "row");
-        }
-    }
+    /** The path of the function each relation-function set of the mapping is written as, in the sets' order: typing it
+     *  answers for its lines ({@code compiler.spec.RelationLines}). */
+    List<String> relationFunctions();
 }

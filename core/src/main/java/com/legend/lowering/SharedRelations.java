@@ -14,6 +14,8 @@ import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.sql.SaidColumns;
 import com.legend.sql.SqlSelect;
 import com.legend.sql.SqlSource;
+import com.legend.sql.SqlQuery;
+import com.legend.sql.SqlUnion;
 import com.legend.sql.SqlWith;
 
 import java.util.ArrayDeque;
@@ -93,6 +95,14 @@ final class SharedRelations {
                 && s.qualify() == null && s.orderBy().isEmpty() && s.limit() == null && s.offset() == null
                 && !s.distinct() && !(s.from() instanceof SqlSource.Subselect || s.from() instanceof SqlSource.Join
                         || s.from() instanceof SqlSource.Pivot);
+    }
+
+    /** The query that gives the rows of {@code s}: a union's own where {@code s} is every row and column of it. */
+    static SqlQuery unframed(SqlSelect s) {
+        return s.projections().isEmpty() && s.where() == null && s.groupBy().isEmpty() && s.having() == null
+                && s.qualify() == null && s.orderBy().isEmpty() && s.limit() == null && s.offset() == null
+                && !s.distinct() && s.from() instanceof SqlSource.Subselect sub && sub.inner() instanceof SqlUnion u
+                && u.outputs().equals(s.outputs()) ? u : s;
     }
 
     /** Whether {@code n}'s SQL is larger than a reference to it: a read of a store, a frame, a held table, a literal

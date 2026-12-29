@@ -756,9 +756,7 @@ public final class NativeFn {
         OTHERWISE("meta::legend::lite::otherwise",
                 Pure.OTHERWISE__T_1__T_0_1),
         LEGACY_ASSOC_PREDICATE("meta::legend::lite::legacyAssocPredicate",
-                Pure.LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1, Pure.LEGACY_ASSOC_PREDICATE__A_1__B_1__STRING_1__STRING_1__FUNCTION_1),
-        LEGACY_LOCAL_PROPERTY("meta::legend::lite::legacyLocalProperty",
-                Pure.LEGACY_LOCAL_PROPERTY__ANY_1__STRING_1);
+                Pure.LEGACY_ASSOC_PREDICATE__A_1__B_1__RELATION_1__RELATION_1__FUNCTION_1);
 
         private final String fqn;
         private final List<NativeFunctionDefinition> overloads;

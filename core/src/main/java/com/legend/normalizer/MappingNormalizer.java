@@ -82,7 +82,7 @@ import java.util.function.Supplier;
  *     -&gt; map(r | ^Class(&lt;fields&gt;))
  * </pre>
  *
- * <h2>Per association mapping</h2>
+ * <h2>Per relational association mapping</h2>
  * Synthesizes one {@code (A[1], B[1]) -> Boolean[1]} predicate
  * function whose body uses {@code legacyAssocPredicate} to bridge the
  * physical-column lambda to instance-level parameters
@@ -319,8 +319,8 @@ public final class MappingNormalizer {
         }
 
         @Override
-        public List<com.legend.model.MappingExpansion.RelationTyping> relationTypings() {
-            return M2mTypings.relationTypings(pp, model);
+        public List<String> relationFunctions() {
+            return M2mTypings.relationFunctions(pp);
         }
 
         @Override
@@ -906,14 +906,14 @@ public final class MappingNormalizer {
      * β-inlines as the pipeline (it is zero-arg by grammar), then the
      * standard map terminal projects the constructor:
      * {@code <fn body> -> map(row | ^Class(prop = $row.COL, ...))}.
-     * Mapping-local ({@code +}) columns are XStore association keys — not
-     * class properties; they are omitted from the constructor and consumed
-     * by XStore association support when it lands.
+     * A property of the set alone ({@code +key}) is a local of the
+     * constructor, for an association's condition to read.
      */
     private static TypedSpec synthRelationFunction(BodyBuilder b, ResolvedMapping md, ClassMapping.RelationFunction rf) {
         ResolvedRelation resolved = md.resolved(rf);
-        return b.map(java.util.Objects.requireNonNull(resolved.rows().get()).read(b), RELATION_ROW,
-                row -> relationInstance(b, resolved.block(), row, md));
+        TypedSpec rows = java.util.Objects.requireNonNull(resolved.rows().get()).read(b);
+        com.legend.compiler.spec.RelationLines rule = b.relationLines(md.qualifiedName());
+        return b.map(rows, RELATION_ROW, row -> relationInstance(b, resolved.block(), row, md, rule));
     }
 
     /** The name a line's expression reads a relation-function set's row by. */
@@ -922,26 +922,27 @@ public final class MappingNormalizer {
     /** The instance the lines of {@code block} make over {@code row}: an embedded block is an inner instance over
      *  the same row, an Inline line the sibling set's in its place. */
     private static TypedSpec relationInstance(BodyBuilder b, ResolvedRelation.Block block, TypedSpec row,
-            ResolvedMapping md) {
+            ResolvedMapping md, com.legend.compiler.spec.@com.legend.base.Nullable RelationLines rule) {
         Map<String, BodyBuilder.Field> fields = new LinkedHashMap<>();
         for (ResolvedRelation.Line line : block.lines()) {
             ClassMapping.RelationFunction.Col c = line.written();
             String property = c.property();
             switch (line) {
-                case ResolvedRelation.Local local -> {
-                }
                 case ResolvedRelation.Returning returning -> fields.put(property, b.refused(property, false,
                         new UnsupportedMappingException("Relation set's Inline '" + property + "' returns to set '"
                                 + c.inlineSetId() + "', which is being spliced; mapping=" + md.qualifiedName())));
                 case ResolvedRelation.Spliced spliced -> fields.put(property, b.field(property, false,
-                        spliced.stored().get(), () -> relationInstance(b, spliced.block(), row, md)));
+                        spliced.stored().get(), () -> relationInstance(b, spliced.block(), row, md, null)));
                 case ResolvedRelation.Embedded embedded -> fields.put(property, b.field(property, false,
-                        embedded.stored().get(), () -> relationInstance(b, embedded.block(), row, md)));
+                        embedded.stored().get(), () -> relationInstance(b, embedded.block(), row, md, rule)));
                 case ResolvedRelation.Value value -> {
                     BoundDocument.Shape document = value.document() == null ? null : value.document().get();
                     // a line whose Binding is not read yet is left out of the instance: a query that reads it is refused
                     if (value.document() == null || document != null) {
-                        fields.put(property, relationField(b, value, document, row));
+                        fields.put(property, relationField(b, value, document, row, rule));
+                    } else if (rule != null) {
+                        rule.leftOut(property, java.util.Objects.requireNonNull(value.unread()).get(),
+                                () -> relationRead(b, c, row));
                     }
                 }
             }
@@ -952,19 +953,26 @@ public final class MappingNormalizer {
     /** What a column or an expression line of a Relation set, over {@code row}, gives its property, through its
      *  {@code document} where it has one. */
     private static BodyBuilder.Field relationField(BodyBuilder b, ResolvedRelation.Value value,
-            BoundDocument.@com.legend.base.Nullable Shape document, TypedSpec row) {
+            BoundDocument.@com.legend.base.Nullable Shape document, TypedSpec row,
+            com.legend.compiler.spec.@com.legend.base.Nullable RelationLines rule) {
         ClassMapping.RelationFunction.Col c = value.written();
         ClassDefinition.PropertyDefinition stored = value.stored().get();
         ValueSpecification expression = c.expr();
         EnumerationMapping enumeration = value.enumeration();
         boolean truths = expression != null && truth(stored) && holdsTruths(expression);
         if (expression != null && !truths && enumeration == null && document == null) {
-            return b.fieldAsWritten(c.property(), false, stored, expression, row);
+            BodyBuilder.Field field = b.fieldAsWritten(c.property(), c.local(), stored, expression, row);
+            if (rule != null && stored != null && field.asItIs() != null) {
+                rule.reads(c.property(), stored.multiplicity(), field.asItIs());
+            }
+            return field;
         }
-        return b.field(c.property(), false, stored, () -> {
-            TypedSpec read = expression == null ? b.read(row, java.util.Objects.requireNonNull(c.column(),
-                    "column read on an embedded ~func col"))
-                    : truths ? truths(b, expression, row) : b.written(expression, row);
+        return b.field(c.property(), c.local(), stored, () -> {
+            TypedSpec read = truths ? truths(b, java.util.Objects.requireNonNull(expression), row)
+                    : relationRead(b, c, row);
+            if (rule != null && stored != null) {
+                rule.reads(c.property(), stored.multiplicity(), read);
+            }
             if (enumeration != null) {
                 read = decode(b, enumeration, read, null);
             }
@@ -972,85 +980,10 @@ public final class MappingNormalizer {
         });
     }
 
-    /**
-     * XStore association over two ends with rows (a Relation set's, or a
-     * table-backed set's column view): the end
-     * expression ({@code $this.id == $that.firmId}) reads the two relations'
-     * COLUMNS (mapping-local {@code +} columns
-     * included — that is what they exist for) and rides the SAME
-     * {@code legacyAssocPredicate(a, b, srcRel, tgtRel, {s,t|cond})}
-     * emission the table-backed path uses: the relation args type the
-     * lambda's rows through the ordinary kernel, and the resolver reads
-     * the oriented condition off the call.
-     */
-    static TypedSpec synthXStore(BodyBuilder b, ResolvedMapping md,
-            AssociationMapping.Cross xs, boolean selfAssoc, ResolvedAssociation.Cross resolved) {
-        ResolvedEnd endA = resolved.a().found();
-        TypedSpec rowsA = ResolvedEnd.rows(b, endA, md.views());
-        ResolvedEnd endB = resolved.b().found();
-        TypedSpec rowsB = ResolvedEnd.rows(b, endB, md.views());
-        Found<List<ResolvedAssociation.Condition>> conditions = resolved.conditions();
-        if (conditions == null) {
-            // route A (docs/XSTORE_LEG.md): property-space emission, sets pinned by id
-            return XStorePureEnds.linked(b, md, xs, resolved, selfAssoc, endA, endB);
-        }
-        // ORIENTATION (the resolver's associationJoin contract): for
-        // DISTINCT end classes the cond binds (srcRow=classA-row,
-        // tgtRow=classB-row), so a property1 line's $that (the property1
-        // destination = classA) maps to srcRow. A SELF-association cannot
-        // orient by class — the pinned convention is "property1's
-        // destination on tgtRow" (the table-backed emission binds {target}
-        // there), which is the INVERSE mapping (audit 8 S1).
-        List<ResolvedAssociation.Condition> lines = conditions.found();
-        List<XStorePureEnds.Stated> stated = new ArrayList<>(lines.size());
-        for (int at = 0; at < lines.size(); at++) {
-            boolean thatFirst = resolved.first()[at] != selfAssoc;
-            ResolvedAssociation.Condition line = lines.get(at);
-            stated.add(new XStorePureEnds.Stated(line.written(), Map.of(
-                    line.first(), new XStorePureEnds.Side(!thatFirst, false, line.ofFirst().reads()),
-                    line.second(), new XStorePureEnds.Side(thatFirst, false, line.ofSecond().reads()))));
-        }
-        XStorePureEnds.requireOne(stated, xs.associationName(), md.qualifiedName());
-        boolean thatFirst = resolved.first()[0] != selfAssoc;
-        // the condition stays as it was written ($this.entityIdFk == $that.entityId, never re-ordered):
-        // $this and $that are the oriented rows, each property the column its set binds it to
-        return b.linkedAsWritten(
-                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
-                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
-                (src, tgt) -> lines.get(0).over(b, thatFirst ? tgt : src, thatFirst ? src : tgt));
-    }
-
-    /**
-     * ModelJoin association: the condition reads the columns of its two
-     * ends' rows and rides the legacyAssocPredicate emission (same
-     * contract as {@link #synthXStore}).
-     */
-    static TypedSpec synthModelJoin(BodyBuilder b, ResolvedMapping md,
-            ResolvedAssociation.Joined resolved) {
-        TypedSpec rowsA = ResolvedEnd.rows(b, resolved.a().found(), md.views());
-        TypedSpec rowsB = ResolvedEnd.rows(b, resolved.b().found(), md.views());
-        ResolvedAssociation.Reading read = resolved.read().found();
-        for (Found<ResolvedAssociation.Nested> found : read.hops()) {
-            // a NESTED HOP ($employees.address.city): the nested end is joined in beside the row (the engine
-            // golden's side subselect: person ⟕ address on Person_Address's condition), the stock NAVIGATE step
-            // every @Join property emission uses, so demand/materialization/prefixing are the ONE slot machinery
-            ResolvedAssociation.Nested hop = found.found();
-            TypedSpec nested = java.util.Objects.requireNonNull(ResolvedEnd.rows(b, hop.end(), md.views()),
-                    "the nested end's rows");
-            TypedSpec beside = b.joinAsWritten(
-                    java.util.Objects.requireNonNull(hop.fromFirst() ? rowsA : rowsB, "the end's rows"),
-                    hop.property(), nested, (from, to) -> hop.condition().found().over(b, from, to));
-            if (hop.fromFirst()) {
-                rowsA = beside;
-            } else {
-                rowsB = beside;
-            }
-        }
-        ResolvedAssociation.Condition condition = read.condition().found();
-        return b.linkedAsWritten(
-                java.util.Objects.requireNonNull(rowsA, "the first end's rows"),
-                java.util.Objects.requireNonNull(rowsB, "the second end's rows"),
-                (src, tgt) -> condition.checkedOver(b, src, tgt));
+    /** What the line {@code c} of a Relation set reads of {@code row}: its column, or its expression. */
+    private static TypedSpec relationRead(BodyBuilder b, ClassMapping.RelationFunction.Col c, TypedSpec row) {
+        return c.expr() != null ? b.written(c.expr(), row)
+                : b.read(row, java.util.Objects.requireNonNull(c.column(), "column read on an embedded ~func col"));
     }
 
 

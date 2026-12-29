@@ -4,13 +4,64 @@ For a session that takes this work over with none of its conversation. The plan 
 governs: this page adds only what the plan, the designs and the pull requests do not say. Delete it when part 2 has
 landed and nothing here is news any more.
 
-## The latest: the switch landed; model joins next (2026-12-28)
+## The latest: a model join is to be written as any other Pure is (2026-12-28)
 
-**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741 and **742, the
-switch** (items 2.2 to 2.7), are on `main` (`823b55c04e`, its CI green). A mapping's functions are written and typed in
-one walk, through the compiler's own type-checker.
+**Read this first; where it and the rest of the page differ, this is right.** Pull requests 740, 741, **742, the switch**
+(items 2.2 to 2.7) and **743, model joins** (item 2.9) are on `main` (`8cea8549f7`).
 
-**Model joins: pull request 743** (item 2.9, branch `claude/model-join-sets-by-class-17984820034400`, this page with it).
+**The user asked why a model join is any different** from a constraint, a derived property, a user's function or any other
+Pure. In Pure it is not. A constraint is typed once, over its class, and the query side swaps each property for the
+column its set maps it to (`Substitution`). Lite alone writes a model join in the form of a table join: a function over
+two *rows*, its properties swapped for columns while the model compiles. That is why it was typed twice, and the columns
+come from one set of each class, whichever set a query then joins.
+
+**So `main` answers wrongly, and did before 743** (the models are in the kit, `mj/class-form`):
+
+| The mapping | What `main` does |
+|---|---|
+| A class mapped as a union of tables whose key columns have different names, at either end | the key of every set but the first is `CAST(NULL AS ...)`: their rows never join, and nothing says so. Table joins are right |
+| A class mapped twice, its root set second | refused: "relation has no column" |
+| A class mapped by its root set and by a relation function | the join names a column its table does not have |
+
+**The user said yes (2026-12-28)** to "rewrite model joins and cross-store associations together, and then fix the
+relation function lines". Two pull requests, in that order; each merge needs a go of its own. The first is #746, branch
+`claude/model-join-over-classes-17985006555743`, this page with it; the design's last amendment says what it changes.
+
+| Step | State |
+|---|---|
+| A. Both kinds of association written over their two classes; the form over rows gone from them | built |
+| B. The faults above held by tests that run on data, a union at either end and a cross-store line among them | written (`AssociationOverClassesTest`; `ClassWritesExecutionTest` for writes) |
+| C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | done: 1,838 models in three editions, 5,913 statements over 900 random mappings |
+| D. An edit timed against `main`, JVM and Chromium, both modes: level or better | JVM: 7 to 16% faster on model joins, with 8 to 21% less memory. Chromium: 8 to 16% faster. Level elsewhere, in both. The tables are in the text of #746 |
+| E. The lists that hold legend-engine's tests, brought up to date: eight that were refused pass, none is lost | done (`docs/gates/log/2026-12-29-eight-of-legend-engine-s-tests-pass-an-association-over-its-two-classes.md`) |
+| F. #746: CI green, one review at tier 2, then the table of answers that move brought to the user, whose go the merge needs | done: `d4e17e3c`. The review found two mappings answered wrongly, both cross-store lines between unions; fixed, and held against `main` on 900 random mappings whose pairs are worked out apart in SQL: none is wrong, 227 are on `main` before it. What still needs a condition for each pair of sets is refused by name (`docs/PARKED_WORK_LEDGER.md`, PARK-1) |
+| G. The second pull request: a relation function's line checked where it is typed (item 2.10) | done: `4a19f497`. The set's function says what it found of its lines (`compiler/spec/RelationLines`), and the check asks it; pull request 748 |
+
+**What A is, in the code:**
+
+1. `normalizer/AssociationConditions` writes both kinds: the function is the condition over its two parameters. Its load
+   half finds the sets the lines go between, pairs a model join's parameters with the ends, and holds a cross-store
+   association's lines to one condition. A property of a set's own (`+key`) is read with the type it declares.
+2. `compiler/spec/ModelJoinChecks` takes the function's typing, and types the condition again only for a pair of sets of
+   another class, or whose own properties the condition reads differ in type.
+3. `resolver/AssociationJoins` puts each set's columns in (`propertyCondToColumns`), and joins what a condition reads
+   through another association (`joinOfRows`, `OwnerHops`). A value that the owner's set takes from a table it joins is
+   read under that table's prefix, and the reads of a condition ask for the table wherever an end is read
+   (`Pipelines.tablePrefix`, `readsOfConditions`). A condition that reads its own association is refused by name
+   (`refuseCircular`).
+4. A union some of whose sets alone have a line carries a column of its own, `__lines_<end>`, true in their rows
+   (`StackBuilder`, `ClassSources.linedArms`); the condition asks for it. Two unions whose lines link some pairs of their
+   sets and not others are refused by name (`AssociationJoins.requireLinesAlike`).
+5. A relation a query reads twice is written once (`SharedRelations`), and now with the columns read of it alone, also
+   where an `EXISTS` is one of its readers or its rows are a union's (`SubselectPrune`).
+6. Deleted: `XStorePureEnds`, `ModelJoinNesting`, `RelationReads`, `ResolvedEnd`, `ConditionReads`, and two natives.
+
+**Every other Pure a mapping holds was looked at** (2026-12-28): model-to-model lines and filters are typed once, over the
+source class, with the set's function; an aggregate view's specification once, over the class. A relation function is
+typed once; a line of its set names a column, so typing it over the row is right, but `RelationFunctionChecks.property`
+types it a second time for its multiplicity (item 2.10).
+
+**What 743 did** (item 2.9).
 The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it
 correctly without the double pass". The two large models hold two between them, so stress models were made (the kit's
 `joins`). Three faults, all fixed there:
@@ -25,7 +76,7 @@ correctly without the double pass". The two large models hold two between them, 
    answer for: a comparison by order, or a call, over a column of another type or multiplicity than its property's; a
    property of a property; a lambda; an enumeration's value.
 
-Its numbers are in its description. **Its merge needs the user's own go**: no earlier go covers it.
+Its numbers are in its description.
 
 **Next to it, found and not started:**
 
@@ -35,8 +86,12 @@ Its numbers are in its description. **Its merge needs the user's own go**: no ea
   against 167 in lite's mode and 283 against 211 in legend-engine's. Nothing is done twice. The text is 16% longer, a
   condition is Pure that has to be typed over the two sets' rows and held against their classes, and the collector takes
   about 20 ms of the 60 more. In legend-engine's mode lite types nothing for a table join, as no upstream compiler does.
-- A model join that reads through another association (`$staff.address.city`) looks for that association's join among all of
-  the mapping's (`ModelJoinNesting.nested`): the square of the project again, for a rare form.
+- Refused by name still, by `main` too: a condition that reads through a property whose class a table join leads to
+  (`$staff.badge.code`); an `exists` or a count over a condition that reads on through another association on the far
+  side, or that reads two joined tables on one side; an end to a union after such a property. An association that two
+  included mappings each map is not refused by name: "resolver bug: association predicate ... has 2 overloads".
+- At legend-engine's door a query whose lets read lets, each twice, is walked again at each read
+  (`edition/OfTheDatabase.settle`): forty deep it never ends. `LetSharingTest` asks lite's own door alone.
 
 ### The switch, as it landed
 

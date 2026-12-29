@@ -600,10 +600,6 @@ final class SourceQueries {
         }
         Mapped m = (Mapped) head;
         String name = c.callee().qualifiedName();
-        if (Pure.AT_LEGEND_LITE_LEGACY_LOCAL_PROPERTY.contains(id) && c.args().size() == 2
-                && c.args().get(1) instanceof com.legend.compiler.spec.typed.TypedCString local) {
-            return read(m, local.value());
-        }
         boolean keeps = KEEPS.contains(id) || Pure.isToOneCall(name);
         if (!keeps && !SUMS.contains(id)) {
             throw new Cannot("an object of " + m.set().classFqn() + " given to " + name);

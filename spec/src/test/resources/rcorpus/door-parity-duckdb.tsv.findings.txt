@@ -6,10 +6,6 @@ meta::pure::executionPlan::tests::testModelConnectionJoin	UNEXPLAINED
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 95 at 64: ame, CASE WHEN t1.firm IS NOT NULL THEN substr(t1.fullname, strpos(t1.fullname, ' ') + 1, length(CAST(t1.fullname AS VAR | ame, CASE WHEN t1.firm IS NOT NULL THEN CASE WHEN strpos(t1.fullname, ' ') - 1 + 1 < 0 OR length(CAST(t1.fullname AS VAR
 meta::pure::executionPlan::tests::testModelConnectionMultipleAgg	UNEXPLAINED	
     beyond the style: the door's plan with every part of its style the product's is not the product's: statement 96 at 7: SELECT substr(t0.fullname, 0, strpos(t0.fullname, ' ')) AS FirstName, COUNT(substr(t0.f | SELECT CASE WHEN strpos(t0.fullname, ' ') - 1 > length(CAST(t0.fullname AS VARCHAR)) OR
-meta::pure::graphFetch::tests::XStore::ordered::testOrderedCrossStoreGraphFetchWithComplexQualifierExpression	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 76 at 630:  BIGINT) = t4.tradeId) IS NOT NULL THEN CAST(concat(CAST((SELECT DISTINCT t5.productId AS productId FROM bridgeTable AS  |  BIGINT) = t4.tradeId) IS NOT NULL THEN (CASE WHEN concat(CAST((SELECT DISTINCT t5.productId AS productId FROM bridgeTab
-meta::pure::graphFetch::tests::XStore::ordered::testOrderedCrossStoreGraphFetchWithComplexQualifierExpressionReuse	UNEXPLAINED	
-    beyond the style: the door's plan with every part of its style the product's is not the product's: statement 76 at 630:  BIGINT) = t4.tradeId) IS NOT NULL THEN CAST(concat(CAST((SELECT DISTINCT t5.productId AS productId FROM bridgeTable AS  |  BIGINT) = t4.tradeId) IS NOT NULL THEN (CASE WHEN concat(CAST((SELECT DISTINCT t5.productId AS productId FROM bridgeTab
 meta::relational::graphFetch::tests::simple::testObjectReferenceInUsingResultReferences	UNEXPLAINED	connection
     statement 0 at 123: tional_tests_model_simple_Person:0000000227:{"_type":"RelationalDatabaseConnection","authenticationStrategy":{"_type":"h | tional_tests_model_simple_Person:0000000013:rcorpus::Conn:', lpad(CAST(length(CAST(concat('{', '"pk$_0":', CAST(t0.ID AS
 meta::relational::graphFetch::tests::simple::testRelationalGraphFetchWithAlloySerializationConfig	UNEXPLAINED	connection
@@ -339,23 +335,21 @@ meta::relational::validation::complex::validateComplexValidation3	UNEXPLAINED
     meta::relational::functions::sqlQueryToString::debugPrint::testWhenCaseEqualBooleanLit_thenBothWrapped
 1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 188979
     meta::relational::functions::sqlQueryToString::debugPrint::testSomeAST_thenIsWrapped
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 25950764
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 25980884
     meta::relational::functions::toPostgresModel::tests::testConvertDynaFnToFunctionCall
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8288677
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8298717
     meta::relational::functions::toPostgresModel::tests::testConvertSubqueryPredicates
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8302222
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8312262
     meta::relational::functions::toPostgresModel::tests::testConvertUnion
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8306821
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8316861
     meta::relational::functions::toPostgresModel::tests::testConvertSelectSQLQueryWithCTE
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8307433
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8317473
     meta::relational::functions::toPostgresModel::tests::testConvertTableAliasColumn
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8366634
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8376674
     meta::relational::functions::toPostgresModel::tests::testConvertTabularFunction
-1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8409346
+1	DOOR_REFUSES	IllegalArgumentException: Nesting depth exceeds limit of 64 at line 1 col 8419386
     meta::relational::functions::toPostgresModel::tests::testConvertWindowColumn
-1	DOOR_REFUSES	MappingResolutionException: association 'meta::relational::tests::mapping::modelJoin::domain::Person_Firm' is not mapped in mapping 'meta::relational::tests::mapping::modelJoin::advanced::NestedModelJ
-    meta::relational::tests::mapping::modelJoin::advanced::testNestedModelJoinCompoundInnerCondition
-1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::crossM
+1	DOOR_REFUSES	MappingResolutionException: class 'meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::T_Trade' set 'trade_set' is not mapped in mapping 'meta::pure::graphFetch::tests::XStore::inMemoryAndRe
     meta::pure::graphFetch::tests::XStore::inMemoryAndRelational::testCrossMappingJsonToDBWithExplosion
 1	DOOR_REFUSES	NotImplementedException: class query under TypedMap is not resolvable yet (H2 vocabulary)
     meta::pure::lineage::scanColumns::test::testNonDataTypeProperty

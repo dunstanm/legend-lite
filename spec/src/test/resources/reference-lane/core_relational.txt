@@ -5,7 +5,7 @@
 reference functions	12380
 our functions	16886
 our bodies typed	17991
-our bodies FAILED	987
+our bodies FAILED	986
 our sources DROPPED	4
 functions in both	12107
 reference only	273
@@ -875,7 +875,6 @@ meta::relational::tests::mapping::inheritance::relational::testFilteringOnColumn
 meta::relational::tests::mapping::inheritance::relational::testProjectQualifiedPropertyFromUnmappedSuperClass__Boolean_1_
 meta::relational::tests::mapping::join::testChainedInnerJoinsWithQualifierInGroupBy__Boolean_1_
 meta::relational::tests::mapping::modelChain::model::mapping::mft::modelChainTestMapping$class$meta::pure::mapping::modelToModel::test::mft::S_Person__S_Person_MANY_
-meta::relational::tests::mapping::modelJoin::advanced::NestedModelJoinWithPropertyAccess$assoc$meta::relational::tests::mapping::modelJoin::domain::Person_Firm_Person_1__Firm_1__Boolean_1_
 meta::relational::tests::mapping::union::multipleChainedJoins::mapping::multipleChainedJoinsAssociationMappingV2$class$meta::relational::tests::mapping::union::multipleChainedJoins::model::Z__Z_MANY_
 meta::relational::tests::mapping::union::multipleChainedJoins::mapping::multipleChainedJoinsAssociationMappingV3$class$meta::relational::tests::mapping::union::multipleChainedJoins::model::Y__Y_MANY_
 meta::relational::tests::mapping::union::multipleChainedJoins::mapping::multipleChainedJoinsAssociationMappingV4$class$meta::relational::tests::mapping::union::multipleChainedJoins::model::X__X_MANY_

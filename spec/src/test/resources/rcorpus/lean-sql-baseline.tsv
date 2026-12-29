@@ -114,10 +114,10 @@ corpus	DuckDB	meta::relational::tests::mapping::inheritance::relational::union	0
 corpus	DuckDB	meta::relational::tests::mapping::innerjoin::isolation	2	1416	35905	5	0	0
 corpus	DuckDB	meta::relational::tests::mapping::join	28	9799	237376	7	20	0
 corpus	DuckDB	meta::relational::tests::mapping::merge	1	562	15291	0	0	0
-corpus	DuckDB	meta::relational::tests::mapping::modelJoin::advanced	48	30635	287723	34	680	1
+corpus	DuckDB	meta::relational::tests::mapping::modelJoin::advanced	50	32672	305367	37	721	0
 corpus	DuckDB	meta::relational::tests::mapping::modelJoin::milestoning	18	17082	150605	25	722	0
 corpus	DuckDB	meta::relational::tests::mapping::modelJoin::simple	20	8969	85179	8	0	0
-corpus	DuckDB	meta::relational::tests::mapping::modelJoin::union	8	5987	54737	8	933	0
+corpus	DuckDB	meta::relational::tests::mapping::modelJoin::union	8	5894	52531	7	933	0
 corpus	DuckDB	meta::relational::tests::mapping::multigrain	5	1714	43422	4	0	0
 corpus	DuckDB	meta::relational::tests::mapping::propertyfunc::simple	3	929	16660	0	166	0
 corpus	DuckDB	meta::relational::tests::mapping::propertyfunc::withjoin	3	1503	25200	0	338	0
@@ -204,7 +204,7 @@ corpus	DuckDB	meta::relational::tests::projection::association::toOne	3	563	1966
 corpus	DuckDB	meta::relational::tests::projection::concatenate::tdsQueries	4	1204	28010	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::drop	8	1243	27816	9	0	0
 corpus	DuckDB	meta::relational::tests::projection::enumeration	18	4191	96740	3	0	0
-corpus	DuckDB	meta::relational::tests::projection::exists	6	2400	44714	11	65	0
+corpus	DuckDB	meta::relational::tests::projection::exists	6	2270	41684	10	33	0
 corpus	DuckDB	meta::relational::tests::projection::filter	9	2506	64350	9	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::dates	1	160	3162	0	0	0
 corpus	DuckDB	meta::relational::tests::projection::filter::dates::adjust	2	441	7662	0	0	0
@@ -427,10 +427,10 @@ corpus	H2	meta::relational::tests::mapping::inheritance::relational::union	0	0	0
 corpus	H2	meta::relational::tests::mapping::innerjoin::isolation	2	1588	37221	5	0	0
 corpus	H2	meta::relational::tests::mapping::join	27	10038	241489	7	0	1
 corpus	H2	meta::relational::tests::mapping::merge	1	606	15890	0	0	0
-corpus	H2	meta::relational::tests::mapping::modelJoin::advanced	48	31992	313491	34	680	1
+corpus	H2	meta::relational::tests::mapping::modelJoin::advanced	50	34162	332310	37	721	0
 corpus	H2	meta::relational::tests::mapping::modelJoin::milestoning	18	17343	158897	25	0	0
 corpus	H2	meta::relational::tests::mapping::modelJoin::simple	20	9415	95680	8	0	0
-corpus	H2	meta::relational::tests::mapping::modelJoin::union	8	6203	59068	8	933	0
+corpus	H2	meta::relational::tests::mapping::modelJoin::union	8	6098	56838	7	933	0
 corpus	H2	meta::relational::tests::mapping::multigrain	5	1872	46293	4	0	0
 corpus	H2	meta::relational::tests::mapping::propertyfunc::simple	3	937	18257	0	167	0
 corpus	H2	meta::relational::tests::mapping::propertyfunc::withjoin	3	1544	26876	0	338	0
@@ -517,7 +517,7 @@ corpus	H2	meta::relational::tests::projection::association::toOne	3	627	21323	0	
 corpus	H2	meta::relational::tests::projection::concatenate::tdsQueries	4	1372	30390	0	0	0
 corpus	H2	meta::relational::tests::projection::drop	8	1387	32192	9	0	0
 corpus	H2	meta::relational::tests::projection::enumeration	18	4493	106542	3	0	0
-corpus	H2	meta::relational::tests::projection::exists	6	2570	48120	11	65	0
+corpus	H2	meta::relational::tests::projection::exists	6	2426	45062	10	33	0
 corpus	H2	meta::relational::tests::projection::filter	8	2340	59441	8	0	1
 corpus	H2	meta::relational::tests::projection::filter::dates	0	0	0	0	0	1
 corpus	H2	meta::relational::tests::projection::filter::dates::adjust	2	471	8736	0	0	0

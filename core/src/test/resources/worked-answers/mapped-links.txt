@@ -800,11 +800,18 @@ Runtime t::RT { mappings: [ t::M ]; connections: [ t::DB: [ c: t::C ] ]; }
 @@q R1 us t::RT
 t::T.all()->project(~[n: t|$t.n, v: t|$t.us.unm])
 @@a
-!! NotImplementedException: property 'us' of class 't::T', which its association maps for some of the sets of a union alone, 'b', is not supported yet
+[1, null]
+[2, null]
+[3, p]
+[3, s]
+[4, r]
 @@q R1 us_fetch t::RT
 t::T.all()->graphFetch(#{t::T{n,us{unm}}}#)->serialize(#{t::T{n,us{unm}}}#)
 @@a
-!! NotImplementedException: property 'us' of class 't::T', which its association maps for some of the sets of a union alone, 'b', is not supported yet
+[{"n":1,"us":[]}]
+[{"n":2,"us":[]}]
+[{"n":3,"us":[{"unm":"p"},{"unm":"s"}]}]
+[{"n":4,"us":[{"unm":"r"}]}]
 @@seed D
 S|1|a
 S|2|b
