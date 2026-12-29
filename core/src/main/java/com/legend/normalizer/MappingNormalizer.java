@@ -82,7 +82,7 @@ import java.util.function.Supplier;
  *     -&gt; map(r | ^Class(&lt;fields&gt;))
  * </pre>
  *
- * <h2>Per association mapping</h2>
+ * <h2>Per relational association mapping</h2>
  * Synthesizes one {@code (A[1], B[1]) -> Boolean[1]} predicate
  * function whose body uses {@code legacyAssocPredicate} to bridge the
  * physical-column lambda to instance-level parameters

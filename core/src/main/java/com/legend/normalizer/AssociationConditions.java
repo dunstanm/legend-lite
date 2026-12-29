@@ -226,11 +226,11 @@ final class AssociationConditions {
             AssociationDefinition.AssociationEndDefinition thatEnd, ResolvedMapping md, ModelBuilder model) {
         Variable p0 = lambda.parameters().get(0);
         Variable p1 = lambda.parameters().get(1);
-        String thisType = MappingNormalizer.nameRefOrNull(thisEnd.targetClass());
-        String thatType = MappingNormalizer.nameRefOrNull(thatEnd.targetClass());
+        String thisType = TypeExpression.rawClassName(thisEnd.targetClass());
+        String thatType = TypeExpression.rawClassName(thatEnd.targetClass());
         boolean self = thisType != null && thisType.equals(thatType);
-        String t0 = p0.type() == null ? null : MappingNormalizer.nameRefOrNull(p0.type());
-        String t1 = p1.type() == null ? null : MappingNormalizer.nameRefOrNull(p1.type());
+        String t0 = p0.type() == null ? null : TypeExpression.rawClassName(p0.type());
+        String t1 = p1.type() == null ? null : TypeExpression.rawClassName(p1.type());
         String srcName = thisEnd.propertyName();
         String tgtName = thatEnd.propertyName();
         if (!self && t0 != null && t1 != null) {

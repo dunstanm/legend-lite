@@ -8,7 +8,6 @@ import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.Env;
 import com.legend.compiler.spec.edition.Edition;
-import com.legend.error.MappingResolutionException;
 import com.legend.error.NotImplementedException;
 import com.legend.protocol.spec.CInteger;
 import org.junit.jupiter.api.Test;
@@ -21,10 +20,9 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 /**
- * THE CONDITION OF AN ASSOCIATION, written over two instances and read over two rows ({@link RelationReads},
- * {@link XStorePureEnds}): a property is what its set binds it to, never a column that has its name; an instance is
- * its row only where the condition is typed over the instances; and the two lines of a cross-store association state
- * one condition or are refused.
+ * THE CONDITION OF AN ASSOCIATION, written over an object of each of its two classes ({@link AssociationConditions}): a
+ * property is what its set binds it to, never a column that has its name; an object is itself wherever the condition
+ * names it; and the two lines of a cross-store association state one condition or are refused.
  */
 class AssociationConditionTest {
 
@@ -63,39 +61,36 @@ class AssociationConditionTest {
 
     private static final String COLUMN = "[m::DB] P.NAME";
 
-    /** A line that no column view holds: the condition is typed over the instances. */
+    /** A line that is no column. */
     private static final String EXPRESSION = "concat([m::DB] P.NAME, 'x')";
 
     private static final List<String> OVER_AN_INSTANCE = List.of("$this.fk == $that->map(x|$x.id)",
             "$this.fk == $that->toOne().id", "$that->isNotEmpty() && $this.fk == $that.id");
 
     @Test
-    void anInstanceIsNoRowWhereItsConditionReadsColumns() {
-        for (String condition : OVER_AN_INSTANCE) {
-            List<String> refusals = refusals(COLUMN, "XStore { firm[p, f]: " + condition + " }");
-            assertEquals(1, refusals.size(), condition + " -> " + refusals);
-            assertTrue(refusals.get(0).contains("unbound variable '$that'"), condition + " -> " + refusals);
+    void anInstanceIsItselfHoweverItsSetIsMapped() {
+        for (String name : List.of(COLUMN, EXPRESSION)) {
+            for (String condition : OVER_AN_INSTANCE) {
+                assertEquals(List.of(), refusals(name, "XStore { firm[p, f]: " + condition + " }"), condition);
+            }
+            assertEquals(List.of(), refusals(name,
+                    "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm->map(x|$x.id)} }"));
         }
-        List<String> join = refusals(COLUMN,
-                "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.fk == $firm->map(x|$x.id)} }");
-        assertEquals(1, join.size(), String.valueOf(join));
-        assertTrue(join.get(0).contains("unbound variable '$firm'"), String.valueOf(join));
     }
 
-    /** A model join's hop reads the end of another association, by that association's own model join. */
+    /** A condition's hop reads the end of another association, whatever its class is mapped from. */
     @Test
-    void aHopThatLeadsToNoEndOfRowsIsRefusedByName() {
+    void aHopReadsTheEndOfAnotherAssociation() {
         String hop = "ModelJoin { {firm: m::F[1], staff: m::P[1] | $staff.%s.id == $firm.id} }";
         assertEquals(List.of("class m::P has no property 'nope'"), refusals(COLUMN, hop.formatted("nope")));
-        // a set over instances has no rows to join: a gap of lite's, which fails no compile
         String led = "Class m::B { id: Integer[1]; }\nAssociation m::Led { boss: m::B[0..1]; led: m::P[*]; }\n";
         String toInstances = model(COLUMN, hop.formatted("boss"))
                 .replace("Association m::A", led + "Association m::A")
                 .replace("  m::A: ModelJoin", "  *m::B[b]: Pure { ~src m::F  id: $src.id->toOne() }\n"
                         + "  m::Led: ModelJoin { {boss: m::B[1], led: m::P[1] | $led.fk == $boss.id} }\n  m::A: ModelJoin");
         assertEquals(List.of(), Compiler.compileFailures(toInstances, Edition.LITE));
-        String gap = String.valueOf(assertThrows(MappingResolutionException.class, () -> planOf(toInstances)).getMessage());
-        assertTrue(gap.contains("ModelJoin association 'm::Led' has a Pure-set end"), gap);
+        String plan = planOf(toInstances);
+        assertTrue(plan.contains("OTHER"), plan);
     }
 
     /** A model join is asked over the sets of its ends' classes and of the classes below them, the mapping's own before
@@ -158,13 +153,6 @@ class AssociationConditionTest {
                 Runtime m::RT { mappings: [m::M]; connections: [ m::DB: [ c0: m::Conn ] ]; }
                 """);
         assertTrue(plan.contains("FK = t1.OURS"), plan);
-    }
-
-    @Test
-    void anInstanceIsItselfWhereItsConditionIsTypedOverInstances() {
-        for (String condition : OVER_AN_INSTANCE) {
-            assertEquals(List.of(), refusals(EXPRESSION, "XStore { firm[p, f]: " + condition + " }"), condition);
-        }
     }
 
     @Test

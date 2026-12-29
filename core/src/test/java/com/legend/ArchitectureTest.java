@@ -1770,9 +1770,8 @@ final class ArchitectureTest {
     static final java.util.Set<String> EXPANSION_CLASSES = java.util.Set.of(
             "com.legend.normalizer.MappingNormalizer", "com.legend.normalizer.AssociationSynthesis",
             "com.legend.normalizer.JoinChainEmission", "com.legend.normalizer.RelOpTranslator",
-            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.XStorePureEnds",
+            "com.legend.normalizer.UnionSynthesis", "com.legend.normalizer.AssociationConditions",
             "com.legend.normalizer.ViewRelation", "com.legend.normalizer.GroupBySynthesis",
-            "com.legend.normalizer.ModelJoinNesting", "com.legend.normalizer.RelationReads",
             "com.legend.normalizer.AggregateViewLift", "com.legend.normalizer.M2mRouteGuards",
             "com.legend.normalizer.DeclaredCoercions", "com.legend.normalizer.MilestoningFacts",
             "com.legend.normalizer.Pipeline", "com.legend.compiler.spec.BodyBuilder");
@@ -1812,6 +1811,13 @@ final class ArchitectureTest {
                     // (2026-12-21, the third audit of PR #386, S1: ViewRelation's viewRelationExpr left this list. A
                     // view's filter that reads a table the view does not join is the view's record's to find, before
                     // the lift (compiler.element.ViewRecord), and the lift raises no model error of its own)
+            // 2026-12-29, the mapping compile's plan, item 2.11 (an association's condition is written over its two
+            // classes): a model join is written once, by its own function
+            java.util.Map.entry("com.legend.normalizer.AssociationConditions", java.util.Set.of(
+                    // the load step's: a model join's parameters paired with its ends, a refusal kept with what it finds
+                    "refused",
+                    // the type of what the condition gives, known where the function is typed, on every route
+                    "writtenModelJoin")),
             java.util.Map.entry("com.legend.normalizer.M2mRouteGuards", java.util.Set.of(
                     // the record's (MappingValidation); renamed 2026-12-22 from requireBenignRoute, a line's set followed
                     // by the query whichever it is, so what is left to refuse is a set the mapping does not write

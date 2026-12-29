@@ -198,3 +198,28 @@ where it makes the same steps.
    looks inside none of them. Every generated function stays the same.
 3. *The switch.* The operations answer typed nodes and a function is written where it is compiled; the nodes in between,
    what typed them and what compared a set with its parent are deleted. This is the step that takes time off a check.
+
+## Amended (2026-12-28): an association whose condition is Pure is that condition over its two classes
+
+**Signed off:** the user, 2026-12-28: "Yes", answering "Shall I rewrite model joins and cross-store associations together,
+and then fix the relation function lines?"
+
+A model join, and a cross-store association, is a condition a person writes in Pure over an object of each of two
+classes. Its function is that condition over two parameters of those classes, typed once, where it is compiled, as a
+constraint or a derived property is. Until now lite wrote it as a table join is written: over a *row* of each side, each
+property swapped for a column of one set while the model compiled. A query puts what each set it reads maps in the
+properties' place, as it does everywhere else. The form over rows is left to table joins, whose condition is one.
+
+**The answers that change:**
+
+- *Right, where rows were lost or the query was refused:* a union whose sets keep the key in columns of different names,
+  at either end; a class mapped twice, or by a table and by a relation function; a cross-store association with lines for
+  some of a union's sets alone (an object of any other set goes with none); an end mapped from another class; a condition
+  that uses an object itself (`$firm->map(x|$x.id)`).
+- *Refused at compile, in lite's edition alone:* a model join that compares two values of different types, as a
+  cross-store line and all other Pure are already (`docs/decisions/equality-rule.md`).
+- *Refused at compile, as legend-engine does:* a cross-store line that reads a property its class does not have.
+- *Refused by name by the query that reaches it,* where rows were repeated: a condition that reads through an end that
+  leads to many.
+- *Told once and not twice:* a mistake in a model join. An association no longer reads a set's view, so a function lite
+  lacks there no longer fails the association in legend-engine's edition.

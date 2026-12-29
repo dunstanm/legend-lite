@@ -23,42 +23,35 @@ come from one set of each class, whichever set a query then joins.
 | A class mapped twice, its root set second | refused: "relation has no column" |
 | A class mapped by its root set and by a relation function | the join names a column its table does not have |
 
-**Tried, not built:** the condition written over the two classes, by the form a cross-store association of Pure sets
-takes already (`XStorePureEnds.linked`; the query side's half is `AssociationJoins.propertyCondToColumns`). 13 of the 14
-usual forms give the same SQL. Of 1,049 queries over 900 random mappings 779 are the same; the other 270 name a wrong
-column on `main` and are right, and 81 that `main` refuses work. The time of an edit is level with 743's.
-
 **The user said yes (2026-12-28)** to "rewrite model joins and cross-store associations together, and then fix the
 relation function lines". Two pull requests, in that order; each merge needs a go of its own. The first is on branch
-`claude/model-join-over-classes-17985006555743`, this page with it. If it holds only this page, nothing is built yet.
+`claude/model-join-over-classes-17985006555743`, this page with it; the design's last amendment says what it changes.
 
 | Step | State |
 |---|---|
-| A. Both kinds of association written over their two classes; the form over rows gone from them | started 2026-12-28 |
-| B. The faults above held by tests that run on data, a union at either end and a cross-store line among them | not started |
-| C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | not started |
+| A. Both kinds of association written over their two classes; the form over rows gone from them | built |
+| B. The faults above held by tests that run on data, a union at either end and a cross-store line among them | written (`AssociationOverClassesTest`; `ClassWritesExecutionTest` for writes) |
+| C. What a compile refuses, and the SQL, held against `main` on the kit's models; every difference explained | done: 1,838 models in three editions, 5,913 statements over 900 random mappings |
 | D. An edit timed against `main`, JVM and Chromium, both modes: level or better | not started |
 | E. The second pull request: a relation function's line checked where it is typed (item 2.10) | not started |
 
-**What A takes:**
+**What A is, in the code:**
 
-1. `MappingNormalizer.synthModelJoin` writes that form (the kit's patch is ten lines). It is typed once, over the classes.
-2. A property of the mapping's own (`+key`) gets its declared type there. `legacyLocalProperty` is typed `Any`, so `<`
-   over one is refused (the kit's form `g1`).
-3. What then goes: the typing in `ModelJoinChecks` (the pairing of its parameters stays), `ConditionReads`,
-   `BodyBuilder.condition`, the programs of `M2mTypings.modelJoins`, and the refusal of a model join to a Pure set.
-4. A condition that reads through another association (`ModelJoinNesting`): not compared yet.
-5. Two places of the query side do less for this form: `associationParentSide` answers nothing, and an association that
-   maps some of a union's sets alone is refused.
-6. **Cross-store lines go with it.** Between sets of rows (`synthXStore`) they have the form model joins have, and lose the
-   same rows on a union; forced onto the form over classes they are right (tried). Then the form over rows has no user
-   left but table joins, and `RelationReads`, `Reading`'s conditions and `checkedOver` go too.
+1. `normalizer/AssociationConditions` writes both kinds: the function is the condition over its two parameters. Its load
+   half finds the sets the lines go between, pairs a model join's parameters with the ends, and holds a cross-store
+   association's lines to one condition. A property of a set's own (`+key`) is read with the type it declares.
+2. `compiler/spec/ModelJoinChecks` takes the function's typing, and types the condition again only for a pair of sets of
+   another class, or whose own properties the condition reads differ in type.
+3. `resolver/AssociationJoins` puts each set's columns in (`propertyCondToColumns`), and joins what a condition reads
+   through another association (`joinOfRows`, `OwnerHops`).
+4. A union some of whose sets alone have a line carries a column of its own, `__lines_<end>`, true in their rows
+   (`StackBuilder`, `ClassSources.linedArms`); the condition asks for it.
+5. Deleted: `XStorePureEnds`, `ModelJoinNesting`, `RelationReads`, `ResolvedEnd`, `ConditionReads`, and two natives.
 
 **Every other Pure a mapping holds was looked at** (2026-12-28): model-to-model lines and filters are typed once, over the
 source class, with the set's function; an aggregate view's specification once, over the class. A relation function is
 typed once; a line of its set names a column, so typing it over the row is right, but `RelationFunctionChecks.property`
-types it a second time for its multiplicity (item 2.10). A derived property that a model join or a cross-store line reads
-has its body typed again over the row (`RelationReads.Derived`); that goes with the form over rows.
+types it a second time for its multiplicity (item 2.10).
 
 **What 743 did** (item 2.9).
 The user wants every project on them: "We want everyone to move to model joins going forward", and then: "keep fixing it

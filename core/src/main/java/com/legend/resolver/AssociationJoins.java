@@ -944,8 +944,7 @@ final class AssociationJoins {
                     + end.multiplicity() + " is not supported");
         }
         String targetClass = end.targetClassFqn();
-        // predicate material FIRST (route A, XSTORE_LEG brief §3): it names
-        // the target SET
+        // predicate material FIRST: it names the target SET
         SourceLinks.Link link = sources.links().of(assoc);
         PredMaterial pm = link != null ? link.material() : predicateMaterial(cs, assoc, real, targetClass);
         ClassSource target = sources.get(link != null ? link.mapping() : cs.mappingFqn(), targetClass, pm.targetSetId(),
@@ -1586,7 +1585,7 @@ final class AssociationJoins {
     private TypedSpec inlineDerivedCondCalls(TypedSpec n, int depth) {
         if (depth > 16) {
             throw new IllegalStateException("resolver bug: derived-property"
-                    + " inlining in an XStore condition exceeded depth 16");
+                    + " inlining in an association's condition exceeded depth 16");
         }
         if (n instanceof com.legend.compiler.spec.typed.TypedUserCall uc
                 && uc.callee().definition()
@@ -1597,7 +1596,7 @@ final class AssociationJoins {
             if (cf.body().size() != 1
                     || cf.signature().parameters().size() != uc.args().size()) {
                 throw new NotImplementedException("derived property '"
-                        + uc.callee().qualifiedName() + "' in an XStore"
+                        + uc.callee().qualifiedName() + "' in an association's"
                         + " condition has an uninlinable body shape ("
                         + cf.body().size() + " statements, "
                         + cf.signature().parameters().size() + " params for "
@@ -1710,7 +1709,7 @@ final class AssociationJoins {
         TypedSpec leafBind = aj.target().bindings().get(leafProp);
         if (leafBind == null
                 || Type.asClassType(leafBind.info().type()) instanceof Type.ClassType) {
-            throw new NotImplementedException("XStore condition read '$"
+            throw new NotImplementedException("an association's condition reads '$"
                     + parentParam + "." + hopProp + "."
                     + leafProp + "' has no scalar binding on the"
                     + " hop target '" + aj.target().classFqn() + "'");
