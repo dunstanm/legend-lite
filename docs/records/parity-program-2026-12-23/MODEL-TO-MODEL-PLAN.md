@@ -122,7 +122,7 @@ What each later step adds, in the order they are done:
 
 | Step | Legend-engine's own model to model tests (of 231) | And |
 |---|---|---|
-| 2d | | its JSON column tests: 33 of 156 today, 41 in the trial |
+| 2d | | its JSON column tests: 33 of 156 today, 47 in the trial of 2026-12-29, 77 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
 | 8 | 2 | the features' questions about an object made in a line |
 | 3 | 36 | |
 | 5 | about 12 | about 39 of its JSON column tests wait for it |
@@ -187,6 +187,14 @@ table with no single key, the column reached through a join and `extractFromSemi
 **Before its code:** the finish line, written here from a fresh run; and one paragraph added to step 2c's design, on whether its
 way of reading a column (the column's value is a record, the row's key its place) serves a table's own mapping as it is. The trial
 says yes: 32 to 41 of the 156 with no second mechanism.
+
+**Both are written, 2026-12-29** (`model-to-model/step-2d/PLAN.md`, with the trial's patch beside it). On step 2c's code a fresh run gives 33 of
+156. Asking step 2c's reader of the query's own reads too, four edits in `SourceQueries`, gives **47, with none lost** and no other family
+moved: so yes, with no second mechanism. Of the 109 others, 30 are this step's own (a filter, a count or one item of a document's list; a
+fetch and "is it there" straight over the table's class are not among legend-engine's tests and are this step's too), 17 stop at **the test
+data** (a quoted cell whose quotes are written `\"`, which lite's reader refuses by a ruling: the user's to rule, and the 15 `SJ_` stress
+services stop there too), 17 want `explodeSemiStructured`, 36 are step 5's and 9 are one of a kind. Its design, of the four things the
+trial leaves open, is next.
 
 ### Step 3. A checked fetch says where each object came from
 
