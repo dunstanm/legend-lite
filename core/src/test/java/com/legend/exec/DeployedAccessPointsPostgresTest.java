@@ -191,10 +191,17 @@ class DeployedAccessPointsPostgresTest extends DeployedAccessPoints {
         }
         assertEquals(List.of("3"), p.query("|#I{t::Trades.TRADE}#->latest()->filter(t|($t.VENUE == []) && ($t.DAY >="
                 + " %2026-01-01))->select(~[ID])"));
+        com.legend.planner.RuleCheck rule = com.legend.planner.RuleCheck.of(theirs.ctx, "t::Rules", 5, "t::On");
+        assertEquals(List.of("1,2.5,more than three,53f2e7fe959050845a2dc4c7e049f86b,1"), through(theirs, reader, rule.query(), Map.of()), "a rule on the product");
         String given = "{venue: String[1]|#P{t::Desk.at($venue, %2026-01-01)}#->select(~[ID, VENUE])}";
         assertEquals(List.of("2,XNYS"), through(theirs, reader, given, Map.of("venue", "XNYS")));
         refused("permission denied for table trade", () -> through(theirs, reader, "|#I{t::Trades.TRADE}#->latest()",
                 Map.of()));
+        for (String dated : List.of("%2026-12-24", "%latest", "%2026-12-01, %2026-12-24")) {
+            String said = String.valueOf(assertThrows(com.legend.error.NotImplementedException.class, () -> p.query("|t::ShownOn.all("
+                    + dated + ")->project(~[id: x|$x.id])->withMapping(t::OfProduct)"), dated).getMessage());
+            assertTrue(said.startsWith("a class with a date is not read yet from t::Desk.trades, which t::On deploys"), said);
+        }
     }
 
     /** A product that is not deployed, or that its reader may not read, is refused by its access point's name and the one an

@@ -235,6 +235,8 @@ abstract class DeployedAccessPoints {
         asked.put("|" + trades + "->select(~[ID, QTY])->join(#P{%1$s::Desk.at('XLON', %%2026-01-01)}#->select(~[ID, DAY])"
                 + "->rename(~ID, ~ITS), JoinKind.INNER, {a, b|$a.ID == $b.ITS})->select(~[ID, QTY, DAY])",
                 List.of("1,2.5,2026-12-24"));
+        asked.put("|%1$s::Shown.all()->filter(x|$x.id > 1)->project(~[id: x|$x.id, venue: x|$x.venue])->sort(ascending(~id))"
+                + "->withMapping(%1$s::OfProduct)", List.of("2,XNYS", "3,"));
         Map<String, List<String>> its = new java.util.LinkedHashMap<>();
         asked.forEach((query, rows) -> its.put(query.formatted(own), rows));
         return its;
@@ -303,6 +305,9 @@ abstract class DeployedAccessPoints {
                     Enum %1$s::Term { SHORT, LONG }
                     Class %1$s::Lot { id: Integer[1]; term: %1$s::Term[0..1]; size: %1$s::Term[0..1]; }
                     Association %1$s::FillMarks { fills: %1$s::Fill[*]; marks: %1$s::Mark[*]; }
+                    Class %1$s::Shown { id: Integer[1]; venue: String[0..1]; }
+                    Class <<temporal.processingtemporal>> %1$s::ShownOn { id: Integer[1]; }
+                    function %1$s::shown(): meta::pure::metamodel::relation::Relation<Any>[1] { #P{%1$s::Desk.trades}# }
 
                     ###Mapping
                     Mapping %1$s::Dated
@@ -319,8 +324,21 @@ abstract class DeployedAccessPoints {
                       %1$s::FillMarks: Relational { AssociationMapping ( fills: [%1$s::DB]@Marked, marks: [%1$s::DB]@Marked ) }
                     )
 
+                    Mapping %1$s::OfProduct
+                    (
+                      *%1$s::Shown: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID, venue: VENUE }
+                      *%1$s::ShownOn: Relation { ~func %1$s::shown():Relation<Any>[1] id: ID }
+                    )
+
                     ###Runtime
                     Runtime %1$s::RT { mappings: [ %1$s::Dated ]; connections: [ %1$s::DB: [ db: %1$s::History ] ]; }
+
+                    ###DataQualityValidation
+                    DataQualityRelationValidation %1$s::Rules
+                    {
+                      query: |#P{%1$s::Desk.trades}#->select(~[ID, QTY]);
+                      validations: [ { name: 'more than three'; assertion: row|$row.QTY > 3; type: ROW_LEVEL; } ];
+                    }
 
                     ###Connection
                     RelationalDatabaseConnection %1$s::History { store: %1$s::DB; %4$s }

@@ -791,7 +791,7 @@ final class TemporalFrame {
         List<TypedSpec> dates = g.milestoning();
         if (dates.isEmpty()) {
             MilestoningStrategy strategy = temporalStrategy(g.classFqn());
-            if (strategy == null || DatedReads.dataset(ctx, rows) == null) {
+            if (strategy == null || DatedReads.asked(ctx, rows) == null) {
                 return rows;
             }
             // every version of a class with a business date alone: every period known now
@@ -1500,7 +1500,7 @@ final class TemporalFrame {
             }
         }
         pipe = settled(pipe, strategy, classFqn);
-        TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
+        TypedTableReference dataset = DatedReads.asked(ctx, pipe);
         if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
             return DatedReads.known(ctx, pipe, date, table -> milestonedPipeByStrategy(table, date, strategy, classFqn));
         }
@@ -1926,7 +1926,7 @@ final class TemporalFrame {
     /** Refuses the rows {@code pipe} where they are a dataset's, asked at a processing date each row it is joined to gives,
      *  or at a business date it does not keep. */
     private void requireOneDate(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy) {
-        TypedTableReference dataset = strategy == null ? null : DatedReads.dataset(ctx, pipe);
+        TypedTableReference dataset = strategy == null ? null : DatedReads.asked(ctx, pipe);
         if (dataset == null) {
             return;
         }
@@ -1941,7 +1941,7 @@ final class TemporalFrame {
     /** {@code pipe}, asked at a business date: a dataset's rows as known now, where no date says as known when. */
     private TypedSpec settled(TypedSpec pipe, @com.legend.base.Nullable MilestoningStrategy strategy, String classFqn) {
         TypedTableReference dataset = strategy == null || strategy == MilestoningStrategy.PROCESSING ? null
-                : DatedReads.dataset(ctx, pipe);
+                : DatedReads.asked(ctx, pipe);
         if (dataset != null && !DatedReads.keepsBusinessDates(ctx, dataset)) {
             throw DatedReads.keepsNoBusinessDate(dataset, classFqn);
         }
@@ -2060,7 +2060,7 @@ final class TemporalFrame {
     TypedSpec rangeScanPipe(TypedSpec pipe, TypedSpec start,
             TypedSpec end, MilestoningStrategy strategy, String classFqn) {
         pipe = settled(pipe, strategy, classFqn);
-        TypedTableReference dataset = DatedReads.dataset(ctx, pipe);
+        TypedTableReference dataset = DatedReads.asked(ctx, pipe);
         if (dataset != null && strategy == MilestoningStrategy.PROCESSING) {
             if (start instanceof TypedCLatestDate || end instanceof TypedCLatestDate) {
                 throw new MappingResolutionException("%latest is not a valid parameter for allVersionsInRange", classFqn);

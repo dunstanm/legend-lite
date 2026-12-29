@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCLatestDate;
+import com.legend.compiler.spec.typed.TypedDeployedRead;
 import com.legend.compiler.spec.typed.TypedJoin;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedNavigate;
@@ -46,6 +47,22 @@ public final class DatedReads {
             return table;
         });
         return found[0];
+    }
+
+    /** The dataset ({@link #dataset}) of {@code rows} that are asked at a date. Refused by name where a data product's rows
+     *  are among them as they are deployed: no date can be asked inside a view, and one that is passed over would give the
+     *  rows of another day. */
+    public static @Nullable TypedTableReference asked(ModelContext model, TypedSpec rows) {
+        eachRead(rows, read -> {
+            if (read instanceof TypedDeployedRead product) {
+                throw new NotImplementedException(LakehouseFeature.READING_THE_PAST, "a class with a date is not read yet from "
+                        + product.accessPoint() + ", which " + product.deployment() + " deploys: its rows are those its own"
+                        + " function gives, whatever date the class is asked with. Give the access point a parameter for the"
+                        + " date, or map the class to it without one");
+            }
+            return read;
+        });
+        return dataset(model, rows);
     }
 
     /** Whether {@code dataset}'s rows say the dates they hold for. */
@@ -147,19 +164,24 @@ public final class DatedReads {
     }
 
     private static TypedSpec eachTable(TypedSpec rows, Function<TypedTableReference, TypedSpec> read) {
+        return eachRead(rows, of -> of instanceof TypedTableReference table ? read.apply(table) : of);
+    }
+
+    private static TypedSpec eachRead(TypedSpec rows, UnaryOperator<TypedSpec> read) {
         return switch (rows) {
             case TypedTableReference table -> read.apply(table);
+            case TypedDeployedRead product -> read.apply(product);
             // what the mapping joins to the rows, and not a function's own join
             case TypedJoin join when !join.userCondition() -> first(join, read);
             case TypedJoinSlot slot -> first(slot, read);
             case TypedNavigate step -> first(step, read);
-            default -> rows.mapChildren(child -> eachTable(child, read));
+            default -> rows.mapChildren(child -> eachRead(child, read));
         };
     }
 
-    private static TypedSpec first(TypedSpec step, Function<TypedTableReference, TypedSpec> read) {
+    private static TypedSpec first(TypedSpec step, UnaryOperator<TypedSpec> read) {
         List<TypedSpec> of = new ArrayList<>(step.children());
-        of.set(0, eachTable(of.getFirst(), read));
+        of.set(0, eachRead(of.getFirst(), read));
         return step.withChildren(of);
     }
 }
