@@ -96,7 +96,7 @@ describe("a grid's rows straight from Snowflake", () => {
     const query = await module.parse('|#P{desk::Desk.trade}#->select(~[ID])');
     const said = "SQL compilation error:\nObject 'LAKE.DESK__DESK.TRADE' does not exist or not authorized.";
     answers = [json({ access_token: 'given' }), json({ code: '002003', message: said }, 422)];
-    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (desk__desk.trade)'
+    await assert.rejects(grid.runner.host.planAndRun(query, 1), { name: 'QueryFailure', message: 'desk::Desk.trade (DESK__DESK.TRADE)'
       + ` is not there as this model has it, or this account may not read it: deploy desk::OnCloud first, or ask for access to it. The database says: ${said}` });
   });
 
