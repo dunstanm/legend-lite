@@ -374,9 +374,10 @@ SELECT * FROM trades__desk.positions;
 SELECT * FROM trades__desk.trades_at('XLON');          -- on Snowflake: FROM TABLE(trades__desk.trades_at('XLON'))
 ```
 
-A view answers what legend-lite answers for `#P{trades::Desk.positions}#` on that deployment, and legend-lite's own
-reads do not use it. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives
-each reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
+On Postgres and Snowflake `#P{trades::Desk.positions}#` reads that view, so whoever may read it needs no right on the
+tables behind it, and a change to the product is seen once it is deployed; on DuckDB legend-lite reads the tables
+themselves. `currentUserId()` alone is its reader's, the database user who is querying, so a filter on it gives each
+reader their own rows. `java -jar server_deploy.jar deploy --help` says the rest: what deploying again does, what is
 refused, and who may read.
 
 **Check a data quality rule** over what has landed, or over any table the rule's query reads:
