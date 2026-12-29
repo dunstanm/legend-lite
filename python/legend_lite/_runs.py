@@ -334,8 +334,9 @@ def run_command(
     and its path, it refuses a line the database would take for another. Run again where another writer of a DuckDB file or
     of a catalog's tables clashed with it, as Java's runner does: it was taken back whole, and its answer was told to nobody.
 
-    A catalog's tables are made ``first``, each by a commit of its own, and their small files are joined ``after`` it has
-    committed. That undoes nothing where it fails: beside the rows, each table whose files are not, and why."""
+    A deploy makes a catalog's tables ``first``, each by a commit of its own, and a load has their small files joined
+    ``after`` it has committed. That undoes nothing where it fails: beside the rows, each table whose files are not, and
+    why."""
     root, target = _command(_plan_of(plan), database)
     first, steps = root.get("first", []), root["steps"]
     answer: list[dict[str, Any]] = []

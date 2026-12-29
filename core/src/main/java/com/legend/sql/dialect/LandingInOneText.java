@@ -65,17 +65,12 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         record Copied(Sent sent, SqlDdl.CreateTable table, List<SqlSelect.Projection> beside) implements Act {
         }
 
-        /** A table of lite's own, made where it is missing, or one of the session's own, made. */
-        record Own(SqlDdl.CreateTable table) implements Act {
+        /** The batch refused where a table it needs is missing, and where a dataset's or a view's has another's columns. */
+        record There(Needed needed) implements Act {
         }
 
-        /** A dataset's table, made where it is missing, the batch refused where its columns are another's.
-         *  {@code sorted}: what it is kept sorted by, or none. {@code open}: how a table that keeps a key's every version
-         *  tells the current ones, or null. */
-        record Kept(SqlDdl.CreateTable table, List<Part> sorted, @Nullable OpenRows open) implements Act {
-            public Kept {
-                sorted = List.copyOf(sorted);
-            }
+        /** A table of the session's own, made. */
+        record Own(SqlDdl.CreateTable table) implements Act {
         }
 
         record Changed(SqlDml rows) implements Act {
@@ -83,10 +78,6 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
 
         /** The batch refused where the query raises. */
         record Asked(SqlSelect query) implements Act {
-        }
-
-        /** Another ingest's table of turns, made with its one row where it is missing. */
-        record Turns(SqlDdl.CreateTable lock) implements Act {
         }
 
         /** A whole number read once into {@code as}, a name of the text's own: a refresh reads each batch it holds in
@@ -113,11 +104,11 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
         }
     }
 
-    /** A batch: what it does {@code before} its transaction; its {@code turn}, taken in its ingest's {@code lock}, a table
-     *  of one row that begins at 0; what it holds from then on; its {@code number}, null where its request has landed;
+    /** A batch: what it does {@code before} its transaction; its {@code turn}, taken in its ingest's table of one row
+     *  ({@link Deployed.Turns}); what it holds from then on; its {@code number}, null where its request has landed;
      *  what it asks then, whatever the number; what it does where it has one; and the query of its answer. */
-    public record Batch(List<Act> before, SqlDdl.CreateTable lock, SqlDml turn, List<Act.Held> held, SqlSelect number,
-            List<Act> asked, List<Act> landed, SqlSelect answer) {
+    public record Batch(List<Act> before, SqlDml turn, List<Act.Held> held, SqlSelect number, List<Act> asked,
+            List<Act> landed, SqlSelect answer) {
         public Batch {
             before = List.copyOf(before);
             held = List.copyOf(held);
@@ -156,12 +147,19 @@ public abstract non-sealed class LandingInOneText extends BatchLanding {
     /** Whether a dataset's column named {@code column} would be read for a name of the batch's own. */
     public abstract boolean namesItsOwn(String column);
 
-    /** The texts, sent in order, that put the session in {@code schema}, made where it is missing, or in
-     *  {@link #defaultSchema} where that is null, and make the places {@code files} are sent to, and what one that is
-     *  where it is read is read with. {@code beside}: the other schemas of the tables a refresh names, each made where
-     *  it is missing. */
-    public abstract List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
-            List<Sent> files);
+    /** The texts, sent in order, that put the session in the schema of {@code in}, whose missing is its table's, or in {@link
+     *  #defaultSchema} where that is null, and make the places {@code files} are sent to, and what one that is where it is
+     *  read is read with. One that raises needs none of the others before it. */
+    public abstract List<RenderedStatement> enters(@Nullable Needed in, List<Sent> files);
+
+    /** The texts, sent in order, by which a deploy makes {@code schemas} and {@code tables} where they are missing. One of
+     *  {@code tables} that is there with other columns than its model's is refused, before any is made where the database can
+     *  be asked that. */
+    public abstract List<RenderedStatement> making(List<SqlDdl.CreateSchema> schemas, List<Deployed> tables);
+
+    /** Whether each text of {@link #making} answers rows, as a question does. Where it answers none, a driver asked it as one
+     *  refuses it once it has run. */
+    public abstract boolean answersAMaking();
 
     /** Where {@code file}'s bytes are sent, as the driver is told it. */
     public abstract String place(Sent file);

@@ -146,7 +146,7 @@ class SnowflakeBatchLanding extends LandingInOneText {
             String name = dialect.storedName(s.schema(), s.quoted());
             return unless("USE SCHEMA " + name, "CREATE SCHEMA IF NOT EXISTS " + name + "; USE SCHEMA " + name + "; ");
         }
-        return madeWhereMissing((SqlDdl.CreateTable) what, "", "");
+        return laid((SqlDdl.CreateTable) what, "");
     }
 
     /** The statement that describes {@code table}, one a load keeps: it fails where the table is not there. */
@@ -154,10 +154,14 @@ class SnowflakeBatchLanding extends LandingInOneText {
         return described(table);
     }
 
-    /** {@code table}, one a load keeps, described, or made where it is missing: laid as {@code sorted} says, a clause of its
-     *  making, and {@code then} the statements after that. */
-    String madeWhereMissing(SqlDdl.CreateTable table, String sorted, String then) {
-        return unless(describes(table), statement(dialect.render(table)) + sorted + "; " + then);
+    /** {@code table}, one a load keeps, described, or, where it is missing, {@code otherwise} done. */
+    String described(SqlDdl.CreateTable table, String otherwise) {
+        return unless(describes(table), otherwise);
+    }
+
+    /** The statement that makes {@code table}, one a load keeps, laid as {@code sorted} says, a clause of its making. */
+    String making(SqlDdl.CreateTable table, String sorted) {
+        return statement(dialect.render(table)) + sorted + "; ";
     }
 
     private String described(SqlDdl.CreateTable table) {
@@ -207,16 +211,81 @@ class SnowflakeBatchLanding extends LandingInOneText {
                 + "; EXECUTE IMMEDIATE :away; END FOR; EXCEPTION WHEN OTHER THEN NULL; END";
     }
 
-    /** {@inheritDoc} The session's own schema is entered after every other is. */
     @Override
-    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside, List<Sent> files) {
-        String enters = "BEGIN " + beside.stream().map(this::whereMissing).collect(Collectors.joining()) + (schema == null
-                ? "USE SCHEMA " + dialect.storedName(defaultSchema(), true) + "; " : whereMissing(schema)) + files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
-                        "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
-                        .orElse("")
-                + files.stream().map(this::made).collect(Collectors.joining()) + "END";
+    public List<RenderedStatement> enters(@Nullable Needed in, List<Sent> files) {
+        String made = files.stream().map(Sent::file).filter(Delivered.Parquet.class::isInstance).findFirst().map(f ->
+                "CREATE OR REPLACE TEMPORARY FILE FORMAT " + PARQUET_NAMED + " " + parquet((Delivered.Parquet) f) + "; ")
+                .orElse("") + files.stream().map(this::made).collect(Collectors.joining());
+        RenderedStatement enters = dialect.collectingRaises(() -> new RenderedStatement("BEGIN " + (in == null ? usesTheDefault()
+                : unless(uses(in.what().table()), "SELECT " + undeployed(in) + "; ")) + made + "END", List.of()));
         return files.stream().anyMatch(f -> f.at() != null && f.at().url().startsWith("@~/" + OWN_FOLDER + "/"))
-                ? List.of(cleared(), enters) : List.of(enters);
+                ? List.of(new RenderedStatement(cleared(), List.of()), enters) : List.of(enters);
+    }
+
+    private String usesTheDefault() {
+        return "USE SCHEMA " + dialect.storedName(defaultSchema(), true) + "; ";
+    }
+
+    private String uses(SqlDdl.CreateTable table) {
+        return "USE SCHEMA " + dialect.storedName(Objects.requireNonNull(table.schema()), table.quoting().schema());
+    }
+
+    /** {@inheritDoc} A table whose name says no schema is made where the session is. */
+    @Override
+    public List<RenderedStatement> making(List<SqlDdl.CreateSchema> schemas, List<Deployed> tables) {
+        String in = tables.stream().anyMatch(t -> t.table().schema() == null) ? usesTheDefault() : "";
+        RenderedStatement asked = dialect.collectingRaises(() -> new RenderedStatement("BEGIN " + in + tables.stream().filter(
+                Deployed.Rows.class::isInstance).map(t -> described(t.table(), asDescribed(t.table())) + asDeclared(t.table()))
+                .collect(Collectors.joining()) + "END", List.of()));
+        RenderedStatement made = dialect.collectingRaises(() -> new RenderedStatement("BEGIN " + schemas.stream().map(
+                this::whereMissing).collect(Collectors.joining()) + in + tables.stream().map(t -> switch (t) {
+                    case Deployed.Rows r -> laid(r.table(), clustered(r.sorted()));
+                    case Deployed.Own o -> laid(o.table(), "");
+                    case Deployed.Turns turns -> unless(described(turns.table()), made(statement(dialect.render(turns.table()))
+                            + " AS SELECT 0"));
+                }).collect(Collectors.joining()) + "END", List.of()));
+        return List.of(asked, made);
+    }
+
+    /** {@inheritDoc} A block answers one row. */
+    @Override
+    public boolean answersAMaking() {
+        return true;
+    }
+
+    private String laid(SqlDdl.CreateTable table, String sorted) {
+        return described(table, making(table, sorted));
+    }
+
+    private String clustered(List<Part> sorted) {
+        return sorted.isEmpty() ? "" : " CLUSTER BY (" + sorted.stream().map(p -> {
+            String column = dialect.ddlIdentifier(p.column().name(), p.column().declaredQuoted());
+            return p.day() ? "CAST(" + column + " AS DATE)" : column;
+        }).collect(Collectors.joining(", ")) + ")";
+    }
+
+    /** The statement whose rows are what describing {@code table} would answer, were it there as its model declares it. */
+    private String asDescribed(SqlDdl.CreateTable table) {
+        return "SELECT column1 AS \"name\", column2 AS \"type\", column3 AS \"primary key\" FROM VALUES " + table.columns().stream()
+                .map(c -> "(" + literal(held(c)) + ", " + literal(described(c.type())) + ", '" + (c.primaryKey() ? "Y" : "N")
+                        + "')").collect(Collectors.joining(", ")) + "; ";
+    }
+
+    /** {@code table}, just described, asked for its model's columns. */
+    private String asDeclared(SqlDdl.CreateTable table) {
+        return asDeclared(table, new SqlDdl.CreateTable(null, table.table(), NameQuoting.BARE, table.columns(), true)).sql()
+                + "; ";
+    }
+
+    /** {@code needed}'s table described, the batch refused where it is not there or has another's columns. */
+    private String there(Needed needed) {
+        SqlDdl.CreateTable table = needed.what().table();
+        String refused = "SELECT " + undeployed(needed) + "; ";
+        return switch (needed.what()) {
+            case Deployed.Rows r -> described(table, refused) + asDeclared(table);
+            case Deployed.Own o -> described(table, refused);
+            case Deployed.Turns t -> unless(described(table), refused);
+        };
     }
 
     /** What the session makes for {@code sent}, by its name there: the stage its bytes are sent to; or, for a file that is
@@ -288,7 +357,7 @@ class SnowflakeBatchLanding extends LandingInOneText {
                         ? " TIMESTAMP_NTZ; " : " INTEGER; ")).collect(Collectors.joining()) + found.stream().map(s -> s.checksum().name()
                         + " VARCHAR; ").collect(Collectors.joining()) + "answer RESULTSET; BEGIN "
                 + acts(batch.before())
-                + turns(batch.lock()) + "BEGIN TRANSACTION; "
+                + "BEGIN TRANSACTION; "
                 + dialect.render(batch.turn()) + " " + batch.held().stream().map(this::held).collect(
                         Collectors.joining())
                 + "n := (" + dialect.renderInline(batch.number()) + "); "
@@ -312,12 +381,7 @@ class SnowflakeBatchLanding extends LandingInOneText {
                 + " := 0; END IF; ";
     }
 
-    /** An ingest's table of turns made with its row, where it is missing. */
-    private String turns(SqlDdl.CreateTable lock) {
-        return unless(described(lock), made(statement(dialect.render(lock)) + " AS SELECT 0"));
-    }
-
-    /** {@code making} a table, where another load may be making it too: that one's is as good, and the server
+    /** {@code making} a table, where another deploy may be making it too: that one's is as good, and the server
      *  tells of it by an error (90015, "already exists, statement succeeded"). */
     static String made(String making) {
         return "BEGIN " + making + "; EXCEPTION WHEN OTHER THEN IF (SQLCODE <> 90015) THEN RAISE; END IF; END; ";
@@ -334,11 +398,10 @@ class SnowflakeBatchLanding extends LandingInOneText {
             case Act.Header h -> header(h.sent());
             case Act.Staged s -> staged(s);
             case Act.Copied c -> copy(c.sent(), named(c.table()), c.sent().columns(), c.beside());
-            case Act.Own o -> o.table().temporary() ? dialect.render(o.table()) + " " : whereMissing(o.table());
-            case Act.Kept k -> kept(k);
+            case Act.There t -> there(t.needed());
+            case Act.Own o -> dialect.render(o.table()) + " ";
             case Act.Changed c -> dialect.render(c.rows()) + " ";
             case Act.Asked a -> dialect.renderInline(a.query()) + "; ";
-            case Act.Turns t -> turns(t.lock());
             case Act.Held h -> throw new IllegalStateException("what a batch holds is read as its turn begins");
             case Act.Waiting w -> waiting(w);
             case Act.Computed c -> computed(c);
@@ -669,18 +732,13 @@ class SnowflakeBatchLanding extends LandingInOneText {
                 number, c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE), c, file, RaiseKind.FILE_NUMBER_NOT_WHOLE);
     }
 
-    /** The table is described for {@link #columnsOf}: its catalog's view takes seconds to answer. */
-    private String kept(Act.Kept k) {
-        String sorted = k.sorted().stream().map(p -> {
-            String column = dialect.ddlIdentifier(p.column().name(), p.column().declaredQuoted());
-            return p.day() ? "CAST(" + column + " AS DATE)" : column;
-        }).collect(Collectors.joining(", "));
-        return madeWhereMissing(k.table(), sorted.isEmpty() ? "" : " CLUSTER BY (" + sorted + ")", describes(k.table()) + "; ")
-                + asDeclared(k.table(), new SqlDdl.CreateTable(null, k.table().table(), NameQuoting.BARE, k.table().columns(),
-                        true)).sql() + "; ";
+    /** {@code c}'s name as the database holds it. */
+    private static String held(SqlDdl.Column c) {
+        return c.declaredQuoted() ? c.name() : c.name().toUpperCase(Locale.ROOT);
     }
 
-    /** {@inheritDoc} A table it keeps is the one the statement before described. */
+    /** {@inheritDoc} A table it keeps is the one the statement before described: its catalog's view takes seconds to
+     *  answer. */
     @Override
     String columnsOf(SqlDdl.CreateTable table) {
         if (!table.temporary()) {
@@ -689,8 +747,7 @@ class SnowflakeBatchLanding extends LandingInOneText {
         return "SELECT column1 AS name, column2 AS type, column3 AS place FROM VALUES " + IntStream.range(0,
                 table.columns().size()).mapToObj(i -> {
                     SqlDdl.Column c = table.columns().get(i);
-                    String name = c.declaredQuoted() ? c.name() : c.name().toUpperCase(Locale.ROOT);
-                    return "(" + literal(name) + ", " + literal(described(c)) + ", " + (i + 1) + ")";
+                    return "(" + literal(held(c)) + ", " + literal(described(c)) + ", " + (i + 1) + ")";
                 }).collect(Collectors.joining(", "));
     }
 

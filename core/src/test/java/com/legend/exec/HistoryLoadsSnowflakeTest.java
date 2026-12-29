@@ -87,9 +87,14 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
                 p.getProperty("snowflake.property.private_key_file_pwd"));
     }
 
+    @Override
+    List<String> lasting(Project p) {
+        return tablesAndSchemas(p);
+    }
+
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
-        aWriterLandsInTheTablesThatStand(this::toAWriter, "CREATE " + kinds().getLast());
+        aWriterLandsInTheTablesThatStand(this::toAWriter);
     }
 
     @Test
@@ -512,6 +517,7 @@ class HistoryLoadsSnowflakeTest extends HistoryLoads {
         Project one = new Project(database, "t::One", "[ A( ID: BigInt ); ]");
         Project other = new Project(database, "t::Other", "[ B( ID: BigInt ); ]");
         assertEquals(List.of("A,1,false,1,1,0,0"), one.load(null, "A", "ID\n1\n"));
+        other.deploy();
         Planned second = one.planned(null, "A", "ID\n2\n");
         Fixture landing = landing(database);
         CompletableFuture<List<String>> waits = CompletableFuture.supplyAsync(() -> {

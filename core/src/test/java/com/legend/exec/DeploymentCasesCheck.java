@@ -5,6 +5,7 @@ package com.legend.exec;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
+import com.legend.base.Nullable;
 import com.legend.json.Json;
 
 import java.util.ArrayList;
@@ -22,6 +23,11 @@ public final class DeploymentCasesCheck {
     }
 
     private DeploymentCasesCheck() {
+    }
+
+    /** The deployment that {@code one}, a case on {@code deployment}, is to have deployed before its first step, or null. */
+    public static @Nullable String deployed(Json.Obj one, String deployment) {
+        return !one.has("deployed") ? deployment : one.get("deployed") instanceof Json.Str said ? said.value() : null;
     }
 
     /** What breaks the rule that {@code step} checks is what it says: rows, a comparison's by its source's ID, or a class's

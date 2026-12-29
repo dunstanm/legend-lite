@@ -110,6 +110,7 @@ class RefreshCommandTest {
      *  load of what the view reads it lands the next. */
     @Test
     void aRefreshSaysWhatItLanded() throws Exception {
+        DeployCommandTest.deployed(model, "desk::OnFile");
         load("ID,VENUE,QTY\na,XLON,1\nb,XNYS,2\n");
         String head = "dataset,batch,already_landed,incoming,inserted,updated,terminated,read\r\n";
         List<String> views = args("desk::OnFile", "desk::Views");
@@ -132,6 +133,7 @@ class RefreshCommandTest {
                 [ SEEN( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
                 Deployment desk::NotedOnFile { deploys: [ desk::Trades, desk::Noted ]; history: desk::File; }
                 """);
+        DeployCommandTest.deployed(model, "desk::NotedOnFile");
         load("ID,VENUE,QTY\na,XLON,1\n");
         List<String> none = args("desk::NotedOnFile", "desk::Noted");
         none.addAll(List.of("--attributes", "{\"day\": \"24/12/2026\"}"));
@@ -154,6 +156,7 @@ class RefreshCommandTest {
                 [ SEEN( |#I{desk::Trades.TRADES}#->select(~[ID]) ) pk=[ ID ] writeMode=BatchMilestoned; ]
                 Deployment desk::HeldOnFile { deploys: [ desk::Trades, desk::Held ]; history: desk::File; }
                 """);
+        DeployCommandTest.deployed(model, "desk::HeldOnFile");
         load("ID,VENUE,QTY\na,XLON,1\n");
         List<String> held = args("desk::HeldOnFile", "desk::Held");
         refused(RefreshCommand.REFUSED, "the views of desk::Held wait, and none is refreshed", Map.of(), held);
@@ -180,6 +183,9 @@ class RefreshCommandTest {
         // the user and the password are the values of the variables the model names
         refused(RefreshCommand.REFUSED, "connection 'desk::Server' signs in with the environment variable LAKE_USER, which"
                 + " is not set", Map.of(), args("desk::OnServer", "desk::Views"));
+        refused(RefreshCommand.REFUSED, "desk::Views has no table BY_VENUE yet: deploy desk::OnFile first", Map.of(),
+                args("desk::OnFile", "desk::Views"));
+        DeployCommandTest.deployed(model, "desk::OnFile");
         // a view that gives no rows is refused unless the command line says it may
         load("ID,VENUE,QTY\n");
         refused(RefreshCommand.REFUSED, "BY_VENUE", Map.of(), args("desk::OnFile", "desk::Views"));

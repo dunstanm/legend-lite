@@ -153,9 +153,10 @@ Batch 2 is a corrected Tuesday, in a snapshot partitioned by day:
 A browser's live tables get partitions too, keeping only the current rows.
 
 **A batch lands whole or not at all.** In one transaction it loads the files into temporary tables, each value
-converted to its column's type; checks that every key is there once; makes the tables that are missing; takes the
+converted to its column's type; checks that every key is there once; takes the
 ingest's lock, which gives its number; closes and adds; and records itself. Any failure undoes everything and names the
-cause. (Amended 2026-12-23: the lock came first. This order is one that every database can follow.)
+cause. (Amended 2026-12-23: the lock came first. This order is one that every database can follow.
+Amended 2026-12-28: a deploy makes the tables, and a load none.)
 
 **Two loads never mix.** On Postgres the second waits for the first. DuckDB lets one program at a time write a file, so
 there the second is refused at once, and so is a load into a file that a running lite server has open: the server lets
@@ -268,9 +269,8 @@ by ingest spec".)
   the current ones by their digest. The digest is the other databases' `MD5` (the user: "I think keep MD5 so it's
   consistent everywhere").
 - *All that follows the files is one text,* which Snowflake runs as one transaction by itself. It finishes or undoes the
-  batch whatever becomes of the program that sent it, so a load that dies holds up no other. The tables are made before
-  the transaction, since a statement that makes one ends the one it is in: a first batch refused after that, an empty
-  snapshot say, leaves them behind, with no rows.
+  batch whatever becomes of the program that sent it, so a load that dies holds up no other. A
+  statement that makes a table ends the transaction it is in, so a load makes only its session's own.
 - *Each ingest has a lock of its own,* a table `batch_lock_` and its path, with its last batch's number, since an update
   there locks its whole table. Loads of one ingest take turns for the last step. Loads of different ones wait for each
   other only as they commit, since all of them write a row to `batch_metadata`: a second or two, with eight at once.
@@ -414,7 +414,7 @@ ordinary tables, `hive_metastore`'s, which can join no transaction. The user: "Y
 - *Whoever asks for a load is refused,* by the command and by `deployment/plan`, by name: "a load there cannot yet be
   undone when it breaks halfway". So are a refresh, a deploy and a query on such a deployment, which does not validate.
 - *The statements* are one text, in the order a transaction would hold them. First, outside it: each file is found, its
-  header read and its rows converted into a table of the session's own, and the tables that are missing are made. Then:
+  header read and its rows converted into a table of the session's own. Then:
   the batch's number is worked out and all that may refuse the batch is asked; each table is changed by one `MERGE`
   (which closes and adds; an appended table by one `INSERT`); one `INSERT` records every dataset; the number is taken
   last. So a batch that is refused leaves no row, though nothing undoes it, but in one case: an incremental's row that

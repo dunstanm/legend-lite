@@ -882,6 +882,10 @@ class JavaEvalLedgerTest {
                     // catalog; model text and typed trees in, no row and no value: the database makes, checks and lists
                     // every one
                     "AccessPointPlanner.java",
+                    // 2026-12-29 (docs/designs/2026-12-28-who-makes-and-who-loads.md, points 1 and 2, signed by the user
+                    // the day before): the tables a deploy makes, HistoryPlanner's own making of them moved -- the model's
+                    // columns, types and keys in, no row and no value: the database makes, compares and refuses each
+                    "DeployedTables.java",
                     // 2026-12-24 (the same step; the lead's word that day, "build option B, one door for commands"): a
                     // command on a deployment, a load or a deploy, as data, and the one switch that hands each to its
                     // planner -- names and file digests in, no row and no value

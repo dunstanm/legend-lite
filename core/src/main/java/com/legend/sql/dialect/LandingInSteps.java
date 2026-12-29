@@ -18,10 +18,23 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
         super(dialect);
     }
 
-    /** The statements a batch sends first: a second load of {@code ingest} waits there for the first to end, and two
-     *  loads that each find one of {@code tables} missing make it one after the other. None where the database itself
-     *  refuses the second load. */
-    public abstract List<String> locks(String ingest, List<SqlDdl.CreateTable> tables);
+    /** The statements a batch sends first: a second load of {@code ingest} waits there for the first to end. None where the
+     *  database itself refuses the second load. */
+    public abstract List<String> locks(String ingest);
+
+    /** The statements a deploy sends first: a second one waits there for the first to end. None where the database itself
+     *  refuses the second. */
+    public abstract List<String> locksADeploy();
+
+    /** The statement that raises where one of {@code needed} is missing, the first of them named. */
+    public final RenderedStatement asksFor(List<Needed> needed) {
+        return dialect.collectingRaises(() -> new RenderedStatement("SELECT CASE" + needed.stream().map(n -> " WHEN NOT "
+                + isThere(n.what().table()) + " THEN " + undeployed(n)).collect(Collectors.joining()) + " ELSE NULL END",
+                List.of()));
+    }
+
+    /** Whether {@code table} is there. */
+    abstract String isThere(SqlDdl.CreateTable table);
 
     /** The statement that raises where the database's own list has no time zone by a name in {@code zones}. A conversion
      *  does not ask it: Postgres makes a zone of its own of any letters with a number after them. */
@@ -32,11 +45,16 @@ public abstract non-sealed class LandingInSteps extends BatchLanding {
                 + " ELSE NULL END FROM pg_timezone_names()", List.of()));
     }
 
-    /** The statements that make {@code table} where it is missing, and {@code made}, an empty one of the session's own
-     *  with its columns, for {@link #asDeclared}: the database then compares two tables of its own, and no type's spelling is
-     *  read back. {@code open}: how a table that keeps a key's every version tells the current ones, or null. */
-    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
-        return List.of(whereMissing(table), dialect.render(made));
+    /** The statement that makes {@code model}, an empty table of the session's own with the columns of one it keeps, for
+     *  {@link #asDeclared}: the database then compares two tables of its own, and no type's spelling is read back. */
+    public String modelled(SqlDdl.CreateTable model) {
+        return dialect.render(model);
+    }
+
+    /** The statements by which a deploy makes {@code table} where it is missing, and {@code model} ({@link #modelled}).
+     *  {@code open}: how a table that keeps a key's every version tells the current ones, or null. */
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable model, @Nullable OpenRows open) {
+        return List.of(whereMissing(table), modelled(model));
     }
 
     /** Whether a table made with a key keeps an index of it, by which the database itself refuses one key twice; else a

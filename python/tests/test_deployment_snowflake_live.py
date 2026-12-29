@@ -120,6 +120,7 @@ class OnAnAccount(unittest.TestCase):
         return [list(row.values()) for row in answer]
 
     def test_a_large_file_a_file_at_its_address_a_refresh_and_a_deploy(self):
+        ll.deploy(MODEL, AT, opens=opens)
         many = 1_500_000  # 26 MB, more than a part holds
         rows = "".join(f'"r{n}","S{n % 5}",{n % 10}\n' for n in range(many))
         # the marked ingest that reads it follows, and is left as it is where the same load is given again

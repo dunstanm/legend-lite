@@ -100,7 +100,10 @@ async function landed() {
   const { plannerFor } = await import('../catalog-builder.ts');
   await run(`CREATE STAGE ${OWN}.LANDING`);
   await run(`COPY INTO '@${OWN}.LANDING/trades.csv' FROM (${TRADES}) FILE_FORMAT = (TYPE = CSV COMPRESSION = NONE FIELD_OPTIONALLY_ENCLOSED_BY = '"' NULL_IF = ()) SINGLE = TRUE HEADER = TRUE`);
-  await runsOnSnowflake(person, new WasmGrammar(plannerFor('', '').port)).deploymentRun(MODEL, `${OWN}::OnCloud`,
+  const runs = runsOnSnowflake(person, new WasmGrammar(plannerFor('', '').port));
+  // its trades' tables alone: the page deploys the rest
+  await runs.deploymentRun(MODEL.replace(`, ${OWN}::Totals, ${OWN}::Desk ]`, ' ]'), `${OWN}::OnCloud`, { deploy: {} });
+  await runs.deploymentRun(MODEL, `${OWN}::OnCloud`,
     { load: { ingest: `${OWN}::Trades`, request: 'day-1', files: [{ dataset: 'TRADE', address: '@LANDING/trades.csv' }] } });
 }
 const DESKS = `CREATE TABLE "${OWN.toUpperCase()}"."DESK" AS SELECT desk AS "NAME", its AS "HEAD" FROM (VALUES ('Rates', 'Ada'), ('Credit', 'Ben')) AS desks(desk, its)`;
@@ -246,12 +249,19 @@ try {
 
   // WHAT A PERSON ASKS OF THE DEPLOYMENT beside its queries
   const totals = await one.offer('tables', `${OWN}::OnCloud`, `${OWN}::Totals::BY_DESK`);
-  await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK holds nothing yet: no load or refresh of ${OWN}::OnCloud has landed in it. Or you may not read it. Snowflake says: `), 'saying that nothing has landed');
+  await one.until(() => one.page.evaluate((w) => document.body.innerText.includes(w), `${OWN}::Totals.BY_DESK has no table yet: deploy ${OWN}::OnCloud first. Or you may not read it. Snowflake says: `), 'saying that it is not deployed');
   await one.page.screenshot({ path: outPath('nothing-landed.png') });
   await one.told();
+  const by = `"${OWN.toUpperCase()}"."BY_DESK"`;
+  if (stand) {
+    stand.command = { types: ['text', 'text', 'text'], rows: [[`${OWN}::Desk.of_desk`, `${OWN.toUpperCase()}__DESK.OF_DESK`, 'function']] };
+    stand.run(`CREATE TABLE ${by} ("DESK" VARCHAR(20), "QTY" BIGINT, "LAKE_DIGEST" VARCHAR(64), "LAKE_IN_ID" BIGINT, "LAKE_OUT_ID" BIGINT)`);
+  }
+  // on the account it names a table of the test's own beside them
+  same('a deploy makes the tables that are missing, and its data product', (await one.asked('Deploy')).slice(0, 1), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
   if (stand) {
     stand.command = { types: ['text', 'fixed', 'boolean', 'fixed', 'fixed', 'fixed', 'fixed', 'text'], rows: [['BY_DESK', '1', '0', '4', '4', '0', '0', `${OWN}::Trades 1`]] };
-    stand.run(`CREATE TABLE "${OWN.toUpperCase()}"."BY_DESK" AS SELECT "DESK", CAST(SUM("QTY") AS BIGINT) AS "QTY", CAST('d' AS VARCHAR(64)) AS "LAKE_DIGEST", CAST(1 AS BIGINT) AS "LAKE_IN_ID", CAST(${OPEN} AS BIGINT) AS "LAKE_OUT_ID" FROM "${OWN.toUpperCase()}"."TRADE" WHERE "DESK" IS NOT NULL GROUP BY "DESK"`);
+    stand.run(`INSERT INTO ${by} SELECT "DESK", CAST(SUM("QTY") AS BIGINT) AS "QTY", CAST('d' AS VARCHAR(64)) AS "LAKE_DIGEST", CAST(1 AS BIGINT) AS "LAKE_IN_ID", CAST(${OPEN} AS BIGINT) AS "LAKE_OUT_ID" FROM "${OWN.toUpperCase()}"."TRADE" WHERE "DESK" IS NOT NULL GROUP BY "DESK"`);
   }
   same('its views are refreshed', await one.asked('Refresh…', (button) => button('Refresh').click()), ['BY_DESK: batch 1 landed. Rows: 4 read, 4 added, 0 changed, 0 ended.']);
   same('the grid open on the view shows its rows', await one.filled(totals, ['DESK', 'QTY']), ['Credit 2245500', 'FX 2248500', 'Options 2251500', 'Rates 2242500']);
@@ -272,7 +282,7 @@ try {
   said.check('the grid open on the table shows what landed', await one.until(async () => (await one.rowsOf(trades, ['QTY']))?.includes('2242507'), 'showing what landed'));
   same("nothing of it is left in the person's storage", stand ? [...stand.stored.keys()] : (await run("LIST '@~/'")).map(([path]) => path).filter((path) => path.includes(OWN)), []);
   if (stand) stand.command = { types: ['text', 'text', 'text'], rows: [[`${OWN}::Desk.of_desk`, `${OWN.toUpperCase()}__DESK.OF_DESK`, 'function']] };
-  same('its data product is deployed', await one.asked('Deploy'), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
+  same('its data product is deployed again', (await one.asked('Deploy')).slice(0, 1), [`${OWN}::Desk.of_desk is deployed as the function ${OWN.toUpperCase()}__DESK.OF_DESK.`]);
   await one.page.screenshot({ path: outPath('page.png') });
 
   if (through) {

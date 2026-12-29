@@ -198,6 +198,9 @@ class TheSharedCases(OnAFile):
             with self.subTest(case["name"]):
                 self.fresh()
                 deployment = case.get("deployment", DEPLOYMENT)
+                deployed = case.get("deployed", deployment)
+                if deployed is not None:
+                    self.answer(deployed, {"deploy": {}})
                 for step in case["steps"]:
                     says = f"{case['name']} -- {step['says']}"
                     if "broken" in step:
@@ -217,6 +220,13 @@ class TheSharedCases(OnAFile):
 
 
 class ALoad(OnAFile):
+    def setUp(self):
+        super().setUp()
+        self.deploy()
+
+    def deploy(self, **more):
+        ll.deploy(self.model(), DEPLOYMENT, **more)
+
     def load(self, model=None, **more):
         files = {"TRADE": self.delivered("trades[2026].csv", TWO)}
         return ll.load(model or self.model(), DEPLOYMENT, "feed::Trades", files, **more)
@@ -227,12 +237,15 @@ class ALoad(OnAFile):
         self.assertEqual(self.load(), [{**landed, "already_landed": True, "updated": 0, "terminated": 0}])
 
     def test_the_session_a_program_opens_is_its_loads_alone_and_closed(self):
+        (self.folder / "history.duckdb").unlink()
         opened = []
 
         def opens():
             opened.append(duckdb.connect(self.folder / "own.duckdb", config=SETTINGS))
             return opened[-1]
 
+        self.deploy(opens=opens)
+        opened.clear()
         self.assertEqual(self.load(opens=opens)[0]["inserted"], 2)
         with self.assertRaisesRegex(duckdb.ConnectionException, "closed"):
             opened[0].execute("SELECT 1")
@@ -243,6 +256,7 @@ class ALoad(OnAFile):
             self.load(opens=duckdb.connect)
 
     def test_what_python_does_not_run_is_refused_by_name_and_nothing_is_written(self):
+        (self.folder / "history.duckdb").unlink()
         cloud = "type: BigQuery; specification: BigQuery { projectId: 'p'; defaultDataset: 'd'; };"
         model = FIXTURE["model"].replace("{CONNECTION}", cloud + " auth: GCPApplicationDefaultCredentials;")
         model = re.sub(r"deploys: \[ feed::Trades,[^\]]*\]", "deploys: [ feed::Trades ]", model)
@@ -307,6 +321,7 @@ class AClash(OnAFile):
         def ask(opens):
             return ll.run_query(self.model(), "|#I{feed::Trades.TRADE}#->select(~[ID])", DEPLOYMENT, opens=opens)
 
+        ll.deploy(self.model(), DEPLOYMENT)
         load("first")
         for n, run in enumerate(self.shared["runs"]):
             words, tries = self.shared["refusals"][run["refused"]], []

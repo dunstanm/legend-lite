@@ -96,6 +96,10 @@ abstract class DeploymentCases {
     private void answers(Json.Obj fixture, Json.Obj one) throws Exception {
         String model = fixture.getString("model").replace("{CONNECTION}", database());
         String deployment = (one.has("deployment") ? one : fixture).getString("deployment");
+        String deployed = DeploymentCasesCheck.deployed(one, deployment);
+        if (deployed != null) {
+            answer(model, deployed, Json.parseObject("{\"deploy\": {}}"));
+        }
         for (Json.Node n : one.getArr("steps").items()) {
             Json.Obj step = (Json.Obj) n;
             String says = one.getString("name") + " -- " + step.getString("says");

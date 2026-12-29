@@ -423,7 +423,7 @@ abstract class HistoryViews {
                 "NEW,2,false,1,0,1,0,t::Feed 2"), p.refresh("t::Views", "COPY"));
     }
 
-    /** A refresh before the first load of what its views read makes the tables it reads where their ingest's dataset
+    /** A refresh before the first load of what its views read finds the tables it reads where their ingest's dataset
      *  group puts them, and reads no rows of them. */
     @Test
     void aRefreshBeforeTheFirstLoadReadsNoRows() throws Exception {
@@ -675,7 +675,7 @@ abstract class HistoryViews {
         p.refresh("t::OneDay");
         p.refresh("t::Next");
         p.saying("t::Trades", day.formatted(25), "t2", "ID,N\nb,1\n");
-        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes);
+        HistoryLoads.Project theirs = on.new Project(toThem.apply(p), ingests, classes).undeployed();
         assertEquals(List.of("t::Prices1,readalready,saying{businessDate:2026-12-24}",
                 "t::Trades2,new,saying{businessDate:2026-12-25}"), waits(theirs, "t::OneDay"));
         String said = HistoryLoads.refused("a refresh by hand", () -> theirs.refresh("t::OneDay"));

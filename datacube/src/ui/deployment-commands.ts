@@ -43,8 +43,6 @@ export interface DeploymentAsks {
   readonly loads: readonly { readonly ingest: string; readonly datasets: readonly string[] }[];
   /** Its ingests with materialized views. */
   readonly refreshes: readonly string[];
-  /** Whether it deploys a data product. */
-  readonly deploys: boolean;
   /** What a batch of `ingest` says of itself, where its ingest names a class for it. */
   document(ingest: string): DocumentForm | undefined;
   /** What to say of it; `refused`, nothing of it landed. */
@@ -171,5 +169,5 @@ export function commandButtons(p: Pick<PickerParts<unknown>, 'doc' | 'button' | 
   if (asks.refreshes.length > 0) {
     offer('Refresh…', () => form('Refresh views', asks.refreshes, () => undefined, (ingest, f, typed) => void run({ refresh: { ingest }, typed }, `Refreshing ${ingest}…`, f)));
   }
-  if (asks.deploys) offer('Deploy', () => void run({ deploy: {} }, 'Deploying its data products…'));
+  offer('Deploy', () => void run({ deploy: {} }, 'Making its tables, and deploying its data products…'));
 }

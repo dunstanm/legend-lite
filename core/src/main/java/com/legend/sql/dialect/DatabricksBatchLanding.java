@@ -179,15 +179,58 @@ final class DatabricksBatchLanding extends LandingInOneText {
                 : "a file is named by its path (dbfs:/landing/2026-12-22/fills.csv)";
     }
 
+    /** {@inheritDoc} The table is asked for first: a schema that is not there is refused in Databricks' own words. */
     @Override
-    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside, List<Sent> files) {
-        if (!beside.isEmpty()) {
-            throw new IllegalStateException("a refresh, which alone reads tables beside its own, does not land on Databricks");
+    public List<RenderedStatement> enters(@Nullable Needed in, List<Sent> files) {
+        if (in == null) {
+            return List.of(plain("USE SCHEMA " + dialect.storedName(defaultSchema(), true)));
         }
-        String name = schema == null ? dialect.storedName(defaultSchema(), true)
-                : dialect.storedName(schema.schema(), schema.quoted());
-        return schema == null ? List.of("USE SCHEMA " + name) : List.of("CREATE SCHEMA IF NOT EXISTS " + name,
-                "USE SCHEMA " + name);
+        return List.of(dialect.collectingRaises(() -> plain("BEGIN DECLARE " + ASKED + " STRING; " + isThere(in) + "SELECT 1; END")),
+                plain("USE SCHEMA " + dialect.storedName(Objects.requireNonNull(in.what().table().schema()), in.what().table()
+                        .quoting().schema())));
+    }
+
+    private static RenderedStatement plain(String text) {
+        return new RenderedStatement(text, List.of());
+    }
+
+    /** {@inheritDoc} A table can be asked for its columns only once it is there: those before one that is refused are made by
+     *  then. */
+    @Override
+    public List<RenderedStatement> making(List<SqlDdl.CreateSchema> schemas, List<Deployed> tables) {
+        List<RenderedStatement> all = new ArrayList<>(schemas.stream().map(s -> plain("CREATE SCHEMA IF NOT EXISTS "
+                + dialect.storedName(s.schema(), s.quoted()))).toList());
+        if (tables.stream().anyMatch(t -> t.table().schema() == null)) {
+            all.addAll(enters(null, List.of()));
+        }
+        all.add(dialect.collectingRaises(() -> plain("BEGIN DECLARE " + ASKED + " STRING; " + tables.stream().map(t -> switch (t) {
+            case Deployed.Rows r -> made(r.table()) + asDeclared(r);
+            case Deployed.Own o -> made(o.table());
+            case Deployed.Turns turns -> "CREATE TABLE IF NOT EXISTS " + named(turns.table()) + " AS SELECT 0L AS "
+                    + dialect.ddlIdentifier(turns.table().columns().getFirst().name(), false) + "; ";
+        }).collect(Collectors.joining()) + "END")));
+        return all;
+    }
+
+    @Override
+    public boolean answersAMaking() {
+        return false;
+    }
+
+    private String asDeclared(Deployed.Rows rows) {
+        SqlDdl.CreateTable table = rows.table();
+        return asking(asDeclared(table, new SqlDdl.CreateTable(null, table.table(), table.quoting(), table.columns(), true)).sql());
+    }
+
+    /** {@code needed}'s table asked for, and a dataset's for its model's columns: one that is not there is refused as it is
+     *  named. */
+    private String there(Needed needed) {
+        return isThere(needed) + (needed.what() instanceof Deployed.Rows r ? asDeclared(r) : "");
+    }
+
+    private String isThere(Needed needed) {
+        return "BEGIN DECLARE EXIT HANDLER FOR SQLEXCEPTION SELECT " + undeployed(needed) + "; "
+                + asking("SELECT CAST(count(*) AS STRING) FROM " + named(needed.what().table()) + " WHERE FALSE") + "END; ";
     }
 
     /** {@inheritDoc} Nowhere: it reads a file by its address alone. */
@@ -204,9 +247,7 @@ final class DatabricksBatchLanding extends LandingInOneText {
         return dialect.collectingRaises(() -> new RenderedStatement("BEGIN DECLARE " + NUMBER + " BIGINT; DECLARE " + ASKED
                 + " STRING; " + batch.before().stream().filter(Act.Found.class::isInstance).map(f -> "DECLARE "
                         + ((Act.Found) f).sent().checksum().name() + " STRING; ").collect(Collectors.joining())
-                + acts(batch.before()) + "CREATE TABLE IF NOT EXISTS " + named(batch.lock()) + " AS SELECT 0L AS "
-                + dialect.ddlIdentifier(batch.lock().columns().getFirst().name(), false) + "; "
-                + "SET " + NUMBER + " = (" + dialect.renderInline(batch.number()) + ") + 1L; "
+                + acts(batch.before()) + "SET " + NUMBER + " = (" + dialect.renderInline(batch.number()) + ") + 1L; "
                 + acts(batch.asked())
                 + "IF " + NUMBER + " IS NOT NULL THEN " + landed(batch) + dialect.render(batch.turn()) + " END IF; "
                 + dialect.renderInline(batch.answer()) + "; END", List.of()));
@@ -215,8 +256,8 @@ final class DatabricksBatchLanding extends LandingInOneText {
     /** What the batch does where it has a number: one statement a table it keeps, then one that records them all. */
     private String landed(Batch batch) {
         Map<String, SqlDdl.CreateTable> kept = new HashMap<>();
-        batch.before().stream().filter(Act.Kept.class::isInstance).map(k -> ((Act.Kept) k).table()).forEach(t ->
-                kept.put(t.table(), t));
+        batch.before().stream().filter(Act.There.class::isInstance).map(t -> ((Act.There) t).needed().what()).filter(
+                Deployed.Rows.class::isInstance).map(Deployed::table).forEach(t -> kept.put(t.table(), t));
         StringBuilder all = new StringBuilder();
         List<SqlDml.InsertSelect> records = new ArrayList<>();
         SqlDml.Update closes = null;
@@ -279,13 +320,11 @@ final class DatabricksBatchLanding extends LandingInOneText {
             case Act.Found f -> found(f.sent());
             case Act.Header h -> header(h.sent());
             case Act.Staged s -> staged(s);
+            case Act.There t -> there(t.needed());
             case Act.Own o -> made(o.table());
-            case Act.Kept k -> made(k.table()) + asking(asDeclared(k.table(), new SqlDdl.CreateTable(null,
-                    k.table().table(), k.table().quoting(), k.table().columns(), true)).sql());
             case Act.Asked a -> asking(dialect.renderInline(a.query()));
             case Act.Copied c -> throw new IllegalStateException("Databricks reads no file straight into a table it keeps");
             case Act.Changed c -> throw new IllegalStateException("a table's rows are changed once the batch has a number");
-            case Act.Turns t -> throw noViews();
             case Act.Held h -> throw noViews();
             case Act.Waiting w -> throw noViews();
             case Act.Computed c -> throw noViews();

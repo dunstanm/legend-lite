@@ -315,6 +315,17 @@ It listens on the loopback interface only and serves pages from loopback origins
 `LEGEND_LITE_ALLOWED_ORIGINS` (comma-separated exact origins) to serve another page, and `LEGEND_LITE_BIND` to listen
 on another address. A request whose `Origin` is not allowed is refused with 403.
 
+**Make a deployment's tables**, on its history target (DuckDB, Postgres, Snowflake or BigQuery), before the first load and
+after each change of the model:
+
+```bash
+java -jar server_deploy.jar deploy --model my-model --deployment trades::OnPostgres
+```
+
+A table that is there already keeps its rows and is left as it is; one whose columns or key are not the model's is refused
+by name. No other command makes one: whoever loads and refreshes needs no right to make anything
+(`docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them).
+
 **Load a delivery's files** as an ingest's next batch, on a deployment's history target (DuckDB, Postgres, Snowflake
 or BigQuery):
 
@@ -355,15 +366,8 @@ and a `Timestamp` keeps nanoseconds from 1677 to April 2262, a `DateTime` micros
 may hold a `Timestamp`'s time keeps what that one does, so a "no end" of 9999-12-31 beside one needs a `DateTime`. A table
 that is there already is not turned into one: give the ingest a dataset group of its own.
 
-Whoever runs the lakehouse makes the tables, by the first load of each ingest. The people who load after that need no right to
-make anything: `docs/designs/2026-12-25-load-and-refresh-from-anywhere.md` says what to grant them.
-
-**Deploy a data product's access points** in that database, so that any tool that speaks SQL reads them: each becomes
-a view, or a function where it takes parameters, in a schema named for its product.
-
-```bash
-java -jar server_deploy.jar deploy --model my-model --deployment trades::OnPostgres
-```
+**The same `deploy` puts a data product's access points** in that database, so that any tool that speaks SQL reads them:
+each becomes a view, or a function where it takes parameters, in a schema named for its product.
 
 ```sql
 SELECT * FROM trades__desk.positions;

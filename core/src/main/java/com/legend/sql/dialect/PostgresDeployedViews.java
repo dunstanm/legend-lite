@@ -8,6 +8,7 @@ import com.legend.sql.SqlDdl;
 import java.util.List;
 import java.util.Locale;
 import java.util.stream.Collectors;
+import java.util.stream.Stream;
 
 /**
  * {@link DeployedViews} on Postgres. Making either is undone with its transaction. A view or a function is put in place
@@ -90,12 +91,16 @@ final class PostgresDeployedViews extends DeployedViews {
     }
 
     @Override
-    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas) {
+    public String answer(List<Made> made, List<Unmade> unmade, List<String> schemas, List<SqlDdl.CreateTable> tables) {
         List<String> rows = known(made, unmade, c -> c);
         String path = "substring(o.c from " + MARKED + ")";
-        rows.add("SELECT " + rows.size() + ", " + path + ", o.s || '.' || o.n, 'left over ' || o.k FROM " + HELD
-                + " AS o WHERE o.s IN (" + schemas.stream().map(s -> literal(held(s))).collect(Collectors.joining(", "))
-                + ") AND o.c ~ " + MARKED + " AND " + path + " NOT IN (" + paths(made) + ")");
+        rows.add(row(rows.size(), path, "o.s || '.' || o.n", "'left over ' || o.k", c -> c) + " FROM " + HELD
+                + " AS o WHERE o.s IN (" + listed(schemas.stream().map(this::held)) + ") AND o.c ~ " + MARKED + " AND " + path
+                + " NOT IN (" + paths(made) + ")");
+        rows.add(row(rows.size(), "NULL", "n.nspname || '.' || c.relname", literal(STRAY), c -> c) + " FROM pg_class c JOIN"
+                + " pg_namespace n ON n.oid = c.relnamespace WHERE c.relkind IN ('r', 'p') AND n.nspname IN (" + listed(
+                        Stream.concat(schemas.stream().map(this::held), tables.stream().map(this::heldSchema)))
+                + ") AND n.nspname || '.' || c.relname NOT IN (" + listed(tables.stream().map(this::heldName)) + ")");
         return "SELECT a." + ANSWER.get(0) + ", a." + ANSWER.get(1) + ", a." + ANSWER.get(2) + " FROM ("
                 + String.join(" UNION ALL ", rows) + ") AS a ORDER BY a.ord, a." + ANSWER.get(1);
     }

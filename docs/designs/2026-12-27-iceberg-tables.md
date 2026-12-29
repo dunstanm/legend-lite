@@ -88,8 +88,7 @@ are called as today.
 4. **Two loads at once, with DuckDB.** Nobody waits. The later commit is refused whole and lite runs that load again,
    six times at most, as it does for a clashed write today (`docs/TENET_CHARTER.md` A3 (d), which gains Iceberg's words
    for the refusal). For that each ingest has a lock and a record of its own beside its tables. With one record for all,
-   two different ingests refused each other. Two first loads at once work too: the later one goes on with the tables
-   that are there, and its batch is the second.
+   two different ingests refused each other. Two first loads at once work too: the later one's batch is the second.
 5. **A question over several tables asks for the last batches first, with DuckDB.** DuckDB looks each Iceberg table up
    as it comes to it, so a load that lands meanwhile can show one table before it and the next one after. Naming the
    batch inside the same statement made that rarer, not impossible. So each ingest that a question reads is asked for
@@ -210,7 +209,7 @@ Databricks loading into its own catalog is a step of its own, not signed off.
 - **A deployed view over several tables, read with plain SQL on DuckDB,** can show one table a batch behind the other at
   the moment a load lands. Lite's own questions cannot. And another program that opens the DuckDB file has to attach the
   catalog, by the name of point 8, before such a view works.
-- **A load that is refused on its first day leaves its empty tables behind,** as on Snowflake today.
+- **A deploy that is refused can leave new empty tables behind,** as on Snowflake: the catalog makes each by itself.
 - **On Snowflake** whoever makes the tables needs the right to make Iceberg tables in the schema. Writing the record as
   one costs about 0.3 s a load. By its pages Snowflake bills other programs' calls to its catalog.
 - **More to install:** about 86 MB of DuckDB's own add-ons beside the command, which Python has already, and about 6 MB

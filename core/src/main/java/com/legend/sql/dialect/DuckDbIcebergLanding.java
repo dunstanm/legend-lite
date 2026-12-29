@@ -75,16 +75,26 @@ final class DuckDbIcebergLanding extends DuckDbBatchLanding {
                 + ") WITH ('format-version' = '2');" : super.whereMissing(what);
     }
 
-    /** {@inheritDoc} {@code table} itself is made before the batch, by {@link #whereMissing}. */
+    /** {@inheritDoc} {@code table} itself is made before that, by {@link #whereMissing}. */
     @Override
-    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
-        return List.of("CREATE TEMPORARY TABLE " + named(made) + "(" + columns(made) + ");");
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable model, @Nullable OpenRows open) {
+        return List.of(modelled(model));
+    }
+
+    @Override
+    public String modelled(SqlDdl.CreateTable model) {
+        return "CREATE TEMPORARY TABLE " + named(model) + "(" + columns(model) + ");";
     }
 
     private String columns(SqlDdl.CreateTable table) {
         return table.columns().stream().map(c -> dialect.ddlIdentifier(c.name(), c.declaredQuoted()) + " "
                 + dialect.ddlType(kept(c.type())) + (c.primaryKey() || c.notNull() ? " NOT NULL" : "")).collect(
                         Collectors.joining(", "));
+    }
+
+    @Override
+    String isThere(SqlDdl.CreateTable table) {
+        return isListed(literal(catalog.name()), literal(table.schema() == null ? catalog.schema() : table.schema()), table);
     }
 
     /** {@inheritDoc} Its list of every database's columns has none of a catalog's table that no statement has read yet. */

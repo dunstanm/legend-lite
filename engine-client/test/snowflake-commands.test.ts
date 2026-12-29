@@ -374,7 +374,9 @@ describe("a page's commands on Snowflake", () => {
   it("say a refusal in lite's words by the plan's own meaning, and any other failure in Snowflake's", async () => {
     const refused = (message: string, status?: number): Promise<unknown> =>
       runsOnSnowflake(standIn(1, { refused: message, ...(status === undefined ? {} : { status }) }).on, planner).deploymentRun(MODEL, FIXTURE.deployment, AT);
-    await assert.rejects(refused(among(`Uncaught exception of type 'STATEMENT_ERROR' on line 4 at position 6 : Numeric value '${RAISE.SENTINEL}${RAISE.TOKEN}1${RAISE.SENTINEL}' is not recognized`)),
+    const plan = JSON.parse((await planner.deploymentPlan(MODEL, FIXTURE.deployment, AT)).plan) as { root: { steps: { sql?: { sites: { n: number; kind: string }[] } }[] } };
+    const site = plan.root.steps[1]!.sql!.sites.find((s) => s.kind === 'FILE_NOT_THERE')!.n;
+    await assert.rejects(refused(among(`Uncaught exception of type 'STATEMENT_ERROR' on line 4 at position 6 : Numeric value '${RAISE.SENTINEL}${RAISE.TOKEN}${site}${RAISE.SENTINEL}' is not recognized`)),
       { message: "there is no file at '@LANDING/2026-12-22/trades.csv'" });
     await assert.rejects(refused(among("SQL compilation error:\nStage 'LANDING' does not exist or not authorized.")),
       { message: "SQL compilation error:\nStage 'LANDING' does not exist or not authorized." });
@@ -395,7 +397,8 @@ describe("a page's commands on Snowflake", () => {
       }
       line += step.sql.statement.split('\n').length + 1;
     }
-    assert.deepEqual(said.map((words) => /^the access point (\S+) is deployed as (\S+), and a view or a function of that name is/.exec(words)?.slice(1)),
+    // the checks of its tables come before these
+    assert.deepEqual(said.filter((words) => words.startsWith('the access point')).map((words) => /^the access point (\S+) is deployed as (\S+), and a view or a function of that name is/.exec(words)?.slice(1)),
       [['feed::desk.trades', 'FEED__DESK.TRADES'], ['feed::Risk.quotes', 'FEED__RISK.QUOTES']]);
   });
 

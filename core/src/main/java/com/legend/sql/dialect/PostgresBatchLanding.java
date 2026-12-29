@@ -23,35 +23,43 @@ final class PostgresBatchLanding extends LandingInSteps {
         super(dialect);
     }
 
-    /** {@inheritDoc} The first is the ingest's, held to the transaction's end. The second is one for the whole
-     *  database, taken only where a table is missing: Postgres refuses one of two transactions that make the same
-     *  table at once, {@code IF NOT EXISTS} or not. */
+    /** {@inheritDoc} Held to the transaction's end. */
     @Override
-    public List<String> locks(String ingest, List<SqlDdl.CreateTable> tables) {
-        return List.of("SELECT pg_advisory_xact_lock(hashtextextended(" + literal(ingest) + ", " + LOCKS + "))",
-                "SELECT pg_advisory_xact_lock(" + LOCKS + ") WHERE " + tables.stream()
-                        .map(t -> there(t) + " IS NULL").collect(Collectors.joining(" OR ")));
+    public List<String> locks(String ingest) {
+        return List.of("SELECT pg_advisory_xact_lock(hashtextextended(" + literal(ingest) + ", " + LOCKS + "))");
+    }
+
+    /** {@inheritDoc} One for the whole database: Postgres refuses one of two transactions that make the same table at once,
+     *  {@code IF NOT EXISTS} or not. */
+    @Override
+    public List<String> locksADeploy() {
+        return List.of("SELECT pg_advisory_xact_lock(" + LOCKS + ")");
+    }
+
+    @Override
+    String isThere(SqlDdl.CreateTable table) {
+        return "(" + there(table) + " IS NOT NULL)";
     }
 
     /** {@inheritDoc} The current rows have an index of their own: among many versions they are few. It is made on
-     *  {@code made}, which {@code table} is made like: a statement of its own would lock {@code table} at every batch,
+     *  {@code model}, which {@code table} is made like: a statement of its own would lock {@code table} at every deploy,
      *  the index there already or not. */
     @Override
-    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable made, @Nullable OpenRows open) {
-        List<String> all = new ArrayList<>(List.of(dialect.render(made)));
+    public List<String> making(SqlDdl.CreateTable table, SqlDdl.CreateTable model, @Nullable OpenRows open) {
+        List<String> all = new ArrayList<>(List.of(modelled(model)));
         if (open != null) {
             SqlDdl.Column until = open.until();
-            all.add("CREATE INDEX ON " + named(made) + " ("
+            all.add("CREATE INDEX ON " + named(model) + " ("
                     + Stream.concat(until == null ? Stream.<SqlDdl.Column>empty() : Stream.of(until), open.key().stream())
                     .map(this::declared).collect(Collectors.joining(", ")) + ") WHERE " + declared(open.closedBy()) + " = "
                     + open.never());
             if (until != null) {
                 // few of the rows with no end are current, which it takes for as many as in any others otherwise
                 all.add("CREATE STATISTICS (mcv) ON " + declared(open.closedBy()) + ", " + declared(until) + " FROM "
-                        + named(made));
+                        + named(model));
             }
         }
-        all.add(unless(there(table), "CREATE TABLE " + named(table) + " (LIKE " + named(made) + " INCLUDING ALL);"));
+        all.add(unless(there(table), "CREATE TABLE " + named(table) + " (LIKE " + named(model) + " INCLUDING ALL);"));
         return List.copyOf(all);
     }
 

@@ -39,7 +39,6 @@ final class BigQueryBatchLanding extends LandingInOneText {
      *  whether a table is missing, what a question answers, what a refusal said, and what its files' rows are among. */
     private static final String OWN = "__";
     private static final String NUMBER = OWN + "n";
-    private static final String MISSING = OWN + "missing";
     private static final String ASKED = OWN + "asked";
     private static final String SAID = OWN + "said";
     private static final String AMONG = OWN + "among";
@@ -333,19 +332,56 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
     /** {@inheritDoc} A session runs, for good, where its first statement does: one that makes a table of its own, which
      *  is made where the connection's dataset is, and no text of several, which runs in the United States whatever it
-     *  names. A dataset made after it is made there too. */
+     *  names. */
     @Override
-    public List<String> enters(SqlDdl.@Nullable CreateSchema schema, List<SqlDdl.CreateSchema> beside,
-            List<Sent> files) {
-        if (!beside.isEmpty()) {
-            throw new IllegalStateException("a refresh, which alone reads tables beside its own, does not land on BigQuery");
+    public List<RenderedStatement> enters(@Nullable Needed in, List<Sent> files) {
+        RenderedStatement first = plain(dialect.render(read(files.getFirst())));
+        return files.size() == 1 ? List.of(first) : List.of(first, plain(files.stream().skip(1).map(f -> dialect.render(
+                read(f))).collect(Collectors.joining(" "))));
+    }
+
+    private static RenderedStatement plain(String text) {
+        return new RenderedStatement(text, List.of());
+    }
+
+    /** {@inheritDoc} The first says where the session runs, as {@link #enters} does: a dataset made after it is made there
+     *  too. A table is made only where the catalog has none, since BigQuery counts a making of one that is there among the
+     *  few changes it lets a table have in ten seconds. */
+    @Override
+    public List<RenderedStatement> making(List<SqlDdl.CreateSchema> schemas, List<Deployed> tables) {
+        List<RenderedStatement> all = new ArrayList<>(List.of(plain(dialect.render(new SqlDdl.CreateTable(null, OWN + "here",
+                NameQuoting.BARE, List.of(new SqlDdl.Column("c", false, new SqlDdl.ColumnType.Plain(SqlDdl.ColumnType.Kind.BIGINT),
+                        false, false)), true)))));
+        if (!schemas.isEmpty()) {
+            all.add(plain(schemas.stream().map(s -> "CREATE SCHEMA IF NOT EXISTS " + dialect.storedName(s.schema(), s.quoted())
+                    + ";").collect(Collectors.joining(" "))));
         }
-        List<String> rest = new ArrayList<>(files.stream().skip(1).map(f -> dialect.render(read(f))).toList());
-        if (schema != null) {
-            rest.add("CREATE SCHEMA IF NOT EXISTS " + dialect.storedName(schema.schema(), schema.quoted()) + ";");
-        }
-        String first = dialect.render(read(files.getFirst()));
-        return rest.isEmpty() ? List.of(first) : List.of(first, String.join(" ", rest));
+        all.add(dialect.collectingRaises(() -> plain("BEGIN DECLARE " + ASKED + " INT64; SET " + ASKED + " = (SELECT CASE "
+                + tables.stream().filter(Deployed.Rows.class::isInstance).map(t -> "WHEN " + differs((Deployed.Rows) t) + " THEN 1")
+                        .collect(Collectors.joining(" "))
+                + " END); " + tables.stream().map(t -> "IF " + isMissing(t.table()) + " THEN " + made(t) + "END IF; ")
+                        .collect(Collectors.joining()) + "END")));
+        return all;
+    }
+
+    @Override
+    public boolean answersAMaking() {
+        return false;
+    }
+
+    private String made(Deployed table) {
+        return switch (table) {
+            case Deployed.Rows r -> statement(dialect.render(r.table())) + lying(r) + "; ";
+            case Deployed.Own o -> dialect.render(o.table()) + " ";
+            case Deployed.Turns t -> statement(dialect.render(t.table())) + " AS SELECT 0 AS " + name(t.table().columns()
+                    .getFirst()) + "; ";
+        };
+    }
+
+    /** False, or a raise where {@code rows}' table is there with other columns than its model's. */
+    private String differs(Deployed.Rows rows) {
+        return "IF(" + isMissing(rows.table()) + ", FALSE, (" + asDeclared(rows.table(), new SqlDdl.CreateTable(null, rows.table()
+                .table(), NameQuoting.BARE, rows.table().columns(), true)).sql() + ") IS NOT NULL)";
     }
 
     /** {@inheritDoc} The table's name, among the session's own. */
@@ -361,10 +397,9 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 .toList(), true);
     }
 
-    /** {@inheritDoc} What it asks before its transaction is one question: a table is made only where the catalog has
-     *  none, since BigQuery counts a making of one that is there among the few changes it lets a table have in ten
-     *  seconds. Its one handler undoes the transaction and says again what refused it: a rollback where none is open, or
-     *  none is left, is a refusal of its own, which would be said in its place. */
+    /** {@inheritDoc} What it asks before its transaction is one question. Its one handler undoes the transaction and says
+     *  again what refused it: a rollback where none is open, or none is left, is a refusal of its own, which would be said in
+     *  its place. */
     @Override
     public RenderedStatement whole(Batch batch) {
         return dialect.collectingRaises(() -> {
@@ -373,8 +408,8 @@ final class BigQueryBatchLanding extends LandingInOneText {
             String asked = acts(batch.asked());
             String landed = acts(batch.landed());
             String answer = dialect.renderInline(batch.answer());
-            return new RenderedStatement("BEGIN DECLARE " + NUMBER + ", " + ASKED + " INT64; DECLARE " + MISSING
-                    + " BOOL; DECLARE " + SAID + " STRING; " + before + "BEGIN " + text.worked()
+            return new RenderedStatement("BEGIN DECLARE " + NUMBER + ", " + ASKED + " INT64; DECLARE " + SAID + " STRING; " + before
+                    + "BEGIN " + text.worked()
                     + "BEGIN BEGIN TRANSACTION; " + dialect.render(batch.turn()) + " SET " + NUMBER
                     + " = (" + number + "); " + asked + "IF " + NUMBER + " IS NOT NULL THEN " + landed
                     + "COMMIT TRANSACTION; ELSE ROLLBACK TRANSACTION; END IF; EXCEPTION WHEN ERROR THEN SET " + SAID
@@ -383,13 +418,11 @@ final class BigQueryBatchLanding extends LandingInOneText {
         });
     }
 
-    /** What the batch does before its transaction: its checks of the files' headers and of the catalog as one question;
-     *  the tables that are missing; and each file's rows converted. */
+    /** What the batch does before its transaction: its checks of the catalog and of the files' headers as one question; and
+     *  each file's rows converted. */
     private String before(Batch batch) {
         List<String> refused = new ArrayList<>();
-        List<String> missing = new ArrayList<>();
-        StringBuilder made = new StringBuilder();
-        StringBuilder declared = new StringBuilder();
+        List<String> declared = new ArrayList<>();
         List<Act> rest = new ArrayList<>();
         for (Act act : batch.before()) {
             switch (act) {
@@ -398,35 +431,36 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Header h -> refused.add("WHEN (SELECT COUNTIF(" + header(h.sent()) + ") FROM "
                         + named(read(h.sent())) + ") <> 1 THEN " + raise(RaiseKind.FILE_HEADER_DIFFERS, h.sent().file().name(),
                                 h.sent().columns().stream().map(SqlDdl.Column::name).collect(Collectors.joining(", "))));
-                case Act.Own o -> {
-                    missing.add(isMissing(o.table()));
-                    made.append(dialect.render(o.table())).append(' ');
+                case Act.There t -> {
+                    refused.add("WHEN " + isMissing(t.needed().what().table()) + " THEN " + undeployed(t.needed()));
+                    if (t.needed().what() instanceof Deployed.Rows r) {
+                        declared.add(differs(r));
+                    }
                 }
-                case Act.Kept k -> {
-                    String asDeclared = asDeclared(k.table(), new SqlDdl.CreateTable(null, k.table().table(),
-                            NameQuoting.BARE, k.table().columns(), true)).sql();
-                    missing.add("IF(" + isMissing(k.table()) + ", TRUE, (" + asDeclared + ") IS NOT NULL)");
-                    made.append(statement(dialect.render(k.table()))).append(lying(k)).append("; ");
-                    declared.append("SET " + ASKED + " = (").append(asDeclared).append("); ");
-                }
+                case Act.Own o -> rest.add(o);
                 case Act.Staged s -> rest.add(s);
                 case Act.Asked a -> rest.add(a);
                 case Act.Copied c -> rest.add(c);
                 case Act.Found f -> throw new IllegalStateException("no load reads a file where it is on BigQuery");
                 case Act.Changed c -> rest.add(c);
-                case Act.Turns t -> throw noViews();
                 case Act.Held h -> throw noViews();
                 case Act.Waiting w -> throw noViews();
                 case Act.Computed c -> throw noViews();
             }
         }
-        missing.add(isMissing(batch.lock()));
-        made.append(statement(dialect.render(batch.lock()))).append(" AS SELECT 0 AS ").append(name(
-                batch.lock().columns().getFirst())).append("; ");
-        // every one is asked, whichever is missing: a list's members are all worked out
-        return "SET " + MISSING + " = (SELECT CASE " + String.join(" ", refused) + (refused.isEmpty() ? "WHEN FALSE THEN NULL"
-                : "") + " ELSE (SELECT LOGICAL_OR(" + OWN + "m) FROM UNNEST([" + String.join(", ", missing) + "]) AS "
-                + OWN + "m) END); IF " + MISSING + " THEN " + made + declared + "END IF; " + acts(rest);
+        // every one is asked: a list's members are all worked out
+        String asked = "SET " + ASKED + " = (SELECT CASE " + String.join(" ", refused) + " WHEN (SELECT LOGICAL_OR(" + OWN
+                + "m) FROM UNNEST([" + String.join(", ", declared) + "]) AS " + OWN + "m) THEN 1 END); ";
+        return batch.before().stream().filter(Act.There.class::isInstance).map(t -> ((Act.There) t).needed()).filter(n ->
+                n.what().table().schema() != null).findFirst().map(n -> namedWhereNoDataset(asked, n)).orElse(asked) + acts(rest);
+    }
+
+    /** {@code asked}, which reads the catalog of {@code needed}'s dataset. BigQuery refuses that itself where there is no such
+     *  dataset: then no table of the batch is there, and {@code needed}'s is named. */
+    private String namedWhereNoDataset(String asked, Needed needed) {
+        return "BEGIN " + asked + "EXCEPTION WHEN ERROR THEN SET " + SAID + " = @@error.message; IF STARTS_WITH(" + SAID
+                + ", 'Not found: Dataset ') THEN SET " + ASKED + " = " + undeployed(needed) + "; END IF; RAISE USING MESSAGE = "
+                + SAID + "; END; ";
     }
 
     /** Whether the catalog has no table named as {@code table} is. */
@@ -436,7 +470,7 @@ final class BigQueryBatchLanding extends LandingInOneText {
 
     /** What {@code k}'s table lies by: what its model says, a time's day as the time; else, where it keeps a key's every
      *  version, when each ended, so that the current ones lie together. Four columns at the most. */
-    private String lying(Act.Kept k) {
+    private String lying(Deployed.Rows k) {
         List<SqlDdl.Column> by = !k.sorted().isEmpty() ? k.sorted().stream().map(Part::column).toList()
                 : k.open() != null ? List.of(k.open().closedBy()) : List.of();
         return by.isEmpty() ? "" : " CLUSTER BY " + by.stream().limit(4).map(c -> dialect.ddlIdentifier(c.name(),
@@ -460,10 +494,9 @@ final class BigQueryBatchLanding extends LandingInOneText {
                 case Act.Zones z -> throw new IllegalStateException("a zone is asked for before a batch's transaction");
                 case Act.Header h -> throw new IllegalStateException("a header is asked for before a batch's transaction");
                 case Act.Found f -> throw new IllegalStateException("no load reads a file where it is on BigQuery");
-                case Act.Own o -> throw new IllegalStateException("a table is made before a batch's transaction");
-                case Act.Kept k -> throw new IllegalStateException("a table is made before a batch's transaction");
+                case Act.There t -> throw new IllegalStateException("a table is asked for before a batch's transaction");
+                case Act.Own o -> dialect.render(o.table()) + " ";
                 case Act.Asked a -> throw new IllegalStateException("asked above");
-                case Act.Turns t -> throw noViews();
                 case Act.Held h -> throw noViews();
                 case Act.Waiting w -> throw noViews();
                 case Act.Computed c -> throw noViews();

@@ -103,8 +103,9 @@ final class LoadCommand {
             its key (auth: SnowflakePublic), and signs in with the values of the environment variables its
             privateKeyVaultReference and its passPhraseVaultReference name. On BigQuery one signs in as Google's own tools
             do (auth: GCPApplicationDefaultCredentials): GOOGLE_APPLICATION_CREDENTIALS names a service account's key file.
-            The user must be allowed to make tables, and the datasets' groups as schemas, in the database; on Snowflake,
-            views and functions too; on BigQuery, where a schema is a dataset, to run jobs too.
+            The tables are there already: legend-lite deploy makes them, and a load of a dataset with none is refused by
+            its name. The user must be allowed to read, add to and change them, and to make temporary tables; on
+            BigQuery to run jobs too.
             Snowflake's JDBC driver and BigQuery's are not part of this program: put the jar on the class path after this
             one's (java -cp THIS.jar:snowflake-jdbc.jar com.legend.server.jetty.Main load ...).
             A DuckDB file is one program's at a time: a load is refused while another program has the file open, as a

@@ -23,7 +23,7 @@ RelationalDatabaseConnection feed::Cloud
 }
 `;
 
-/** The file at @LANDING/trades.csv landed: what the load says it did. */
+/** The deployment deployed, and the file at @LANDING/trades.csv landed: what the load says it did. */
 async function land(at: Addresses, specification: string, schema: string): Promise<object> {
   const planner = new WasmGrammar({
     async ask(request) {
@@ -39,11 +39,13 @@ async function land(at: Addresses, specification: string, schema: string): Promi
     return await answer.json() as SnowflakeToken;
   };
   const { standIn } = at;
-  const { columns, rows } = await runsOnSnowflake({
+  const runs = runsOnSnowflake({
     signIn: () => token ??= signIn(),
     ...(standIn === undefined ? {} : { fetch: (input, init) => fetch(String(input).replace(/^https:\/\/[^/]+/, standIn), init) }),
-  }, planner).deploymentRun(model(specification, schema), 'feed::Deployed',
-  { load: { ingest: 'feed::Trades', request: 'eod', files: [{ dataset: 'TRADE', address: '@LANDING/trades.csv' }] } });
+  }, planner);
+  await runs.deploymentRun(model(specification, schema), 'feed::Deployed', { deploy: {} });
+  const { columns, rows } = await runs.deploymentRun(model(specification, schema), 'feed::Deployed',
+    { load: { ingest: 'feed::Trades', request: 'eod', files: [{ dataset: 'TRADE', address: '@LANDING/trades.csv' }] } });
   return { columns: columns.map((c) => c.name), rows };
 }
 

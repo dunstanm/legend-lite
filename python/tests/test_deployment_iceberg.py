@@ -90,6 +90,10 @@ class InACatalog(test_deployment.OnAFile):
         """Another program's connection to the catalog, on a database that no other of these is on."""
         return self.opens(":memory:")
 
+    def deployed(self):
+        """The deployment's tables made in the catalog, and the file its model names left unmade."""
+        ll.deploy(self.model(), DEPLOYMENT, opens=self.in_memory)
+
     def held(self, sql):
         """What the catalog and the file hold. An ingest's record is its own there, and a view stands in the file."""
         with contextlib.closing(self.opens()) as c:
@@ -117,6 +121,10 @@ class TheSharedCasesInACatalog(InACatalog, test_deployment.TheSharedCases):
 
 
 class ALoadInACatalog(InACatalog):
+    def setUp(self):
+        super().setUp()
+        self.deployed()
+
     def load(self, text=TWO, **more):
         files = {"TRADE": self.delivered("trades.csv", text)}
         return ll.load(self.model(), DEPLOYMENT, "feed::Trades", files, **more)
@@ -126,6 +134,7 @@ class ALoadInACatalog(InACatalog):
         for opens in (self.in_memory, None):
             with self.subTest(opens):
                 self.fresh()
+                self.deployed()
                 self.two_first_loads_at_once(opens)
 
     def two_first_loads_at_once(self, opens):
@@ -372,8 +381,10 @@ class ALoadInACatalog(InACatalog):
             connection.begin()
             return connection
 
-        with self.assertRaisesRegex(duckdb.TransactionException, "within a transaction"):
-            self.load(opens=opens)
+        self.fresh()
+        for run in (lambda: ll.deploy(self.model(), DEPLOYMENT, opens=opens), lambda: self.load(opens=opens)):
+            with self.assertRaisesRegex(duckdb.TransactionException, "within a transaction"):
+                run()
         self.assertEqual(
             self.held("SELECT schema_name FROM information_schema.schemata WHERE catalog_name LIKE 'w%'"), []
         )

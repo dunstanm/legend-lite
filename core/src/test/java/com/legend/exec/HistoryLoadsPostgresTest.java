@@ -49,9 +49,30 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
                 + "; }; auth: Test;", null);
     }
 
+    /** {@inheritDoc} A role that may write to every table a deploy made, and may make none. */
+    @Override
+    Db loading(Db database) {
+        role("its_loader");
+        return database.body().contains("auth: Test;") ? as("LOADER", database) : database;
+    }
+
+    @Override
+    void deployed(Project p) {
+        for (List<String> schema : server().texts("SELECT nspname FROM pg_namespace WHERE nspname !~ '^pg_' AND nspname <>"
+                + " 'information_schema'")) {
+            granted("SELECT, INSERT, UPDATE", schema.getFirst(), "its_loader");
+        }
+    }
+
+    /** {@code who} may do {@code what} with every table there is by now in {@code schema}. */
+    private void granted(String what, String schema, String who) {
+        server().execute("GRANT USAGE ON SCHEMA \"" + schema + "\" TO " + who);
+        server().execute("GRANT " + what + " ON ALL TABLES IN SCHEMA \"" + schema + "\" TO " + who);
+    }
+
     @Test
     void whoeverMayMakeNoTableLandsInThoseThatStand() throws Exception {
-        aWriterLandsInTheTablesThatStand(this::toAWriter, "permission denied for schema adds");
+        aWriterLandsInTheTablesThatStand(this::toAWriter);
     }
 
     @Test
@@ -61,22 +82,27 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
 
     /** A role of their own, who signs in with a password. */
     private Db toAWriter(Project p) {
+        role("its_writer");
+        MAY.forEach((group, what) -> granted(what, group.isEmpty() ? "public" : group, "its_writer"));
+        return as("WRITER", p.database);
+    }
+
+    private void role(String name) {
         // the whole server's, so another test's may be there
-        if (server().texts("SELECT 1 FROM pg_roles WHERE rolname = 'its_writer'").isEmpty()) {
-            server().execute("CREATE ROLE its_writer LOGIN PASSWORD 'theirs'");
+        if (server().texts("SELECT 1 FROM pg_roles WHERE rolname = '" + name + "'").isEmpty()) {
+            server().execute("CREATE ROLE " + name + " LOGIN PASSWORD 'theirs'");
         }
-        MAY.forEach((group, what) -> {
-            String schema = group.isEmpty() ? "public" : group;
-            server().execute("GRANT USAGE ON SCHEMA " + schema + " TO its_writer");
-            server().execute("GRANT " + what + " ON ALL TABLES IN SCHEMA " + schema + " TO its_writer");
-        });
-        return new Db(p.database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'ITS_';"
-                + " userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null);
+    }
+
+    /** {@code database} as the role that {@code who} names in {@link #environment} signs in to it. */
+    private static Db as(String who, Db database) {
+        return new Db(database.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference: 'ITS_';"
+                + " userNameVaultReference: '" + who + "'; passwordVaultReference: 'PASSWORD'; };"), null);
     }
 
     @Override
     Map<String, String> environment() {
-        return Map.of("ITS_USER", "its_writer", "ITS_PASSWORD", "theirs");
+        return Map.of("ITS_LOADER", "its_loader", "ITS_WRITER", "its_writer", "ITS_PASSWORD", "theirs");
     }
 
     private Fixture server() {
@@ -214,16 +240,19 @@ class HistoryLoadsPostgresTest extends HistoryLoads {
         while (server().texts("SELECT pg_conf_load_time()").equals(read)) {
             Thread.onSpinWait();
         }
-        Planned load = new Project(new Db(open.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
+        Project theirs = new Project(new Db(open.body().replace("auth: Test;", "auth: UserNamePassword { baseVaultReference:"
                 + " 'LAKE_'; userNameVaultReference: 'USER'; passwordVaultReference: 'PASSWORD'; };"), null), "t::One",
-                "[ T( ID: BigInt ); ]").planned(null, "T", "ID\n1\n");
+                "[ T( ID: BigInt ); ]");
+        Map<String, String> signsIn = Map.of("LAKE_USER", "loader", "LAKE_PASSWORD", "its secret");
+        new Planned(com.legend.planner.AccessPointPlanner.deploy(theirs.ctx, "t::Deployed"), Map.of(), signsIn).run(
+                new RunControl());
+        Planned load = theirs.undeployed().planned(null, "T", "ID\n1\n");
         Project p = new Project(open, "t::One", "[ T( ID: BigInt ); ]");
         String said = String.valueOf(assertThrows(DataError.class, () -> load.run(new RunControl(), Map.of("LAKE_USER",
                 "loader", "LAKE_PASSWORD", "another"))).getMessage());
         assertTrue(said.contains("password authentication failed for user \"loader\""), said);
         assertEquals(List.of(), p.everything());
-        assertEquals(List.of("T,1,false,1,1,0,0"), load.run(new RunControl(), Map.of("LAKE_USER", "loader", "LAKE_PASSWORD",
-                "its secret")));
+        assertEquals(List.of("T,1,false,1,1,0,0"), load.run(new RunControl(), signsIn));
         assertEquals(List.of("batch_lock,loader", "batch_metadata,loader", "t,loader"), p.rows("SELECT tablename, tableowner"
                 + " FROM pg_tables WHERE schemaname = 'public' ORDER BY 1"));
     }

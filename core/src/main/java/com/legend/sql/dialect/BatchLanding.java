@@ -33,16 +33,51 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
         this.dialect = dialect;
     }
 
-    /** What makes {@code what}, a table or a schema that outlives the batch, where it is missing: here by {@code IF NOT EXISTS}.
-     *  A database that refuses even that to whoever may make none asks for nothing where it is there, so that whoever may
-     *  write to the tables that stand lands a delivery in them. */
+    /** What makes {@code what}, a table or a schema a deploy leaves, where it is missing: here by {@code IF NOT EXISTS}. A
+     *  database that refuses even that to whoever may make none asks for nothing where it is there. */
     public String whereMissing(SqlDdl what) {
         return dialect.render(what);
     }
 
+    /** A table that a deploy makes where it is missing, and a load and a refresh only ask for. */
+    public sealed interface Deployed {
+
+        SqlDdl.CreateTable table();
+
+        /** A dataset's or a view's, refused where it is there with other columns. {@code sorted}: what it is kept sorted by,
+         *  or none. {@code open}: how one that keeps a key's every version tells the current ones, or null. */
+        record Rows(SqlDdl.CreateTable table, List<Part> sorted, @Nullable OpenRows open) implements Deployed {
+            public Rows {
+                sorted = List.copyOf(sorted);
+            }
+        }
+
+        /** Lite's own. */
+        record Own(SqlDdl.CreateTable table) implements Deployed {
+        }
+
+        /** Lite's own, of one row that begins at 0: what an ingest's batches take their turns at. */
+        record Turns(SqlDdl.CreateTable table) implements Deployed {
+        }
+    }
+
+    /** A table that a load or a refresh needs: {@code ingest}'s, which a deploy of {@code deployment} makes. */
+    public record Needed(Deployed what, String ingest, String deployment) {
+    }
+
+    /** The raise that tells that no deploy has made {@code needed}. */
+    final String undeployed(Needed needed) {
+        return raise(RaiseKind.TABLE_NOT_DEPLOYED, needed.ingest(), told(needed.what().table()), needed.deployment());
+    }
+
+    /** {@code table} as a person is told of it. */
+    static String told(SqlDdl.CreateTable table) {
+        return table.schema() == null ? table.table() : table.schema() + "." + table.table();
+    }
+
     /** The catalog the tables it keeps are in, where that is not its connection's own database; or null. What is in one is
-     *  made before the batch, each table in a commit of its own, since the catalog takes no table's making beside another
-     *  change; a commit that changes any row of a table refuses every other of that table, so each ingest has lite's own
+     *  made before a deploy's transaction, each table in a commit of its own, since the catalog takes no table's making beside
+     *  another change; a commit that changes any row of a table refuses every other of that table, so each ingest has lite's own
      *  tables to itself; and a table keeps no key there, so an ingest's record says it. */
     public com.legend.sql.NameQuoting.@Nullable Catalog catalog() {
         return null;
@@ -261,7 +296,7 @@ public abstract sealed class BatchLanding permits LandingInSteps, LandingInOneTe
      *  its key: {@code made} is a temporary table of the model's own columns. A table is made once, so one whose key the
      *  model has since changed is refused as one whose columns it has changed is. */
     public final RenderedStatement asDeclared(SqlDdl.CreateTable table, SqlDdl.CreateTable made) {
-        String name = table.schema() == null ? table.table() : table.schema() + "." + table.table();
+        String name = told(table);
         return dialect.collectingRaises(() -> {
             int past = made.columns().size() + 1;
             StringBuilder sql = new StringBuilder("SELECT CASE min(CASE WHEN t.name IS NULL THEN m.place WHEN m.name IS NULL"

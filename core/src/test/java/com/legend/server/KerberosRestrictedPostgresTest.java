@@ -150,7 +150,7 @@ class KerberosRestrictedPostgresTest {
         assertItems(send(ask(lite, "localhost", EmbeddedKerberosPostgres.ticket(bob, "HTTP", true))), "b1");
     }
 
-    /** A command as a query is: alice, who hands nothing on, sends a file and loads it, and what is made is hers. */
+    /** A command as a query is: alice, who hands nothing on, deploys, sends a file and loads it, and what is made is hers. */
     @Test
     void aLoadRunsAsThemToo() throws Exception {
         realm.change("CREATE DATABASE hers OWNER alice");
@@ -164,6 +164,10 @@ class KerberosRestrictedPostgresTest {
         String at = "http://localhost:" + lite.transport().port();
         assertEquals(200, send(HttpRequest.newBuilder().uri(URI.create(at + LegendHttpServer.FILES + digest)).header("Authorization",
                 ticket(alice)).PUT(HttpRequest.BodyPublishers.ofByteArray(file)).build()).statusCode());
+        HttpResponse<String> deployed = send(HttpRequest.newBuilder().uri(URI.create(at + LiteV1Planning.API + "deployment/run"))
+                .header("Authorization", ticket(alice)).POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(Map.of("model",
+                        model, "deployment", "t::Deployed", "command", Map.of("deploy", Map.of()))))).build());
+        assertEquals(200, deployed.statusCode(), deployed.body());
         HttpResponse<String> landed = send(HttpRequest.newBuilder().uri(URI.create(at + LiteV1Planning.API + "deployment/run"))
                 .header("Authorization", ticket(alice)).POST(HttpRequest.BodyPublishers.ofString(Json.toCompact(Map.of("model",
                         model, "deployment", "t::Deployed", "command", Map.of("load", Map.of("ingest", "t::Feed", "files",

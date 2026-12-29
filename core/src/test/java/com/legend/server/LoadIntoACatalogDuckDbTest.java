@@ -31,6 +31,8 @@ class LoadIntoACatalogDuckDbTest {
         DuckDbExtensions.given();
     }
 
+    private static final Map<String, String> SIGNS_IN = Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET", Polaris.SECRET);
+
     @TempDir
     Path dir;
 
@@ -71,6 +73,10 @@ class LoadIntoACatalogDuckDbTest {
                   auth: UserNamePassword { userNameVaultReference: 'LAKE_ID'; passwordVaultReference: 'LAKE_SECRET'; };
                 }
                 """.formatted(dir.resolve("desk.duckdb").toString().replace('\\', '/'), Polaris.uri(), Polaris.warehouse(lake)));
+        ByteArrayOutputStream making = new ByteArrayOutputStream();
+        assertEquals(DeployCommand.DEPLOYED, DeployCommand.run(new String[] { "deploy", "--model", model.toString(), "--deployment",
+            "desk::InALake" }, SIGNS_IN, new PrintStream(making, true, StandardCharsets.UTF_8), new PrintStream(making, true,
+                    StandardCharsets.UTF_8)), making.toString(StandardCharsets.UTF_8));
         for (int batch = 1; batch <= 20; batch++) {
             if (batch == 20) {
                 spoilTheFirstColumn(lake.resolve("desk/trades/data"));
@@ -79,7 +85,7 @@ class LoadIntoACatalogDuckDbTest {
             ByteArrayOutputStream err = new ByteArrayOutputStream();
             String[] load = { "load", "--model", model.toString(), "--deployment", "desk::InALake", "--ingest", "desk::Trades",
                 "--file", "TRADES=" + Files.writeString(dir.resolve("trades.csv"), "ID\n" + batch + "\n") };
-            int code = LoadCommand.run(load, Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET", Polaris.SECRET), new PrintStream(out,
+            int code = LoadCommand.run(load, SIGNS_IN, new PrintStream(out,
                     true, StandardCharsets.UTF_8), new PrintStream(err, true, StandardCharsets.UTF_8));
             String said = err.toString(StandardCharsets.UTF_8);
             assertEquals(LoadCommand.LANDED, code, said);

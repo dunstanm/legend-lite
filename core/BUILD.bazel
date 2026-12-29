@@ -2369,7 +2369,7 @@ junit_test(
 junit_test(
     name = "deployment_cases_test",
     memory_mb = 512,
-    size = "small",
+    size = "medium",
     srcs = [
         "src/test/java/com/legend/exec/DeploymentCases.java",
         "src/test/java/com/legend/exec/DeploymentCasesCheck.java",

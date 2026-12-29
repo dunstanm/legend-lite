@@ -317,6 +317,19 @@ describe('a command given to a deployment', () => {
   });
 });
 
+describe('a deploy of a deployment', () => {
+  it('is offered whatever it deploys, and says each access point, each table that none of its ingests has, or that its tables are made', async () => {
+    const said = async (rows: (string | null)[][]): Promise<string[]> => {
+      const answer = { columns: ['access_point', 'name', 'kind'].map((name) => ({ name, type: 'String' })), rows, next: [] };
+      const asks = deploymentAsks('m', 't::D', [], [], { queryRun: () => Promise.reject(new Error('unasked')), deploymentRun: () => Promise.resolve(answer) } as never, () => undefined);
+      return (await asks.run({ deploy: {} })).lines.map((l) => l.text);
+    };
+    assert.deepEqual(await said([['t::Desk.now', 't__Desk.now', 'view'], ['t::Desk.live', null, 'left out: its target is Deephaven'], [null, 'main.OLD', 'table of no ingest it deploys']]),
+      ['t::Desk.now is deployed as the view t__Desk.now.', 't::Desk.live: left out: its target is Deephaven.', 'main.OLD: table of no ingest it deploys.']);
+    assert.deepEqual(await said([]), ['Its tables are made.']);
+  });
+});
+
 describe("a lakehouse's rows through lite's warehouse", () => {
   const model = `###Lakehouse
 Ingest t::Feed Delta<CSV(parseHeader=true)> writeMode=BatchMilestoned [ FILL( ID: Varchar(8)[1], AT: StrictDate[1], N: Double[1] ) pk=[ ID ]; ]

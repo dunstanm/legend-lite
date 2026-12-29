@@ -91,6 +91,17 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
     }
 
     @Override
+    List<String> lasting(Project p) {
+        return tablesAndSchemas(p);
+    }
+
+    /** {@inheritDoc} Each table is made in a commit of its own, before what is there is asked for its columns. */
+    @Override
+    boolean refusesADeployFirst() {
+        return false;
+    }
+
+    @Override
     Map<String, String> environment() {
         return Polaris.environment();
     }
@@ -132,12 +143,6 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
                         : its.stream().map(r -> "SELECT * FROM " + r).collect(Collectors.joining(" UNION ALL ", "(", ")"))));
     }
 
-    /** {@inheritDoc} A table once made stays, so a batch refused after leaves those it made, with no rows. */
-    @Override
-    List<String> held(String table, List<String> rows) {
-        return rows.isEmpty() ? List.of() : super.held(table, rows);
-    }
-
     /** {@inheritDoc} An ingest's record is its own, and says nothing of whose the rows are that it did not bring. */
     @Override
     String anothers(String table) {
@@ -168,7 +173,10 @@ class HistoryLoadsDuckDbIcebergTest extends HistoryLoads {
         assertTrue(plan.contains("LAKE_SECRET") && plan.contains("CLIENT_SECRET ?") && !plan.contains(Polaris.SECRET), plan);
         assertEquals("connection 't::InCatalog' signs in with the environment variable LAKE_SECRET, which is not set",
                 refused("no secret", () -> load.run(new RunControl(), Map.of("LAKE_ID", Polaris.ID))));
-        String wrong = refused("a wrong one", () -> load.run(new RunControl(), Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET",
+        // the deploy signed the file in: let go, and nothing asked of it before, so that the catalog itself is asked
+        ConnectionPool.inUse().closeIdle(Sessions.KEPT_FILES);
+        Planned alone = new Planned(load.plan(), load.files(), load.environment());
+        String wrong = refused("a wrong one", () -> alone.run(new RunControl(), Map.of("LAKE_ID", Polaris.ID, "LAKE_SECRET",
                 "of-somebody-else")));
         assertTrue(wrong.contains(Polaris.uri()) && !wrong.contains("of-somebody-else"), wrong);
         assertEquals(List.of("T,1,false,1,1,0,0"), load.run(new RunControl()));

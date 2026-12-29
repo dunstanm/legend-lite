@@ -143,10 +143,10 @@ Its record says what it was computed from: `{"function": "5f1câ€¦", "landed": [â
 1. **`refresh` is to an ingest's views what `load` is to its file-fed datasets:** one batch of the ingest for all of
    them, in one transaction, under the ingest's lock, with its next number and a row in `batch_metadata` for each, whole
    or not at all. A view is recomputed after the views it reads. The order is the phase's, which every database can
-   follow, but for one step: what is missing is made (a view's table and a private table for its rows, their columns
-   known from the plan), then the lock is taken, and only then are a view's rows staged. What a refresh will read, and
-   each view's place in it (4 to 6), are read under the lock, so two refreshes at once read no batch twice. On Snowflake
-   making a table ends a transaction: a first refresh that fails there leaves empty tables, as a first load does.
+   follow, but for one step: a private table for each view's rows is made, its columns
+   known from the plan, then the lock is taken, and only then are a view's rows staged. What a refresh will read, and
+   each view's place in it (4 to 6), are read under the lock, so two refreshes at once read no batch twice. (Amended
+   2026-12-28: a deploy makes a view's own table, and a refresh none.)
 2. **The function stands where the file stands.** Its rows, as the SQL lite writes for it as a query, are staged in a
    private table where they are compared with the rows kept, and go straight into the view's table where they are not.
 3. **The function says what a file's read mode says.** One that reads `|incoming` gives a delta, as a `Delta` file
@@ -165,7 +165,7 @@ Its record says what it was computed from: `{"function": "5f1câ€¦", "landed": [â
 | One that leaves too few rows (amended 2026-12-26) | refused where the ingest says the least share it keeps, unless the command says it is meant | the same |
 | One key twice in a delivery | refused | the same; a view's delivery can hold several batches (5), and its function keeps one row of each key over them (below) |
 | The cleaning settings | step 2f's; refused by name until then | the same: they work on the staged rows, whoever staged them |
-| Its table, and reading it | made by its first batch, one whose columns differ from the model's refused; read in every version it keeps, as of a batch, and by `\|metadata` | the same, its columns the function's, in the types lite's plan gives them; its key and write mode stay as it was made (8) |
+| Its table, and reading it | made by a deploy, one whose columns differ from the model's refused; read in every version it keeps, as of a batch, and by `\|metadata` | the same, its columns the function's, in the types lite's plan gives them; its key and write mode stay as it was made (8) |
 | Lock, number, record, counts, whole or not at all; the databases | step 2's; DuckDB, Postgres, Snowflake, and BigQuery being built | the same, but that a view's rows are staged after the lock (1); not BigQuery, here or in the order of work below (amended 2026-12-25: its loads landed and nothing more is built for it; the user: "Stop doing anything on bigquery") |
 | **What it reads** | a file, read by the ingest's format and dates | **datasets, each ingest as of a batch** (4 and 5 below); nothing is parsed |
 | **The same delivery twice** | lands once, by its request id: the caller's, or its files' SHA-256; refused where the model has since changed how it is read | **lands once, by its function, how it is landed and the batches it read** (7); what a change does is point 8 |
