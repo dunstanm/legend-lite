@@ -90,6 +90,11 @@ abstract class DeployedAccessPoints {
         return true;
     }
 
+    /** The whole number {@code value} as lite writes it where a deployed function works it out from a Decimal it is given. */
+    String worked(String value) {
+        return value;
+    }
+
     /** A session on {@code p}'s database, to change it by hand. */
     Sessions.Session session(Project p) {
         return PlanSessions.shared().openToChange(p.target);
@@ -796,6 +801,43 @@ abstract class DeployedAccessPoints {
         };
     }
 
+    /** An error that an access point's own text raises is told in the words the product's own query tells it in. */
+    @Test
+    void whatAnAccessPointRaisesIsToldInItsQuerysWords() throws Exception {
+        Project p = new Project(database(), FIRST);
+        p.load(TRADES);
+        p.deploy();
+        String every = "|#P{" + p.point("every") + "(0, 3.0, true, %2026-12-20T09:00:00)}#";
+        DataError deployed = assertThrows(DataError.class, () -> p.query(every));
+        DataError worked = assertThrows(DataError.class, () -> p.query(p.database.own() + "::Tables", every));
+        assertEquals(List.of("Division by zero", "Division by zero"), List.of(String.valueOf(worked.getMessage()),
+                String.valueOf(deployed.getMessage())));
+    }
+
+    /** The rows of an access point that is sorted come in its order, and its first ones are the first of it: a view orders
+     *  nothing outside it, so a read asks for the order again. */
+    @Test
+    void aSortedAccessPointIsReadInItsOrder() throws Exception {
+        String sorted = FILL + "->select(~[ID, DESK, QTY])->sort([~QTY->descending(), ~ID->ascending()])";
+        Project p = new Project(database(), "ranked: LH(|" + sorted + "), since: LH({least: Integer[1]|" + sorted
+                + "->filter(x|$x.ID >= $least)}), hidden: LH(|" + sorted + "->select(~[ID]))");
+        p.load("Fills", "FILL", FILLS);
+        p.deploy();
+        List<String> ranked = p.query("|" + sorted.formatted(p.database.own()));
+        for (String each : List.of("|#P{" + p.point("ranked") + "}#", "|#P{" + p.point("ranked") + "}#->filter(x|$x.ID > 0)",
+                "|#P{" + p.point("since") + "(1)}#")) {
+            assertEquals(ranked, p.query(each), each);
+            if (readsWhatIsDeployed()) {
+                String sent = ((ExecutionPlan.TdsResult) Compiler.query(p.ctx, each).plan(p.deployment()).plan().root()).sql()
+                        .statement();
+                assertTrue(sent.contains("ORDER BY"), sent);
+            }
+        }
+        assertEquals(ranked.subList(0, 3), p.query("|#P{" + p.point("ranked") + "}#->limit(3)"));
+        assertEquals(inOrder(ranked.stream().map(r -> r.replaceAll(",.*", "")).toList()), inOrder(p.query("|#P{"
+                + p.point("hidden") + "}#")));
+    }
+
     /** An access point, its parameters and its columns named by words that a database keeps for its own use. */
     @Test
     void aDatabasesOwnWordsNameAnAccessPointsParametersAndColumns() throws Exception {
@@ -950,7 +992,8 @@ abstract class DeployedAccessPoints {
                 + " B: x|$d * $x.QTY->toOne() * 1000000, C: x|$d * $d])->select(~[A, B, C]))");
         large.load("Fills", "FILL", FILLS);
         large.deploy();
-        assertEquals(List.of("5000000000,50000000000,25000000"), large.query("|#P{" + large.point("large") + "(5000D)}#"));
+        assertEquals(List.of(String.join(",", worked("5000000000"), worked("50000000000"), worked("25000000"))), large.query(
+                "|#P{" + large.point("large") + "(5000D)}#"));
         assertEquals(List.of("1"), large.read(UTC, "1", called(large.deployed("large"), decimal("5000"))
                 + " WHERE A = 5000000000 AND B = 50000000000 AND C = 25000000"));
         // one whose parameter was a whole number is replaced, not left beside

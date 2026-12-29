@@ -19,13 +19,14 @@ import java.util.List;
  * @param deployment  the deployment that deploys it, which the read runs on
  * @param schema      the schema it is deployed in, a bare name
  * @param name        the view's or the function's name there, a bare one
+ * @param asksItsReader whether its text asks who reads it, which a statement over it does not show
  * @param taken       the type each of the function's parameters was made with, in their order; none for a view
  * @param values      a value for each of them
  * @param columns     its columns, as the deploy says them
  * @param info        the access point's relation type
  */
-public record TypedDeployedRead(String accessPoint, String deployment, String schema, String name, List<SqlType> taken,
-        List<TypedSpec> values, List<OutputCol> columns, ExprType info) implements TypedSpec {
+public record TypedDeployedRead(String accessPoint, String deployment, String schema, String name, boolean asksItsReader,
+        List<SqlType> taken, List<TypedSpec> values, List<OutputCol> columns, ExprType info) implements TypedSpec {
 
     public TypedDeployedRead {
         taken = List.copyOf(taken);
@@ -45,11 +46,11 @@ public record TypedDeployedRead(String accessPoint, String deployment, String sc
     @Override
     public TypedSpec withChildren(List<TypedSpec> kids) {
         TypedSpec.expectChildren(kids, values.size(), "TypedDeployedRead");
-        return new TypedDeployedRead(accessPoint, deployment, schema, name, taken, kids, columns, info);
+        return new TypedDeployedRead(accessPoint, deployment, schema, name, asksItsReader, taken, kids, columns, info);
     }
 
     @Override
     public TypedSpec withInfo(ExprType info) {
-        return new TypedDeployedRead(accessPoint, deployment, schema, name, taken, values, columns, info);
+        return new TypedDeployedRead(accessPoint, deployment, schema, name, asksItsReader, taken, values, columns, info);
     }
 }

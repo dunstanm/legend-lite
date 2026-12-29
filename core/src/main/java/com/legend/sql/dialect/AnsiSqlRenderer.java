@@ -1017,10 +1017,15 @@ public abstract class AnsiSqlRenderer implements SqlDialect {
         writer.append(keptName(d.schema(), d.name()));
         String before = "(";
         for (SqlSource.Deployed.Argument a : d.arguments()) {
-            writer.append(before).append("CAST(").expr(a.value(), 0).append(" AS ").append(argumentType(a.type())).append(")");
+            argued(writer.append(before), a);
             before = ", ";
         }
         return d.arguments().isEmpty() ? writer : writer.append(")");
+    }
+
+    /** One argument of {@link #called}, of its parameter's type. */
+    protected SqlWriter argued(SqlWriter writer, SqlSource.Deployed.Argument a) {
+        return writer.append("CAST(").expr(a.value(), 0).append(" AS ").append(argumentType(a.type())).append(")");
     }
 
     /** A CTE's name, at its head and wherever a {@link SqlSource.Cte} reads it: as written. A dialect whose unquoted

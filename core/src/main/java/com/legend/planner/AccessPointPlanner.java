@@ -11,6 +11,7 @@ import com.legend.compiler.element.type.Multiplicity;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
 import com.legend.compiler.spec.typed.TypedDeployedRead;
+import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.database.Databases;
 import com.legend.error.ErrorKind;
@@ -19,6 +20,7 @@ import com.legend.error.NotImplementedException;
 import com.legend.executionplan.ExecutionPlan;
 import com.legend.executionplan.Operand;
 import com.legend.lowering.EqSame;
+import com.legend.lowering.Sorts;
 import com.legend.model.ConnectionDefinition;
 import com.legend.model.DataProductDefinition;
 import com.legend.model.DeploymentDefinition;
@@ -81,9 +83,9 @@ public final class AccessPointPlanner {
      *  and in what the deployment itself lands and makes, its views and functions among that. Whether it was deployed
      *  only the database knows, which refuses one that was not. */
     static @Nullable TypedSpec asDeployed(ModelContext ctx, TypedAccessPointRead read, String deployment) {
-        DeploymentDefinition its = ctx.findDeployment(deployment).orElse(null);
-        if (its == null || ctx.isOnHistoryOf(deployment) || its.deployment().live() != null
-                || its.deployment().history() == null || !its.deployment().deploys().contains(read.product())) {
+        DeploymentDefinition on = ctx.findDeployment(deployment).orElse(null);
+        if (on == null || ctx.isOnHistoryOf(deployment) || on.deployment().live() != null
+                || on.deployment().history() == null || !on.deployment().deploys().contains(read.product())) {
             return null;
         }
         SqlDialect dialect = Databases.dialect(DeploymentPlanner.history(ctx, deployment).databaseType());
@@ -98,12 +100,14 @@ public final class AccessPointPlanner {
             deployed = deployed(ctx, deployment, dialect, read);
             known.put(deployment + " " + path, deployed);
         }
-        return new TypedDeployedRead(path, deployment, deployed.schema(), deployed.name(), deployed.taken(), read.values(),
-                deployed.columns(), read.info());
+        TypedSpec its = new TypedDeployedRead(path, deployment, deployed.schema(), deployed.name(), deployed.asksItsReader(),
+                deployed.taken(), read.values(), deployed.columns(), read.info());
+        return deployed.order().isEmpty() ? its : new TypedSort(its, deployed.order(), read.info());
     }
 
     /** What a deploy makes for an access point, as a read of it needs it said. */
-    private record Deployed(String schema, String name, List<SqlType> taken, List<OutputCol> columns) {
+    private record Deployed(String schema, String name, boolean asksItsReader, List<SqlType> taken, List<OutputCol> columns,
+            List<TypedSort.TypedSortKey> order) {
     }
 
     /** What each access point read so far is deployed as, by its deployment and its path. */
@@ -130,7 +134,9 @@ public final class AccessPointPlanner {
                     OutputCol.Origin.PHYSICAL));
         }
         DeployedViews.Made made = made(path, text);
-        return new Deployed(made.schema(), made.name(), made.parameters() == null ? List.of() : made.parameters(), columns);
+        return new Deployed(made.schema(), made.name(), java.util.Objects.requireNonNull(dialect.deployedViews())
+                .asksItsReader(body(text)), made.parameters() == null ? List.of() : made.parameters(), columns, Sorts.shown(
+                        body(text)));
     }
 
     private static ExecutionPlan planned(ModelContext ctx, String deployment) {

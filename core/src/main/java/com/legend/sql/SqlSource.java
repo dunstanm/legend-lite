@@ -185,9 +185,10 @@ public sealed interface SqlSource {
     /** WHAT LITE DEPLOYED FOR AN ACCESS POINT, read as it is deployed: the view {@code schema.name}, or, where it takes
      *  {@code arguments}, the function of that name called with them ({@code planner.AccessPointPlanner} makes both).
      *  Each name is a store's bare one, and {@code outputs} the columns the deploy said. No store declares it, and no
-     *  key of it is known. {@code accessPoint} and {@code deployment} are what a refusal of it names. */
-    record Deployed(String accessPoint, String deployment, String schema, String name, List<Argument> arguments,
-            String alias, List<OutputCol> outputs) implements SqlSource {
+     *  key of it is known. {@code accessPoint} and {@code deployment} are what a refusal of it names;
+     *  {@code asksItsReader} says that its text asks who reads it, which a statement over it does not show. */
+    record Deployed(String accessPoint, String deployment, String schema, String name, boolean asksItsReader,
+            List<Argument> arguments, String alias, List<OutputCol> outputs) implements SqlSource {
         public Deployed {
             arguments = List.copyOf(arguments);
             outputs = List.copyOf(outputs);
@@ -202,7 +203,8 @@ public sealed interface SqlSource {
                 SqlExpr value = each.apply(a.value());
                 return value == a.value() ? a : new Argument(value, a.type());
             }).toList();
-            return its.equals(arguments) ? this : new Deployed(accessPoint, deployment, schema, name, its, alias, outputs);
+            return its.equals(arguments) ? this : new Deployed(accessPoint, deployment, schema, name,
+                    asksItsReader, its, alias, outputs);
         }
     }
 

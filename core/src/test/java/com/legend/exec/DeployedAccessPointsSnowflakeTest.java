@@ -107,6 +107,35 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
     }
 
+    /** {@inheritDoc} A function's Decimal has eighteen digits after its point here, and so has what is worked out from it. */
+    @Override
+    String worked(String value) {
+        return value + "." + "0".repeat(18);
+    }
+
+    /** A value handed to a query is handed on to the function, a constant to it where one alone is taken. */
+    @org.junit.jupiter.api.Test
+    void aQuerysOwnParameterIsGivenToTheFunction() throws Exception {
+        Project p = new Project(database(), FIRST + ", nth: LH(n: Integer[1]|#I{%1$s::Trades.TRADE}#->latest()->extend(over("
+                + "ascending(~ID)), ~[A: {p,w,r|$p->nth($w, $r, $n).VENUE}])->select(~[ID, A]))");
+        p.load(TRADES);
+        p.deploy();
+        assertEquals(List.of("2,XNYS"), given(p, "{venue: String[1], since: StrictDate[1]|#P{" + p.point("at") + "($venue, $since)}#"
+                + "->select(~[ID, VENUE])}", Map.of("venue", "XNYS", "since", java.time.LocalDate.of(2026, 1, 1))));
+        assertEquals(List.of("1,", "2,XNYS", "3,XNYS"), inOrder(given(p, "{n: Integer[1]|#P{" + p.point("nth") + "($n)}#}",
+                Map.of("n", 2L))));
+    }
+
+    private List<String> given(Project p, String query, Map<String, ?> values) throws IOException {
+        java.io.StringWriter out = new java.io.StringWriter();
+        try (Sessions.Session held = session(p)) {
+            ProductRun.run(Compiler.query(p.ctx, query).executionPlan(p.deployment()), SessionSource.given(held), PlanSessions.refusing(
+                    "a read"), ProductRun.Establish.AS_GIVEN, values, new Output.Csv(out), com.legend.result.Batcher.DEFAULT_CAPACITY,
+                    UUID.randomUUID());
+        }
+        return out.toString().lines().skip(1).toList();
+    }
+
     @Override
     List<String> read(Project p, String zone, String sql) {
         Fixture asked = account();
@@ -286,7 +315,7 @@ class DeployedAccessPointsSnowflakeTest extends DeployedAccessPoints {
         }
         p.deploy();
         ofTheProduct(own).forEach((query, rows) -> {
-            String sent = sql(p, p.deployment(), query).statement().toUpperCase(Locale.ROOT);
+            String sent = sql(p, p.deployment(), query).statement().toUpperCase(Locale.ROOT).replace("\"", "");
             assertTrue(sent.contains(desk), sent);
             // its tables are in the schema named as the test's own package
             assertTrue(!sent.replace(desk, "").contains(own.toUpperCase(Locale.ROOT)) && !sent.contains("BATCH_METADATA"), sent);

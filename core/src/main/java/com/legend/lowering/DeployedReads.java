@@ -40,8 +40,8 @@ final class DeployedReads {
             SqlType taken = read.taken().get(i);
             arguments.add(new SqlSource.Deployed.Argument(value(lo, read.values().get(i), taken, around), taken));
         }
-        return new SqlSource.Deployed(read.accessPoint(), read.deployment(), read.schema(), read.name(), arguments,
-                lo.nextAlias(), read.columns());
+        return new SqlSource.Deployed(read.accessPoint(), read.deployment(), read.schema(), read.name(),
+                read.asksItsReader(), arguments, lo.nextAlias(), read.columns());
     }
 
     private static SqlExpr value(Lowerer lo, TypedSpec value, SqlType taken, ColumnResolver around) {

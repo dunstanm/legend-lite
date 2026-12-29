@@ -203,6 +203,7 @@ public final class MirJson {
                 o.put("deployment", d.deployment());
                 o.put("schema", d.schema());
                 o.put("name", d.name());
+                o.put("asksItsReader", d.asksItsReader());
                 List<Object> arguments = new ArrayList<>();
                 for (SqlSource.Deployed.Argument a : d.arguments()) {
                     Map<String, Object> its = new LinkedHashMap<>();
@@ -923,7 +924,8 @@ public final class MirJson {
                     arguments.add(new SqlSource.Deployed.Argument(readExpr(a.getObj("value")), readType(a.getObj("type"))));
                 }
                 yield new SqlSource.Deployed(o.getString("accessPoint"), o.getString("deployment"), o.getString("schema"),
-                        o.getString("name"), arguments, o.getString("alias"), readOutputCols(o.getArr("outputs")));
+                        o.getString("name"), o.getBool("asksItsReader"), arguments, o.getString("alias"),
+                        readOutputCols(o.getArr("outputs")));
             }
             case join -> {
                 Json.Obj on = objOrNull(o, "on");
