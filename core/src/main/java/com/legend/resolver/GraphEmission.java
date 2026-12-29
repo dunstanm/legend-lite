@@ -3081,6 +3081,7 @@ final class GraphEmission {
         TemporalFrame dates = frame.withEmbedded(chain, child, tree);
         TemporalContext tables = dates.behind(chain, raw.classFqn());
         Set<List<String>> reads = InnerDemand.rowReads(tree, child, ctx);
+        reads.addAll(assocMaterial.readsOfConditions(child, reads, InnerDemand.fetched(tree)));
         Pipelines.Materialized rows = Pipelines.materialize(child.pipeline(),
                 JoinDates.tablesOf(dates, child, chain, tables, reads).keySet(), child.classFqn());
         return new Pipelines.Materialized(dates.targetAt(parent, raw, chain, rows.pipeline(),

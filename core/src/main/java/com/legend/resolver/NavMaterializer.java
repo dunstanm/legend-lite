@@ -90,7 +90,7 @@ final class NavMaterializer {
      * set-id dispatch). This method materializes; it never resolves: what
      * the target navigates to is read in the target's own mapping. */
     NavMat navTargetMaterialized(TemporalFrame temporal, ClassSource target, String targetClassFqn,
-            List<List<String>> tails,
+            List<List<String>> read,
             @com.legend.base.Nullable String chainPrefix, TemporalContext inherited,
             List<TypedLambda> parkedPreds, Set<String> splitChains) {
         // H5 SET-ID DISPATCH: a route naming a specific set of a
@@ -103,6 +103,8 @@ final class NavMaterializer {
         // (batch 106) both read it
         String headId = prefix.substring(prefix.lastIndexOf('.') + 1);
         ClassSource t = target;
+        List<List<String>> tails = new ArrayList<>(read);
+        tails.addAll(assocs.readsOfConditions(t, read.stream().filter(tail -> !tail.isEmpty()).toList(), Set.of()));
         // TEMPORAL GATE (same discipline as the union lift): the nested
         // materialization does not yet thread per-hop milestoning context
         // (engine: one context object per cursor, explicit dates override

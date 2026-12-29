@@ -115,7 +115,7 @@ final class CorrelatedSubselects {
             String mid = key.substring(0, dot);
             String fin = key.substring(dot + 1);
             AssociationJoins.AssocJoin midAj = assocMaterial.aggJoinMaterial(
-                    temporal, cs, mid, context, java.util.Set.of(),
+                    temporal, cs, mid, context, java.util.Set.of(SyntheticHeads.realHead(fin)),
                     java.util.Set.of());
             chainMidsOut.put(key, midAj);
             aggMaterials.put(key,
