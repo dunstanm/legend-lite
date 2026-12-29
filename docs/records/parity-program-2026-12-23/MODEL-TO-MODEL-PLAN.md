@@ -27,11 +27,14 @@ into the same query over its source, and the ordinary planner answers it.
 ## In short
 
 - **On `main`:** step 1 (merged classes and links) and step 2a (a property with no line). From tables the basics work.
-- **Step 2b is built and not merged:** nested JSON, pull request #727, branch `claude/optimistic-clarke-4jpkaz`. Its tests are green. Two
-  reviews each found one serious fault; both are fixed; the third review has not been run. These pages are in the same pull request.
+- **Step 2b is built and not merged:** nested JSON, pull request #727, branch `claude/optimistic-clarke-4jpkaz`. Its tests are green.
+  Three reviews each found one serious fault. The first two are fixed there. The third (2026-12-29) found that DuckDB's time doubled
+  with each object on the way to a list; its fix, and those of its two smaller findings, are on the branch
+  `claude/sleepy-cray-7wgmr2`, not yet on the pull request and not reviewed: "Start here". These pages are in the same pull request.
 - **JSON columns are next** (steps 2c and 2d): the user's "big big feature ask". Step 2c is designed, and no code of it is written.
-- **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. It starts with a list of
-  those things, asked of both engines, and a one-page design for the user to sign.
+- **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. The list of those things
+  is made, asked of both engines (`model-to-model/step-8/ANSWERS.md`), and the one-page design is drafted for the user to sign
+  (`docs/designs/2026-12-29-an-object-made-in-a-mapping.md`, on `claude/sleepy-cray-7wgmr2`).
 - **Then the rest of legend-engine's level:** step 3 (nothing open: the answers are recorded, the code is planned, the user has agreed to
   the answers that change), step 5, step 4, step 6; the edge cases last. "The order" below.
 
@@ -43,6 +46,15 @@ into the same query over its source, and the ordinary planner answers it.
    from `tools/ci/AUDIT_BRIEF.md`). Give it the two earlier reports, which are comments on the pull request, and the commits since the second:
    `214a4fe32c 4525e7ba46 e2bd6677c9 0a46307e17 1823b9af3b 8f58e4598b` and the merge of `main` of 2026-12-29. If it passes, merge and tell the
    user what step 2b below lists. If it fails on something serious again, stop and tell the user: a step that misses twice stops.
+
+   **That review was run on 2026-12-29 and failed** (its report is a comment on the pull request). One must-fix: on DuckDB a list
+   behind single objects of a record took twice the time and memory for each object (14 objects 1.8 s, 16 out of memory), because
+   each object's function was written inside the one before it; the SQL's size, which the test measured, grew evenly. Two smaller
+   findings: a list of an object fetched behind two or more others failed inside, and SQLite refused a value behind eight objects.
+   All three are fixed by their causes on `claude/sleepy-cray-7wgmr2`, one commit on top of the pull request's head: the functions
+   are a chain (40 objects in 12 ms; SQLite answers again), and a list of objects reached through a step is found in its class's own
+   source (a fault `main` has over tables too: `Firm.all().staff->graphFetch(#{Person{name, nicks}}#)`). **The user was asked whether
+   to put it on the pull request for a fourth review.** Do not push it there, review it or merge without their word.
 3. **Then the steps in "The order",** each from the latest `main`.
 
 ## The order
@@ -245,14 +257,23 @@ project on Pure.
 it is read as columns.
 
 - **Today:** read as columns it works; fetched, it is refused by name (`SourceTrees`: "the object that the line of 'firm' builds").
-- **The right answer is known:** Pure gives the object, where its class is mapped; legend-engine fails inside (2 of its tests).
+- **The right answer is known,** and legend-engine does not have it. 19 ways to make an object in a line were asked of
+  legend-pure, legend-engine and lite (`model-to-model/step-8/ANSWERS.md`, 2026-12-29, with 23 other shapes): Pure answers 17 and
+  refuses 2 when the mapping is compiled; legend-engine has 10 right, gives a wrong value with no error for 4 (a value inside the
+  object worked out with an operator keeps its first operand: `Ann` for `Ann Lee`), fails inside on 4 (a made object holding a
+  source's object, a copy, a set whose line reads a made object, a class no set maps) and answers 1 that Pure refuses; lite
+  answers 2 and refuses 17 by name.
+- **The design is drafted, not signed:** `docs/designs/2026-12-29-an-object-made-in-a-mapping.md`. A made object is a set written
+  in place: it is given to its set as any object a line gives is, and written in a fetch's tree as the row's own object is. A trial
+  of 80 lines (`model-to-model/step-8/spike.patch`, on #727's code) answers 18 of the 19 fetched from JSON, 5 of 6 over tables, and
+  moves no other answer of the features' 188. Two questions for the user are at its end.
 - **It should fit what is there:** a set written in Pure is held as a `^Target(…)` already (`ClassSources.PureSet.ctor`), so an object
   made in a line is the kind of thing a set's own object is. The design page says whether that holds for an object of a class with no
   set, an object inside an object, and a list of them (`$src.items->map(i | ^Item(…))`).
-- **Before any code, the list:** a set of mapping shapes asked of legend-pure, legend-engine and lite, among them copies (`^$src(…)`),
-  a line of several statements, a line that calls a function of the project's, and an object property with no line, which Pure takes
-  from the source. Brought to the user as what lite answers, what it refuses and what it gets wrong, with the one-page design for
-  `^Class`. Starting points: `FOLLOW-UPS.md`, section 4, and `climb/pure-extras-findings.md` on `claude/parity-corpus-growth`.
+- **Beside `^Class`** legend-engine answers nearly all that Pure does: of 17 small programs in a line it fails on two (a function
+  given a function, `match`). Lite refuses six that both answer: a function that calls itself, `fold`, `match`, the first of a
+  sorted list, `at()`, and an enumeration's value by its name. They come after `^Class`, by how often mappings use them. The
+  questions are `model-to-model/step-8/shapes.q`, for `ask.sh`.
 - **What "Pure" answers here:** legend-pure runs a mapping by legend-engine's older executor, written in Pure
   (`core/store/m2m/inMemory.pure`). It never runs a merge or `name*:`, so for those there is no answer of Pure's.
 
@@ -285,7 +306,9 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 
 **Open:**
 
-1. Step 8's list and its design page for `^Class`: to be brought.
+1. Whether #727's fix of its third review goes on the pull request for a fourth review (asked 2026-12-29). And step 8's design
+   page for `^Class`, brought the same day with its list: its signature, and its two questions (an object made of a class that no
+   set maps; legend-engine's wrong values).
 2. Step 4's design page. 3. Step 5's design page, and its question about `@type`.
 4. Step 7: the one old answer that changes with `!=` (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`).
 5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
@@ -326,7 +349,7 @@ Asked where legend-engine's answer looked doubtful (`bazel run //tools/reference
 | Several lines of objects | put together, line by line | the same, but a line to a set the class's root leaves out is dropped with no error | Pure's: step 4 |
 | One object for each item of a list | one each; two lists go side by side | one each | step 4 |
 | `first`, `take` or a filter over objects made so | applied to them | passed over | applied, as ruled |
-| An object made in a line | the object, where its class is mapped | fails inside when it is fetched | step 4 |
+| An object made in a line | the object, where its class is mapped | right in its plainest forms; a wrong value, with no error, where a value inside it is worked out with an operator; fails inside on four forms (`model-to-model/step-8/ANSWERS.md`) | Pure's: step 8 |
 | A merge | fails for more than one object | one object, of the first of each | one for each record, as signed |
 | `match`, `instanceOf`, a cast on a list of subtypes | answers each | in part | Pure's are step 5's expected answers |
 | `!=` over a list its filter empties | the object is kept | the same | step 7: lite drops it |
