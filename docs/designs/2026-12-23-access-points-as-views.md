@@ -28,7 +28,8 @@ SELECT * FROM TABLE(trades__desk.trades_at('XLON'));   -- parameters: a function
 
 A view or a function answers what lite answers for `#P{trades::Desk.positions}#` on that deployment, because its SQL is
 the SQL lite writes for that read. Lite's own reads do not use it, as the signed page recommends: what lite answers
-never depends on what is deployed.
+never depends on what is deployed. (Amended 2026-12-29: on Postgres and Snowflake they read it, and nothing else:
+`docs/designs/2026-12-29-lite-reads-a-product-as-it-is-deployed.md`.)
 
 ## How it works
 
@@ -130,7 +131,7 @@ On DuckDB and Postgres with every pull request, on Snowflake every night and bef
 ## The rulings it rests on
 
 - The phase's page, `docs/designs/2026-12-22-lakehouse-end-to-end.md`: this is its step 3, and its answer that lite's own
-  `#P{}` reads do not use the deployed view.
+  `#P{}` reads do not use the deployed view (amended 2026-12-29, as above).
 - `#P{}`: `docs/designs/2026-12-18-querying-data-products.md`. The command: `docs/DEPLOYMENT_DESIGN_2026_11_14.md` §9.
 - The execution tenet: the planner writes each view's and each function's text; exec only sends it.
 
