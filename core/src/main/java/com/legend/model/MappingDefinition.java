@@ -265,6 +265,12 @@ public record MappingDefinition(
         String functionFqn();
         List<String> primaryKeyColumns();
 
+        /** Whether one of the set's lines, or of a set embedded in it, is read through a Binding, so that a column of
+         *  its rows may hold a document. */
+        default boolean throughBinding() {
+            return false;
+        }
+
         /** A relational class binding. {@code source}: what its rows are made of; null where lite cannot infer the
          * set's table, which the set's function says. {@code primaryKeyColumns} is the extends-RESOLVED key (child's
          * else parent's — user-space identity); {@code declared} is the
@@ -395,7 +401,8 @@ public record MappingDefinition(
 
         /** A pure (m2m) class binding: no physical source exists. {@code mappedAgain}: the properties its set maps by
          *  more than one line, whose value is every line's and no one line's. {@code taken}: those it maps by none,
-         *  which are its source class's own of the same name, where the source has them. */
+         *  which are its source class's own of the same name, where the source has them. A set over a relation
+         *  function is one too, its source the function's rows, whose lines may be read {@code throughBinding}. */
         record Pure(
                 String classFqn,
                 @com.legend.base.Nullable String setId,
@@ -404,7 +411,8 @@ public record MappingDefinition(
                 String functionFqn,
                 List<String> primaryKeyColumns,
                 List<String> mappedAgain,
-                List<String> taken) implements ClassBinding {
+                List<String> taken,
+                boolean throughBinding) implements ClassBinding {
             public Pure {
                 Objects.requireNonNull(classFqn, "classFqn");
                 Objects.requireNonNull(functionFqn, "functionFqn");

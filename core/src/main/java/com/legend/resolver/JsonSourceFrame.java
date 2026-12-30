@@ -16,6 +16,7 @@ import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedCollectionRelation;
 import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedDistinct;
 import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
@@ -275,7 +276,8 @@ final class JsonSourceFrame {
 
     /** The frame of the objects, of the class {@code of}, that the rows of {@code table} hold as {@code property}: a
      *  row for each of the table's whose column holds an object, {@code document} its JSON, found by the table's
-     *  {@code key}. */
+     *  {@code key}. Where the key is the column itself, a row for each document that the column holds, found by its
+     *  text: rows that hold the same one find the one record. */
     static ClassSource ofColumn(ModelContext ctx, ClassSource table, String property, Type.ClassType of,
             TypedSpec document, List<Type.Column> key) {
         TypedSpec rows = table.pipeline();
@@ -285,8 +287,30 @@ final class JsonSourceFrame {
         TypedVariable r = new TypedVariable(table.rowVar(), ExprType.one(Type.requireRelationSchema(rows.info().type())));
         TypedSpec objects = new TypedFilter(rows, lambda(List.of(r), isObject(ctx, document)), rows.info(),
                 TypedFilter.Stamp.NONE);
-        return source(ctx, table.mappingFqn(), of.fqn(), inColumn(table, property), keyed(objects, r, key, DATA,
-                document.withInfo(ExprType.one(VARIANT)), null), table.context());
+        return source(ctx, table.mappingFqn(), of.fqn(), inColumn(table, property), !isItself(key)
+                ? keyed(objects, r, key, DATA, document.withInfo(ExprType.one(VARIANT)), null)
+                : ofTheirTexts(ctx, objects, r, key.get(0)), table.context());
+    }
+
+    /** Whether rows are found by {@code key}, a document they hold, for want of a key of their own. */
+    private static boolean isItself(List<Type.Column> key) {
+        return key.size() == 1 && PlatformTypes.isVariant(key.get(0).type());
+    }
+
+    /** A record for each document that {@code rows} hold in {@code column}: its text, and the document read of it. */
+    private static TypedSpec ofTheirTexts(ModelContext ctx, TypedSpec rows, TypedVariable row, Type.Column column) {
+        Type.RelationType held = held(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE), List.of(column), false);
+        Type.Column text = held.columns().get(1);
+        ExprType texts = ExprType.one(Type.relation(new Type.RelationType(List.of(text))));
+        TypedSpec each = new TypedDistinct(new TypedProject(rows, List.of(new TypedFuncCol(text.name(),
+                lambda(List.of(row), found(ctx, row, column)), null)), texts), List.of(), texts);
+        TypedVariable t = new TypedVariable("r_text", ExprType.one(Type.requireRelationSchema(texts.type())));
+        return new TypedProject(each, List.of(
+                new TypedFuncCol(DATA, lambda(List.of(t), new TypedNativeCall(fn(ctx,
+                        "meta::pure::functions::variant::convert::fromJson", 1), List.of(column(t, text)),
+                        ExprType.one(VARIANT))), null),
+                new TypedFuncCol(text.name(), lambda(List.of(t), column(t, text)), null)),
+                ExprType.one(Type.relation(held)));
     }
 
     /** {@code rows}, a table's with the {@code key}, each led under {@code slot} to the object, of the class
@@ -385,7 +409,8 @@ final class JsonSourceFrame {
     /** The row of a {@code value} that a record with {@code keys} holds, in a list where {@code listed}. */
     private static Type.RelationType held(Type.Column value, List<Type.Column> keys, boolean listed) {
         List<Type.Column> out = new ArrayList<>(List.of(value));
-        keys.forEach(k -> out.add(new Type.Column(KEY + (out.size() - 1), k.type(), k.multiplicity())));
+        keys.forEach(k -> out.add(new Type.Column(KEY + (out.size() - 1),
+                PlatformTypes.isVariant(k.type()) ? Type.Primitive.STRING : k.type(), k.multiplicity())));
         if (listed) {
             out.add(new Type.Column(PLACE, Type.Primitive.INTEGER, Multiplicity.Bounded.ONE));
         }
@@ -518,8 +543,9 @@ final class JsonSourceFrame {
         TypedVariable h = new TypedVariable("r_held", ExprType.one(held));
         TypedSpec on = null;
         for (int i = 0; i < keys.size(); i++) {
-            TypedSpec same = new TypedNativeCall(Objects.requireNonNull(callees.equal()), List.of(column(r, keys.get(i)),
-                    column(h, held.columns().get(i + 1))), ExprType.one(Type.Primitive.BOOLEAN));
+            TypedSpec same = new TypedNativeCall(Objects.requireNonNull(callees.equal()), List.of(
+                    found(ctx, r, keys.get(i)), column(h, held.columns().get(i + 1))),
+                    ExprType.one(Type.Primitive.BOOLEAN));
             on = on == null ? same : new TypedNativeCall(callees.and(), List.of(on, same),
                     ExprType.one(Type.Primitive.BOOLEAN));
         }
@@ -567,6 +593,14 @@ final class JsonSourceFrame {
 
     private static TypedSpec data(TypedVariable row) {
         return new TypedPropertyAccess(row, DATA, ExprType.one(VARIANT));
+    }
+
+    /** What {@code row} is found by in its {@code column}: a document, which nothing compares, by its text. */
+    private static TypedSpec found(ModelContext ctx, TypedVariable row, Type.Column column) {
+        TypedSpec read = column(row, column);
+        return !PlatformTypes.isVariant(column.type()) ? read : new TypedNativeCall(fn(ctx,
+                "meta::pure::functions::string::toString", 1), List.of(read),
+                new ExprType(Type.Primitive.STRING, column.multiplicity()));
     }
 
     private static TypedSpec column(TypedVariable row, Type.Column column) {

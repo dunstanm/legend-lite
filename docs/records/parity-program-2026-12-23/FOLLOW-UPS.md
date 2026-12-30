@@ -267,6 +267,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   document). To answer it: a list of a document carries each value's place to where its rows are put together, whatever they
   start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, and
   every read of a document's list by a query's own code, so nothing it answers is lost.
+- Rows with no key of their own find their JSON column's document by the document's text (step 2d's second piece, 2026-12-30):
+  the rows of a relation function that selects no key or repeats one, and a table that declares none. The answer is right; the
+  SQL joins on the text of each document, once for each read of a list, where a key gives a join on the key. The lean way is a
+  read beside the row in place of a join back to it, the same piece of work as the list of a joined document above.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
@@ -274,7 +278,8 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   SQLite raise. The check compares the place with the list's length, and DuckDB's length of no list is no value (`Scalars`, the rule of
   `at`). Out of the worked answers until it is settled, with step 2d's "one item by its place".
 - One of legend-engine's JSON column tests, right in its rows and "wrong" in the list of its tests (`pure-rows.tsv`,
-  `simple::testIfElseLogicOnEnumProperties`): a result of one column whose row has no value is a blank line of the text, and the
+  `simple::testIfElseLogicOnEnumProperties`, and since step 2d's second piece its twin over a relation function, refused
+  before): a result of one column whose row has no value is a blank line of the text, and the
   comparison of the text loses it. The edge's to write, with the line above on `null`.
 - A value of a document behind two joins (`boss.boss.doc.first`, three of legend-engine's tests) is refused by the reader of tables,
   as a navigation of several steps to an embedded object; behind one join it is read (step 2d's page).

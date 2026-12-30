@@ -5,6 +5,7 @@ import com.legend.compiler.element.Temporal;
 import com.legend.compiler.element.TypedFunction;
 import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.element.type.Multiplicity;
+import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.CompiledFunction;
 import com.legend.compiler.spec.SpecCompiler;
@@ -15,12 +16,17 @@ import com.legend.compiler.spec.typed.TypedCDecimal;
 import com.legend.compiler.spec.typed.TypedCFloat;
 import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
+import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedCollection;
+import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedEnumValue;
+import com.legend.compiler.spec.typed.TypedExtend;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedIf;
+import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedLambda;
+import com.legend.compiler.spec.typed.TypedLimit;
 import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
@@ -28,7 +34,12 @@ import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRefusal;
+import com.legend.compiler.spec.typed.TypedRename;
+import com.legend.compiler.spec.typed.TypedSelect;
+import com.legend.compiler.spec.typed.TypedSlice;
+import com.legend.compiler.spec.typed.TypedSort;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedTableReference;
 import com.legend.compiler.spec.typed.TypedUserCall;
 import com.legend.compiler.spec.typed.TypedVariable;
 import com.legend.error.CatalogFeature;
@@ -343,10 +354,13 @@ public final class ClassSources {
         if (holder != null && JsonSourceFrame.isRows(holder)) {
             ClassSource table = get(mapping, holder.classFqn(), JsonSourceFrame.setOf(setId), context);
             String property = holder.step().property();
-            return JsonSourceFrame.ofColumn(ctx, table, property, new Type.ClassType(classFqn), Objects.requireNonNull(
-                    documentIn(table.bindings().get(property), table.rowVar(), table.pipeline())), keyOf(table.rowType(),
-                            identityOf(Objects.requireNonNull(findSet(ctx.findMapping(mapping).orElseThrow(),
-                                    holder.classFqn(), table.setId())), holder.classFqn(), table.pipeline(), mapping)));
+            TypedSpec held = Objects.requireNonNull(
+                    documentIn(table.bindings().get(property), table.rowVar(), table.pipeline()));
+            MappingDefinition.ClassBinding set = Objects.requireNonNull(
+                    findSet(ctx.findMapping(mapping).orElseThrow(), holder.classFqn(), table.setId()));
+            return JsonSourceFrame.ofColumn(ctx, table, property, new Type.ClassType(classFqn), held, foundBy(table,
+                    !toldApart(set, table.pipeline()) ? List.of() : keyOf(table.rowType(),
+                            identityOf(set, holder.classFqn(), table.pipeline(), mapping)), held));
         }
         return holder == null
                 ? JsonSourceFrame.frame(ctx, mapping, classFqn, Objects.requireNonNull(jsonConnection(classFqn, context)),
@@ -1356,7 +1370,7 @@ public final class ClassSources {
     boolean mayHoldDocuments(String mappingFqn) {
         return ctx.findMapping(mappingFqn).stream().flatMap(m -> m.withIncludes(ctx::findMapping).stream())
                 .flatMap(m -> m.classBindings().stream())
-                .anyMatch(set -> set instanceof MappingDefinition.ClassBinding.Relational r && r.throughBinding());
+                .anyMatch(MappingDefinition.ClassBinding::throughBinding);
     }
 
     /** Whether one of the sets {@code mappingFqn} maps {@code classFqn} by is mapped in Pure. */
@@ -1786,26 +1800,67 @@ public final class ClassSources {
 
         ClassSource source = new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
-        return withColumns(source, keyOf(rowType, identity));
+        return withColumns(source, toldApart(binding, pipeline) ? keyOf(rowType, identity) : List.of());
+    }
+
+    /** Whether a key tells the {@code rows} of {@code set} apart: its own, or its table's, which the rows of a
+     *  function keep only where they are one table's own, each once (a join or a concatenation repeats a key). */
+    private static boolean toldApart(MappingDefinition.ClassBinding set, TypedSpec rows) {
+        if (set instanceof MappingDefinition.ClassBinding.Relational || !set.primaryKeyColumns().isEmpty()) {
+            return true;
+        }
+        TypedSpec at = rows;
+        while (!(at instanceof TypedTableReference)) {
+            if (!(at instanceof TypedNavigate || at instanceof TypedJoinSlot || at instanceof TypedSelect
+                    || at instanceof TypedFilter || at instanceof TypedSort || at instanceof TypedLimit
+                    || at instanceof TypedSlice || at instanceof TypedDrop || at instanceof TypedRename
+                    || at instanceof TypedExtend)) {
+                return false;
+            }
+            at = at.children().get(0);
+        }
+        return true;
+    }
+
+    /** What the {@code document} that a column of {@code table}'s rows holds is found by: the rows' {@code key}, or,
+     *  of rows that have none, the column itself, since rows that hold the same document hold the same lists. None
+     *  where such rows read the document of anything but a column of their own that holds documents. */
+    private static List<Type.Column> foundBy(ClassSource table, List<Type.Column> key, TypedSpec document) {
+        if (!key.isEmpty()) {
+            return key;
+        }
+        TypedSpec read = document;
+        for (TypedSpec in = null; in != read;) {
+            in = read;
+            read = Pipelines.unwrapToOne(read instanceof TypedCast as ? as.source() : read);
+        }
+        return read instanceof TypedPropertyAccess column && column.source() instanceof TypedVariable row
+                && row.name().equals(table.rowVar())
+                        ? table.rowType().columns().stream().filter(c -> c.name().equals(column.property())
+                                && PlatformTypes.isVariant(c.type())).toList()
+                        : List.of();
     }
 
     /** {@code table}, a set's own rows, with a step from each to the object that a column of its holds, a JSON
-     *  document: what holds lists of its own is rows as a document's records are, found by the table's {@code key}. */
+     *  document: what holds lists of its own is rows as a document's records are, found by the table's {@code key},
+     *  or by the document itself ({@link #foundBy}). */
     private ClassSource withColumns(ClassSource table, List<Type.Column> key) {
         record Held(TypedPropertyAccess step, Type.ClassType of, TypedSpec document) {}
         Map<String, Held> columns = new LinkedHashMap<>();
         TypedSpec pipeline = table.pipeline();
         TypedVariable row = new TypedVariable(table.rowVar(), ExprType.one(table.rowType()));
-        for (var line : key.isEmpty() ? List.<Map.Entry<String, TypedSpec>>of() : List.copyOf(table.bindings().entrySet())) {
+        for (var line : List.copyOf(table.bindings().entrySet())) {
             TypedSpec document = documentIn(line.getValue(), table.rowVar(), table.pipeline());
-            if (document == null || com.legend.model.ClassMapping.isSubTypeColumn(line.getKey())) {
+            List<Type.Column> by = document == null ? List.of() : foundBy(table, key, document);
+            if (by.isEmpty() || com.legend.model.ClassMapping.isSubTypeColumn(line.getKey())) {
                 continue;
             }
             Type.ClassType of = new Type.ClassType(((TypedNewInstance) Pipelines.unwrapToOne(line.getValue())).classFqn());
             String slot = "u_held_" + line.getKey();
             pipeline = JsonSourceFrame.toColumn(ctx, pipeline, slot, of, JsonSourceFrame.inColumn(table, line.getKey()),
-                    key);
-            columns.put(line.getKey(), new Held(new TypedPropertyAccess(row, slot, ExprType.one(of)), of, document));
+                    by);
+            columns.put(line.getKey(), new Held(new TypedPropertyAccess(row, slot, ExprType.one(of)), of,
+                    Objects.requireNonNull(document)));
         }
         if (columns.isEmpty()) {
             return table;

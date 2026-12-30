@@ -897,16 +897,16 @@ semi-structured	meta::relational::tests::semistructured::extract::testAllDataTyp
 semi-structured	meta::relational::tests::semistructured::extract::testArrayElementNoFlattenAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testDotAndBracketNotationAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::extract::testExtractEnumProperty	same	wrong	the expected text is the database's stored codes, printed before the enumeration is applied
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: MappingResolutionException: property 'addresses' of embedded 'firm' on class 'flatten::model::Person
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexing	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyArrayIndexingFollowedBySubType	same	refused	unnamed: IsolationWall: extend/project columns [First Name, Firm Name, Firm Address N Line N Line No] referen
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlattening	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredComplexPropertyFlatteningFollowedBySubType	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiFlatten	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiFlatten	same	refused	unnamed: MappingResolutionException: property 'stc_flatten__model__AddressWithLines___lines' of nested naviga
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlatten	same	refused	unnamed: NotImplementedException: object-space expression node TypedFilter is not substitutable yet (HN vocab
 semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredMultiLevelFlattenMerging	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFiltering	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
-semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFlattening	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'flatten::model::Perso
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyArrayIndexing	same	refused	unnamed: DataError: The system is trying to get an element at offset N where the collection is of size <compu
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFiltering	same	same	
+semi-structured	meta::relational::tests::semistructured::flattening::relationFunctionMapping::testSemiStructuredPrimitivePropertyFlattening	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testMultiArrayOlapWithNestedIfExists	same	refused	a Binding on a column
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectAt	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredArrayDirectFold	same	refused	unnamed: NotImplementedException: object-space expression node TypedFold is not substitutable yet (HN vocabul
@@ -942,9 +942,9 @@ semi-structured	meta::relational::tests::semistructured::flattening::testSemiStr
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredSubAggregation	same	same	
 semi-structured	meta::relational::tests::semistructured::flattening::testSemiStructuredSubAggregationDeep	same	refused	unnamed: NotImplementedException: class query under TypedMap is not resolvable yet (HN vocabulary)
 semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtBaseClass	same	same	
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClass	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	a navigation of several steps into a document
-semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClass	same	refused	unnamed: MappingResolutionException: property 'stc_inheritance__model__AddressWithLines___lines' of nested na
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	unnamed: MappingResolutionException: property 'stc_inheritance__model__AddressWithLines___lines' of nested na
+semi-structured	meta::relational::tests::semistructured::inheritance::relationFunctionMapping::testSemiStructuredPropertyAccessAtSubClassNestedUsingProjectWithFunctions	same	refused	unnamed: MappingResolutionException: property 'stc_inheritance__model__AddressWithLines___lines' of nested na
 semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtBaseClass	same	same	
 semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClass	same	refused	unnamed: MappingResolutionException: property 'stc_inheritance__model__AddressWithLines___lines' of nested na
 semi-structured	meta::relational::tests::semistructured::inheritance::testSemiStructuredPropertyAccessAtSubClassNested	same	refused	unnamed: MappingResolutionException: property 'stc_inheritance__model__AddressWithLines___lines' of nested na
@@ -973,21 +973,21 @@ semi-structured	meta::relational::tests::semistructured::nested::testNestedExplo
 semi-structured	meta::relational::tests::semistructured::parseJson::testParseJsonInMapping	same	refused	the store function parseJson
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testCombinedPrimitiveAndSemiStructuredPropertyAccessParallel	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithEnumConst	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithStringConst	same	same	
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterOnEnumPropertyWithWithIfElseLogicEnum	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testFilterWithSemiStructuredProperty	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByOnEnumProperty	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testGroupByWithSemiStructuredProperty	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIfElseLogicOnEnumProperties	same	wrong	a value differs
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPrimitivePropertyAccess	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testIsEmptyCheckOnSemiStructuredPropertyAccessAfterAt	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testMultipleSemiStructuredPropertyAccessCombined	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testNestedSemiStructuredPropertyAccess	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	a navigation of several steps into a document
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessComplex	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredArrayElementAccessPrimitive	same	same	
-semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	refused	unnamed: MappingResolutionException: property 'entityType' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSemiStructuredDifferentDataTypePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::relationFunctionMapping::testSingleSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testCombinedComplexAndSemiStructuredPropertyAccessParallel	same	same	
@@ -1007,7 +1007,7 @@ semi-structured	meta::relational::tests::semistructured::simple::testMultipleSem
 semi-structured	meta::relational::tests::semistructured::simple::testMultipleSemiStructuredPropertyAccessCombined	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testNestedSemiStructuredPropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessComplex	same	refused	unnamed: NotImplementedException: positional pick (at/first) over an UNORDERED navigation is not supported ye
-semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	refused	unnamed: MappingResolutionException: property 'otherNames' of embedded 'firm' on class 'simple::model::Person
+semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredArrayElementAccessPrimitive	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredDifferentDataTypePropertyAccess	same	same	
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedProperty	same	refused	a navigation of several steps into a document
 semi-structured	meta::relational::tests::semistructured::simple::testSemiStructuredPropertyAccessAtNestedPropertyWithProjectFunctions	same	refused	a navigation of several steps into a document
