@@ -227,21 +227,30 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   a property that its source's own mapping leaves out", though the mapping has the property. Also refused there, by their own names: the
   lists of a document that its Binding line reads through a join, and of a table with no primary key (their single values answer).
 - The first of a list of a source's objects, in a line (`$src.orders->filter(o|…)->first()`): a value that each object has is answered
-  (2026-12-29), and a fetch of the object. Refused in a column or a filter, the reader of rows having no cut over a list that a row leads
-  to: a `map` or a `filter` of the first, a property an object may lack, an object the first holds, a `toOne()` of it, and `at(n)`.
+  (2026-12-29), and a fetch of the object. A `toOne()` around the first changes nothing of it, and a value of an object that the first
+  holds is the first of those values, where each object has one (2026-12-30). Refused in a column or a filter, the reader of rows
+  having no cut over a list that a row leads to: a `map` or a `filter` of the first, a property an object may lack, and `at(n)`.
   Over tables the first is any one, their rows having no order. In a query's own code over tables, `first()` of such a list is still
   passed over (difference 46, the parity program's). Two of the refused shapes had an answer before the fix (the review of pull
   request 760, 2026-12-30): a fetch of `$src.orders->first()->filter(o|…).item` as a list, which was right, and a property the
   first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
   refused by name until step 2d's "one item by its place" reads the first object as a row (the user, 2026-12-30: "sure backslash
-  rule and first fine").
+  rule and first fine"). The review of that pull request's whole diff found two more that `main` answered where one object passes
+  the filter, and that were refused though the user was told of neither: a `toOne()` around the first
+  (`…->first()->toOne().item`) and a value of an object that the first holds (`…->first().prod.col`). Both answer now, as `main`
+  did where one passes, and with one answer where two pass. A `toOne()` around the first of a list that holds none gives no value,
+  as over tables on `main`; what Pure and legend-engine answer there is not measured.
 - A line's list of a JSON column's document that a join leads to, of values or of objects, is refused by name however the line
-  comes to it (2026-12-30, pull request 760's three reviews): by a path (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`), by a
+  comes to it (2026-12-30, pull request 760's four reviews): by a path (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`), by a
   function of the document (`$src.boss.doc->map(d|$d.orders.item)`, `…->filter(d|…).tags`) or inside one
   (`…->filter(d|$d.tags->first() == 'q')`). The line's evaluator asks every read of a list where its objects come from, through a
   function's parameter, a filter and an `if` (`SourceQueries.notAListBehindAJoin`). A query's own column over a class mapped in Pure
-  that comes to such a list through the class's join (`$x.boss.tags`) is refused by the same words. The document's own lists, and a
-  single value through the join, answer. Measured before, on DuckDB: read as one held list, the list was fetched, its strings
+  that comes to such a list through the class's join (`$x.boss.tags`) is refused by the same words. The query's own code over the
+  table's class is asked the same of every read (the review of the whole diff: `$x.boss.doc->map(d|$d.orders.item)->joinStrings(',')`
+  and `$x.subs.doc.orders->first().item` were out of the document's order on DuckDB and SQLite). There such a list is a column of
+  its own, a row for each value, which has no order to lose (`$x.boss.doc.orders.item`, beside `$x.boss.doc.orders.qty` of the same
+  objects); any other use of it (its strings joined, its first or last, a function of the document, a filter's `contains`) is
+  refused by name. The document's own lists, and a single value through the join, answer. Measured before, on DuckDB: read as one held list, the list was fetched, its strings
   joined and its first and last taken out of the document's order; read as a row for each value, which put the fetch in order,
   `toOne()` gave the source's object once for each value, `at(0)` of an empty list no value and `distinct()` in a column nothing;
   reached by a `map` or a `filter` of the document it was out of order again; a list of objects was in order through a join to
@@ -249,8 +258,8 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   unnests a held list with no place (`Fold.lateralElem`, a project's column of several values), and the rows of a document's list
   are put together with no order where they start at a table's rows (`JsonSourceFrame.places` asks only rows that start at a
   document). To answer it: a list of a document carries each value's place to where its rows are put together, whatever they
-  start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, so nothing
-  it answers is lost.
+  start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, and
+  every read of a document's list by a query's own code, so nothing it answers is lost.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that

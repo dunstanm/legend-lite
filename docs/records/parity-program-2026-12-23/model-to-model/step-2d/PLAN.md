@@ -54,8 +54,11 @@ DuckDB. Reading it as a row for each value put the fetch in order and broke its 
 review), so that fix is withdrawn. A refusal where a path's read is chosen missed the same list reached by a `map` or a `filter` (the
 third review), so the refusal is where every read of a line is evaluated, and asks where the read's objects come from. The cause,
 nothing that says where a value of such a list stands once its rows are joined, is a piece of work of its own (the follow-ups).
-`main` refuses every read of a JSON column under a mapping in Pure; the document's own lists and a single value through a join
-answer as they did. Worked answers `table-column`, the group `joined`.
+The review of the whole diff found the query's own code out of order the same way
+(`$x.boss.doc->map(d|$d.orders.item)->joinStrings(',')`, `$x.subs.doc.orders->first().item`): the query's own reads are asked the
+same question, and there such a list is only a column of its own, a row for each value, which has no order to lose.
+`main` refuses every read of a JSON column under a mapping in Pure, and every read of a document's list by a query's own code; the
+document's own lists and a single value through a join answer as they did. Worked answers `table-column`, the group `joined`.
 
 ## The trial: a query's own read takes the reader that a mapping's line takes
 

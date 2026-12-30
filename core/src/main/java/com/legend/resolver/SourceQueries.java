@@ -179,6 +179,9 @@ final class SourceQueries {
     private final Map<TypedSpec, TypedGetAll> rows = new java.util.IdentityHashMap<>();
     /** The variables that stand for one of some objects, and those objects. */
     private final Map<TypedSpec, TypedSpec> ones = new java.util.IdentityHashMap<>();
+    /** The reads that are the column of the query's own being evaluated: a list that one gives is a row for each of
+     *  its values. */
+    private final Set<TypedSpec> asRows = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The dates the query's root class is read at. */
     private final List<TypedSpec> rootDates;
     /** The sets of the union whose one the query is of. */
@@ -412,8 +415,21 @@ final class SourceQueries {
             case TypedProject p -> {
                 Val s = eval(p.source(), env);
                 TypedSpec base = base(s);
-                yield new Plain(new TypedProject(base, p.columns().stream().map(c -> new TypedFuncCol(c.name(),
-                        lambda(c.fn(), s, base, env), c.documentation())).toList(), p.info()));
+                List<TypedFuncCol> columns = new ArrayList<>();
+                for (TypedFuncCol c : p.columns()) {
+                    List<TypedSpec> path = new ArrayList<>();
+                    TypedSpec read = env.ofALine() ? null : c.fn().body().get(c.fn().body().size() - 1);
+                    for (; read instanceof TypedPropertyAccess of; read = of.source()) {
+                        path.add(read);
+                    }
+                    asRows.addAll(path);
+                    try {
+                        columns.add(new TypedFuncCol(c.name(), lambda(c.fn(), s, base, env), c.documentation()));
+                    } finally {
+                        path.forEach(asRows::remove);
+                    }
+                }
+                yield new Plain(new TypedProject(base, columns, p.info()));
             }
             case TypedGroupBy g -> {
                 Val s = eval(g.source(), env);
@@ -429,8 +445,8 @@ final class SourceQueries {
             case TypedSerialize s -> new Plain(trees.serialize(s, env));
             case TypedPropertyAccess pa -> {
                 Val of = eval(pa.source(), env);
-                if (env.ofALine() && of instanceof Plain objects) {
-                    notAListBehindAJoin(objects.n(), pa.property());
+                if (of instanceof Plain objects && !asRows.contains(pa)) {
+                    notAListBehindAJoin(objects.n(), pa.property(), env.ofALine());
                 }
                 Val value = read(of, pa);
                 yield env.ofAMapping() && RowReads.isNone(base(value)) ? nothing(base(value).info().type())
@@ -542,13 +558,13 @@ final class SourceQueries {
         }
     }
 
-    /** {@code pa} of {@code objects}, the {@code first} of a list: the first of the values that the list's objects
-     *  have, where each has one. */
-    private TypedSpec ofTheFirst(TypedNativeCall first, TypedSpec objects, TypedPropertyAccess pa) {
+    /** {@code pa} of the {@code first} of a list, with or without a {@code toOne()} around it: the first of what the
+     *  list's objects have, where each has one. */
+    private TypedSpec ofTheFirst(TypedNativeCall first, TypedPropertyAccess pa) {
         boolean each = Type.asClassType(first.info().type()) instanceof Type.ClassType owner
                 && sources.ctx().findProperty(owner.fqn(), pa.property()).filter(p -> p.multiplicity()
                         instanceof Multiplicity.Bounded b && b.isToOne() && b.lower() > 0).isPresent();
-        if (objects != first || !each || Type.asClassType(pa.info().type()) instanceof Type.ClassType) {
+        if (!each) {
             throw new Cannot("'" + pa.property() + "' of the first of a list of objects");
         }
         TypedSpec list = apart(first.args().get(0));
@@ -892,10 +908,11 @@ final class SourceQueries {
                 n.info()));
     }
 
-    /** Refuses a line's read of {@code property}, a list, of {@code objects} that a JSON document holds in a column
-     *  of rows a join leads to, however the line comes to them: such a list is read as rows that say nothing of where
-     *  its values stand in the document. A list behind another has been asked where the first was read. */
-    private void notAListBehindAJoin(TypedSpec objects, String property) {
+    /** Refuses a read of {@code property}, a list, of {@code objects} that a JSON document holds in a column of rows
+     *  a join leads to, however a line or a function of the query's own comes to them: such a list is read as rows
+     *  that say nothing of where its values stand in the document. A column of the query's own is those rows, and is
+     *  not asked. A list behind another has been asked where the first was read. */
+    private void notAListBehindAJoin(TypedSpec objects, String property, boolean ofALine) {
         if (!(Type.asClassType(objects.info().type()) instanceof Type.ClassType of) || !sources.ctx()
                 .findProperty(of.fqn(), property).map(p -> p.multiplicity().isMany()).orElse(false)) {
             return;
@@ -906,7 +923,10 @@ final class SourceQueries {
             path.add(new RowReads.Step(property, false));
             InColumn in = extent == null ? null : columnAt(extent, path);
             if (in != null && in.at() > 0) {
-                throw new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of a JSON document that a join leads to");
+                String what = "a list of a JSON document that a join leads to";
+                throw ofALine ? new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, what)
+                        : new NotImplementedException(CatalogFeature.BINDING, "'" + property + "', " + what
+                                + ", is read only as a column of its own: any other use is not supported yet");
             }
         }
     }
@@ -1013,7 +1033,7 @@ final class SourceQueries {
             return to != null ? to : absent(objects, pa.info());
         }
         if (firstOfAList(objects) instanceof TypedNativeCall first) {
-            return ((Plain) of).leading(ofTheFirst(first, objects, pa));
+            return ((Plain) of).leading(ofTheFirst(first, pa));
         }
         TypedSpec from = pa.info().multiplicity().isMany() ? apart(objects) : objects;
         return ((Plain) of).leading(new TypedPropertyAccess(from, pa.property(), of(from, pa.info())));

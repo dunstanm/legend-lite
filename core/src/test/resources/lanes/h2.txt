@@ -1016,6 +1016,17 @@ WorkedAnswersTest#answers[#3815]	measured 2026-12-29 (a new test): table-column:
 WorkedAnswersTest#answers[#3817]	measured 2026-12-29 (a new test): table-column: own/there answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
 WorkedAnswersTest#answers[#3820]	measured 2026-12-29 (a new test): table-column: own/boss_items answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
 WorkedAnswersTest#answers[#3827]	measured 2026-12-30 (a new test): table-column: joined/own_and_boss_first_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3838]	measured 2026-12-30 (a new test): table-column: joined/row_own_tags_joined answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3839]	measured 2026-12-30 (a new test): table-column: joined/row_boss_items_and_qty_columns answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3840]	measured 2026-12-30 (a new test): table-column: joined/row_subs_tags_column answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3848]	measured 2026-12-30 (a new test): first-read-through: doc/first_to_one_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3849]	measured 2026-12-30 (a new test): first-read-through: doc/first_to_one_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3850]	measured 2026-12-30 (a new test): first-read-through: doc/first_object_value_column answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3851]	measured 2026-12-30 (a new test): first-read-through: doc/first_object_value_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3852]	measured 2026-12-30 (a new test): first-read-through: col/first_to_one_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3853]	measured 2026-12-30 (a new test): first-read-through: col/first_to_one_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3854]	measured 2026-12-30 (a new test): first-read-through: col/first_object_value_column answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
+WorkedAnswersTest#answers[#3855]	measured 2026-12-30 (a new test): first-read-through: col/first_object_value_fetch answers !! DialectCapability: a list's places over a list that is no literal reached H2, which wri
 WorkedAnswersTest#answers[#3651]	measured 2026-12-29 (it answers on DuckDB, where it was refused): json-column: ways/row_o answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
 BindingMappingIntegrationTest#readsItsLists	measured 2026-12-29 (a new test): a list's places over a list that is no literal reached H2, which writes a literal's places alone here
 BindingMappingIntegrationTest#aPropertyDeclaredAgainIsTheSubclasss	measured 2026-12-29 (it answers on DuckDB, where it was refused): a list's places over a list that is no literal reached H2, which writes a literal's places alone here
