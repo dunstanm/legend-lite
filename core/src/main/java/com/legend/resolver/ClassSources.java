@@ -20,7 +20,6 @@ import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedCollection;
 import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedEnumValue;
-import com.legend.compiler.spec.typed.TypedExtend;
 import com.legend.compiler.spec.typed.TypedFilter;
 import com.legend.compiler.spec.typed.TypedGetAll;
 import com.legend.compiler.spec.typed.TypedIf;
@@ -34,7 +33,6 @@ import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRefusal;
-import com.legend.compiler.spec.typed.TypedRename;
 import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSort;
@@ -1804,7 +1802,8 @@ public final class ClassSources {
     }
 
     /** Whether a key tells the {@code rows} of {@code set} apart: its own, or its table's, which the rows of a
-     *  function keep only where they are one table's own, each once (a join or a concatenation repeats a key). */
+     *  function keep only where they are one table's own, each once, under the table's own names: a join or a
+     *  concatenation repeats a key, and a rename or a computed column may give its name to another column. */
     private static boolean toldApart(MappingDefinition.ClassBinding set, TypedSpec rows) {
         if (set instanceof MappingDefinition.ClassBinding.Relational || !set.primaryKeyColumns().isEmpty()) {
             return true;
@@ -1813,8 +1812,7 @@ public final class ClassSources {
         while (!(at instanceof TypedTableReference)) {
             if (!(at instanceof TypedNavigate || at instanceof TypedJoinSlot || at instanceof TypedSelect
                     || at instanceof TypedFilter || at instanceof TypedSort || at instanceof TypedLimit
-                    || at instanceof TypedSlice || at instanceof TypedDrop || at instanceof TypedRename
-                    || at instanceof TypedExtend)) {
+                    || at instanceof TypedSlice || at instanceof TypedDrop)) {
                 return false;
             }
             at = at.children().get(0);

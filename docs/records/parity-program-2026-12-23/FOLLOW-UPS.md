@@ -268,9 +268,12 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, and
   every read of a document's list by a query's own code, so nothing it answers is lost.
 - Rows with no key of their own find their JSON column's document by the document's text (step 2d's second piece, 2026-12-30):
-  the rows of a relation function that selects no key or repeats one, and a table that declares none. The answer is right; the
+  the rows of a relation function that selects no key or repeats one, a function that names its columns anew, and a table that declares none. The answer is right; the
   SQL joins on the text of each document, once for each read of a list, where a key gives a join on the key. The lean way is a
-  read beside the row in place of a join back to it, the same piece of work as the list of a joined document above.
+  read beside the row in place of a join back to it, the same piece of work as the list of a joined document above. One
+  condition, from the review of #765: the function's rows are read a second time for the documents, so a function that cuts
+  rows in no total order (a `limit` after a sort with ties, or after none) may give other rows the second time, and a row
+  whose document that read missed would have no lists. Not shown (DuckDB, 6,000 rows, both ways); the read beside the row ends it.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that

@@ -1057,5 +1057,14 @@ WorkedAnswersTest#answers[#3892]	measured 2026-12-30 (a new test): relation-colu
 WorkedAnswersTest#answers[#3893]	measured 2026-12-30 (a new test): relation-column: joined/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
 WorkedAnswersTest#answers[#3894]	measured 2026-12-30 (a new test): relation-column: twice/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
 WorkedAnswersTest#answers[#3895]	measured 2026-12-30 (a new test): relation-column: twice/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3896]	measured 2026-12-30 (a new test): relation-column: named/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3897]	measured 2026-12-30 (a new test): relation-column: named/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3898]	measured 2026-12-30 (a new test): relation-column: named/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#3899]	measured 2026-12-30 (a new test): relation-column: made/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3900]	measured 2026-12-30 (a new test): relation-column: made/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3901]	measured 2026-12-30 (a new test): relation-column: made/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3902]	measured 2026-12-30 (a new test): relation-column: away/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3903]	measured 2026-12-30 (a new test): relation-column: away/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3904]	measured 2026-12-30 (a new test): relation-column: away/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
 BindingMappingIntegrationTest#readsItsLists	measured 2026-12-29 (a new test): a list's places over a list that is no literal reached H2, which writes a literal's places alone here
 BindingMappingIntegrationTest#aPropertyDeclaredAgainIsTheSubclasss	measured 2026-12-29 (it answers on DuckDB, where it was refused): a list's places over a list that is no literal reached H2, which writes a literal's places alone here

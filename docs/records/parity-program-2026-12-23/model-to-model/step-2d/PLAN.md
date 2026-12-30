@@ -70,7 +70,7 @@ value ("property 'X' of embedded 'firm' … is not mapped", "multi-hop navigatio
 | | |
 |---|---|
 | When the rewrite looks | The normalizer's stamp is on every kind of set (`ClassBinding.throughBinding`): a set over a relation function has it where one of its lines is read through a Binding. |
-| Rows that keep their table's key | find their document by it, as a table's rows do: the same SQL. A function's rows keep it only where they are one table's own, each once (a select, a filter, a sort, a cut); a join or a concatenation repeats a key, which then tells nothing apart. |
+| Rows that keep their table's key | find their document by it, as a table's rows do: the same SQL. A function's rows keep it only where they are one table's own, each once, under the table's own names (a select, a filter, a sort, a cut, a drop); a join or a concatenation repeats a key, and a rename or a computed column can give the key's name to another column (the review's finding, 2026-12-30: rows were given each other's lists), so after any of those the key tells nothing apart and the document finds the record. |
 | Rows with no key | find their document **by the document itself**: the frame holds one record for each document that the column holds, by its text, and a row joins to its own. Rows that hold the same document hold the same lists, so each has them; a row whose column is null has none. Legend-engine's own functions select no key (`select(~[FIRSTNAME, LASTNAME, FIRM_DETAILS])`), and a table that declares no key is read the same way, refused before. |
 | What it costs | A join on a document's text, where a key gives a join on the key. Right, and not lean: `FOLLOW-UPS.md`. |
 
