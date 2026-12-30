@@ -3316,7 +3316,6 @@ public final class StoreResolver {
             throw new NotImplementedException(CatalogFeature.GRAPH_FETCH, "a graph's list of values that no rows hold,"
                     + " made by " + list.source().getClass().getSimpleName() + ", is not supported yet");
         }
-        values = FlattenOps.asTheirDocumentsHold(values);
         Type.RelationType row = Type.requireRelationSchema(values.info().type());
         Type.Column held = row.columns().get(0);
         TypedVariable v = new TypedVariable("_v" + freshVarCounter++, ExprType.one(row));

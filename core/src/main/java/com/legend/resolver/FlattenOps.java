@@ -708,18 +708,6 @@ final class FlattenOps {
         return JsonSourceFrame.places(rows).isEmpty() ? rows : inOrder(rows);
     }
 
-    /** {@code values}, one of each of the rows it reads, in the order their documents hold them where the rows say
-     *  where each stands. */
-    static TypedSpec asTheirDocumentsHold(TypedSpec values) {
-        if (!(values instanceof com.legend.compiler.spec.typed.TypedProject p) || sorted(p.source())) {
-            return values;
-        }
-        List<Type.Column> order = JsonSourceFrame.standing(Type.requireRelationSchema(p.source().info().type()));
-        return order.isEmpty() ? values : new com.legend.compiler.spec.typed.TypedProject(new TypedSort(p.source(),
-                order.stream().map(c -> new TypedSort.TypedSortKey(c.name(), true, null)).toList(), p.source().info()),
-                p.columns(), p.info());
-    }
-
     /** {@code answer}, what a query answers of each of its rows, those of a document in its order where they are read
      *  beside others: joined to them, they may come in any. */
     static TypedSpec besideOthers(TypedSpec answer) {

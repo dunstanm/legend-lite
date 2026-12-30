@@ -222,7 +222,21 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   passed over (difference 46, the parity program's). Two of the refused shapes had an answer before the fix (the review of pull
   request 760, 2026-12-30): a fetch of `$src.orders->first()->filter(o|…).item` as a list, which was right, and a property the
   first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
-  refused by name until step 2d's "one item by its place" reads the first object as a row.
+  refused by name until step 2d's "one item by its place" reads the first object as a row (the user, 2026-12-30: "sure backslash
+  rule and first fine").
+- A line's list of a JSON column's document that a join leads to (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`) is refused by
+  name, for every use of it (2026-12-30, pull request 760's two reviews); the document's own lists, and a single value through the
+  join, answer. Measured before: read as one held list, DuckDB fetched it, joined its strings and took its first and last out of the
+  document's order; read as a row for each value, which put the fetch in order, `toOne()` gave the source's object once for each
+  value, `at(0)` of an empty list no value and `distinct()` in a column nothing. One cause: the lowering unnests a held list with no
+  place (`Fold.lateralElem`, a project's column of several values), so nothing that puts its rows together again can order them. To
+  answer it: that unnest carries each value's place (`SqlSource.ListElements` has one) and what is put together orders by it. `main`
+  refuses every read of a JSON column under a mapping in Pure, so nothing it answers is lost.
+- **Equal keys of a sorted list lose the list's order on DuckDB** (found by pull request 760's second review, 2026-12-30; it came
+  with pull request 727, `main` refusing `sortBy` in a line over JSON): `$src.orders->sortBy(o|$o.qty).item` over cup 1, ink 5,
+  art 5 gives cup, art, ink, over a JSON record as over a JSON column. SQLite gives cup, ink, art, which is Pure's: its sort keeps
+  equal elements in place (legend-pure's `Sort.java`, `toSortedList`). The sort of a list's rows needs each element's place as its
+  last key, at every site that makes one. A wrong answer, not a difference to keep: the first fix after the landings.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that

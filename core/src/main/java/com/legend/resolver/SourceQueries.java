@@ -848,8 +848,8 @@ final class SourceQueries {
      *  object is a step from the row that holds it, and so are the objects it holds; one plain value behind single
      *  objects is read as the program wrote it, of the column, where the rows' own set reads it so; any other plain
      *  value, a list of them, and what lies behind a list, is the document's own, read in place, but where the read is
-     *  the query's own ({@code each}), which has a row for each object on the way, and where a join leads to the list:
-     *  its rows say where each value stands in its document. */
+     *  the query's own ({@code each}), which has a row for each object on the way. A line's list of a document that a
+     *  join leads to is refused. */
     private Val ofColumn(Val value, TypedSpec n, TypedVariable row, String classFqn, List<RowReads.Step> path,
             InColumn in, boolean each) {
         int column = in.at();
@@ -867,8 +867,12 @@ final class SourceQueries {
             within |= i >= column && p.multiplicity().isMany();
             at = Type.asClassType(p.type()) instanceof Type.ClassType of ? of.fqn() : at;
         }
+        if (!each && within && column > 0) {
+            // the rows such a list is read as say nothing of where its values stand in the document
+            throw new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of a JSON document that a join leads to");
+        }
         boolean asWritten = !within && in.reads(path);
-        return before || !asWritten && (each || within && column > 0) ? value
+        return before || !asWritten && each ? value
                 : value.seen(asWritten ? walked(sources.ctx(), row, path) : new TypedPropertyAccess(
                 walked(sources.ctx(), row, path.subList(0, column)), RowReads.held(path.subList(column, path.size())),
                 n.info()));

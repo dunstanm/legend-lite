@@ -47,11 +47,12 @@ answer `ways/row_o`.
 3. **A value behind two joins** (`boss.boss.doc.first`, three of legend-engine's tests): the old reader's own gap, a navigation of several
    steps to an embedded object; one join is read.
 
-**After the review (2026-12-30).** A line's list of a document that a join leads to (`bs: $src.boss.doc.orders.item`) was fetched
-out of order on DuckDB: read as one held list, it was unnested with no place and put together again. It now has a row for each value,
-as a query's own read has, and a fetched list of values is put in the order its rows say: by the row whose document it is, then by the
-place in it (`FlattenOps.asTheirDocumentsHold`). Worked answers `table-column`, the group `joined` (four fetches; H2 writes none of
-them yet, on its floor).
+**After the reviews (2026-12-30).** A line's list of a document that a join leads to (`bs: $src.boss.doc.orders.item`,
+`$src.boss.doc.tags`, `$src.subs.doc.orders.item`) is refused by name, for every use of it. The first review found it fetched out of
+order on DuckDB. Reading it as a row for each value put the fetch in order and broke its `toOne()`, `at()` and `distinct()` (the
+second review), so that fix is withdrawn: the cause is in the lowering, which unnests a held list with no place, and is a piece of
+work of its own (the follow-ups). `main` refuses every read of a JSON column under a mapping in Pure; the document's own lists and a
+single value through a join answer as they did. Worked answers `table-column`, the group `joined`.
 
 ## The trial: a query's own read takes the reader that a mapping's line takes
 
