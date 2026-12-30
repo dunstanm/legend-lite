@@ -26,12 +26,14 @@ into the same query over its source, and the ordinary planner answers it.
 
 ## In short
 
-- **On `main`:** step 1 (merged classes and links) and step 2a (a property with no line). From tables the basics work.
-- **Step 2b is built and not merged:** nested JSON, pull request #727, branch `claude/optimistic-clarke-4jpkaz`. Its tests are green. Two
-  reviews each found one serious fault; both are fixed; the third review has not been run. These pages are in the same pull request.
-- **JSON columns are next** (steps 2c and 2d): the user's "big big feature ask". Step 2c is designed, and no code of it is written.
-- **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. It starts with a list of
-  those things, asked of both engines, and a one-page design for the user to sign.
+- **On `main`:** step 1 (merged classes and links), step 2a (a property with no line) and step 2b (nested JSON, pull request #727,
+  landed 2026-12-30 after four reviews). From tables and from a JSON document the basics work.
+- **Step 2c and the first piece of step 2d are built, in pull request #760** (JSON columns, the user's "big big feature ask"): a
+  column's document read under a class mapped in Pure, 80 of its 94 questions right as planned, and read by a query's own code over
+  the table's class. Its description says what its reviews found and what is left before it merges. **The rest of step 2d is next.**
+- **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. The list of those things
+  is made, asked of both engines (`model-to-model/step-8/ANSWERS.md`), and the one-page design is drafted for the user to sign
+  (`model-to-model/step-8/DESIGN-DRAFT.md`; it becomes a page of `docs/designs/` when it is signed).
 - **Then the rest of legend-engine's level:** step 3 (nothing open: the answers are recorded, the code is planned, the user has agreed to
   the answers that change), step 5, step 4, step 6; the edge cases last. "The order" below.
 
@@ -39,11 +41,36 @@ into the same query over its source, and the ordinary planner answers it.
 
 1. Read this page, then `MODEL-TO-MODEL-WORKING.md` (the tools, the measures, the code, what went wrong before). Rare things that are still
    wrong or refused are in `FOLLOW-UPS.md`.
-2. **Finish #727.** Merge `main` into its branch if it has moved, wait for green, then one review by a new reviewer (AGENTS.md, "One review per PR": tier 2,
-   from `tools/ci/AUDIT_BRIEF.md`). Give it the two earlier reports, which are comments on the pull request, and the commits since the second:
-   `214a4fe32c 4525e7ba46 e2bd6677c9 0a46307e17 1823b9af3b 8f58e4598b` and the merge of `main` of 2026-12-29. If it passes, merge and tell the
-   user what step 2b below lists. If it fails on something serious again, stop and tell the user: a step that misses twice stops.
-3. **Then the steps in "The order",** each from the latest `main`.
+2. **Land #760 if it has not merged** (`claude/sleepy-cray-7wgmr2`): its description lists what each review found and what
+   is left. Then the two wrong answers on DuckDB that came with #727, where `main` refused the line before (`FOLLOW-UPS.md`, "Wrong
+   on DuckDB"): equal keys of a sorted list, and `distinct()` after a `filter` or a `map`.
+3. **Then the steps in "The order",** each from the latest `main`: the rest of step 2d first
+   (`model-to-model/step-2d/PLAN.md`).
+
+## A list of one, and a document that does not fit
+
+A person's `firm`, a single object, that a JSON document writes as a list of one (`"firm": [{"name": "Bolt"}]`): legend-engine's
+reader takes it as the object; a database's own read finds nothing, and so did `main` before #727 (`data -> 'firm' ->> 'name'`: null,
+measured). #727 accepts it in every read, which asks "an object, or a list of one?" at each object on the way. Three of its four
+reviews found a fault in how those questions were written, each fixed by its cause: the questions are a chain, none written inside
+another, and the one of a list of one is asked what an object alone is. What it costs for good: a value behind ten objects is 8,100
+characters of SQL against 440. Cutting it was put to the user on 2026-12-29 and not ruled; it landed kept.
+
+**The user's questions, and what was found (2026-12-29).** "The problem is that we would probably want to reject it not silently
+ignore? Which is basically almost the same sql? Or do an element retrieval from the database and let database throw if gets
+list instead of single? Does this also kind of relate to our goal three". Read from the pinned sources and measured:
+- Legend-engine's reader of a document reads every property as a list (a list, or one value as a list of one:
+  `JsonDataReader.acceptMany`) and then counts (`jsonReader.pure:267`: "Invalid multiplicity for firm: expected [0..1] found
+  [2]"). So a list of one is the object, a list of two is an error, and one value where a list is declared is a list of one.
+- Its function for a JSON column on H2 asks Jackson for an object (`LegendH2Extensions.java:71`, `readValue(…, HashMap.class)`).
+- DuckDB 1.3.0: a plain read of `"firm": [{…}]` is null, with no error; `json_transform_strict` and a cast to a STRUCT raise
+  "Expected OBJECT, but got ARRAY: [{"name":"Bolt"}]", and "Expected ARRAY, but got OBJECT" the other way round.
+- Lite, of a table's column on the session branch: a list of one and a list of two where one object is declared read as no
+  object, with no error; one value where a list is declared reads as a list of one.
+- Asked at each read, accepting and rejecting are the same SQL: the cost is the asking.
+
+**Recommended to the user in answer, not ruled:** reject a document that does not fit, by name and once a document, by the
+database's strict conversion to a typed value, as the first piece of typed values on DuckDB; keep one value read as a list of one.
 
 ## The order
 
@@ -51,7 +78,7 @@ The user's, 2026-12-29. The steps keep their numbers, which other pages cite; th
 
 | | Step | Why here |
 |---|---|---|
-| 1 | **2b.** Nested JSON: land #727 | built |
+| 1 | **2b.** Nested JSON | landed 2026-12-30 (#727) |
 | 2 | **2c, 2d.** JSON columns: under a mapping in Pure, and in a table's own mapping | "people really want to be able to read json columns , this was just not very well supported in legend until recently but it is a big big feature ask" |
 | 3 | **8.** What only Pure's mappings do, `^Class` first | "the big chunky important use cases are still in Pure and cannot move to engine bc it doesn't support ^Class and possibly other things but I know new ^Class was a big part of not being able to migrate" |
 | 4 | **3.** A checked fetch says where each object came from | agreed and planned: it fills the time a design page waits for its signature |
@@ -64,17 +91,17 @@ The user's, 2026-12-29. The steps keep their numbers, which other pages cite; th
 
 ## What works, and what does not
 
-| | From tables | From JSON (with #727) | From a JSON column |
+| | From tables | From JSON | From a JSON column |
 |---|---|---|---|
 | Plain values: renamed, joined, computed, missing ones, dates, enumerations, the mapping's `~filter`, computed properties | yes | yes | yes |
-| Objects: one, one behind another, the row's own, one of the same class; an association; a line that names one of two sets | yes | yes | single objects, but one that is not there is fetched as `{"nm":null}`; the rest: step 2c |
-| Lists: of objects, of values; count, sum, join, "one of them …", some of them | yes | yes | no: step 2c |
-| Queries: filter, sort, take, group, distinct, count; as columns or as nested JSON | yes | yes | on values and single objects; the rest: step 2c |
-| Merged classes (a union), a mapping over a mapping, a property with no line | yes | yes | in part: step 2c |
+| Objects: one, one behind another, the row's own, one of the same class; an association; a line that names one of two sets | yes | yes | yes (with step 2c) |
+| Lists: of objects, of values; count, sum, join, "one of them …", some of them | yes | yes | yes (with step 2c) |
+| Queries: filter, sort, take, group, distinct, count; as columns or as nested JSON | yes | yes | yes (with step 2c) |
+| Merged classes (a union), a mapping over a mapping, a property with no line | yes | yes | yes (with step 2c) |
 | Links between two mapped classes (XStore) | yes | yes | not asked |
 | The first object of a list, as a column (`$src.orders->sortBy(…)->first()`) | no: step 7 | no: step 7 | no: step 7 |
 | Dated classes | yes | in part: step 6 | not asked |
-| A checked fetch: broken rules | yes | yes | yes; a child's rules: step 2c |
+| A checked fetch: broken rules | yes | yes | yes (a child's rules with step 2c) |
 | A checked fetch: the source record | no: step 3 | no: step 3 | no: step 3 |
 | An object made in a line, `^Firm(…)`, when it is fetched | no: step 8 | no: step 8 | no: step 8 |
 | One list filled by several lines; one object for each item of a list (`name*:`); two sources merged into one object | no: step 4 | no: step 4 | no: step 4 |
@@ -91,13 +118,13 @@ nearly all.
 | Before step 1 | 79 | 42 | | 42 | 31 |
 | Step 2a: `main` on 2026-12-27 | 86 | 45 | | 42 | 31 |
 | **Step 2b: #727, measured again on its merge with `main` of 2026-12-29** | **86** | **86** | **44** | **232** | **44** |
-| Step 2c | 86 | 86 | 80 | 232 | 44 |
+| **Step 2c: built on `claude/sleepy-cray-7wgmr2`, measured 2026-12-29** | **86** | **86** | **80** | 232 | 44 |
 
 What each later step adds, in the order they are done:
 
 | Step | Legend-engine's own model to model tests (of 231) | And |
 |---|---|---|
-| 2d | | its JSON column tests: 33 of 156 today, 41 in the trial |
+| 2d | | its JSON column tests: 33 of 156 before it, **58 with its first piece built and the tests' data read** (2026-12-29), 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
 | 8 | 2 | the features' questions about an object made in a line |
 | 3 | 36 | |
 | 5 | about 12 | about 39 of its JSON column tests wait for it |
@@ -141,7 +168,12 @@ What each later step adds, in the order they are done:
 **Gives:** `$src.doc.orders`, where `doc` is a table's column that holds a document (`doc: Binding s::Json : [t::DB]D.DOC`), as from a document.
 
 **Done when:** 80 of the 94 column questions and all 21 of `col.q` are right, nothing `main` answers right is lost, and no SQL size rises. The design, the questions and
-their judges: `model-to-model/step-2c/PLAN.md`. About 100 lines.
+their judges: `model-to-model/step-2c/PLAN.md`.
+
+**Built on 2026-12-29** on `claude/sleepy-cray-7wgmr2` (about 220 lines in six files of the resolver), with those numbers; what was built, the two
+things beyond the design and the tests are at the end of its page. It is not reviewed, and it lands after #727, which it is built on. **For
+the user:** a mapping's line that asks whether the column's document, or an object in it, is there (`$src.body->isEmpty()`) was refused and
+now answers; the test that held the refusal holds the answers.
 
 ### Step 2d. A JSON column in a table's own mapping
 
@@ -157,6 +189,34 @@ table with no single key, the column reached through a join and `extractFromSemi
 **Before its code:** the finish line, written here from a fresh run; and one paragraph added to step 2c's design, on whether its
 way of reading a column (the column's value is a record, the row's key its place) serves a table's own mapping as it is. The trial
 says yes: 32 to 41 of the 156 with no second mechanism.
+
+**Both are written, 2026-12-29** (`model-to-model/step-2d/PLAN.md`, with the trial's patches beside it). On step 2c's code a fresh run gives 33
+of 156. Asking step 2c's reader of the query's own reads too, four edits in `SourceQueries`, gives **47, with none lost** and no other
+family moved: so yes, with no second mechanism. Seventeen more stop at **the test data** (a quoted cell whose quotes are written `\"`, which
+legend-engine's loader reads, `CSVFormat.RFC4180.withEscape('\\')`, and lite's reader refused by a ruling: the user's to rule): with it read, **61**. Of the 95 others, 30 are this step's own (a filter, a count or one item of a
+document's list; a fetch and "is it there" straight over the table's class are not among legend-engine's tests and are this step's too),
+17 want `explodeSemiStructured`, 36 are step 5's, 2 wait for a ruling (below) and 10 are one of a kind. Its design, of the five things
+the trial leaves open, is next.
+
+**Its first piece is built, 2026-12-29** (the same page, "What is built"): what the table's own mapping leaves out of the document (a
+list, what lies behind a list, an enumeration, whether an object is there) takes step 2c's reader; what it reads stays as the program
+wrote it, to the byte. Legend-engine's JSON column tests go 33 to **44, none lost**; six of its emitted tests go from refused to the same
+answer; the stress services `SD_Flatten` and `SD_FlattenLegs` pass. Left, in order: one item of a list by its place, a fetch straight over
+the table's class, a value behind two joins. Three tests of `BindingMappingIntegrationTest` and one worked answer move from a refusal
+to an answer; one of legend-engine's emitted tests shows the difference below.
+
+**Found on the way, 2026-12-29, and fixed on the branch of step 2c:** a line that reads a value of the first of a list of its source's
+objects (`$src.orders->filter(o|…)->first().item`, the idiom of one of legend-engine's own tests) answered with every item that matched,
+and a fetch gave the source's object twice: over tables on `main`, over a JSON document since #727. It answers the first now, and what
+the reader cannot read of the first is refused (`worked-answers/first-of-a-list.txt`). Three reviews of #727 did not ask it; legend-engine's
+JSON column tests did, once their data loaded.
+
+**Ruled by the user, 2026-12-29** (the table under "What the user decides"): the tests' data is read (58 of the 156, none
+lost); a filtered list with no match keeps its row (register `json-column-list-row-with-no-match`); the answers of steps 2c and 2d
+and of the fix that moved from a refusal to an answer are accepted. The 15 `SJ_` stress services do not stop there, as this page said: their data (`semi::SurfaceData`, written by
+`scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare (`"{"ref":"TKT-1001",…}"`), which
+legend-engine's reader of a line reads by taking each quote as a switch (register S191, the amendment of 2026-11-11) and
+lite's reader refuses by name. `FOLLOW-UPS.md`.
 
 ### Step 3. A checked fetch says where each object came from
 
@@ -245,14 +305,23 @@ project on Pure.
 it is read as columns.
 
 - **Today:** read as columns it works; fetched, it is refused by name (`SourceTrees`: "the object that the line of 'firm' builds").
-- **The right answer is known:** Pure gives the object, where its class is mapped; legend-engine fails inside (2 of its tests).
+- **The right answer is known,** and legend-engine does not have it. 19 ways to make an object in a line were asked of
+  legend-pure, legend-engine and lite (`model-to-model/step-8/ANSWERS.md`, 2026-12-29, with 23 other shapes): Pure answers 17 and
+  refuses 2 when the mapping is compiled; legend-engine has 10 right, gives a wrong value with no error for 4 (a value inside the
+  object worked out with an operator keeps its first operand: `Ann` for `Ann Lee`), fails inside on 4 (a made object holding a
+  source's object, a copy, a set whose line reads a made object, a class no set maps) and answers 1 that Pure refuses; lite
+  answers 2 and refuses 17 by name.
+- **The design is drafted, not signed:** `model-to-model/step-8/DESIGN-DRAFT.md`. A made object is a set written
+  in place: it is given to its set as any object a line gives is, and written in a fetch's tree as the row's own object is. A trial
+  of 80 lines (`model-to-model/step-8/spike.patch`, on #727's code) answers 18 of the 19 fetched from JSON, 5 of 6 over tables, and
+  moves no other answer of the features' 188. Two questions for the user are at its end.
 - **It should fit what is there:** a set written in Pure is held as a `^Target(…)` already (`ClassSources.PureSet.ctor`), so an object
   made in a line is the kind of thing a set's own object is. The design page says whether that holds for an object of a class with no
   set, an object inside an object, and a list of them (`$src.items->map(i | ^Item(…))`).
-- **Before any code, the list:** a set of mapping shapes asked of legend-pure, legend-engine and lite, among them copies (`^$src(…)`),
-  a line of several statements, a line that calls a function of the project's, and an object property with no line, which Pure takes
-  from the source. Brought to the user as what lite answers, what it refuses and what it gets wrong, with the one-page design for
-  `^Class`. Starting points: `FOLLOW-UPS.md`, section 4, and `climb/pure-extras-findings.md` on `claude/parity-corpus-growth`.
+- **Beside `^Class`** legend-engine answers nearly all that Pure does: of 17 small programs in a line it fails on two (a function
+  given a function, `match`). Lite refuses six that both answer: a function that calls itself, `fold`, `match`, the first of a
+  sorted list, `at()`, and an enumeration's value by its name. They come after `^Class`, by how often mappings use them. The
+  questions are `model-to-model/step-8/shapes.q`, for `ask.sh`.
 - **What "Pure" answers here:** legend-pure runs a mapping by legend-engine's older executor, written in Pure
   (`core/store/m2m/inMemory.pure`). It never runs a merge or `name*:`, so for those there is no answer of Pure's.
 
@@ -285,7 +354,10 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 
 **Open:**
 
-1. Step 8's list and its design page for `^Class`: to be brought.
+1. Step 8's design page for `^Class` (`model-to-model/step-8/DESIGN-DRAFT.md`): its signature, and its second question (legend-engine's wrong values). Its first, an object made of
+   a class that no set maps, they answered by asking for the rule that is there to be used again ("don't we have a shortcut
+   /function /sugar in normalizer that we can reuse for copying whole objects when its just 1-1?"): the object as it was made, by
+   the rule for a source's object handed on to a class no set maps.
 2. Step 4's design page. 3. Step 5's design page, and its question about `@type`.
 4. Step 7: the one old answer that changes with `!=` (`ResolveTemporalContextTest.liftedFilterUnderNotEqualExcludesUnmatchedParents`).
 5. After the plan: should a sum and a joined text of nothing be `0` and `''` over tables too, as Pure has them?
@@ -304,8 +376,17 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 | Dec 27 | Step 3's 15 answers over tables that gain a source | "Agreed on step 3" |
 | Dec 29 | The program's goals and the order of its steps | the top of this page, and "The order" |
 | Dec 29 | A dated class filled from one that keeps no dates: the object is there at every date, over tables too. Built with step 6; legend-engine's test `nonMilestonedSourceToMilestonedTargetProperty::testWithHardcodedDate`, which lite passes today, then fails, with a register row | "Pure answer is good for date one but remind me what it does and what engine does" |
+| Dec 29 | A line of a mapping in Pure that asks whether a column's document is there answers (step 2c) | "yes answering correctly is always good?" |
+| Dec 29 | A test's CSV: `\"` in a quoted cell is read as legend-engine's loader reads it (register S191, amended) | "okay" |
+| Dec 29 | A filtered list of a JSON column keeps the row with no match, where legend-engine's SQL drops it (register `json-column-list-row-with-no-match`) | "keep" |
+| Dec 29 | The answers of step 2d and of the first-of-a-list fix that moved from a refusal to an answer | "moving to correctly answered always good" |
+| Dec 30 | What lite writes as CSV doubles a backslash in a quoted cell (register S191); two shapes of the first of a list are refused by name | "sure backslash rule and first fine" |
+| Dec 30 | The big pieces on `main` before any edge case, and no edge-case questions meanwhile | "can you please focus like I asked on the big ticket items so we can get the basics working?" |
 
-**A note on the last.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
+**Asked and not ruled:** #727's list of one, cut or keep (2026-12-29). It landed kept ("A list of one, and a document that
+does not fit").
+
+**A note on the date's.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
 only at the root and for every version; a property read at a date fails inside it, because the objects it makes carry no date. So the
 answer rests on the rule (what keeps no dates is the same at every date), on legend-engine's own answers from JSON and at the root, and
 on that test's own comment and its neighbour marked to be fixed. The user was told so the same day.
@@ -326,7 +407,7 @@ Asked where legend-engine's answer looked doubtful (`bazel run //tools/reference
 | Several lines of objects | put together, line by line | the same, but a line to a set the class's root leaves out is dropped with no error | Pure's: step 4 |
 | One object for each item of a list | one each; two lists go side by side | one each | step 4 |
 | `first`, `take` or a filter over objects made so | applied to them | passed over | applied, as ruled |
-| An object made in a line | the object, where its class is mapped | fails inside when it is fetched | step 4 |
+| An object made in a line | the object, where its class is mapped | right in its plainest forms; a wrong value, with no error, where a value inside it is worked out with an operator; fails inside on four forms (`model-to-model/step-8/ANSWERS.md`) | Pure's: step 8 |
 | A merge | fails for more than one object | one object, of the first of each | one for each record, as signed |
 | `match`, `instanceOf`, a cast on a list of subtypes | answers each | in part | Pure's are step 5's expected answers |
 | `!=` over a list its filter empties | the object is kept | the same | step 7: lite drops it |
@@ -357,3 +438,4 @@ is planned; and a mapping's old-style tests (`MappingTests [...]`), which lite r
 | Before the plan | questions about other objects as queries of their own; table queries; graph fetches and nested JSON as the answer | #629, #665, #682 |
 | Step 1 | merged classes, links between mapped classes | #696 |
 | Step 2a | a property with no line takes the source's own of the same name | #716 |
+| Step 2b | nested JSON: the objects and lists of a document, read under a class mapped in Pure | #727 |

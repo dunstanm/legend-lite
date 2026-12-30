@@ -16,6 +16,6 @@ if [ "$1" = build ]; then
   env -u JAVA_TOOL_OPTIONS "$jdk/javac" -J-Xmx1400m -proc:none -nowarn -implicit:none -d "$out" -cp "$jars" "@$out.files" "$here/Ask.java"
   cp -r "$repo/core/src/main/resources/." "$out/"; echo "built $out"; exit
 fi
-exec env -u JAVA_TOOL_OPTIONS timeout "${T:-110}" "$jdk/java" -Xmx1500m -XX:+UseSerialGC -Duser.timezone=GMT -Dfile.encoding=UTF-8 \
+exec env -u JAVA_TOOL_OPTIONS timeout "${T:-110}" "$jdk/java" -Xmx1500m -XX:+UseSerialGC -Duser.timezone=GMT -Dfile.encoding=UTF-8 -Dstdout.encoding=UTF-8 \
   --enable-native-access=ALL-UNNAMED -Dlegend.duckdb.library="$(find -L "$run/_main/duckdb" -name 'libduckdb_java*' | head -1)" \
   ${3:+-Dlegend.test.lane=$3} -cp "$ASK/$1:$jars" Ask "$2"

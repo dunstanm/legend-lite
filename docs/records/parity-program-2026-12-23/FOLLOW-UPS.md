@@ -222,9 +222,80 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   most one, and they are a chain, none written inside another: DuckDB pays double for each function inside another (written so, a
   list behind 14 objects took 1.8 s and one behind 16 ran out of memory; as a chain, 40 take 12 ms). SQLite answers behind 12 as
   `main` does, and a value behind 12 that `toOne()` holds, which `main` refuses on every database.
-- Refused by name: an object below one that a line reads behind two or more others, where both are fetched (`v: $src.n.n` to a
-  class with a set of its own, fetched as `v{k, n{k}}`: "graph child 'n' … only association children are supported yet"). The
-  object itself and its lists are answered, with `toOne()` at any of the objects too.
+- A JSON column under a mapping in Pure (step 2c), refused with a message that says the wrong thing: a column that is itself a list
+  (`docs: Binding … : D.DOCS`, read as `$src.docs.first`) and a document class that has lists only are refused as "its line passes on
+  a property that its source's own mapping leaves out", though the mapping has the property. Also refused there, by their own names: the
+  lists of a document that its Binding line reads through a join, and of a table with no primary key (their single values answer).
+- The first of a list of a source's objects, in a line (`$src.orders->filter(o|…)->first()`): a value that each object has is answered
+  (2026-12-29), and a fetch of the object. A `toOne()` around the first changes nothing of it (2026-12-30). Refused in a column or a
+  filter, the reader of rows having no cut over a list that a row leads to: a `map` or a `filter` of the first, a property an object
+  may lack, an object the first holds, and `at(n)`.
+  Over tables the first is any one, their rows having no order. In a query's own code over tables, `first()` of such a list is still
+  passed over (difference 46, the parity program's). Two of the refused shapes had an answer before the fix (the review of pull
+  request 760, 2026-12-30): a fetch of `$src.orders->first()->filter(o|…).item` as a list, which was right, and a property the
+  first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
+  refused by name until step 2d's "one item by its place" reads the first object as a row (the user, 2026-12-30: "sure backslash
+  rule and first fine"). The review of that pull request's whole diff found two more that `main` answered where one object passes
+  the filter, and that were refused though the user was told of neither. A `toOne()` around the first
+  (`…->first()->toOne().item`) answers again: `main`'s answer where one passes, one answer where two pass. A value of an object
+  that the first holds (`…->first().prod.col`) stays refused by name, a third shape that had an answer. Read on, it was an aggregate
+  of its own over a join of its own, and over tables, whose rows have no first, it came from another order than the first's own
+  item did (pen of red and pad of blu gave `pen-blu`: the second look). `main` gives the source's object once for each order that
+  passes, right only where one does. A fourth is a `map` of the first
+  (`…->filter(o|$o.item=='pen')->first()->toOne()->map(o|$o.item)`: the third look), which `main` answers over tables the same
+  way and which is refused by name; written `…->first()->toOne().item` it answers. Both answer again when the first object is
+  read as a row (step 2d, "one item by its place").
+  A `toOne()` around the first of a list that holds none gives no value, as over tables on `main`; what Pure and legend-engine
+  answer there is not measured.
+- A line's list of a JSON column's document that a join leads to, of values or of objects, is refused by name however the line
+  comes to it (2026-12-30, pull request 760's four reviews): by a path (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`), by a
+  function of the document (`$src.boss.doc->map(d|$d.orders.item)`, `…->filter(d|…).tags`) or inside one
+  (`…->filter(d|$d.tags->first() == 'q')`). The line's evaluator asks every read of a list where its objects come from, through a
+  function's parameter, a filter and an `if` (`SourceQueries.notAListBehindAJoin`). A query's own column over a class mapped in Pure
+  that comes to such a list through the class's join (`$x.boss.tags`) is refused by the same words. The query's own code over the
+  table's class is asked the same of every read (the review of the whole diff: `$x.boss.doc->map(d|$d.orders.item)->joinStrings(',')`
+  and `$x.subs.doc.orders->first().item` were out of the document's order on DuckDB and SQLite). There such a list is a column of
+  its own, a row for each value, which has no order to lose (`$x.boss.doc.orders.item`, beside `$x.boss.doc.orders.qty` of the same
+  objects); any other use of it (its strings joined, its first or last, a function of the document, a filter's `contains`) is
+  refused by name. The document's own lists, and a single value through the join, answer. Measured before, on DuckDB: read as one held list, the list was fetched, its strings
+  joined and its first and last taken out of the document's order; read as a row for each value, which put the fetch in order,
+  `toOne()` gave the source's object once for each value, `at(0)` of an empty list no value and `distinct()` in a column nothing;
+  reached by a `map` or a `filter` of the document it was out of order again; a list of objects was in order through a join to
+  one row and out of order through a join to several. Two sites, one cause, nothing that says where a value stands: the lowering
+  unnests a held list with no place (`Fold.lateralElem`, a project's column of several values), and the rows of a document's list
+  are put together with no order where they start at a table's rows (`JsonSourceFrame.places` asks only rows that start at a
+  document). To answer it: a list of a document carries each value's place to where its rows are put together, whatever they
+  start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, and
+  every read of a document's list by a query's own code, so nothing it answers is lost.
+- A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
+  (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
+- `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
+  has values it raises Pure's error on every database; of an empty list, or with no document, DuckDB answers no value where Pure and
+  SQLite raise. The check compares the place with the list's length, and DuckDB's length of no list is no value (`Scalars`, the rule of
+  `at`). Out of the worked answers until it is settled, with step 2d's "one item by its place".
+- One of legend-engine's JSON column tests, right in its rows and "wrong" in the list of its tests (`pure-rows.tsv`,
+  `simple::testIfElseLogicOnEnumProperties`): a result of one column whose row has no value is a blank line of the text, and the
+  comparison of the text loses it. The edge's to write, with the line above on `null`.
+- A value of a document behind two joins (`boss.boss.doc.first`, three of legend-engine's tests) is refused by the reader of tables,
+  as a navigation of several steps to an embedded object; behind one join it is read (step 2d's page).
+- A test's CSV: `\"` and `\\` in a quoted cell are read (the user, 2026-12-29: "okay"; register S191). A backslash
+  before any other character, and one in a cell that is not quoted, is a character; legend-engine's loader gives the text to a
+  CSV format with the backslash as its escape, and what that makes of those is not matched.
+- The 15 `SJ_` stress services (a JSON column in a table's own mapping) stop at their data, and not at a backslash: `semi::SurfaceData`
+  (`99-semi-services.pure`, written by `scripts/corpus/build.py`) puts a document in a quoted cell with its quotes bare. Legend-engine
+  reads it, taking each quote as a switch (register S191, amended 2026-11-11); lite refuses it by name. Read from the pinned
+  sources, 2026-12-29: a connection's test data goes through `meta::alloy::service::execution::setUpDataSQLs`
+  (`datasourceSpecification.pure:128`), the reader that takes each quote as a switch, and not through `parseCSV`, which legend-engine's
+  own Pure tests of a JSON column use (`setUpDataSQLsV2`). So no form of a quoted document is known that both read: a doubled quote
+  stays two for legend-engine, and what it makes of a backslash is not read yet. Either lite's reader learns that rule for such a
+  cell, which changes a row the user ruled, or the 15 stay refused at their data. Not asked of the user yet.
+- **A document that does not fit its class's shape** (found 2026-12-29, on the user's questions about a list of one; the facts are
+  in `MODEL-TO-MODEL-PLAN.md`, "A list of one, and a document that does not fit"). A list where the class has one object (`"firm": [{…}]`, of one or of two) reads as
+  no object, with no error: by a table's column on the session branch (measured) and on `main` (measured for #727). One value
+  where the class has a list (`"tags": "x"`, `"orders": {…}`) reads as a list of one, as legend-engine's reader has it. "Is the
+  document there" counts a column that holds no object (a number, a list) as not there, by how it is written; not measured.
+  Recommended to the user: reject once a document, by the database's strict conversion to a typed value, as the first piece of
+  typed values. Theirs to rule.
 - Fails inside over tables, on `main` too: a list read through two joins, fetched (`nicks: [db]@PX > [db]@XN | N.NICK`:
   "UnfoldableRef"); and, of the objects a query's step leads to (`Firm.all().staff->graphFetch(…)`), a list that its line puts
   through a function of two values (`concat(@PT | T.TAG, '!')`). A list read through one join is answered there.

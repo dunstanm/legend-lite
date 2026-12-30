@@ -563,7 +563,7 @@ public final class MappingNormalizer {
                         MappingDefinition.ClassBinding.DeclaredKeys.NONE,
                         inlineRootSource(srcBody, model, md.qualifiedName(),
                                 cb.classFqn(), seen),
-                            List.of(), java.util.Map.of()));
+                            List.of(), java.util.Map.of(), false));
             } else {
                 classBindings.add(new MappingDefinition.ClassBinding.Pure(
                         cb.classFqn(), cb.setId(), cb.extendsSetId(),
@@ -870,7 +870,8 @@ public final class MappingNormalizer {
                     rcm.setId(), rcm.extendsSetId(), root, function, declaredPrimaryKeyColumns(rcm),
                     declaredKeys.getOrDefault(SetKeyFacts.setKey(rcm),
                             MappingDefinition.ClassBinding.DeclaredKeys.NONE),
-                    relationalSourceOf(md, rcm), views, propertyPinsOf(rcm));
+                    relationalSourceOf(md, rcm), views, propertyPinsOf(rcm),
+                    throughBinding(rcm.propertyMappings()));
             case ClassMapping.Union u -> new MappingDefinition.ClassBinding.Operation(u.className(), u.setId(),
                     u.extendsSetId(), root, function, declaredPrimaryKeyColumns(u), false, md.members(u).ids(),
                     u.merge());
@@ -1674,6 +1675,16 @@ public final class MappingNormalizer {
             }
         }
         return plain;
+    }
+
+    /** Whether one of {@code lines}, or of the lines embedded in one, is read through a Binding. */
+    static boolean throughBinding(List<PropertyMapping> lines) {
+        return lines.stream().anyMatch(pm -> {
+            PropertyMapping body = pm instanceof PropertyMapping.LocalProperty lp ? lp.body() : pm;
+            return body.binding() != null
+                    || body instanceof PropertyMapping.Embedded e && throughBinding(e.propertyMappings())
+                    || body instanceof PropertyMapping.OtherwiseEmbedded oe && throughBinding(oe.embedded());
+        });
     }
 
     /** The set PINS a relational set's own property mappings declare

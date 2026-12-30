@@ -102,9 +102,29 @@ final class JsonSourceFrame {
         return DOCUMENT + OF + mappingFqn;
     }
 
+    /** What stands, after the mapping, before the set whose rows hold the document in a column of theirs. */
+    private static final String IN = "\u0004";
+
+    /** The id of the rows of the set {@code setId} of {@code mappingFqn}, as what holds the documents in their
+     *  columns. */
+    private static String rows(String mappingFqn, String setId) {
+        return records(mappingFqn) + IN + setId;
+    }
+
     /** The mapping whose sets read the document that {@code setId} names rows of; null where it names no document's. */
     static @Nullable String mappingOf(@Nullable String setId) {
-        return setId == null || !setId.startsWith(DOCUMENT + OF) ? null : setId.split(OF, 3)[1];
+        if (setId == null || !setId.startsWith(DOCUMENT + OF)) {
+            return null;
+        }
+        String mapping = setId.split(OF, 3)[1];
+        return mapping.contains(IN) ? mapping.substring(0, mapping.indexOf(IN)) : mapping;
+    }
+
+    /** The set whose rows hold, in a column, the document that {@code id} names rows of; null where a connection gives
+     *  it. */
+    static @Nullable String setOf(String id) {
+        String mapping = id.split(OF, 3)[1];
+        return mapping.contains(IN) ? mapping.substring(mapping.indexOf(IN) + IN.length()) : null;
     }
 
     /** The step from a record to itself, an object as those it holds are. */
@@ -186,13 +206,16 @@ final class JsonSourceFrame {
                 .toList();
     }
 
-    /** Whether {@code rows} are those of what a JSON document holds. */
+    /** Whether {@code rows} are those of what a JSON document holds: a connection's, or one in a table's column, whose
+     *  rows say which of the table's theirs is. */
     static boolean ofADocument(TypedSpec rows) {
         TypedSpec from = rows;
         while (!from.children().isEmpty()) {
             from = from.children().get(0);
         }
-        return from instanceof TypedSourceUrl json && json.records();
+        return from instanceof TypedSourceUrl json && json.records()
+                || Type.relationSchema(rows.info().type()) instanceof Type.RelationType row
+                        && row.columns().stream().anyMatch(c -> c.name().startsWith(KEY));
     }
 
     /** The properties of {@code classFqn} whose values a record holds: those it stores, and those an association gives
@@ -239,6 +262,48 @@ final class JsonSourceFrame {
                         : alone(ctx, setId, records, p), of.context());
     }
 
+    /** The id of the objects that the rows of {@code table}, a set's own, hold in a column as {@code property}. */
+    static String inColumn(ClassSource table, String property) {
+        return new Holder(rows(table.mappingFqn(), Objects.requireNonNull(table.setId())), table.classFqn(),
+                new RowReads.Step(property, false)).id();
+    }
+
+    /** Whether {@code holder}'s objects are a table's rows, which hold a document in a column. */
+    static boolean isRows(Holder holder) {
+        return Holder.of(holder.setId()) == null && setOf(holder.setId()) != null;
+    }
+
+    /** The frame of the objects, of the class {@code of}, that the rows of {@code table} hold as {@code property}: a
+     *  row for each of the table's whose column holds an object, {@code document} its JSON, found by the table's
+     *  {@code key}. */
+    static ClassSource ofColumn(ModelContext ctx, ClassSource table, String property, Type.ClassType of,
+            TypedSpec document, List<Type.Column> key) {
+        TypedSpec rows = table.pipeline();
+        while (rows instanceof TypedNavigate || rows instanceof TypedJoinSlot) {
+            rows = rows.children().get(0);
+        }
+        TypedVariable r = new TypedVariable(table.rowVar(), ExprType.one(Type.requireRelationSchema(rows.info().type())));
+        TypedSpec objects = new TypedFilter(rows, lambda(List.of(r), isObject(ctx, document)), rows.info(),
+                TypedFilter.Stamp.NONE);
+        return source(ctx, table.mappingFqn(), of.fqn(), inColumn(table, property), keyed(objects, r, key, DATA,
+                document.withInfo(ExprType.one(VARIANT)), null), table.context());
+    }
+
+    /** {@code rows}, a table's with the {@code key}, each led under {@code slot} to the object, of the class
+     *  {@code of}, that {@code id} names: the one its column holds. The row stays as it is. */
+    static TypedSpec toColumn(ModelContext ctx, TypedSpec rows, String slot, Type.ClassType of, String id,
+            List<Type.Column> key) {
+        return new TypedNavigate(rows, Optional.of(slot), new TypedGetAll(of.fqn(), List.of(), false, false,
+                new ExprType(of, Multiplicity.Bounded.ZERO_MANY), id), ofItsRecord(ctx, Type.requireRelationSchema(
+                        rows.info().type()), key, held(new Type.Column(DATA, VARIANT, Multiplicity.Bounded.ONE), key,
+                                false)), TypedNavigate.Form.PRE_MAP, rows.info());
+    }
+
+    /** What the JSON {@code document}, an object of {@code classFqn}, holds at the end of {@code path}. */
+    static TypedSpec in(ModelContext ctx, String classFqn, TypedSpec document, List<RowReads.Step> path) {
+        return behind(ctx, classFqn, document, path, true);
+    }
+
     /** The JSON of the object that {@code row}, one of the set {@code setId}'s, is. */
     private static TypedSpec record(ModelContext ctx, String setId, TypedSpec data) {
         Holder holder = Holder.of(setId);
@@ -273,8 +338,13 @@ final class JsonSourceFrame {
      *  read. */
     private static TypedSpec alone(ModelContext ctx, String setId, TypedSpec records, Property p) {
         TypedVariable r = new TypedVariable("r_record", ExprType.one(Type.requireRelationSchema(records.info().type())));
-        TypedSpec rows = keyed(records, r, keys(records), DATA, valuesIn(ctx, get(ctx, record(ctx, setId, data(r)), p.name()), VARIANT,
-                p.multiplicity()), null);
+        TypedSpec held = get(ctx, record(ctx, setId, data(r)), p.name());
+        if (setOf(setId) != null) {
+            // a column's is asked nothing, as a read of the column itself asks nothing: a row where it is an object
+            return keyed(new TypedFilter(records, lambda(List.of(r), isObject(ctx, held)), records.info(),
+                    TypedFilter.Stamp.NONE), r, keys(records), DATA, held.withInfo(ExprType.one(VARIANT)), null);
+        }
+        TypedSpec rows = keyed(records, r, keys(records), DATA, valuesIn(ctx, held, VARIANT, p.multiplicity()), null);
         if (Multiplicity.Bounded.ONE.equals(p.multiplicity())) {
             return rows;
         }
@@ -282,6 +352,16 @@ final class JsonSourceFrame {
         return new TypedFilter(rows, lambda(List.of(h), new TypedNativeCall(new Callees(ctx).isNotEmpty(),
                 List.of(new TypedPropertyAccess(h, DATA, new ExprType(VARIANT, p.multiplicity()))),
                 ExprType.one(Type.Primitive.BOOLEAN))), rows.info(), TypedFilter.Stamp.NONE);
+    }
+
+    /** Whether {@code json} is an object. */
+    private static TypedSpec isObject(ModelContext ctx, TypedSpec json) {
+        Callees callees = new Callees(ctx);
+        return new TypedNativeCall(Objects.requireNonNull(callees.equal()), List.of(new TypedNativeCall(
+                callees.of(com.legend.builtin.Pure.IS_KIND__VARIANT_0_1__STRING_1), List.of(json, new TypedCString("map",
+                        ExprType.one(Type.Primitive.STRING))), new ExprType(Type.Primitive.BOOLEAN,
+                                Multiplicity.Bounded.ZERO_ONE)), new com.legend.compiler.spec.typed.TypedCBoolean(true,
+                                        ExprType.one(Type.Primitive.BOOLEAN))), ExprType.one(Type.Primitive.BOOLEAN));
     }
 
     /** {@code rows}, {@code row} one of them, as {@code value} in the column {@code name}, their record's {@code keys},
@@ -328,7 +408,7 @@ final class JsonSourceFrame {
             Type.ClassType of = objects(p);
             boolean list = of == null && p.multiplicity().isMany() && !(rows instanceof TypedSourceUrl);
             if (of == null && !list) {
-                reads.put(p.name(), row -> inPlace(ctx, record(ctx, setId, data(row)), p));
+                reads.put(p.name(), row -> inPlace(ctx, record(ctx, setId, data(row)), p, setOf(setId) != null));
                 continue;
             }
             String slot = free(p.name(), columns);
@@ -347,6 +427,10 @@ final class JsonSourceFrame {
                         new RowReads.Step(p.name(), false)), ofItsRecord(ctx, record, keys, held(new Type.Column(DATA,
                                 VARIANT, Multiplicity.Bounded.ONE), keys, p.multiplicity().isMany())));
                 reads.put(p.name(), row -> column(row, step));
+                if (setOf(setId) != null && !p.multiplicity().isMany()) {
+                    ones.put(p.name(), step.name());
+                    continue;
+                }
                 Type.Column one = new Type.Column(free(p.name(), columns), of, Multiplicity.Bounded.ONE);
                 pipeline = navigate(pipeline, columns, one, new Holder(setId, classFqn,
                         new RowReads.Step(p.name(), true)), ofItsRecord(ctx, record, keys, held(new Type.Column(DATA,
@@ -368,8 +452,8 @@ final class JsonSourceFrame {
         return new ClassSource(mappingFqn, classFqn, setId, pipeline, each.name(), new RowReads(bindings, each.name(),
                 row, "", (cells, path) -> path.isEmpty() ? cells.apply(itself.name())
                         : path.size() == 1 && ones.get(path.get(0).property()) instanceof String one
-                        ? cells.apply(one) : behind(ctx, classFqn, record(ctx, setId, cells.apply(DATA)), path)), row,
-                false, context);
+                        ? cells.apply(one) : behind(ctx, classFqn, record(ctx, setId, cells.apply(DATA)), path,
+                                setOf(setId) != null)), row, false, context);
     }
 
     private static String free(String name, List<Type.Column> columns) {
@@ -403,8 +487,9 @@ final class JsonSourceFrame {
     }
 
     /** What {@code json}, a record of {@code classFqn}, holds at the end of {@code path}: plain values, one list where a
-     *  step of it leads to many. */
-    private static TypedSpec behind(ModelContext ctx, String classFqn, TypedSpec json, List<RowReads.Step> path) {
+     *  step of it leads to many. {@code column}: whether a table's column holds the record. */
+    private static TypedSpec behind(ModelContext ctx, String classFqn, TypedSpec json, List<RowReads.Step> path,
+            boolean column) {
         TypedSpec read = null;
         for (int i = 0; i < path.size(); i++) {
             RowReads.Step step = path.get(i);
@@ -412,7 +497,7 @@ final class JsonSourceFrame {
                 throw new NotImplementedException(com.legend.error.CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "toOne() of the '"
                         + step.property() + "' of several objects of a JSON document is not supported yet");
             }
-            read = read == null ? inPlace(ctx, json, ctx.findProperty(classFqn, step.property()).orElseThrow())
+            read = read == null ? inPlace(ctx, json, ctx.findProperty(classFqn, step.property()).orElseThrow(), column)
                     : SourceQueries.walked(ctx, read, List.of(new RowReads.Step(step.property(), false)));
             read = step.one() ? one(ctx, read) : read;
         }
@@ -441,8 +526,9 @@ final class JsonSourceFrame {
         return lambda(List.of(r, h), Objects.requireNonNull(on));
     }
 
-    /** What the record {@code json} holds under {@code p}. */
-    private static TypedSpec inPlace(ModelContext ctx, TypedSpec json, Property p) {
+    /** What the record {@code json} holds under {@code p}. {@code column}: whether a table's column holds the record,
+     *  whose objects are asked nothing, as those a program converts. */
+    private static TypedSpec inPlace(ModelContext ctx, TypedSpec json, Property p, boolean column) {
         TypedSpec v = get(ctx, json, p.name());
         boolean object = objects(p) != null;
         if (p.multiplicity().isMany() && !object || isDate(p.type())) {
@@ -450,7 +536,8 @@ final class JsonSourceFrame {
         } else if (!PlatformTypes.isVariant(p.type())) {
             // the platform's own to(@T) seam: -> becomes ->> + CAST
             v = new TypedCast(v, p.type(), new ExprType(p.type(), object ? p.multiplicity()
-                    : Multiplicity.Bounded.ZERO_ONE), TypedCast.PURE_CAST);
+                    : Multiplicity.Bounded.ZERO_ONE), object && column && !p.multiplicity().isMany()
+                            ? com.legend.builtin.Pure.AT_VARIANT_CONVERT_TO.get(0) : TypedCast.PURE_CAST);
         }
         // conform to the declared [1] BY EMISSION (toOne erases
         // value-wise in SQL — an absent key stays a NULL cell)

@@ -60,6 +60,11 @@ sealed interface SourceRows {
         }
 
         @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            // a document in a column is rows of its own, which have the lists that the row's own line leaves out
+            String document = RowReads.held(List.of(new RowReads.Step(property, false)));
+            if (rows.bindings().containsKey(document)) {
+                return of(sources.sourceAt(rows, List.of(document)));
+            }
             TypedSpec line = rows.bindings().get(property);
             TypedNewInstance held = Substitution.embeddedPartialOf(line);
             if (line == null || held == null) {

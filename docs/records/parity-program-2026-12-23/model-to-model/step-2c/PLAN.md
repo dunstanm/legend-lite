@@ -1,7 +1,8 @@
-# Step 2c: a JSON column under a class mapped in Pure (designed, not started; 2026-12-27)
+# Step 2c: a JSON column under a class mapped in Pure (built 2026-12-29, not on `main`)
 
 A table's column holds a document, read through a `Binding` (`doc: Binding s::Json : [t::DB]D.DOC`); a class mapped in Pure over that table's
-class reads `$src.doc.firm.name`, `$src.doc.orders`. The design below was worked out from the code of #727. No code is written.
+class reads `$src.doc.firm.name`, `$src.doc.orders`. The design below was worked out from the code of #727, and built as designed on the
+branch `claude/sleepy-cray-7wgmr2`, on top of #727 and its third review's fixes. "What was built" is at the end.
 
 ## Done when
 
@@ -44,3 +45,50 @@ These are its tests: no further kinds. They go into a new last file of the worke
    document read through a join (its single values answer as today); a document class with lists only; a computed line over an object behind a step.
 
 About 90 to 120 lines. Beside its own questions run the 36 stress services `SJ_` and `SD_`, legend-engine's semi-structured tests, and the size pins.
+
+## What was built (2026-12-29)
+
+**The numbers.** 80 of the 94 column questions are right (44 before), and all 21 of `col.q` (12 before). None of the 188 answers of the
+features over tables and over a document moved. A plain read of a column keeps `main`'s SQL to the byte; new SQL is written only for an object
+or a list. The five answers that were wrong are right: an object that is not there is fetched as `null`, not as `{"nm":null}`.
+
+**As designed,** in six files of `core/src/main/java/com/legend/resolver/` (about 220 lines): `JsonSourceFrame` (the ids, `ofColumn`, `toColumn`,
+`in`, and the column's way with a single object in `alone`, `behind`, `inPlace` and `source`), `ClassSources` (`document`'s arm for a column,
+`withColumns` at the end of the relational arm, `documentIn`, `identityOf`, `keyOf`), `SourceQueries` (`columnAt`, `ofColumn`), `SourceRows`
+(`One.behind`), `RelationalRootForm.primaryKeyColumns`, `DocumentInstance.document`. Plain table queries did not move, so the step is put on
+always, and stripped where nobody asks for it.
+
+**Point 7, measured.** With each single object written as a list of one (`wrapcol.py`), every reader finds nothing: a column, a filter, a line
+and a fetch agree with what a read straight from the column gives. `toOne()` of a single object changes nothing; of a list it raises for none
+and for several. Lists, dates and "is it there" read the same as a column and as a fetch.
+
+**Two things beyond the design:**
+
+- **An object below the one a step leads to, where both are fetched** (`f{nm, h{c}}`), was refused over a column and over a document ("graph
+  child … only association children are supported yet"). `GraphEmission` now puts the class's own step on the rows it was joined to
+  (`NavProvenance.spliceOwnStep`, which the flattening road has used all along), and both are answered.
+- **"Is it there" in a line of a class mapped in Pure answers** where it was refused: `$src.body->isEmpty()`, `$src.body.dates->isEmpty()`,
+  `isNotEmpty()`, `size() == 0`, an `if(…)` on it, `exists(…)`, and the mapping's `~filter` on it. The test
+  `BindingMappingIntegrationTest.refusesWhetherItIsThereInAModelToModelMapping` held the refusal; it is now
+  `asksWhetherItIsThereInAModelToModelMapping` and holds the answers, the same on DuckDB, H2 and SQLite. **An answer that moves, accepted by
+  the user, 2026-12-29:** "yes answering correctly is always good?" Straight over the table's class (`Deal.all()->filter(d|$d.body.dates->isEmpty())`) it stays refused,
+  which is step 2d's.
+
+**Still refused** (point 8), each with the message it had before the step: a column that is itself a list, and a document class with lists
+only ("its line passes on a property that its source's own mapping leaves out", which says the wrong thing: `FOLLOW-UPS.md`); the lists of a
+document read through a join, and of a table with no primary key (their single values answer); the lists straight over the table's class. A
+line that computes over a column's object or list is answered (`$src.doc.orders->filter(o|$o.qty > 1)->size()`).
+
+**The tests:** `core/src/test/resources/worked-answers/json-column.txt`, 171 questions: `col.q`'s 21; `ways` (28: `toOne()`, lists, dates, "is
+it there", straight over the table); `listed` and `below` (18: a single object written as a list of one, and an object below another, over a
+column and over a document); `edges` (16: what stays refused, and a line that computes); and 88 of the 94 column questions of the features,
+without the six that do not fit a column. H2 does not answer 53 of them and SQLite one, on their lanes' floors: 41 of H2's are a list in a document,
+which H2's dialect does not write yet for any JSON (`a list's places over a list that is no literal`), 11 are other list functions it lacks,
+and one, with SQLite's, is a checked fetch's child (`nested checked defects`). `Ask.java` prints rows as a worked answer has them when
+`ROWS` is set.
+
+**The checks,** all on the branch's code of 2026-12-29: the guards and core's unit and integration suites on DuckDB, H2 and SQLite pass; the
+lean SQL baseline does not move; about 1,600 answers of the wider probes over documents and tables are as before; of the stress services, the
+matrix (345 of 359), nested JSON (232 of 242), the copied services (5,640 of 5,713) and the JSON column services (`SD_` 17 of 21; `SJ_` none of
+15, for their test data) are the same lists as before; and of legend-engine's own 1,030 tests of the four families none moved (its JSON column
+tests stay at 33 of 156: they read a column in a table's own mapping, which is step 2d).

@@ -1081,6 +1081,12 @@ final class GraphEmission {
                     return navSlotChild(cs, node, nav, cast,
                             context, parentRowVar, parentRowType);
                 }
+                // rows of another class that this one's were joined to have none of its steps: its own is put on them
+                ClassSource stepped = new NavProvenance(sources, assocMaterial, new Callees(ctx)::coalesce)
+                        .spliceOwnStep(cs, node.property());
+                if (stepped != null && stepped.pipeline() instanceof TypedNavigate own) {
+                    return navSlotChild(stepped, node, own, cast, context, parentRowVar, parentRowType);
+                }
             }
             // EMBEDDED child: the ^Inner ctor's bindings read the PARENT
             // row — an INLINE json object, no join, no subquery (V1 §D.4

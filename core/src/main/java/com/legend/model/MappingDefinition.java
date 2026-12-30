@@ -282,7 +282,8 @@ public record MappingDefinition(
                 DeclaredKeys declared,
                 @com.legend.base.Nullable RelationalSource source,
                 List<AggregateViewFacts> aggregateViews,
-                java.util.Map<String, List<String>> propertyPins) implements ClassBinding {
+                java.util.Map<String, List<String>> propertyPins,
+                boolean throughBinding) implements ClassBinding {
             public Relational {
                 Objects.requireNonNull(classFqn, "classFqn");
                 Objects.requireNonNull(functionFqn, "functionFqn");
@@ -300,6 +301,8 @@ public record MappingDefinition(
                 }
             }
         }
+        /* throughBinding: one of the set's lines, or of a set embedded in it, is read through a Binding, so a
+         * column of its rows may hold a document. */
         /* propertyPins: the set PINS the set's own property mappings
          * declare (property -> target set ids, {@code prop[setId]}; a set may
          * pin one property to several sets): a
