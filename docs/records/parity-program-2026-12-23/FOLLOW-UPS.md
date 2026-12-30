@@ -274,6 +274,12 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   condition, from the review of #765: the function's rows are read a second time for the documents, so a function that cuts
   rows in no total order (a `limit` after a sort with ties, or after none) may give other rows the second time, and a row
   whose document that read missed would have no lists. Not shown (DuckDB, 6,000 rows, both ways); the read beside the row ends it.
+- A set's key asked by its class's name: `RelationalRootForm.primaryKeyColumns(classFqn, ...)` answers with the first key that
+  any set of the class declares, then with the first table its rows start at, by the columns' names. `ClassSources.identityOf`
+  no longer asks it (#765: a set's key is its own rows', followed through their steps). Its other callers still do (a
+  correlated subselect's keys, an object reference's, a graph's): a class with two sets, one with a declared key, or rows
+  that a function renames, may be told apart by a column that is not their key. Not shown wrong there; the same answer
+  (`identityOf`) is theirs to take.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that

@@ -10,6 +10,7 @@ import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.CompiledFunction;
 import com.legend.compiler.spec.SpecCompiler;
 import com.legend.compiler.spec.typed.TypedAccessPointRead;
+import com.legend.compiler.spec.typed.TypedAggCol;
 import com.legend.compiler.spec.typed.TypedCBoolean;
 import com.legend.compiler.spec.typed.TypedCDate;
 import com.legend.compiler.spec.typed.TypedCDecimal;
@@ -18,10 +19,15 @@ import com.legend.compiler.spec.typed.TypedCInteger;
 import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedCollection;
+import com.legend.compiler.spec.typed.TypedDistinct;
 import com.legend.compiler.spec.typed.TypedDrop;
 import com.legend.compiler.spec.typed.TypedEnumValue;
+import com.legend.compiler.spec.typed.TypedExtend;
+import com.legend.compiler.spec.typed.TypedExtendWindow;
 import com.legend.compiler.spec.typed.TypedFilter;
+import com.legend.compiler.spec.typed.TypedFuncCol;
 import com.legend.compiler.spec.typed.TypedGetAll;
+import com.legend.compiler.spec.typed.TypedGroupBy;
 import com.legend.compiler.spec.typed.TypedIf;
 import com.legend.compiler.spec.typed.TypedJoinSlot;
 import com.legend.compiler.spec.typed.TypedLambda;
@@ -31,8 +37,10 @@ import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNavigate;
 import com.legend.compiler.spec.typed.TypedNewInstance;
 import com.legend.compiler.spec.typed.TypedNewInstanceCast;
+import com.legend.compiler.spec.typed.TypedProject;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
 import com.legend.compiler.spec.typed.TypedRefusal;
+import com.legend.compiler.spec.typed.TypedRename;
 import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSlice;
 import com.legend.compiler.spec.typed.TypedSort;
@@ -53,7 +61,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.function.Function;
+import java.util.function.Supplier;
 import java.util.function.UnaryOperator;
+import java.util.stream.Stream;
 /**
  * Loads and memoizes {@link ClassSource}s: (mapping, class) &rarr; compiled
  * mapping body &rarr; split at the {@code map(row|^Class(...))} terminal.
@@ -357,8 +368,7 @@ public final class ClassSources {
             MappingDefinition.ClassBinding set = Objects.requireNonNull(
                     findSet(ctx.findMapping(mapping).orElseThrow(), holder.classFqn(), table.setId()));
             return JsonSourceFrame.ofColumn(ctx, table, property, new Type.ClassType(classFqn), held, foundBy(table,
-                    !toldApart(set, table.pipeline()) ? List.of() : keyOf(table.rowType(),
-                            identityOf(set, holder.classFqn(), table.pipeline(), mapping)), held));
+                    ownKey(set, table.pipeline(), table.rowType()), held));
         }
         return holder == null
                 ? JsonSourceFrame.frame(ctx, mapping, classFqn, Objects.requireNonNull(jsonConnection(classFqn, context)),
@@ -381,6 +391,67 @@ public final class ClassSources {
             String mappingFqn) {
         return set.primaryKeyColumns().isEmpty()
                 ? RelationalRootForm.primaryKeyColumns(classFqn, rows, mappingFqn, ctx, this) : set.primaryKeyColumns();
+    }
+
+    /** The columns of {@code row}, the type of {@code rows}, those of {@code set}, that a document they hold is found
+     *  by: the key the set declares, else the key the rows start with, {@link #followed} through what makes them; none
+     *  where they have none. The key is the set's own rows': another set of the class tells its own apart, never
+     *  these, and a column that only has a key's name is no key. */
+    private List<Type.Column> ownKey(MappingDefinition.ClassBinding set, TypedSpec rows, Type.RelationType row) {
+        return keyOf(row, set.primaryKeyColumns().isEmpty() ? followed(rows) : set.primaryKeyColumns());
+    }
+
+    /** The names under which {@code rows} still have the key they start with, a table's primary key or a document's
+     *  own: each key column is followed through a rename and through a projection that passes it on as it is. None
+     *  where a step cuts a key column out, gives its name to another column, or makes the rows any other way, as a
+     *  join or a concatenation does, which repeats a key. */
+    private List<String> followed(TypedSpec rows) {
+        if (rows.children().isEmpty() || !JsonSourceFrame.keys(rows).isEmpty()) {
+            return RelationalRootForm.ofItsRows(rows, ctx);
+        }
+        Supplier<List<String>> key = () -> followed(rows.children().get(0));
+        return switch (rows) {
+            case TypedSelect step -> under(key.get(), k -> step.columns().stream().filter(c -> names(c, k)).findFirst());
+            case TypedDistinct step -> under(key.get(), k -> step.columns().stream().filter(c -> names(c, k))
+                    .findFirst());
+            case TypedGroupBy step -> under(key.get(), k -> step.keys().stream().filter(g -> g.fn().isEmpty()
+                    && names(g.column(), k)).map(TypedGroupBy.GroupKey::column).findFirst());
+            case TypedRename step -> under(key.get(), k -> Optional.of(step.renames().stream()
+                    .filter(r -> names(r.from(), k)).map(TypedRename.ColRename::to).findFirst().orElse(k)));
+            case TypedProject step -> under(key.get(), k -> step.columns().stream().filter(c -> Pipelines.unwrapToOne(
+                    c.fn().body().get(0)) instanceof TypedPropertyAccess read && read.source() instanceof TypedVariable row
+                    && row.name().equals(c.fn().parameters().get(0)) && names(read.property(), k))
+                    .map(TypedFuncCol::name).findFirst());
+            case TypedExtend step -> beside(key.get(), step.columns().stream().map(TypedFuncCol::name));
+            case TypedExtendWindow step -> beside(key.get(), Stream.concat(step.columns().stream().map(TypedFuncCol::name),
+                    step.aggs().stream().map(TypedAggCol::name)));
+            // the rows as they were, some of them or in another order
+            default -> rows instanceof TypedNavigate || rows instanceof TypedJoinSlot || rows instanceof TypedFilter
+                    || rows instanceof TypedSort || rows instanceof TypedLimit || rows instanceof TypedSlice
+                    || rows instanceof TypedDrop ? key.get() : List.of();
+        };
+    }
+
+    /** {@code key} beside the columns {@code added}: none where one of them takes a key column's name. */
+    private static List<String> beside(List<String> key, Stream<String> added) {
+        return added.noneMatch(c -> key.stream().anyMatch(k -> names(c, k))) ? key : List.of();
+    }
+
+    /** {@code key}, each of its columns under the name that {@code now} gives for it; none where one has none. */
+    private static List<String> under(List<String> key, Function<String, Optional<String>> now) {
+        List<String> out = new ArrayList<>();
+        for (String k : key) {
+            Optional<String> name = now.apply(k);
+            if (name.isEmpty()) {
+                return List.of();
+            }
+            out.add(name.get());
+        }
+        return out;
+    }
+
+    private static boolean names(String column, String key) {
+        return column.equals(key) || RelationalRootForm.stripQ(column).equals(key);
     }
 
     /** The columns of {@code row} that {@code identity} names; none where one of them is no column of it. */
@@ -1798,26 +1869,7 @@ public final class ClassSources {
 
         ClassSource source = new ClassSource(mappingFqn, classFqn, setIdOf(binding),
                 pipeline, mapper.parameters().get(0), bindings, rowType, false, context);
-        return withColumns(source, toldApart(binding, pipeline) ? keyOf(rowType, identity) : List.of());
-    }
-
-    /** Whether a key tells the {@code rows} of {@code set} apart: its own, or its table's, which the rows of a
-     *  function keep only where they are one table's own, each once, under the table's own names: a join or a
-     *  concatenation repeats a key, and a rename or a computed column may give its name to another column. */
-    private static boolean toldApart(MappingDefinition.ClassBinding set, TypedSpec rows) {
-        if (set instanceof MappingDefinition.ClassBinding.Relational || !set.primaryKeyColumns().isEmpty()) {
-            return true;
-        }
-        TypedSpec at = rows;
-        while (!(at instanceof TypedTableReference)) {
-            if (!(at instanceof TypedNavigate || at instanceof TypedJoinSlot || at instanceof TypedSelect
-                    || at instanceof TypedFilter || at instanceof TypedSort || at instanceof TypedLimit
-                    || at instanceof TypedSlice || at instanceof TypedDrop)) {
-                return false;
-            }
-            at = at.children().get(0);
-        }
-        return true;
+        return withColumns(source, ownKey(binding, pipeline, rowType));
     }
 
     /** What the {@code document} that a column of {@code table}'s rows holds is found by: the rows' {@code key}, or,

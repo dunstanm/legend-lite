@@ -47,6 +47,12 @@ public final class RelationalRootForm {
                 }
             }
         }
+        return ofItsRows(source, ctx);
+    }
+
+    /** The columns that tell the rows of {@code source} apart with no mapping asked: the keys of the document they are
+     *  of, else the primary key of the table they start at; none where neither is. */
+    static List<String> ofItsRows(TypedSpec source, ModelContext ctx) {
         // what a document holds is told apart by its own keys, in a table's column too
         List<Type.Column> held = JsonSourceFrame.keys(source);
         if (!held.isEmpty()) {
