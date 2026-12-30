@@ -275,11 +275,18 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   rows in no total order (a `limit` after a sort with ties, or after none) may give other rows the second time, and a row
   whose document that read missed would have no lists. Not shown (DuckDB, 6,000 rows, both ways); the read beside the row ends it.
 - A set's key asked by its class's name: `RelationalRootForm.primaryKeyColumns(classFqn, ...)` answers with the first key that
-  any set of the class declares, then with the first table its rows start at, by the columns' names. `ClassSources.identityOf`
-  no longer asks it (#765: a set's key is its own rows', followed through their steps). Its other callers still do (a
-  correlated subselect's keys, an object reference's, a graph's): a class with two sets, one with a declared key, or rows
-  that a function renames, may be told apart by a column that is not their key. Not shown wrong there; the same answer
-  (`identityOf`) is theirs to take.
+  any set of the class declares, then with the first table its rows start at, by the columns' names. The key a document is
+  found by no longer asks it (#765, `ClassSources.ownKey`: a set's key is its own rows', followed through their steps). Its
+  other callers still do: `ClassSources.identityOf`, which feeds the primary-key pseudo-bindings, a correlated subselect's
+  keys, an object reference's, a graph's. A class with two sets, one with a declared key, or rows that a function renames,
+  may be told apart there by a column that is not their key. Not shown wrong there; `ownKey`'s answer is theirs to take.
+- A JSON document in a text column (`VARCHAR`) of a table that declares no primary key, where the set declares none
+  either, is refused ("property 'tags' of embedded 'doc' … is not mapped"): rows with no key find their document by the
+  document itself only where the column's type holds documents (`ClassSources.foundBy`). One such read answered on `main`
+  and is refused since #765: where ANOTHER set of the class, over the same table, declared the key, `main` borrowed it
+  (the review's third look, 2026-12-30; borrowing another set's key is what gave rows each other's lists). Declaring the
+  key on the set itself or on the table answers it. The cure: `foundBy` finds a document held in a text column by that
+  text.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
