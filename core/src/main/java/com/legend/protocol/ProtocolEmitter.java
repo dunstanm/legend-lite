@@ -43,7 +43,13 @@ public final class ProtocolEmitter {
     }
 
     public static String emit(PureModelContextData pmcd) {
-        StringBuilder b = new StringBuilder(1024);
+        return emit(pmcd, 1024);
+    }
+
+    /** {@link #emit(PureModelContextData)}, its text started with room for {@code room} characters: a text that
+     *  outgrows its room is copied whole into a larger one, a large model's many times over. */
+    public static String emit(PureModelContextData pmcd, int room) {
+        StringBuilder b = new StringBuilder(room);
         b.append("{\"_type\":\"data\",\"elements\":");
         elements(b, pmcd.elements());
         if (pmcd.origin() != null) {
@@ -63,9 +69,10 @@ public final class ProtocolEmitter {
     }
 
     /** {@code elements} as a JSON array -- of the kinds in {@code kinds} alone (each an element's {@code _type}), the others
-     *  never written; every one where it is null. */
-    public static String emitElements(List<Element> elements, @com.legend.base.Nullable Set<String> kinds) {
-        StringBuilder b = new StringBuilder(1024);
+     *  never written; every one where it is null. Its text is started with room for {@code room} characters
+     *  ({@link #emit(PureModelContextData, int)}). */
+    public static String emitElements(List<Element> elements, @com.legend.base.Nullable Set<String> kinds, int room) {
+        StringBuilder b = new StringBuilder(room);
         elements(b, kinds == null ? elements : elements.stream().filter(e -> kinds.contains(ElementFamilies.typeOf(e))).toList());
         return finish(b);
     }

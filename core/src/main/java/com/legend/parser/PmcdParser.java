@@ -153,8 +153,27 @@ public final class PmcdParser {
      *  grammar (J21 of the edge audit, 2026-11-17, the user's "yes to the rule"); this class's level-less entries are
      *  legend-engine's, which the edge's door alone reaches ({@code SystemArchitectureTest.legendEnginesGrammarIsTheEdgesAlone}). */
     public static String parseDocument(String source, boolean sourceInformation, GrammarLevel dialect) {
-        String json = ProtocolEmitter.emit(parse(source, dialect).model());
+        TokenStream tokens = Lexer.tokenize(source);
+        String json = ProtocolEmitter.emit(parse(tokens, source, dialect).model(), jsonRoom(tokens));
         return sourceInformation ? json : com.legend.protocol.SourceInformation.stripAll(json);
+    }
+
+    /** The elements of {@code source} at {@code dialect} as a JSON array, their spans in it
+     *  ({@link ProtocolEmitter#emitElements}): of the kinds in {@code kinds} alone, or every one where it is null.
+     *  Chosen kinds are an unknown part of the text, so their JSON starts with no room and grows. */
+    public static String parseElements(String source, GrammarLevel dialect,
+            @com.legend.base.Nullable java.util.Set<String> kinds) {
+        TokenStream tokens = Lexer.tokenize(source);
+        return ProtocolEmitter.emitElements(parse(tokens, source, dialect).model().elements(), kinds,
+                kinds == null ? jsonRoom(tokens) : 0);
+    }
+
+    /** More than a document's JSON takes for each token of its text: the most over six large models is 59. */
+    private static final int JSON_ROOM_A_TOKEN = 64;
+
+    /** The room a document's JSON is started with, so that the writer's text never has to grow. */
+    private static int jsonRoom(TokenStream tokens) {
+        return Math.min(tokens.count(), Integer.MAX_VALUE / JSON_ROOM_A_TOKEN) * JSON_ROOM_A_TOKEN;
     }
 
     /**
@@ -174,8 +193,11 @@ public final class PmcdParser {
      * compiler builds from these records through its one door ({@code ModelFromProtocol}).
      */
     public static Parsed parse(String source, GrammarLevel dialect) {
+        return parse(Lexer.tokenize(source), source, dialect);
+    }
+
+    private static Parsed parse(TokenStream tokens, String source, GrammarLevel dialect) {
         List<UnclaimedSection> unclaimed = new ArrayList<>();
-        TokenStream tokens = Lexer.tokenize(source);
         List<DocSection> sections = parseSections(tokens, source, dialect, unclaimed);
         List<Protocol.Element> elements = new ArrayList<>();
         for (DocSection s : sections) {

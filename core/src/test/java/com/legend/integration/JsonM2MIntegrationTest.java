@@ -651,6 +651,20 @@ class JsonM2MIntegrationTest {
     }
 
     @Test
+    @DisplayName("an object written as an empty list, or as a list of a null, is not there: nothing is required below an optional one")
+    void anEmptyListIsNoObject() {
+        String read = "$src.best.seat.land.code";
+        for (String best : List.of("[]", "[null]", "{\"code\":\"F\",\"seat\":[]}", "[{\"code\":\"F\",\"seat\":[null]}]")) {
+            assertEquals("[{\"p\":null}]", mapped("String[0..1]", read, "[{\"key\":\"a\",\"best\":" + best + "}]"), best);
+        }
+        assertEquals("[{\"p\":\"IT\"}]", mapped("String[0..1]", read,
+                "[{\"key\":\"a\",\"best\":[{\"code\":\"F\",\"seat\":[{\"city\":\"Rome\",\"land\":[{\"code\":\"IT\"}]}]}]}]"));
+        for (String must : List.of("\"main\":[]", "\"main\":[null]", "\"main\":{\"code\":\"F\",\"seat\":{\"city\":\"Rome\",\"land\":[]}}")) {
+            assertRaises("to multiplicity [1]", raised("String[0..1]", "$src.main.seat.land.code", "[{\"key\":\"a\"," + must + "}]"));
+        }
+    }
+
+    @Test
     @DisplayName("a read through required objects writes each object's check once: the plan does not double with each level")
     void theChecksOfAPathAreWrittenOnce() {
         int one = planOfAPath(1);
