@@ -4,16 +4,25 @@
 package com.legend.resolver;
 
 import com.legend.base.Nullable;
+import com.legend.builtin.Pure;
+import com.legend.compiler.element.type.Type;
+import com.legend.compiler.spec.typed.TypedCollection;
+import com.legend.compiler.spec.typed.TypedIf;
+import com.legend.compiler.spec.typed.TypedMap;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedNewInstance;
+import com.legend.compiler.spec.typed.TypedNewInstanceCast;
 import com.legend.compiler.spec.typed.TypedSpec;
+import com.legend.compiler.spec.typed.TypedVariable;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
 /**
- * What holds in tables the objects of a source class that a line leads to. Which of its properties they have is told by
- * the lines of the rows that hold them, which need not be those of the class's root set: a property leads to the set its
- * own line names, and to an object that is a part of its owner's row, which has no set.
+ * What holds the objects of a source class that a line leads to. Which of its properties they have is told by the lines
+ * of the rows that hold them, or of the set mapped in Pure that makes them, which need not be those of the class's root
+ * set: a property leads to the set its own line names, and to an object that is a part of its owner's row, which has no
+ * set.
  */
 sealed interface SourceRows {
 
@@ -65,6 +74,58 @@ sealed interface SourceRows {
         private static SourceRows of(@Nullable ClassSource rows) {
             return rows == null ? NOT_TOLD : new One(rows);
         }
+    }
+
+    /** The objects that {@code set}, mapped in Pure and read in {@code context}, makes of those {@code from} holds. */
+    record Made(ClassSources.PureSet set, SourceRows from, StoreResolver.Context context) implements SourceRows {
+        @Override public boolean give(String property) {
+            return set.ctor().properties().containsKey(property);
+        }
+
+        @Override public SourceRows behind(String property, ClassSources sources, AssociationJoins joins) {
+            TypedSpec line = set.ctor().properties().get(property);
+            if (line == null) {
+                return NOT_TOLD;
+            }
+            Map<String, SourceRows> vars = Map.of(set.srcVar(), from);
+            if (!(Pipelines.unwrapToOne(line) instanceof TypedNewInstanceCast cast)) {
+                return of(line, vars, sources, joins);
+            }
+            SourceRows given = of(cast.source(), vars, sources, joins);
+            ClassSources.PureSet to = cast.source() instanceof TypedNewInstance ? null
+                    : sources.givenTo(cast, set.mappingFqn(), given, context);
+            return to == null ? NOT_TOLD : new Made(to, given, context);
+        }
+    }
+
+    /** What holds the objects that {@code n}, of a line, comes to from those that {@code vars} stand for. */
+    static SourceRows of(TypedSpec n, Map<String, SourceRows> vars, ClassSources sources, AssociationJoins joins) {
+        if (n instanceof TypedVariable v) {
+            return vars.getOrDefault(v.name(), NOT_TOLD);
+        }
+        if (n instanceof TypedMap m) {
+            Map<String, SourceRows> all = new HashMap<>(vars);
+            all.put(m.mapper().parameters().get(0), of(m.source(), vars, sources, joins));
+            return m.mapper().body().size() == 1 ? of(m.mapper().body().get(0), all, sources, joins) : NOT_TOLD;
+        }
+        List<TypedSpec> lists = n instanceof TypedIf i ? SourceQueries.branches(i)
+                : n instanceof TypedCollection c ? c.elements()
+                : n instanceof TypedNativeCall c && Pure.AT_COLLECTION_CONCATENATE.contains(c.callee().id()) ? c.args()
+                : null;
+        if (lists != null) {
+            return new Together(lists.stream().map(l -> of(l, vars, sources, joins)).toList());
+        }
+        TypedSpec from = Questions.stepFrom(n);
+        if (from == null) {
+            return NOT_TOLD;
+        }
+        if (Questions.isRead(n)) {
+            return of(from, vars, sources, joins).behind(Questions.propertyOf(n), sources, joins);
+        }
+        // the lines of a class do not say what its rows have of a subclass
+        return Type.asClassType(from.info().type()) instanceof Type.ClassType read
+                && Type.asClassType(n.info().type()) instanceof Type.ClassType to
+                && sources.ctx().isSubtype(read.fqn(), to.fqn()) ? of(from, vars, sources, joins) : NOT_TOLD;
     }
 
     /** Objects each held in {@code part} by its owner's row, and for what that has no line for by a row of its own. */

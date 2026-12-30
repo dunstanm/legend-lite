@@ -7,6 +7,7 @@ import com.legend.base.Nullable;
 import com.legend.builtin.Pure;
 import com.legend.compiler.element.ModelContext;
 import com.legend.compiler.element.type.Type;
+import com.legend.compiler.element.type.ExprType;
 import com.legend.compiler.spec.typed.TypedLambda;
 import com.legend.compiler.spec.typed.TypedNativeCall;
 import com.legend.compiler.spec.typed.TypedPropertyAccess;
@@ -55,6 +56,22 @@ record ListRead(TypedPropertyAccess column, @Nullable Step step, List<TypedNativ
         }
         return new ListRead(column, navigate != null ? new Step(navigate.target(), navigate.predicate())
                 : slot != null ? new Step(slot.target(), slot.condition()) : null, calls);
+    }
+
+    /** The list {@code property} reads of {@code own}, its class's source by itself, for {@code rows}: those of
+     *  another class that its own were joined to, where its columns are under a prefix and its joins are not made. The
+     *  join's condition reads them there. Null where it reads none. */
+    static @Nullable ListRead joined(ClassSource rows, ClassSource own, String property, ModelContext ctx) {
+        TypedSpec binding = own.bindings().get(property);
+        ListRead list = binding == null ? null : of(own, own.classFqn(), property, binding, ctx);
+        if (list == null || list.step() == null) {
+            return null;
+        }
+        TypedLambda on = list.step().condition();
+        String mine = on.parameters().get(0);
+        return new ListRead(list.column(), new Step(list.step().table(), new TypedLambda(on.parameters(),
+                on.body().stream().map(b -> Pipelines.prefixColumns(b, mine, rows.composedPrefix(),
+                        v -> new TypedVariable(mine, ExprType.one(rows.rowType())))).toList(), on.info())), list.calls());
     }
 
     /** {@code value}, one of the list's, put through the calls. */

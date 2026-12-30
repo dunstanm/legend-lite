@@ -1089,7 +1089,7 @@ public final class MappingNormalizer {
         String innerFqn = line.valueClass();
         String setId = innerFqn == null ? null : M2mRouteGuards.handedTo(pb, innerFqn);
         // a primitive value, or an object no set takes: the value as written, passed through (the typer checks its
-        // type against the property's: register m2m-passthrough-refused-at-build)
+        // type against the property's)
         return setId == null || !md.writes(setId) ? b.fieldAsWritten(line.key(), false, null, pb.expression(), row)
                 : b.field(line.key(), false, null, () -> handed(b, pb, java.util.Objects.requireNonNull(innerFqn),
                         setId, md, row));

@@ -145,6 +145,10 @@ public interface ModelContext extends StoreLookups {
     ModelContext withAssociations(java.util.function.BiFunction<String, String,
             Optional<com.legend.model.AssociationDefinition>> more);
 
+    /** The names of the properties associations give {@code classFqn} itself, not a class it extends, less one
+     *  several give. */
+    java.util.List<String> associationProperties(String classFqn);
+
     /** The association at {@code fqn}, if any (its ends in declaration order: the Cypher seam reads the first as
      *  the relationship's forward direction, docs/CYPHER_STUDY_2026_10_15.md §12.17). */
     Optional<com.legend.model.AssociationDefinition> findAssociation(String fqn);
@@ -333,26 +337,34 @@ public interface ModelContext extends StoreLookups {
      */
     Optional<Property> findProperty(String classFqn, String name);
 
-    /** The stored properties an object of {@code classFqn} has (no association ends), the class's own and then its
-     *  supertypes': of one name, the one {@link #findProperty} answers. */
-    default List<Property.Stored> storedProperties(String classFqn) {
-        List<Property.Stored> out = new java.util.ArrayList<>();
-        java.util.Set<String> names = new java.util.HashSet<>();
+    /** {@code classFqn} and the classes it extends, the nearest first. */
+    default List<TypedClass> lineage(String classFqn) {
+        List<TypedClass> out = new java.util.ArrayList<>();
         java.util.Set<String> seen = new java.util.HashSet<>();
         java.util.Deque<String> work = new java.util.ArrayDeque<>(List.of(classFqn));
         while (!work.isEmpty()) {
             String fqn = work.remove();
             TypedClass declaring = seen.add(fqn) ? findClass(fqn).orElse(null) : null;
-            if (declaring == null) {
-                continue;
+            if (declaring != null) {
+                out.add(declaring);
+                work.addAll(declaring.superClassFqns());
             }
+        }
+        return out;
+    }
+
+    /** The stored properties an object of {@code classFqn} has (no association ends), the class's own and then its
+     *  supertypes': of one name, the one {@link #findProperty} answers. */
+    default List<Property.Stored> storedProperties(String classFqn) {
+        List<Property.Stored> out = new java.util.ArrayList<>();
+        java.util.Set<String> names = new java.util.HashSet<>();
+        for (TypedClass declaring : lineage(classFqn)) {
             for (Property p : declaring.properties()) {
                 if (names.add(p.name())
                         && findProperty(classFqn, p.name()).orElseThrow() instanceof Property.Stored stored) {
                     out.add(stored);
                 }
             }
-            work.addAll(declaring.superClassFqns());
         }
         return out;
     }

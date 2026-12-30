@@ -1251,7 +1251,8 @@ public final class StoreResolver {
         // a NAVIGATE-SLOT hop off a COMPOSED source whose step was
         // stripped inside an earlier hop's target: the class's OWN step
         // spliced onto the composed row, then the slot route as usual
-        ClassSource withStep = hopBinding == null ? null
+        // (what a record holds at a step is read by a name that only the class's own source knows)
+        ClassSource withStep = hopBinding == null && RowReads.heldAt(hop) == null ? null
                 : navProvenance.spliceOwnStep(src, hop);
         if (withStep != null) {
             String oa = java.util.Objects.requireNonNull(
@@ -2401,9 +2402,9 @@ public final class StoreResolver {
                 false /* resolver-synth */);
             ord = 0;
             for (AggDemand d : entry.getValue()) {
-                aggReads.put(d.node(), new Substitution.AggRead(
-                        prefix + "agg_" + ord++,
-                        CorrelatedSubselects.emptyGroupValue(d.node())));
+                aggReads.put(d.node(), new Substitution.AggRead(prefix + "agg_" + ord++,
+                        JsonSourceFrame.ofADocument(aj.target().pipeline()) ? Questions.ofNoValues(d.node(), ctx)
+                                : CorrelatedSubselects.emptyGroupValue(d.node())));
             }
         }
         m = new Pipelines.Materialized(withJoins, m.slotPrefixes(), m.stripped());
@@ -2968,16 +2969,17 @@ public final class StoreResolver {
         final Context fctx = chainContext;
         // AGGREGATION-AWARE rewrite: a groupBy over an aggregation-aware root
         // re-roots at the view whose specification covers the query
-        String aggSet = extent != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
+        String document = JsonSourceFrame.mappingOf(g.setId());
+        String aggSet = extent != null || document != null ? null : AggregationAwareRouting.chooseSet(ctx, specs,
                 dispatch(fctx, g.classFqn()), g, ops, top);
-        String mainSet = extent != null ? null
+        String mainSet = extent != null || document != null ? null
                 : AggregationAwareRouting.mainSet(ctx, dispatch(fctx, g.classFqn()), g.classFqn());
         if (mainSet != null) {
             // the routing, a fact of the resolution (census C15, 2026-12-03): the view chosen, else the main set
             routedSets.add(aggSet != null ? aggSet : mainSet);
         }
-        ClassSource cs = extent != null ? extent.of()
-                : sources.get(dispatch(fctx, g.classFqn()), g.classFqn(), aggSet != null ? aggSet : g.setId(), fctx);
+        ClassSource cs = extent != null ? extent.of() : sources.get(document != null ? document
+                : dispatch(fctx, g.classFqn()), g.classFqn(), aggSet != null ? aggSet : g.setId(), fctx);
         if (extent == null && fctx.extentFrame() != null) {
             // rung 12: the chain ranges over a PLANNED class frame — the pipeline
             // IS the frame's CTE for every reader (a count, a property read, a filter)
@@ -3552,7 +3554,8 @@ public final class StoreResolver {
         }
 
         // 4. The relation-shaping boundary: info UNCHANGED.
-        final TypedSpec base = pipeline;
+        final TypedSpec base = questions.extent(g) != null && !questions.isInAnyOrder(g)
+                ? FlattenOps.inDocumentOrder(pipeline) : pipeline;
         final Pipelines.Materialized rows = m;
         final Context rowContext = context;
         Function<TypedLambda, TypedLambda> sub = fn -> substitution(cs, rows, assocs, assocEnds, existsSubs,
@@ -3562,15 +3565,17 @@ public final class StoreResolver {
                     : !(top instanceof TypedProject columns) ? new GraphValues(tree, values.rules())
                     : values.of(columns).with(f -> (TypedLambda) Questions.placed(sub.apply(f)));
             // the node's class is the extent's, its multiplicity the serialized chain's own (serializedChain)
-            return graphOf(cs, pipeline, m, fresh, ofRow.tree(), context, written == null ? null
+            TypedSpec graphs = graphOf(cs, base, m, fresh, ofRow.tree(), context, written == null ? null
                     : new GraphEmission.Written(written.classFqn(), ofRow.rules()),
                     new ExprType(g.info().type(), objects.info().multiplicity()));
+            return questions.extent(g) == null ? FlattenOps.besideOthers(graphs) : graphs;
         }
         // An agg map may be the BARE instance var (x|$x : y|$y->count()) —
         // COUNT(*)-style; it becomes the identity over the row.
         Function<TypedLambda, TypedLambda> whole = fn -> substitution(cs, rows, assocs, assocEnds, existsSubs,
                 aggReads, inQueryReads, false, fresh, fn, rowContext).identityLambda(fn);
-        return shaped(top, base, sub, whole);
+        TypedSpec shaped = shaped(top, base, sub, whole);
+        return top instanceof TypedProject && questions.extent(g) == null ? FlattenOps.besideOthers(shaped) : shaped;
     }
 
     /** The graph of {@code tree} over {@code pipeline}'s rows, each of its values a function of the row {@code fresh}. */

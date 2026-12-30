@@ -161,7 +161,9 @@ final class ListEncodings {
     static SqlExpr valuesIn(com.legend.compiler.spec.typed.TypedSpec document,
             com.legend.compiler.element.type.ExprType listed, SqlExpr json) {
         if (!isDate(listed.type())) {
-            return listOf(document, listed, json, listed.type());
+            var size = listed.multiplicity().requireBounded("a property's multiplicity");
+            return size.isToOne() && com.legend.compiler.element.type.PlatformTypes.isVariant(listed.type())
+                    ? oneIn(json, size) : listOf(document, listed, json, listed.type());
         }
         var text = com.legend.compiler.element.type.Type.Primitive.STRING;
         boolean many = listed.multiplicity().requireBounded("a date's multiplicity").isMany();
@@ -170,6 +172,43 @@ final class ListEncodings {
                         new com.legend.compiler.element.type.ExprType(text,
                                 com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_ONE),
                         com.legend.compiler.spec.typed.TypedCast.PURE_CAST), json, false), many);
+    }
+
+    /** The one value {@code json} is, or the one of a list of one, as it is held; null where it is none. */
+    private static SqlExpr oneIn(SqlExpr json,
+            com.legend.compiler.element.type.Multiplicity.Bounded bounds) {
+        SqlExpr none = SqlExpr.Call.of(SqlFn.OR, SqlExpr.Call.of(SqlFn.IS_NULL, json),
+                Scalars.isOfKind(json, com.legend.sql.JsonKind.NULL));
+        SqlExpr alone = bounds.lower() > 0 ? Scalars.guarded(none, notOfSize(bounds, new SqlExpr.IntLit(0)), json)
+                : new SqlExpr.Case(List.of(new SqlExpr.Case.When(SqlExpr.Call.of(SqlFn.NOT, none), json)), null,
+                        SqlExpr.Reason.USER);
+        return ofOne(json, bounds, java.util.function.UnaryOperator.identity(), alone);
+    }
+
+    /** What {@code read} gives of the one value of the list that {@code json} may hold where a class has one value;
+     *  {@code alone} where it holds no list. */
+    static SqlExpr ofOne(SqlExpr json, com.legend.compiler.element.type.Multiplicity.Bounded bounds,
+            java.util.function.UnaryOperator<SqlExpr> read, SqlExpr alone) {
+        return new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(json, com.legend.sql.JsonKind.ARRAY),
+                within(bounds, SqlExpr.Call.of(SqlFn.JSON_ARRAY_LENGTH, json), read.apply(
+                        SqlExpr.Call.of(SqlFn.VARIANT_GET, json, new SqlExpr.IntLit(0)))))), alone, SqlExpr.Reason.USER);
+    }
+
+    /** {@code values}, {@code size} of them: raises where {@code bounds} do not hold as many. */
+    private static SqlExpr within(
+            com.legend.compiler.element.type.Multiplicity.Bounded bounds, SqlExpr size, SqlExpr values) {
+        SqlExpr outside = bounds.lower() == 0 ? null
+                : SqlExpr.Call.of(SqlFn.LESS, size, new SqlExpr.IntLit(bounds.lower()));
+        if (bounds.upper() != null) {
+            SqlExpr over = SqlExpr.Call.of(SqlFn.GREATER, size, new SqlExpr.IntLit(bounds.upper()));
+            outside = outside == null ? over : SqlExpr.Call.of(SqlFn.OR, outside, over);
+        }
+        return outside == null ? values : Scalars.guarded(outside, notOfSize(bounds, size), values);
+    }
+
+    private static SqlExpr.RaiseText notOfSize(com.legend.compiler.element.type.Multiplicity.Bounded bounds, SqlExpr size) {
+        return new SqlExpr.RaiseText(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY,
+                List.of(new SqlExpr.StringLit(bounds.text()), size));
     }
 
     static boolean isDate(com.legend.compiler.element.type.Type type) {
@@ -187,7 +226,10 @@ final class ListEncodings {
     /** The values {@code json} holds for a list declared {@code listed}, each read as {@code type}. */
     private static SqlExpr listOf(com.legend.compiler.spec.typed.TypedSpec document,
             com.legend.compiler.element.type.ExprType listed, SqlExpr json, com.legend.compiler.element.type.Type type) {
-        SqlExpr elements = CastPolicy.lower(new com.legend.compiler.spec.typed.TypedCast(document, type,
+        // an array is asked for its elements only where it is one, so a cast says enough
+        SqlExpr elements = com.legend.compiler.element.type.PlatformTypes.isVariant(type)
+                ? new SqlExpr.Cast(json, new SqlType.Array(SqlType.Scalar.JSON), SqlExpr.Reason.USER)
+                : CastPolicy.lower(new com.legend.compiler.spec.typed.TypedCast(document, type,
                 new com.legend.compiler.element.type.ExprType(type,
                         com.legend.compiler.element.type.Multiplicity.Bounded.ZERO_MANY),
                 com.legend.builtin.Pure.AT_VARIANT_CONVERT_TO_MANY.get(0)), json, true);
@@ -254,6 +296,11 @@ final class ListEncodings {
                 : applied;
     }
 
+    /** The list of {@code value} alone. */
+    static SqlExpr single(SqlExpr value) {
+        return new SqlExpr.ArrayLit(List.of(value));
+    }
+
     static SqlExpr map(SqlExpr src, SqlExpr lam, boolean srcOne,
             boolean srcNullable, boolean resultOne, boolean collectionMapper) {
         boolean alreadyList = src instanceof SqlExpr.ArrayLit
@@ -261,7 +308,7 @@ final class ListEncodings {
         boolean srcOptional = srcOne && srcNullable && !alreadyList;
         SqlExpr listSrc = src;
         if (srcOne && !alreadyList) {
-            SqlExpr singleton = new SqlExpr.ArrayLit(List.of(src));
+            SqlExpr singleton = single(src);
             listSrc = srcOptional && !resultOne
                     ? new SqlExpr.Case(List.of(new SqlExpr.Case.When(
                             SqlExpr.Call.of(SqlFn.IS_NULL, src),
@@ -458,7 +505,7 @@ final class ListEncodings {
             return e;
         }
         // (the empty side typed as the one-element side: Postgres spells no untyped empty list)
-        SqlExpr one = new SqlExpr.ArrayLit(List.of(e));
+        SqlExpr one = single(e);
         return new SqlExpr.Case(
                 List.of(new SqlExpr.Case.When(
                         SqlExpr.Call.of(SqlFn.IS_NULL, e),

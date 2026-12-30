@@ -135,6 +135,9 @@ class LetSharingTest extends AbstractDatabaseTest {
                         .collect(java.util.stream.Collectors.joining());
     }
 
+    /** A shared relation's expression, which a dialect may ask its database to keep. */
+    private static final String SHARED = "__let\\d+\\s+AS\\s*(?:MATERIALIZED\\s*)?\\(";
+
     private static int count(String sql, String pattern) {
         Matcher m = Pattern.compile(pattern).matcher(sql);
         int n = 0;
@@ -168,7 +171,7 @@ class LetSharingTest extends AbstractDatabaseTest {
                 + "->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(1, tableReads(sql), sql);
-        assertEquals(3, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(3, count(sql, SHARED), sql);
         var result = executeRelation(q);
         assertEquals(List.of(List.of(1, 30), List.of(2, 28), List.of(3, 45)),
                 result.rows().stream().map(r -> List.of(((Number) r.get(0)).intValue(),
@@ -185,7 +188,7 @@ class LetSharingTest extends AbstractDatabaseTest {
                 + "->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(1, tableReads(sql), sql);
-        assertEquals(1, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(1, count(sql, SHARED), sql);
         var result = executeRelation(q);
         assertEquals(List.of(List.of(1, 30, 103), List.of(2, 28, 103), List.of(3, 45, 103)),
                 result.rows().stream().map(r -> List.of(((Number) r.get(0)).intValue(),
@@ -199,7 +202,7 @@ class LetSharingTest extends AbstractDatabaseTest {
         String q = "test::totalOfTotals(" + TABLE + ", ~AGE_VAL)->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(1, tableReads(sql), sql);
-        assertEquals(2, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(2, count(sql, SHARED), sql);
         // the three ages come to 103, which each of the three rows then holds: 309
         assertEquals(List.of(309L, 309L, 309L), executeRelation(q).rows().stream()
                 .map(r -> ((Number) r.get(0)).longValue()).toList());
@@ -212,7 +215,7 @@ class LetSharingTest extends AbstractDatabaseTest {
                 + " ~T1, ~T3)->select(~[ID, AGE_VAL, T1, T2, T3])->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
         assertEquals(1, tableReads(sql), sql);
-        assertEquals(3, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(3, count(sql, SHARED), sql);
         var result = executeRelation(q);
         assertEquals(List.of(List.of(1, 30, 103, 103, 309), List.of(2, 28, 103, 103, 309),
                         List.of(3, 45, 103, 103, 309)),
@@ -228,7 +231,7 @@ class LetSharingTest extends AbstractDatabaseTest {
         String sql = com.legend.Compiler.query(com.legend.Compiler.compileModel(getCompletePureModelWithRuntime()),
                         "{min: Integer[1] | test::selfJoined(" + PEOPLE + "->filter(r|$r.AGE_VAL > $min))}")
                 .executionPlan("test::TestRuntime").answerSql().statement();
-        int expressions = count(sql, "__let\\d+\\s+AS\\s*\\(");
+        int expressions = count(sql, SHARED);
         assertTrue(expressions == 1 && tableReads(sql) == 1 || expressions == 0 && tableReads(sql) == 2, sql);
         assertEquals(tableReads(sql), count(sql, "\\?"), sql);
     }
@@ -241,7 +244,7 @@ class LetSharingTest extends AbstractDatabaseTest {
         String sql = generateSql(q);
         assertEquals(2, count(sql, "UNION ALL"), sql);
         // what the members read is still written once: the table's one expression, read by each member
-        assertEquals(1, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(1, count(sql, SHARED), sql);
         assertEquals(1, tableReads(sql), sql);
         var result = executeRelation(q);
         assertEquals(List.of(List.of(1, 30), List.of(2, 28), List.of(3, 45)),
@@ -381,7 +384,7 @@ class LetSharingTest extends AbstractDatabaseTest {
         String q = "test::since(#TDS{ID:Integer, D:Date\n1, 2026-01-01\n2, 2026-02-01\n3, 2026-03-01}#)"
                 + "->sort(ascending(~ID))->from(test::TestRuntime)";
         String sql = generateSql(q);
-        assertEquals(1, count(sql, "__let\\d+\\s+AS\\s*\\("), sql);
+        assertEquals(1, count(sql, SHARED), sql);
         assertEquals(List.of(2, 3), executeRelation(q).rows().stream().map(r -> ((Number) r.get(0)).intValue()).toList());
     }
 

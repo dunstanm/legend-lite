@@ -14,6 +14,10 @@ import com.legend.compiler.element.type.PlatformTypes;
 import com.legend.compiler.element.type.Type;
 import com.legend.compiler.spec.typed.Literals;
 import com.legend.compiler.spec.typed.TypedAggCol;
+import com.legend.compiler.spec.typed.TypedCDecimal;
+import com.legend.compiler.spec.typed.TypedCFloat;
+import com.legend.compiler.spec.typed.TypedCInteger;
+import com.legend.compiler.spec.typed.TypedCString;
 import com.legend.compiler.spec.typed.TypedCast;
 import com.legend.compiler.spec.typed.TypedConcatenate;
 import com.legend.compiler.spec.typed.TypedCollection;
@@ -242,6 +246,9 @@ final class Questions {
             return l.parameters().isEmpty() ? l.mapChildren(c -> of(c, row, enclosing)) : l;
         }
         if (n instanceof TypedNativeCall c && asks(c)) {
+            if (ofItself(c) instanceof TypedSpec own) {
+                return of(own, row, enclosing);
+            }
             TypedSpec list = listOf(c);
             TypedSpec value = theOneOf(list);
             TypedSpec any = value == null && inAnyOrder(c) ? unsorted(list) : list;
@@ -509,6 +516,45 @@ final class Questions {
         TypedSpec list = listOf(q);
         return !(Type.asClassType(list.info().type()) instanceof Type.ClassType)
                 && rows.stream().anyMatch(r -> Substitution.pathOf(list, r) != null) && toOne(list);
+    }
+
+    /** What {@code question}, asked of the row's own object or of what filters keep of it, comes to: what it answers of
+     *  one object where they keep it, and of none where one does not. Null where it asks of others, or something else. */
+    private @Nullable TypedSpec ofItself(TypedNativeCall question) {
+        FunctionId id = question.callee().id();
+        boolean all = Pure.AT_COLLECTION_FOR_ALL.contains(id);
+        boolean such = all || Pure.AT_COLLECTION_EXISTS.contains(id);
+        boolean none = all || Pure.AT_COLLECTION_IS_EMPTY.contains(id);
+        boolean size = Pure.AT_COLLECTION_SIZE.contains(id) || Pure.AT_COLLECTION_COUNT.contains(id);
+        if (!such && !none && !size && !Pure.AT_COLLECTION_IS_NOT_EMPTY.contains(id)) {
+            return null;
+        }
+        if (!isOfTheRow(listOf(question))) {
+            return null;
+        }
+        List<TypedSpec> where = new ArrayList<>();
+        TypedSpec object = listOf(question);
+        while (object instanceof TypedFilter f) {
+            where.add(0, f.predicate());
+            object = f.source();
+        }
+        if (such) {
+            where.add(question.args().get(1));
+        }
+        TypedSpec itself = object;
+        TypedSpec holds = where.stream().map(l -> {
+            TypedSpec of = applied((TypedLambda) l, itself);
+            return all && l == question.args().get(1) ? notSo(of) : of;
+        }).reduce((a, b) -> new TypedNativeCall(callees.and(), List.of(a, b), ExprType.one(Type.Primitive.BOOLEAN)))
+                .orElse(null);
+        TypedSpec one = size ? number(1, question.info()) : bool(!none);
+        return holds == null ? one : new TypedIf(holds, one, Optional.of(size ? number(0, question.info()) : bool(none)),
+                question.info());
+    }
+
+    /** Whether {@code list} is the row's own object, or what filters keep of it. */
+    static boolean isOfTheRow(TypedSpec list) {
+        return list instanceof TypedFilter f ? f.predicate().body().size() == 1 && isOfTheRow(f.source()) : isThere(list);
     }
 
     /** The value {@code list}, made of a written value or of the one at the end of a plain to-one path, is, or none;
@@ -896,6 +942,38 @@ final class Questions {
 
     private static TypedSpec bool(boolean value) {
         return new com.legend.compiler.spec.typed.TypedCBoolean(value, ExprType.one(Type.Primitive.BOOLEAN));
+    }
+
+    /** What Pure answers {@code question} of no values; null where that is no value. */
+    static @Nullable TypedSpec ofNoValues(TypedNativeCall question, ModelContext ctx) {
+        FunctionId id = question.callee().id();
+        ExprType one = ExprType.one(question.info().type());
+        if (Pure.AT_COLLECTION_AND.contains(id) || Pure.AT_COLLECTION_OR.contains(id)) {
+            return bool(Pure.AT_COLLECTION_AND.contains(id));
+        }
+        if (Pure.AT_STRING_JOIN_STRINGS.contains(id) && question.args().size() == 4) {
+            // the prefix and the suffix
+            return new TypedNativeCall(GraphEmission.stringPlusCallee(ctx), List.of(new TypedCollection(
+                    List.of(question.args().get(1), question.args().get(3)),
+                    new ExprType(Type.Primitive.STRING, new Multiplicity.Bounded(2, 2)), false)), one);
+        }
+        if (Pure.AT_STRING_JOIN_STRINGS.contains(id) || Pure.AT_STRING_PLUS.contains(id)) {
+            return new TypedCString("", one);
+        }
+        boolean times = Pure.AT_MATH_TIMES.contains(id);
+        return times || Pure.AT_MATH_SUM.contains(id) || Pure.AT_MATH_PLUS.contains(id) ? number(times ? 1 : 0, one)
+                : CorrelatedSubselects.emptyGroupValue(question);
+    }
+
+    private static TypedSpec number(long value, ExprType as) {
+        return as.type() == Type.Primitive.FLOAT ? new TypedCFloat(value, null, as)
+                : as.type() == Type.Primitive.DECIMAL ? new TypedCDecimal(java.math.BigDecimal.valueOf(value), as)
+                : new TypedCInteger(value, as);
+    }
+
+    /** {@code answer}, a question's, {@code none} where the database answers no value. */
+    static TypedSpec orOfNone(TypedSpec answer, @Nullable TypedSpec none, Callees callees) {
+        return none == null ? answer : new TypedNativeCall(callees.coalesce(), List.of(answer, none), answer.info());
     }
 
     /** {@code value}, where it is one. */

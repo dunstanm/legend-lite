@@ -851,7 +851,7 @@ final class Substitution {
             out.add(comp);
             return out;
         }
-        if (!(n instanceof TypedPropertyAccess pa)) {
+        if (!(n instanceof TypedPropertyAccess pa) || isNameOfAValue(pa)) {
             return null;
         }
         if (pa.source() instanceof TypedVariable v && v.name().equals(userVar)) {
@@ -864,6 +864,11 @@ final class Substitution {
         List<String> out = new ArrayList<>(inner);
         out.add(pa.property());
         return out;
+    }
+
+    /** Whether {@code pa} reads the name of an enumeration's value: that value as text, no step from an object. */
+    static boolean isNameOfAValue(TypedPropertyAccess pa) {
+        return pa.source().info().type() instanceof Type.EnumType && pa.property().equals("name");
     }
 
     /** The CALL-position arms (emptiness/exists family, membership
@@ -1915,6 +1920,9 @@ final class Substitution {
                         target.existsSubs().get(pp.get(0)));
             }
         }
+        if (Pipelines.isHeldToOne(n) && listOfADocument(Pipelines.unwrapToOne(n))) {
+            return n.mapChildren(this::rewrite);
+        }
         List<String> path = pathOf(n, target.userVar());
         if (path != null && path.size() >= 2) {
             return absentWith(n, path.size() == 2 ? rewritePath(path.get(0), path.get(1), n) : rewriteMultiHop(path, n));
@@ -1935,6 +1943,10 @@ final class Substitution {
             // canonicalized to if(pred, | $p.leaf, | []) in the lift pass,
             // SyntheticHeads.instanceFilterNavRead: one owner, every hop
             // count; the if and the read rewrite through the normal arms)
+            case TypedPropertyAccess pa when isNameOfAValue(pa) -> {
+                TypedSpec value = rewrite(pa.source());
+                yield value.withInfo(new ExprType(pa.info().type(), value.info().multiplicity()));
+            }
             case TypedPropertyAccess pa when unliftedFilteredRead(pa) ->
                     throw unliftedWall(pa);   // §4AD 5+7 route totality
             case TypedPropertyAccess pa when subTypeLeafRead(pa) != null ->
@@ -2029,6 +2041,7 @@ final class Substitution {
             case com.legend.compiler.spec.typed.TypedCTime ignored -> n;
             case com.legend.compiler.spec.typed.TypedMissingCell ignored -> n;
             case TypedEnumValue ignored -> n;
+            case com.legend.compiler.spec.typed.TypedTypeRef ignored -> n;
             // CONSTRUCTED RELATION MATERIAL (R2): a nested scope's rewrite
             // (innerRegs — R1a) builds exists/leaf relations whose nodes
             // then flow through the OUTER correlation re-pass. They are

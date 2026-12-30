@@ -158,12 +158,11 @@ class RefusalFeatureTest {
         assertEquals(CatalogFeature.DATED_NAVIGATION, of(DATED, "|" + query, "d::R"));
     }
 
-    /** What is asked of an object that its set's ~filter may leave out: a list, and whether it, or one it leads to, is
-     *  there. */
+    /** What is asked of an object that its set's ~filter may leave out: a list, and whether one it leads to is there. */
     @ParameterizedTest
     @ValueSource(strings = {"project(~[v: x|$x.dear.ids])", "project(~[v: x|$x.dear.words->size()])",
             "project(~[v: x|$x.dear.words->joinStrings(',')])", "filter(x|$x.dear.words->contains('w'))->project(~[v: x|$x.id])",
-            "project(~[v: x|$x.dear->isNotEmpty()])", "filter(x|$x.dear.next->isEmpty())->project(~[v: x|$x.id])",
+            "project(~[v: x|$x.dear.next->isNotEmpty()])", "filter(x|$x.dear.next->isEmpty())->project(~[v: x|$x.id])",
             "project(~[v: x|$x.dear.next.next->size()])"})
     void whatIsAskedOfAnObjectThatMayBeLeftOutNamesIt(String query) {
         assertEquals(CatalogFeature.M2M_TRANSFORM, of(DATED, "|d::View.all()->" + query, "d::R"));

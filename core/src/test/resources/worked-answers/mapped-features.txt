@@ -1266,20 +1266,33 @@ tgtcomp::P.all()->graphFetch(#{tgtcomp::P{k,v()}}#)->serialize(#{tgtcomp::P{k,v(
 [{"k":4,"v()":"Di-Kay"}]
 @@q J one_columns t::RT
 one::P.all()->project([x|$x.k, x|$x.o.nm],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.o.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, Acme]
+[2, Acme]
+[3, Bolt]
+[4, null]
 @@q J one_fetch t::RT
 one::P.all()->graphFetch(#{one::P{k,o{nm}}}#)->serialize(#{one::P{k,o{nm}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'one::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":{"nm":"Acme"}}]
+[{"k":2,"o":{"nm":"Acme"}}]
+[{"k":3,"o":{"nm":"Bolt"}}]
+[{"k":4,"o":null}]
 @@q J list_columns t::RT
 list::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.o.it' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, ink]
+[1, pen]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J list_fetch t::RT
 list::P.all()->graphFetch(#{list::P{k,o{i,it,q}}}#)->serialize(#{list::P{k,o{i,it,q}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'list::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":[{"i":11,"it":"pen","q":2},{"i":12,"it":"ink","q":1}]}]
+[{"k":2,"o":[]}]
+[{"k":3,"o":[{"i":13,"it":"cup","q":3}]}]
+[{"k":4,"o":[{"i":14,"it":"pen","q":1}]}]
 @@q J through_columns t::RT
 through::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1311,12 +1324,18 @@ values::P.all()->graphFetch(#{values::P{k,v}}#)->serialize(#{values::P{k,v}}#)
 [{"k":4,"v":["pen"]}]
 @@q J count_columns t::RT
 count::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: a list of 's::Order' objects of a JSON document, used whole, is not supported yet
+@@a in order
+[1, 2]
+[2, 0]
+[3, 1]
+[4, 1]
 @@q J count_fetch t::RT
 count::P.all()->graphFetch(#{count::P{k,v}}#)->serialize(#{count::P{k,v}}#)
 @@a
-!! NotImplementedException: a list of 's::Order' objects of a JSON document, used whole, is not supported yet
+[{"k":1,"v":2}]
+[{"k":2,"v":0}]
+[{"k":3,"v":1}]
+[{"k":4,"v":1}]
 @@q J sum_columns t::RT
 sum::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1333,36 +1352,57 @@ sum::P.all()->graphFetch(#{sum::P{k,v}}#)->serialize(#{sum::P{k,v}}#)
 [{"k":4,"v":1}]
 @@q J joined_columns t::RT
 joined::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: property 'v' of 'joined::P' is not supported: model-to-model binding node TypedSortBy is not substitutable yet (H5 vocabulary)
+@@a in order
+[1, pen,ink]
+[2, ]
+[3, cup]
+[4, pen]
 @@q J joined_fetch t::RT
 joined::P.all()->graphFetch(#{joined::P{k,v}}#)->serialize(#{joined::P{k,v}}#)
 @@a
-!! NotImplementedException: property 'v' of 'joined::P' is not supported: model-to-model binding node TypedSortBy is not substitutable yet (H5 vocabulary)
+[{"k":1,"v":"pen,ink"}]
+[{"k":2,"v":""}]
+[{"k":3,"v":"cup"}]
+[{"k":4,"v":"pen"}]
 @@q J exists_columns t::RT
 exists::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: a list of 's::Order' objects of a JSON document, used whole, is not supported yet
+@@a in order
+[1, true]
+[2, false]
+[3, true]
+[4, false]
 @@q J exists_fetch t::RT
 exists::P.all()->graphFetch(#{exists::P{k,v}}#)->serialize(#{exists::P{k,v}}#)
 @@a
-!! NotImplementedException: a list of 's::Order' objects of a JSON document, used whole, is not supported yet
+[{"k":1,"v":true}]
+[{"k":2,"v":false}]
+[{"k":3,"v":true}]
+[{"k":4,"v":false}]
 @@q J some_columns t::RT
 some::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: property 'o' of 'some::P' is not supported: model-to-model binding node TypedFilter is not substitutable yet (H5 vocabulary)
+@@a in order
+[1, pen]
+[2, null]
+[3, cup]
+[4, null]
 @@q J some_fetch t::RT
 some::P.all()->graphFetch(#{some::P{k,o{i,it,q}}}#)->serialize(#{some::P{k,o{i,it,q}}}#)
 @@a
-!! NotImplementedException: property 'o' of 'some::P' is not supported: model-to-model binding node TypedFilter is not substitutable yet (H5 vocabulary)
+[{"k":1,"o":[{"i":11,"it":"pen","q":2}]}]
+[{"k":2,"o":[]}]
+[{"k":3,"o":[{"i":13,"it":"cup","q":3}]}]
+[{"k":4,"o":[]}]
 @@q J first_columns t::RT
 first::P.all()->project([x|$x.k, x|$x.o.it],['k','v'])->sort(['k','v'])
 @@a
-!! NotImplementedException: property 'o' of 'first::P' is not supported: model-to-model binding node TypedSortBy is not substitutable yet (H5 vocabulary)
+!! NotImplementedException: object-space expression node TypedSortBy is not substitutable yet (H2 vocabulary)
 @@q J first_fetch t::RT
 first::P.all()->graphFetch(#{first::P{k,o{i,it,q}}}#)->serialize(#{first::P{k,o{i,it,q}}}#)
 @@a
-!! NotImplementedException: property 'o' of 'first::P' is not supported: model-to-model binding node TypedSortBy is not substitutable yet (H5 vocabulary)
+[{"k":1,"o":{"i":12,"it":"ink","q":1}}]
+[{"k":2,"o":null}]
+[{"k":3,"o":{"i":13,"it":"cup","q":3}}]
+[{"k":4,"o":{"i":14,"it":"pen","q":1}}]
 @@q J self_columns t::RT
 self::P.all()->project([x|$x.k, x|$x.o.a],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1373,39 +1413,53 @@ self::P.all()->project([x|$x.k, x|$x.o.a],['k','v'])->sort(['k','v'])
 @@q J self_fetch t::RT
 self::P.all()->graphFetch(#{self::P{k,o{a,b}}}#)->serialize(#{self::P{k,o{a,b}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'self::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":{"a":"Ann","b":"Lee"}}]
+[{"k":2,"o":{"a":"Bob","b":"Ray"}}]
+[{"k":3,"o":{"a":"Cy","b":"Fox"}}]
+[{"k":4,"o":{"a":"Di","b":"Kay"}}]
 @@q J new_columns t::RT
 new::P.all()->project([x|$x.k, x|$x.o.nm],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: property 'o' of 'new::P' is not supported: model-to-model binding node TypedNewInstance is not substitutable yet (H5 vocabulary)
+@@a in order
+[1, Ann]
+[2, Bob]
+[3, Cy]
+[4, Di]
 @@q J new_fetch t::RT
 new::P.all()->graphFetch(#{new::P{k,o{nm}}}#)->serialize(#{new::P{k,o{nm}}}#)
 @@a
-!! NotImplementedException: property 'o' of 'new::P' is not supported: model-to-model binding node TypedNewInstance is not substitutable yet (H5 vocabulary)
+!! NotImplementedException: a query over a class mapped in Pure, 'new::P', reads the object that the line of 'o' builds, which is not supported yet
 @@q J same_columns t::RT
 same::P.all()->project([x|$x.k, x|$x.o.n],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.o.n' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, null]
+[2, Ann]
+[3, Ann]
+[4, Bob]
 @@q J same_fetch t::RT
 same::P.all()->graphFetch(#{same::P{k,o{n}}}#)->serialize(#{same::P{k,o{n}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'same::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":null}]
+[{"k":2,"o":{"n":"Ann"}}]
+[{"k":3,"o":{"n":"Ann"}}]
+[{"k":4,"o":{"n":"Bob"}}]
 @@q J qfilter_columns t::RT
 qfilter::P.all()->filter(x|$x.n == 'Cy')->project([x|$x.k],['k'])->sort('k')
 @@a in order
 [3]
 @@q J qthrough_columns t::RT
 qthrough::P.all()->filter(x|$x.f.nm == 'Acme')->project([x|$x.k],['k'])->sort('k')
-@@a
-!! NotImplementedException: navigation '$x.f.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1]
+[2]
 @@q J qexists_columns t::RT
 qexists::P.all()->filter(x|$x.os->exists(o|$o.it == 'pen'))->project([x|$x.k],['k'])->sort('k')
-@@a
-!! NotImplementedException: class-typed property '$x.os' used as a whole value is graph output (Phase H4)
+@@a in order
+[1]
+[4]
 @@q J qempty_columns t::RT
 qempty::P.all()->filter(x|$x.os->isEmpty())->project([x|$x.k],['k'])->sort('k')
-@@a
-!! NotImplementedException: class-typed property '$x.os' used as a whole value is graph output (Phase H4)
+@@a in order
+[2]
 @@q J qtop_columns t::RT
 qtop::P.all()->project([x|$x.k, x|$x.n],['k','n'])->sort(desc('n'))->take(2)
 @@a in order
@@ -1414,7 +1468,8 @@ qtop::P.all()->project([x|$x.k, x|$x.n],['k','n'])->sort(desc('n'))->take(2)
 @@q J qcut_columns t::RT
 qcut::P.all()->sortBy(x|$x.k)->take(2)->project([x|$x.k, x|$x.f.nm],['k','n'])
 @@a
-!! NotImplementedException: navigation '$x.f.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+[1, Acme]
+[2, Acme]
 @@q J qgroup_columns t::RT
 qgroup::P.all()->groupBy([x|$x.s],[agg(x|$x.k, y|$y->sum())],['s','n'])->sort('s')
 @@a in order
@@ -1422,8 +1477,9 @@ qgroup::P.all()->groupBy([x|$x.s],[agg(x|$x.k, y|$y->sum())],['s','n'])->sort('s
 [O, 4]
 @@q J qgrouplist_columns t::RT
 qgrouplist::P.all()->groupBy([x|$x.s],[agg(x|$x.os.q, y|$y->sum())],['s','n'])->sort('s')
-@@a
-!! NotImplementedException: navigation '$x.os.q' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[C, 1]
+[O, 6]
 @@q J qdistinct_columns t::RT
 qdistinct::P.all()->project([x|$x.s],['s'])->distinct()->sort('s')
 @@a in order
@@ -1435,20 +1491,28 @@ qcount::P.all()->size()
 [4]
 @@q J qrelation_columns t::RT
 qrelation::P.all()->project(~[k: x|$x.k, n: x|$x.f.nm])->sort(~k->ascending())
-@@a
-!! NotImplementedException: navigation '$x.f.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, Acme]
+[2, Acme]
+[3, Bolt]
+[4, null]
 @@q J gall_fetch t::RT
 gall::P.all()->graphFetch(#{gall::P{k,f{nm},os{i,it,q}}}#)->serialize(#{gall::P{k,f{nm},os{i,it,q}}}#)
 @@a
-!! NotImplementedException: graph child 'f' of class 'gall::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"f":{"nm":"Acme"},"os":[{"i":11,"it":"pen","q":2},{"i":12,"it":"ink","q":1}]}]
+[{"k":2,"f":{"nm":"Acme"},"os":[]}]
+[{"k":3,"f":{"nm":"Bolt"},"os":[{"i":13,"it":"cup","q":3}]}]
+[{"k":4,"f":null,"os":[{"i":14,"it":"pen","q":1}]}]
 @@q J gfilter_fetch t::RT
 gfilter::P.all()->filter(x|$x.f.nm == 'Acme')->graphFetch(#{gfilter::P{k,f{nm},os{i,it,q}}}#)->serialize(#{gfilter::P{k,f{nm},os{i,it,q}}}#)
 @@a
-!! NotImplementedException: navigation '$x.f.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+[{"k":1,"f":{"nm":"Acme"},"os":[{"i":11,"it":"pen","q":2},{"i":12,"it":"ink","q":1}]}]
+[{"k":2,"f":{"nm":"Acme"},"os":[]}]
 @@q J gcut_fetch t::RT
 gcut::P.all()->sortByReversed(x|$x.k)->take(2)->graphFetch(#{gcut::P{k,f{nm},os{i,it,q}}}#)->serialize(#{gcut::P{k,f{nm},os{i,it,q}}}#)
-@@a
-!! NotImplementedException: graph child 'f' of class 'gcut::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+@@a in order
+[{"k":4,"f":null,"os":[{"i":14,"it":"pen","q":1}]}]
+[{"k":3,"f":{"nm":"Bolt"},"os":[{"i":13,"it":"cup","q":3}]}]
 @@q J chain_columns0 t::RT
 chain::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1458,28 +1522,48 @@ chain::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 [4, Di!?]
 @@q J chain_columns1 t::RT
 chain::P.all()->project([x|$x.k, x|$x.os.it],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.os.it' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, ink.]
+[1, pen.]
+[2, null]
+[3, cup.]
+[4, pen.]
 @@q J chain_fetch t::RT
 chain::P.all()->graphFetch(#{chain::P{k,v,os{it}}}#)->serialize(#{chain::P{k,v,os{it}}}#)
 @@a
-!! NotImplementedException: a graph child whose objects its owner's own record holds is not supported yet
+[{"k":1,"v":"Ann!?","os":[{"it":"pen."},{"it":"ink."}]}]
+[{"k":2,"v":"Bob!?","os":[]}]
+[{"k":3,"v":"Cy!?","os":[{"it":"cup."}]}]
+[{"k":4,"v":"Di!?","os":[{"it":"pen."}]}]
 @@q J byid_columns t::RT
 byid::P.all()->project([x|$x.k, x|$x.o.nm],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.o.nm' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, Rome]
+[2, Rome]
+[3, Oslo]
+[4, null]
 @@q J byid_fetch t::RT
 byid::P.all()->graphFetch(#{byid::P{k,o{nm}}}#)->serialize(#{byid::P{k,o{nm}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'byid::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":{"nm":"Rome"}}]
+[{"k":2,"o":{"nm":"Rome"}}]
+[{"k":3,"o":{"nm":"Oslo"}}]
+[{"k":4,"o":null}]
 @@q J assoc_columns t::RT
 assoc::P.all()->project([x|$x.k, x|$x.os.it],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.os.it' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, ink]
+[1, pen]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J assoc_fetch t::RT
 assoc::P.all()->graphFetch(#{assoc::P{k,os{it}}}#)->serialize(#{assoc::P{k,os{it}}}#)
 @@a
-!! NotImplementedException: graph child 'os' of class 'assoc::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"os":[{"it":"pen"},{"it":"ink"}]}]
+[{"k":2,"os":[]}]
+[{"k":3,"os":[{"it":"cup"}]}]
+[{"k":4,"os":[{"it":"pen"}]}]
 @@q J union_columns0 t::RT
 union::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1489,12 +1573,19 @@ union::P.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 [4, cDi]
 @@q J union_columns1 t::RT
 union::P.all()->project([x|$x.k, x|$x.os.it],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.os.it' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, ink]
+[1, pen]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J union_fetch t::RT
 union::P.all()->graphFetch(#{union::P{k,v,os{it}}}#)->serialize(#{union::P{k,v,os{it}}}#)
 @@a
-!! NotImplementedException: graph child 'os' of class 'union::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"v":"oAnn","os":[{"it":"pen"},{"it":"ink"}]}]
+[{"k":2,"v":"cBob","os":[]}]
+[{"k":3,"v":"oCy","os":[{"it":"cup"}]}]
+[{"k":4,"v":"cDi","os":[{"it":"pen"}]}]
 @@q J xstore_columns t::RT
 xstore::P.all()->project([x|$x.k, x|$x.w.wn],['k','v'])->sort(['k','v'])
 @@a in order
@@ -1519,7 +1610,10 @@ checked::P.all()->graphFetchChecked(#{checked::P{k,v}}#)->serialize(#{checked::P
 @@q J checkedchild_fetch t::RT
 checkedchild::P.all()->graphFetchChecked(#{checkedchild::P{k,os{it,q}}}#)->serialize(#{checkedchild::P{k,os{it,q}}}#)
 @@a
-!! NotImplementedException: graph child 'os' of class 'checkedchild::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"defects":[],"value":{"k":1,"os":[{"it":"pen","q":2},{"it":"ink","q":1}]}}]
+[{"defects":[],"value":{"k":2,"os":[]}}]
+[{"defects":[],"value":{"k":4,"os":[{"it":"pen","q":1}]}}]
+[{"defects":[{"id":"few","externalId":null,"message":"Constraint :[few] violated in the Class O","enforcementLevel":"Error","ruleType":"ClassConstraint","ruleDefinerPath":"checkedchild::O","path":[{"propertyName":"os","index":0}]}],"value":{"k":3,"os":[{"it":"cup","q":3}]}}]
 @@q J lines_columns t::RT
 lines::P.all()->project([x|$x.k, x|$x.os.it],['k','v'])->sort(['k','v'])
 @@a
@@ -1560,25 +1654,45 @@ unlined::P.all()->graphFetch(#{unlined::P{k,first,age}}#)->serialize(#{unlined::
 [{"k":4,"first":"Di","age":41}]
 @@q J unlinedchild_columns t::RT
 unlinedchild::P.all()->project([x|$x.k, x|$x.o.item],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation '$x.o.item' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+@@a in order
+[1, ink]
+[1, pen]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J unlinedchild_fetch t::RT
 unlinedchild::P.all()->graphFetch(#{unlinedchild::P{k,o{i,item}}}#)->serialize(#{unlinedchild::P{k,o{i,item}}}#)
 @@a
-!! NotImplementedException: graph child 'o' of class 'unlinedchild::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"o":[{"i":11,"item":"pen"},{"i":12,"item":"ink"}]}]
+[{"k":2,"o":[]}]
+[{"k":3,"o":[{"i":13,"item":"cup"}]}]
+[{"k":4,"o":[{"i":14,"item":"pen"}]}]
 @@q J handed_columns t::RT
 handed::P.all()->project([x|$x.k, x|$x.f.name],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation through class-typed slot property 'f' is not supported yet [assocs=[]; inner=TypedCast; leaf=name]
+@@a in order
+[1, Acme]
+[2, Acme]
+[3, Bolt]
+[4, null]
 @@q J handed_fetch t::RT
 handed::P.all()->graphFetch(#{handed::P{k,f{name,city}}}#)->serialize(#{handed::P{k,f{name,city}}}#)
 @@a
-!! NotImplementedException: graph child 'f' of class 'handed::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"f":{"name":"Acme","city":"Rome"}}]
+[{"k":2,"f":{"name":"Acme","city":"Rome"}}]
+[{"k":3,"f":{"name":"Bolt","city":"Oslo"}}]
+[{"k":4,"f":null}]
 @@q J handedlist_columns t::RT
 handedlist::P.all()->project([x|$x.k, x|$x.os.item],['k','v'])->sort(['k','v'])
-@@a
-!! NotImplementedException: navigation through class-typed slot property 'os' is not supported yet [assocs=[]; inner=TypedCast; leaf=item]
+@@a in order
+[1, ink]
+[1, pen]
+[2, null]
+[3, cup]
+[4, pen]
 @@q J handedlist_fetch t::RT
 handedlist::P.all()->graphFetch(#{handedlist::P{k,os{id,item}}}#)->serialize(#{handedlist::P{k,os{id,item}}}#)
 @@a
-!! NotImplementedException: graph child 'os' of class 'handedlist::P' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"os":[{"id":11,"item":"pen"},{"id":12,"item":"ink"}]}]
+[{"k":2,"os":[]}]
+[{"k":3,"os":[{"id":13,"item":"cup"}]}]
+[{"k":4,"os":[{"id":14,"item":"pen"}]}]

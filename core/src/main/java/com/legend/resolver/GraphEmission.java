@@ -780,7 +780,7 @@ final class GraphEmission {
      *  read in the one the context names for it. */
     private ClassSource stepTarget(ClassSource cs, TypedNavigate step, StoreResolver.Context context) {
         String target = ((TypedGetAll) step.target()).classFqn();
-        return !step.routes().isEmpty() || sources.binds(cs.mappingOf(step), target)
+        return !step.routes().isEmpty() || sources.bindsTarget(cs, step)
                 ? sources.stepTarget(cs, target, step)
                 : sources.get(dispatch.apply(context, target), target, ClassSources.lineSet(step), cs.context());
     }
@@ -897,6 +897,10 @@ final class GraphEmission {
             }
         }
         ListRead list = ListRead.of(cs, classFqn, node.property(), inner, ctx);
+        if (list == null && !cs.composedPrefix().isEmpty() && classFqn.equals(cs.classFqn())) {
+            list = ListRead.joined(cs, sources.get(cs.mappingFqn(), classFqn, cs.setId(), cs.context()),
+                    node.property(), ctx);
+        }
         if (list == null || !(list.step() instanceof ListRead.Step step)) {
             return null;
         }
@@ -961,7 +965,7 @@ final class GraphEmission {
                         new ExprType(fnType,
                                 com.legend.compiler.element.type
                                         .Multiplicity.Bounded.ONE)));
-        TypedSerializeGraph node = new TypedSerializeGraph(childRel, childVar,
+        TypedSerializeGraph node = new TypedSerializeGraph(FlattenOps.inDocumentOrder(childRel), childVar,
                 List.of(leaf), List.of(), /*arrayWrap*/ true, /*bareValue*/ true,
                 colRead.info());
         return new TypedSerializeGraph.Child(property, node);
@@ -1065,9 +1069,6 @@ final class GraphEmission {
                             context, parentRowVar, parentRowType);
                 }
             }
-            // (a WHOLE-SOURCE child — `trader[trader_set]: $src` — is a
-            // navigate step on the composed pipeline, ClassSources
-            // .wholeSourceStep: the slot read below serves it)
             // A NAVIGATE-SLOT read ($row.<alias>, the relational
             // association injected into the source pipeline): the slot's
             // TypedNavigate carries the raw target and the join predicate.
@@ -1413,7 +1414,8 @@ final class GraphEmission {
         Set<String> childStripped = new LinkedHashSet<>(
                 Pipelines.slotAliases(target.pipeline()));
         childStripped.removeAll(slotPrefixes.keySet());
-        TypedSerializeGraph child = at(inside, checked).buildGraphNode0(target, childRel,
+        TypedSerializeGraph child = at(inside, checked).buildGraphNode0(target,
+                toMany ? FlattenOps.inDocumentOrder(childRel) : childRel,
                 slotPrefixes, childStripped, childVar,
                 node.children(), context, toMany, childInfo, Written.of(node));
         return new TypedSerializeGraph.Child(

@@ -99,7 +99,6 @@ record ResolvedPure(@Nullable ClassDefinition target, List<Line> lines, List<Str
             }
             // a class-typed property whose class no set maps is no name to decide: the value passes through as
             // written, and the typer checks its type against the property's where the set's function is typed
-            // (register m2m-passthrough-refused-at-build)
             lines.add(new Value(pb, key, em, em != null ? null : MappingNormalizer.m2mTargetClass(pb, tgt, model)));
         }
         return new ResolvedPure(tgt, lines, again, taken(pcm.sourceClass(), tgt, mapped, model));

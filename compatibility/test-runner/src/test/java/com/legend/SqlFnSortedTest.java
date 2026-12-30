@@ -202,8 +202,10 @@ class SqlFnSortedTest {
      *  2026-11-17; a writer added moves one out (delete its pin), and a writer on the edge alone makes it EDGE_ONLY. */
     // (2026-11-29, a shrink: EPOCH_SECONDS joins -- assertTdsEquivalent's date columns are the product's dateDiff in
     // seconds, AssertConditions.cellsAlike; the checker's own difference of two instants in seconds went)
+    // (2026-12-27, a shrink: JSON_ARRAY_LENGTH goes -- model to model over nested JSON: lowering.ListEncodings asks how
+    // many values a record's list has, where one is read of it)
     static final Set<String> NO_WRITER = Set.of("DAYNAME", "EPOCH_SECONDS", "FROM_EPOCH_MS", "FROM_EPOCH_SECONDS",
-            "JSON_ARRAY_LENGTH", "MONTHNAME", "TRANSLATE");
+            "MONTHNAME", "TRANSLATE");
 
     /** The functions both sides write, measured 2026-11-17: a function the edge writes and a product class only
      *  compares lands here as a new entry (the review of C.13: a comparison reads as a write). */

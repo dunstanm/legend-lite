@@ -300,15 +300,16 @@ not::T.all()->graphFetch(#{not::T{k,f,n,tags,g,comp,sup}}#)->serialize(#{not::T{
 @@q J not_columns t::RT
 not::T.all()->project([x|$x.k, x|$x.f, x|$x.n, x|$x.tags, x|$x.g, x|$x.comp, x|$x.sup],['k','f','n','t','g','c','s'])
 @@a
-!! MappingResolutionException: property 'f' of class 'not::T' has no binding in mapping 't::M' (unmapped, or routed to a non-root mapping set — multi-set union dispatch is a roadmap feature)
+[1, null, null, null, null, null, null]
+[2, null, null, null, null, null, null]
 @@q J need_age_fetch t::RT
 need::Age.all()->graphFetch(#{need::Age{k,age}}#)->serialize(#{need::Age{k,age}}#)
 @@a
-!! MappingResolutionException: property 'age' of class 'need::Age' is not mapped in mapping 't::M'
+!! MappingResolutionException: property 'age' of class 'need::Age' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_age_columns t::RT
 need::Age.all()->project([x|$x.k, x|$x.age],['k','v'])
 @@a
-!! MappingResolutionException: property 'age' of class 'need::Age' has no binding in mapping 't::M' (unmapped, or routed to a non-root mapping set — multi-set union dispatch is a roadmap feature)
+!! MappingResolutionException: property 'age' of class 'need::Age' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_age_unread t::RT
 need::Age.all()->project([x|$x.k],['k'])
 @@a
@@ -317,11 +318,11 @@ need::Age.all()->project([x|$x.k],['k'])
 @@q J need_type_fetch t::RT
 need::Type.all()->graphFetch(#{need::Type{k,f}}#)->serialize(#{need::Type{k,f}}#)
 @@a
-!! MappingResolutionException: property 'f' of class 'need::Type' is not mapped in mapping 't::M'
+!! MappingResolutionException: property 'f' of class 'need::Type' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_type_columns t::RT
 need::Type.all()->project([x|$x.k, x|$x.f],['k','v'])
 @@a
-!! MappingResolutionException: property 'f' of class 'need::Type' has no binding in mapping 't::M' (unmapped, or routed to a non-root mapping set — multi-set union dispatch is a roadmap feature)
+!! MappingResolutionException: property 'f' of class 'need::Type' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_type_unread t::RT
 need::Type.all()->project([x|$x.k],['k'])
 @@a
@@ -330,11 +331,11 @@ need::Type.all()->project([x|$x.k],['k'])
 @@q J need_inherited_fetch t::RT
 need::Sup.all()->graphFetch(#{need::Sup{k,sup}}#)->serialize(#{need::Sup{k,sup}}#)
 @@a
-!! MappingResolutionException: property 'sup' of class 'need::Sup' is not mapped in mapping 't::M'
+!! MappingResolutionException: property 'sup' of class 'need::Sup' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_inherited_columns t::RT
 need::Sup.all()->project([x|$x.k, x|$x.sup],['k','v'])
 @@a
-!! MappingResolutionException: property 'sup' of class 'need::Sup' has no binding in mapping 't::M' (unmapped, or routed to a non-root mapping set — multi-set union dispatch is a roadmap feature)
+!! MappingResolutionException: property 'sup' of class 'need::Sup' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J need_inherited_unread t::RT
 need::Sup.all()->project([x|$x.k],['k'])
 @@a
@@ -343,7 +344,7 @@ need::Sup.all()->project([x|$x.k],['k'])
 @@q J need_object_fetch t::RT
 need::Obj.all()->graphFetch(#{need::Obj{k,o{i}}}#)->serialize(#{need::Obj{k,o{i}}}#)
 @@a
-!! MappingResolutionException: property 'o' of class 'need::Obj' is not mapped in mapping 't::M'
+!! MappingResolutionException: property 'o' of class 'need::Obj' has no binding in mapping 't::M': its class requires it, and its set gives it no line
 @@q J inherited_fetch t::RT
 up::T.all()->graphFetch(#{up::T{k,first}}#)->serialize(#{up::T{k,first}}#)
 @@a
@@ -357,11 +358,13 @@ up::T.all()->project([x|$x.k, x|$x.first],['k','f'])
 @@q J objects_fetch t::RT
 obj::T.all()->graphFetch(#{obj::T{k,o{i},os{i}}}#)->serialize(#{obj::T{k,o{i},os{i}}}#)
 @@a
-!! MappingResolutionException: property 'o' of class 'obj::T' is not mapped in mapping 't::M'
+[{"k":1,"o":null,"os":[]}]
+[{"k":2,"o":null,"os":[]}]
 @@q J objects_columns t::RT
 obj::T.all()->project([x|$x.k, x|$x.o.i, x|$x.os->size()],['k','i','n'])
 @@a
-!! MappingResolutionException: property 'o' of class 'obj::T' is not mapped in mapping 't::M'
+[1, null, 0]
+[2, null, 0]
 @@q J two_fetch t::RT
 two::T.all()->graphFetch(#{two::T{k,first,age}}#)->serialize(#{two::T{k,first,age}}#)
 @@a
@@ -385,11 +388,14 @@ none::T.all()->project([x|$x.k, x|$x.first, x|$x.age],['k','f','a'])
 @@q J list_fetch t::RT
 list::T.all()->graphFetch(#{list::T{k,l{i,item}}}#)->serialize(#{list::T{k,l{i,item}}}#)
 @@a
-!! NotImplementedException: graph child 'l' of class 'list::T' is mapped as an embedded/join-slot/otherwise/M2M binding — only association children are supported yet (H4b/H5c)
+[{"k":1,"l":[{"i":11,"item":"pen"},{"i":12,"item":"ink"}]}]
+[{"k":2,"l":[]}]
 @@q J list_columns t::RT
 list::T.all()->project([x|$x.k, x|$x.l.item],['k','i'])
 @@a
-!! NotImplementedException: navigation '$x.l.item' crosses a MODEL-TO-MODEL cast binding — not supported yet (H5c)
+[1, ink]
+[1, pen]
+[2, null]
 @@q J filtered_fetch t::RT
 one::T.all()->filter(x|$x.first == 'Ann')->graphFetch(#{one::T{k}}#)->serialize(#{one::T{k}}#)
 @@a

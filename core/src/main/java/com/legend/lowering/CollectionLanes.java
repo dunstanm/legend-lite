@@ -186,7 +186,8 @@ final class CollectionLanes {
                                     || valueLane(a));
             // ---- store/relation-rooted reads and relation ops: ROW
             // (the engine's processNoOp flow) ----
-            case TypedPropertyAccess ignored -> false;
+            // (but what is read of an object that toOne() says is one: a value, as that object is)
+            case TypedPropertyAccess p -> VariantShapes.readsOfOneAskedFor(p) && VariantShapes.variantCastBase(p) != null;
             case TypedVariable ignored -> false;
             case TypedGetAll ignored -> false;
             case TypedMilestonedAccess ignored -> false;

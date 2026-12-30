@@ -32,6 +32,7 @@ import com.legend.compiler.spec.typed.TypedSelect;
 import com.legend.compiler.spec.typed.TypedSpec;
 import com.legend.compiler.spec.typed.TypedTypeRef;
 import com.legend.compiler.spec.typed.TypedVariable;
+import com.legend.error.CatalogFeature;
 import com.legend.error.NotImplementedException;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -121,6 +122,15 @@ public final class Pipelines {
                 && c.args().size() == 1
                 && com.legend.builtin.Pure.isToOneCall(c.callee().qualifiedName())
                 ? c.args().get(0) : n;
+    }
+
+    /** Whether {@code n} is a {@code toOne()} that raises where there is not one value: legend-engine's own, inside a
+     *  store query, does so of a list alone. */
+    static boolean isHeldToOne(TypedSpec n) {
+        return n instanceof com.legend.compiler.spec.typed.TypedNativeCall c && c.args().size() == 1
+                && (com.legend.builtin.Pure.AT_MULTIPLICITY_TO_ONE.contains(c.callee().id())
+                || com.legend.builtin.Pure.AT_LEGEND_LITE_TO_ONE_AS_THE_DATABASE.contains(c.callee().id())
+                && c.args().get(0).info().multiplicity().isMany());
     }
 
     private Pipelines() {
@@ -359,6 +369,12 @@ public final class Pipelines {
     /** Whether {@code n} joins something to a class's rows: a step of its mapping, or one made for what is read. */
     static boolean isStep(TypedSpec n) {
         return stepAlias(n) != null || n instanceof TypedJoin;
+    }
+
+    /** Whether {@code rows} are joined to others, or some of those that are. */
+    static boolean joined(TypedSpec rows) {
+        return rows instanceof TypedJoin
+                || rows instanceof TypedFilter f && joined(f.source());
     }
 
     /** The rows the join {@code step} is made to. */
@@ -1453,6 +1469,13 @@ public final class Pipelines {
         if (overAList(n)) {
             return n.mapChildren(c -> prefixColumns(c, rowVar, colPrefix, varRewrite));
         }
+        String list = JsonSourceFrame.listRead(n);
+        if (list != null) {
+            // as a column it is one cell of several values: whatever reads it there is refused by its name
+            return new com.legend.compiler.spec.typed.TypedRefusal(list, "an object of a JSON document", new NotImplementedException(
+                    CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "its list of plain values is read as"
+                            + " one value of a joined row"), n.info());
+        }
         return switch (n) {
             case TypedVariable v when v.name().equals(rowVar) ->
                     throw new IllegalStateException("resolver bug: bare target row var"
@@ -1491,6 +1514,7 @@ public final class Pipelines {
             case TypedCBoolean ignored -> n;
             case TypedCDate ignored -> n;
             case TypedEnumValue ignored -> n;
+            case TypedTypeRef ignored -> n;
             // a mapping's refused property reads no row: it stays itself, refused where a query reads it
             case com.legend.compiler.spec.typed.TypedRefusal ignored -> n;
             case com.legend.compiler.spec.typed.TypedRunTimeComparison kept -> kept.mapChildren(k ->

@@ -583,9 +583,9 @@ class MappingNormalizerTest {
         // department: $src.department -- target type model::DeptInfo, NO ClassMapping for DeptInfo anywhere, and the
         // value a model::Department. Until the normalizer on demand's 2026-12-18 the record refused every class-typed
         // binding to a class no set maps ("targets unmapped class"), a passthrough of the property's own class
-        // included, which legend-engine compiles. Since then (register m2m-passthrough-refused-at-build)
-        // the value passes as written and its type is checked where the set's code is typed: this one, of another
-        // class, is refused there, in the typer's words; nothing is poisoned when the model is built
+        // included, which legend-engine compiles. Since then the value passes as written and its type is checked where
+        // the set's code is typed: this one, of another class, is refused there, in the typer's words; nothing is
+        // poisoned when the model is built
         String text = "Class model::DeptInfo { name: String[1]; } "
                 + "Class model::Department { name: String[1]; } "
                 + "Class model::Employee { department: model::Department[*]; } "

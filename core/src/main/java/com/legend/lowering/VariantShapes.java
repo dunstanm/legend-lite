@@ -25,6 +25,7 @@ import java.util.List;
 import java.util.Optional;
 import java.util.function.Function;
 import java.util.function.Supplier;
+import java.util.function.UnaryOperator;
 
 /**
  * Variant/instance-literal SHAPE recognition for the {@link Lowerer} —
@@ -67,11 +68,6 @@ final class VariantShapes {
                                 e instanceof TypedNewInstance));
     }
 
-    /**
-     * The variant→class cast at the base of a property-access chain
-     * ({@code to(@C).a.b} — every {@code source()} hop a property access),
-     * or null when the chain roots elsewhere.
-     */
     /** {@code $x.payload->get('person')->to(@Person)->isEmpty()}: EMPTINESS of a
      *  class conversion of a VARIANT. The conversion never materializes — the
      *  value is empty exactly when the JSON node is NULL (a missing key, a JSON
@@ -99,12 +95,20 @@ final class VariantShapes {
         return SqlExpr.Call.of(none ? SqlFn.IS_NULL : SqlFn.IS_NOT_NULL, scalar.apply(held));
     }
 
+    /**
+     * The variant→class cast at the base of a property-access chain
+     * ({@code to(@C).a.b} — every {@code source()} hop a property access,
+     * an object of a JSON source held to one by {@code toOne()} too),
+     * or null when the chain roots elsewhere.
+     */
     static @com.legend.base.Nullable TypedCast variantCastBase(TypedSpec spec) {
         TypedSpec cur = spec;
         while (cur instanceof TypedPropertyAccess pa) {
-            cur = pa.source();
+            TypedSpec asked = askedForOne(pa.source());
+            cur = asked != null ? asked : pa.source();
         }
         if (cur instanceof TypedCast vc
+                && (vc.pure() || !readsOfOneAskedFor(spec))
                 && vc.source().info().type() instanceof Type.ClassType vsrc
                 && PlatformTypes.isVariant(vsrc)
                 && vc.target() instanceof Type.ClassType vtgt
@@ -112,6 +116,19 @@ final class VariantShapes {
             return vc;
         }
         return null;
+    }
+
+    /** The object that {@code n} says is one, by {@code toOne()}; null where it says so of none. */
+    private static @com.legend.base.Nullable TypedSpec askedForOne(TypedSpec n) {
+        return n instanceof com.legend.compiler.spec.typed.TypedNativeCall c && c.args().size() == 1
+                && Lowerer.isFamily(c, com.legend.builtin.Pure.AT_MULTIPLICITY_TO_ONE)
+                && c.info().type() instanceof Type.ClassType ? c.args().get(0) : null;
+    }
+
+    /** Whether {@code spec} is read of an object that a {@code toOne()} on its path says is one. */
+    static boolean readsOfOneAskedFor(TypedSpec spec) {
+        return spec instanceof TypedPropertyAccess pa
+                && (askedForOne(pa.source()) != null || readsOfOneAskedFor(pa.source()));
     }
 
     /** Whether {@code spec} is a list read out of a JSON document (a property's own values, or one property of each
@@ -162,49 +179,55 @@ final class VariantShapes {
             throw new ModelException(LegendCompileException.Phase.LOWER,
                     com.legend.error.CompileKind.TYPE_NOT_SUPPORTED_YET, List.of(lc.fqn()));
         }
-        java.util.ArrayDeque<TypedPropertyAccess> path = new java.util.ArrayDeque<>();
+        List<Step> path = new ArrayList<>();
         TypedSpec base = p;
-        while (base instanceof TypedPropertyAccess step) {
-            path.addFirst(step);
-            base = step.source();
+        while (base instanceof TypedPropertyAccess read) {
+            TypedSpec asked = askedForOne(read.source());
+            path.add(0, new Step(read, asked != null));
+            base = asked != null ? asked : read.source();
         }
         TypedCast document = (TypedCast) base;
-        SqlExpr value = scalar.apply(document.source());
+        // the objects' names are the parameters of functions over lists, which not every database has: one value behind a
+        // few objects does without
+        Supplier<String> names = document.pure() && (Stamps.isMany(p) || path.size() > 3) ? element : null;
+        SqlExpr from = scalar.apply(document.source());
         SqlExpr list = null;
         String x = "";
         List<Through> through = new ArrayList<>();
-        if (Stamps.isMany(base)) {
-            list = elements(value, base.info().multiplicity());
+        if (Stamps.isMany(base) && !path.get(0).ofOne()) {
+            // a null among a list's objects is one that gives nothing: only what is read of it says whether that may be
+            list = elements(from, base.info().multiplicity());
             x = element.get();
-            value = SqlExpr.Column.derived(null, x);
+            from = SqlExpr.Column.derived(null, x);
+        } else {
+            through.add(new Through(null, base.info().multiplicity().requireBounded("an object of a document"),
+                    path.get(0).ofOne()));
         }
-        // a null among a list's objects is one that gives nothing: only what is read of it says whether that may be
-        if (list == null) {
-            through.add(new Through(value, Stamps.exactlyOne(base)));
-        }
-        for (TypedPropertyAccess step : path) {
+        for (int i = 0; i < path.size(); i++) {
+            TypedPropertyAccess step = path.get(i).read();
+            boolean asked = step != p && path.get(i + 1).ofOne();
             Multiplicity own = declared(step, layout, list != null);
-            value = SqlExpr.Call.of(SqlFn.VARIANT_GET, value, new SqlExpr.StringLit(step.property()));
-            boolean one = Multiplicity.Bounded.ONE.equals(own);
-            if (own.isMany()) {
-                SqlExpr inner = step == p ? leafOf(leaf, own, document, value)
-                        : elements(value, own);
-                inner = readThrough(through, document, inner, own.requireBounded("a list property").lower() > 0,
-                        CanonicalRenderSql.emptyLike(inner));
+            if (own.isMany() && !asked) {
+                SqlExpr inner = readThrough(through, from, document, own.requireBounded("a list property").lower() > 0,
+                        true, names,
+                        held -> step == p ? leafOf(leaf, own, document, get(held, step)) : elements(get(held, step), own),
+                        CanonicalRenderSql::emptyLike);
                 list = list == null ? inner : each(list, x, inner, true);
                 x = element.get();
-                value = SqlExpr.Column.derived(null, x);
-                through.clear();
+                from = SqlExpr.Column.derived(null, x);
+                through = new ArrayList<>();
             } else if (step != p) {
-                through.add(new Through(value, one));
+                through.add(new Through(step, own.requireBounded("an object of a document"), asked));
             } else {
-                SqlExpr read = leafOf(leaf, own, document, value);
+                boolean required = list != null && Multiplicity.Bounded.ONE.equals(own) && !PlatformTypes.isVariant(leaf);
+                SqlExpr read = readThrough(through, from, document, required, false, names, held -> {
+                    SqlExpr value = leafOf(leaf, own, document, get(held, step));
+                    return required ? ListEncodings.notNull(value, leaf) : value;
+                }, value -> new SqlExpr.NullLit());
                 if (list == null) {
-                    return readThrough(through, document, read, false, new SqlExpr.NullLit());
+                    return read;
                 }
-                boolean required = one && !PlatformTypes.isVariant(leaf);
-                SqlExpr values = each(list, x, readThrough(through, document, required ? ListEncodings.notNull(read, leaf) : read,
-                        required, new SqlExpr.NullLit()), false);
+                SqlExpr values = each(list, x, read, false);
                 // an object without an optional value, or without the object it is read of, gives none
                 return required && through.stream().allMatch(Through::required) ? values : new SqlExpr.CompactList(values);
             }
@@ -212,28 +235,101 @@ final class VariantShapes {
         return java.util.Objects.requireNonNull(list, "a path that ends in no value ends in a list");
     }
 
-    /** An object of a document a read goes through, and whether the class says it is there. */
-    private record Through(SqlExpr object, boolean required) {
+    private static SqlExpr get(SqlExpr object, TypedPropertyAccess step) {
+        return SqlExpr.Call.of(SqlFn.VARIANT_GET, object, new SqlExpr.StringLit(step.property()));
     }
 
-    /** {@code value}, read through {@code objects}, the outermost first: a required object of a JSON source that is not
-     *  there raises, and without an optional one there is nothing to raise below it, but {@code none}. {@code checked}:
-     *  whether {@code value} may raise itself. The object a program converts ({@code to(@C)}) is asked nothing. */
-    private static SqlExpr readThrough(List<Through> objects, TypedCast document, SqlExpr value, boolean checked,
-            SqlExpr none) {
-        SqlExpr out = value;
-        boolean raises = checked;
-        for (int i = objects.size() - 1; i >= 0; i--) {
-            boolean must = objects.get(i).required() && document.pure();
-            if (must || raises) {
-                out = new SqlExpr.Case(List.of(new SqlExpr.Case.When(
-                        Scalars.isOfKind(objects.get(i).object(), com.legend.sql.JsonKind.OBJECT), out)), must
-                        ? SqlExpr.Call.of(SqlFn.ERROR, SqlExpr.RaiseText.placed(
-                                com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]")) : none, SqlExpr.Reason.RAISE);
-            }
-            raises |= must;
+    /** A property of the path a document is read by, and whether {@code toOne()} says that the object it is read of is
+     *  one. */
+    private record Step(TypedPropertyAccess read, boolean ofOne) {
+    }
+
+    /** An object of a document a read goes through, the one {@code step} reads or where it is null the one it starts at,
+     *  how many the class says there are, and whether {@code toOne()} says that it is one: an error even where there is
+     *  no object to have it. */
+    private record Through(@com.legend.base.Nullable TypedPropertyAccess step, Multiplicity.Bounded declared, boolean asked) {
+        Through {
+            declared = asked ? Multiplicity.Bounded.ONE : declared;
         }
-        return out;
+
+        boolean required() {
+            return declared.lower() > 0;
+        }
+    }
+
+    /** What {@code read} gives of the object that {@code objects}, the outermost first, lead to from {@code from}: a
+     *  required object of a JSON source that is not there raises, and without an optional one there is nothing to raise
+     *  below it but for a {@code toOne()}, and {@code none} of what is read. A list of one that the source holds for an
+     *  object is that object. {@code checked}: whether {@code read} may raise itself; {@code lists}: whether it gives a
+     *  list. What is read of an object is written once where {@code names} gives it a name, else once for each way the
+     *  source may hold it. The object a program converts ({@code to(@C)}) is asked nothing. */
+    private static SqlExpr readThrough(List<Through> objects, SqlExpr from, TypedCast document, boolean checked,
+            boolean lists, @com.legend.base.Nullable Supplier<String> names, UnaryOperator<SqlExpr> read,
+            UnaryOperator<SqlExpr> none) {
+        if (objects.isEmpty()) {
+            return read.apply(from);
+        }
+        Through first = objects.get(0);
+        SqlExpr object = first.step() == null ? from : get(from, first.step());
+        if (names != null) {
+            return readAlong(objects, ListEncodings.ofOne(object, first.declared(), UnaryOperator.identity(), object),
+                    checked, lists, names, read, none);
+        }
+        List<Through> below = objects.subList(1, objects.size());
+        UnaryOperator<SqlExpr> of = held -> readThrough(below, held, document, checked, lists, null, read, none);
+        boolean must = first.required() && document.pure();
+        boolean asks = must || checked || document.pure() && below.stream().anyMatch(Through::required);
+        SqlExpr raise = raise(must, below);
+        // the one of a list of one is asked what an object alone is: an empty list holds no object
+        UnaryOperator<SqlExpr> alone = held -> {
+            SqlExpr it = of.apply(held);
+            return !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(held,
+                    com.legend.sql.JsonKind.OBJECT), it)), raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
+        };
+        return document.pure() ? ListEncodings.ofOne(object, first.declared(), alone, alone.apply(object))
+                : alone.apply(object);
+    }
+
+    /** What is raised where an object that must be there is not; null where nothing is. */
+    private static @com.legend.base.Nullable SqlExpr raise(boolean must, List<Through> below) {
+        return !must && below.stream().noneMatch(Through::asked) ? null : SqlExpr.Call.of(SqlFn.ERROR,
+                SqlExpr.RaiseText.placed(com.legend.sql.RaiseKind.SIZE_NOT_MULTIPLICITY, "[1]"));
+    }
+
+    /** {@link #readThrough} of a Pure document's {@code objects}, {@code first} the outermost, each under a name: the
+     *  object reached so far is held in a list, which is empty once one on the way is not there, and each object's
+     *  function is over that list. None is written inside another, which a database pays double for. */
+    private static SqlExpr readAlong(List<Through> objects, SqlExpr first, boolean checked, boolean lists,
+            Supplier<String> names, UnaryOperator<SqlExpr> read, UnaryOperator<SqlExpr> none) {
+        SqlExpr reached = ListEncodings.single(first);
+        for (int i = 0;; i++) {
+            List<Through> below = objects.subList(i + 1, objects.size());
+            boolean must = objects.get(i).required();
+            boolean asks = must || checked || below.stream().anyMatch(Through::required);
+            SqlExpr raise = raise(must, below);
+            String x = names.get();
+            SqlExpr held = SqlExpr.Column.derived(null, x);
+            SqlExpr there = Scalars.isOfKind(held, com.legend.sql.JsonKind.OBJECT);
+            if (below.isEmpty()) {
+                SqlExpr it = read.apply(held);
+                SqlExpr value = !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(there, it)),
+                        raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
+                SqlExpr values = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), value), false, false, false,
+                        lists);
+                return lists ? values : SqlExpr.Call.of(SqlFn.LIST_GET, values, new SqlExpr.IntLit(1));
+            }
+            Through next = objects.get(i + 1);
+            SqlExpr to = get(held, java.util.Objects.requireNonNull(next.step()));
+            SqlExpr object = ListEncodings.ofOne(to, next.declared(), UnaryOperator.identity(), to);
+            if (!asks) {
+                reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), object), false, false, false, false);
+                continue;
+            }
+            SqlExpr one = ListEncodings.single(object);
+            reached = ListEncodings.map(reached, new SqlExpr.Lambda(List.of(x), new SqlExpr.Case(List.of(
+                    new SqlExpr.Case.When(there, one)), raise != null ? raise : CanonicalRenderSql.emptyLike(one),
+                    SqlExpr.Reason.RAISE)), false, false, false, true);
+        }
     }
 
     /** What the class says of the property {@code read} reads; a read's own multiplicity is that of the whole path. */

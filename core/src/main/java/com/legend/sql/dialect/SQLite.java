@@ -323,10 +323,12 @@ public class SQLite extends AnsiSqlRenderer {
         };
     }
 
-    /** A CTE is evaluated once when the plan says so (MATERIALIZED, SQLite 3.35). */
+    /** A CTE is evaluated once when the plan says so (MATERIALIZED, SQLite 3.35), and so is a relation the statement
+     *  reads more than once: without the word SQLite copies what it computes into each place that reads it, which
+     *  multiplies where such relations are read by one another. */
     @Override
     protected String cteAs(com.legend.sql.SqlWith.Cte c) {
-        return c.materialized() ? " AS MATERIALIZED (" : " AS (";
+        return c.materialized() || c.name().startsWith(SqlWith.SHARED_PREFIX) ? " AS MATERIALIZED (" : " AS (";
     }
 
     /** A UNION branch takes no ORDER BY, LIMIT or parentheses here ("ORDER BY clause should come after UNION ALL not
@@ -2071,8 +2073,14 @@ public class SQLite extends AnsiSqlRenderer {
             if (a.size() > 1) {
                 w.expr(a.get(1), 6).append(" || char(30) || ");
             }
-            // the error text quotes the path SQL-style ('' for '): each quote travels as the envelope's quote mark
-            w.append("replace(").expr(a.get(0), 0).append(", '''', char(29)) || char(31))");
+            // the error text quotes the path SQL-style ('' for '): each quote travels as the envelope's quote mark, and
+            // a text written here without one, a site's token, has none to replace
+            if (a.get(0) instanceof SqlExpr.StringLit text && text.value().indexOf('\'') < 0) {
+                w.expr(text, 6);
+            } else {
+                w.append("replace(").expr(a.get(0), 0).append(", '''', char(29))");
+            }
+            w.append(" || char(31))");
         };
     }
 

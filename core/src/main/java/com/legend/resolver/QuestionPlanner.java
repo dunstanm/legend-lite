@@ -314,6 +314,7 @@ final class QuestionPlanner {
         Questions.Places places = Questions.Places.of(q, placesAround);
         TypedSpec over = q.query();
         List<TypedSpec> lists = Questions.sources(Questions.listOf(over));
+        boolean ofADocument = false;
         if (lists.size() > 1 && Type.asClassType(lists.get(0).info().type()) instanceof Type.ClassType) {
             throw new NotImplementedException(CatalogFeature.FUNCTION_OVER_A_LIST, "a question about the objects of"
                     + " several lists joined into one, told apart, sorted or cut together, is not supported yet");
@@ -326,6 +327,7 @@ final class QuestionPlanner {
                         : onTheRow.apply(q.filled(), context);
             }
             Rows extent = extentOf(hop.from(), hop.leads(), places);
+            ofADocument |= JsonSourceFrame.ofADocument(extent.of().pipeline());
             String id = EXTENT + fresh.getAsInt();
             extents.put(id, extent);
             if (q.query() instanceof TypedNativeCall c && Questions.inAnyOrder(c)) {
@@ -350,8 +352,11 @@ final class QuestionPlanner {
         if (answered instanceof TypedSerializeGraph graph && !q.info().multiplicity().isMany()) {
             answered = graph.ofOne();
         }
-        return places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered), row.keySet(),
-                places)), q.info());
+        TypedSpec question = places.question(q.of(), Questions.reduced(questions.closed(Questions.keptAbove(answered),
+                row.keySet(), places)), q.info());
+        // over tables no value, as legend-engine has it
+        return ofADocument && q.query() instanceof TypedNativeCall c && !CorrelatedSubselects.isCountFamily(c)
+                ? Questions.orOfNone(question, Questions.ofNoValues(c, ctx), callees) : question;
     }
 
     /** {@code graph}, of what the row {@code of} holds itself: an object's nodes are the row's own, each read through

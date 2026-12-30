@@ -131,7 +131,7 @@ final class ListsTogether {
             throw refused(beyond);
         }
         if (objects) {
-            ofEachObject(n, t, context);
+            requireOfEachObject(n, t, context);
             return inTurn(whole(t.lists().stream().map(l -> answer(l, t, context)).toList(), t), t, n.info());
         }
         return switch (read) {
@@ -145,31 +145,28 @@ final class ListsTogether {
         };
     }
 
-    /** Whether {@code read}, the objects of {@code t} or what reads them, may be worked out of each object before what is
-     *  done to all of them. It is refused where one of the lists, sorted and cut as all of them are, is refused it: a fetch
-     *  would be told its objects by a list that the query filters ({@link SyntheticHeads}). So it is where a list is joined
-     *  to an object that a cut leaves, which would count each of its rows; one that the row holds itself is read of a
-     *  union's one table. */
-    private boolean ofEachObject(TypedSpec read, Together t, StoreResolver.Context context) {
-        boolean ofItsRow = true;
+    /** Refuses {@code read}, the objects of {@code t} or what reads them, where it cannot be worked out of each object
+     *  before what is done to all of them: where one of the lists, sorted and cut as all of them are, is refused it, since a
+     *  fetch would be told its objects by a list that the query filters ({@link SyntheticHeads}), and where it reads a list
+     *  of an object that a cut leaves, which would count each of its values. */
+    private void requireOfEachObject(TypedSpec read, Together t, StoreResolver.Context context) {
         for (int done = 0; done < t.onAll().size(); done++) {
-            ofItsRow &= !FlattenOps.cuts(t.onAll().get(done)) || oneRowEach(alone(read,
-                    new Together(t.lists(), t.union(), t.onAll().subList(0, done)), context));
+            if (FlattenOps.cuts(t.onAll().get(done))) {
+                alone(read, new Together(t.lists(), t.union(), t.onAll().subList(0, done)), context);
+            }
         }
         if (!(read instanceof TypedProject)) {
             TypedSpec objects = t.lists().get(0);
             alone(new TypedSerialize(new TypedGraphFetch(objects, List.of(), objects.info()), List.of(), Optional.empty(),
                     ExprType.one(Type.Primitive.STRING)), t, context);
         }
-        ofItsRow &= t.onAll().isEmpty() || oneRowEach(alone(read, t, context));
-        if (!ofItsRow && (t.union() == null || !isOfOneTable(read, t.union()))) {
-            throw refused(OF_A_CUT);
+        if (!t.onAll().isEmpty()) {
+            alone(read, t, context);
         }
-        return ofItsRow;
     }
 
-    /** The answer to {@code n} of one of {@code t}'s lists alone, sorted and cut as all of them are: of one whose rows are
-     *  not one an object, where there is one. The lists that it is itself put together of are each asked alone too, once. */
+    /** The answer to {@code n} of one of {@code t}'s lists alone, sorted and cut as all of them are, each of which has a
+     *  row for each object. The lists that it is itself put together of are each asked alone too, once. */
     private TypedSpec alone(TypedSpec n, Together t, StoreResolver.Context context) {
         TypedSpec told = null;
         for (TypedSpec list : t.lists()) {
@@ -177,30 +174,23 @@ final class ListsTogether {
             for (TypedSpec op : t.onAll()) {
                 one = on(op, one);
             }
-            TypedSpec answer = answer(on(n, one), t, context.withAlone(true));
-            if (told == null || oneRowEach(told)) {
-                told = answer;
-            }
+            told = answer(on(n, one), t, context.withAlone(true));
+            requireOneRowEach(told);
         }
         return Objects.requireNonNull(told);
     }
 
-    /** Whether each of the objects that a cut leaves is one of {@code rows}; refused where a list is joined to them. */
-    private static boolean oneRowEach(TypedSpec rows) {
-        boolean joined = false;
+    /** Refuses {@code rows} that may be several for one of the objects a cut leaves: a list is joined to them, or stands
+     *  in one of their columns. */
+    private static void requireOneRowEach(TypedSpec rows) {
         boolean listed = false;
         for (TypedSpec at = rows; !at.children().isEmpty(); at = at.children().get(0)) {
-            joined |= at instanceof TypedJoin;
-            listed |= at instanceof TypedProject p && p.columns().stream().anyMatch(c ->
+            listed |= at instanceof TypedJoin || at instanceof TypedProject p && p.columns().stream().anyMatch(c ->
                     c.fn().functionType().result().multiplicity().isMany());
-            if (joined && FlattenOps.cuts(at)) {
+            if (listed && FlattenOps.cuts(at)) {
                 throw refused(OF_A_CUT);
             }
-            if (listed && FlattenOps.cuts(at)) {
-                return false;
-            }
         }
-        return true;
     }
 
     private static boolean objects(TypedSpec n) {
@@ -363,9 +353,7 @@ final class ListsTogether {
             TypedSpec rows = each(t, p.info(), l -> answer(on(p, l), t, context));
             return t.union() == null ? rows : named(rows);   // a union's is the table of one class
         }
-        if (!ofEachObject(p, t, context)) {
-            return null;
-        }
+        requireOfEachObject(p, t, context);
         OnRows on = onRows(t.onAll());
         List<TypedFuncCol> columns = new ArrayList<>(p.columns());
         columns.addAll(on.beside());
@@ -470,9 +458,7 @@ final class ListsTogether {
         if (context.alone()) {
             return alone(s, t, context);
         }
-        if (!ofEachObject(s, t, context)) {
-            return null;
-        }
+        requireOfEachObject(s, t, context);
         if (t.onAll().isEmpty()) {
             return inTurn(t.lists().stream().map(l -> answer(on(s, l), t, context)).toList(), t, s.info());
         }

@@ -866,7 +866,7 @@ public class H2 extends AnsiSqlRenderer {
             case STRFTIME -> writer.function("formatdatetime", c.args());
             case STRPTIME -> writer.function("parsedatetime", c.args());
             case JSON_TYPE -> jsonType(writer, c.args().get(0));
-            case JSON_ARRAY_LENGTH -> writer.function("json_array_length", c.args());
+            case JSON_ARRAY_LENGTH -> writer.function("CARDINALITY", c.args());
             case JSON_PRETTY -> writer.function("json_pretty", c.args());
             // refused by name (D1, measured 2026-10-13: H2 cannot run DuckDB's spelling)
             case JSON_MERGE_PATCH ->
