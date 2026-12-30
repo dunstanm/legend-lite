@@ -1,6 +1,7 @@
 # An object made in a mapping's line (2026-12-29)
 
-**Signed off:** not yet. For the user.
+**A draft, not a design of record.** Not signed: for the user. It becomes a page of `docs/designs/` when it is signed, and no code
+of it is written before.
 
 **In one line:** `^Class(…)` in a line of a mapping written in Pure is a set written in place. What it is given are its
 lines, what it is made from is its source, and whatever reads it reads it as it reads any set's object.

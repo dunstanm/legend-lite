@@ -48,6 +48,7 @@ import java.util.Set;
 import java.util.function.BiFunction;
 import java.util.function.Function;
 import java.util.function.IntSupplier;
+import java.util.stream.Stream;
 
 /** A query over a class mapped in Pure, written as the same query over the class it maps from: each read of a
  *  property is the set's own line for it, over the source. It only writes: whether an object is there, how many rows a
@@ -176,6 +177,8 @@ final class SourceQueries {
     private final Set<TypedSpec> toAnother = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
     /** The variables that stand for one object of an extent of the source's, and that extent. */
     private final Map<TypedSpec, TypedGetAll> rows = new java.util.IdentityHashMap<>();
+    /** The variables that stand for one of some objects, and those objects. */
+    private final Map<TypedSpec, TypedSpec> ones = new java.util.IdentityHashMap<>();
     /** The dates the query's root class is read at. */
     private final List<TypedSpec> rootDates;
     /** The sets of the union whose one the query is of. */
@@ -426,6 +429,9 @@ final class SourceQueries {
             case TypedSerialize s -> new Plain(trees.serialize(s, env));
             case TypedPropertyAccess pa -> {
                 Val of = eval(pa.source(), env);
+                if (env.ofALine() && of instanceof Plain objects) {
+                    notAListBehindAJoin(objects.n(), pa.property());
+                }
                 Val value = read(of, pa);
                 yield env.ofAMapping() && RowReads.isNone(base(value)) ? nothing(base(value).info().type())
                         : led(pa, of, pa.property(), env.ofALine() || ofItsOwn(of)
@@ -445,8 +451,14 @@ final class SourceQueries {
                 Val value = call(c, env);
                 yield Pipelines.isHeldToOne(c) && (env.ofALine() || ofItsOwn(value)) ? asHeld(c, env, value) : value;
             }
-            case TypedLambda l -> new Plain(inner(l, env));
-            default -> new Plain(n.mapChildren(k -> plain(k, env)));
+            case TypedLambda l -> new Plain(inner(l, env, null));
+            default -> {
+                List<TypedSpec> parts = new ArrayList<>();
+                yield new Plain(n.mapChildren(k -> {
+                    parts.add(k instanceof TypedLambda l && !parts.isEmpty() ? inner(l, env, parts.get(0)) : plain(k, env));
+                    return parts.get(parts.size() - 1);
+                }));
+            }
         };
     }
 
@@ -548,6 +560,7 @@ final class SourceQueries {
     private Val each(TypedSpec objects, String each, Function<TypedVariable, Val> value) {
         apiece(objects, "a function");
         TypedVariable v = new TypedVariable(each, ExprType.one(objects.info().type()));
+        ones.put(v, objects);
         return over(value.apply(v), n -> {
             TypedSpec path = Type.asClassType(n.info().type()) instanceof Type.ClassType ? walkedOn(n, each, objects) : null;
             return path != null ? path : new TypedMap(objects, over(v, n), of(objects, n.info()));
@@ -637,8 +650,9 @@ final class SourceQueries {
                 l.quoted());
     }
 
-    /** {@code l}, whose parameters are given it by no objects of a chain here. */
-    private TypedLambda inner(TypedLambda l, Env env) {
+    /** {@code l}, whose parameters are given it by no objects of a chain here; its one parameter is one of
+     *  {@code objects}, where they are of its class. */
+    private TypedLambda inner(TypedLambda l, Env env, @com.legend.base.Nullable TypedSpec objects) {
         Env in = env;
         List<String> params = new ArrayList<>();
         for (int i = 0; i < l.parameters().size(); i++) {
@@ -646,6 +660,10 @@ final class SourceQueries {
             TypedVariable v = new TypedVariable(name(l.parameters().get(i), null, env),
                     new ExprType(p.type(), p.multiplicity()));
             params.add(v.name());
+            if (objects != null && l.parameters().size() == 1 && Type.asClassType(p.type()) instanceof Type.ClassType of
+                    && of.equals(Type.asClassType(objects.info().type()))) {
+                ones.put(v, objects);
+            }
             in = in.with(l.parameters().get(i), new Plain(v));
         }
         Env body = in;
@@ -710,7 +728,7 @@ final class SourceQueries {
             List<TypedSpec> args = new ArrayList<>(List.of(p.n()));
             c.args().stream().skip(1).forEach(a -> args.add(p.by() != null && a instanceof TypedLambda l
                     && l.parameters().size() == 1 ? lambda(l, p, p.n(), env, false, SUMS.contains(id))
-                    : plain(a, env)));
+                    : a instanceof TypedLambda l ? inner(l, env, p.n()) : plain(a, env)));
             return new Plain(c.withChildren(args), p.by());
         }
         Mapped m = (Mapped) head;
@@ -753,6 +771,7 @@ final class SourceQueries {
 
     /** Says that {@code v} stands for one of {@code objects}. */
     void isOneOf(TypedVariable v, TypedSpec objects) {
+        ones.put(v, objects);
         TypedSpec from = objects;
         while (from != null && !Questions.isRead(from) && !(from instanceof TypedMap)) {
             if (from instanceof TypedGetAll extent) {
@@ -848,8 +867,7 @@ final class SourceQueries {
      *  object is a step from the row that holds it, and so are the objects it holds; one plain value behind single
      *  objects is read as the program wrote it, of the column, where the rows' own set reads it so; any other plain
      *  value, a list of them, and what lies behind a list, is the document's own, read in place, but where the read is
-     *  the query's own ({@code each}), which has a row for each object on the way. A line's list of a document that a
-     *  join leads to is refused. */
+     *  the query's own ({@code each}), which has a row for each object on the way. */
     private Val ofColumn(Val value, TypedSpec n, TypedVariable row, String classFqn, List<RowReads.Step> path,
             InColumn in, boolean each) {
         int column = in.at();
@@ -867,15 +885,64 @@ final class SourceQueries {
             within |= i >= column && p.multiplicity().isMany();
             at = Type.asClassType(p.type()) instanceof Type.ClassType of ? of.fqn() : at;
         }
-        if (!each && within && column > 0) {
-            // the rows such a list is read as say nothing of where its values stand in the document
-            throw new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of a JSON document that a join leads to");
-        }
         boolean asWritten = !within && in.reads(path);
         return before || !asWritten && each ? value
                 : value.seen(asWritten ? walked(sources.ctx(), row, path) : new TypedPropertyAccess(
                 walked(sources.ctx(), row, path.subList(0, column)), RowReads.held(path.subList(column, path.size())),
                 n.info()));
+    }
+
+    /** Refuses a line's read of {@code property}, a list, of {@code objects} that a JSON document holds in a column
+     *  of rows a join leads to, however the line comes to them: such a list is read as rows that say nothing of where
+     *  its values stand in the document. A list behind another has been asked where the first was read. */
+    private void notAListBehindAJoin(TypedSpec objects, String property) {
+        if (!(Type.asClassType(objects.info().type()) instanceof Type.ClassType of) || !sources.ctx()
+                .findProperty(of.fqn(), property).map(p -> p.multiplicity().isMany()).orElse(false)) {
+            return;
+        }
+        for (Way way : ways(objects, Map.of())) {
+            TypedGetAll extent = rows.get(way.from());
+            List<RowReads.Step> path = new ArrayList<>(way.path());
+            path.add(new RowReads.Step(property, false));
+            InColumn in = extent == null ? null : columnAt(extent, path);
+            if (in != null && in.at() > 0) {
+                throw new Cannot(CatalogFeature.M2M_TRANSFORM_OVER_TO_MANY, "a list of a JSON document that a join leads to");
+            }
+        }
+    }
+
+    /** A way to what a read gives: the variable its path starts from, and the steps it takes. */
+    private record Way(TypedVariable from, List<RowReads.Step> path) {}
+
+    /** The ways to the objects {@code n} gives. A variable that is one of the objects a read gives is reached as they
+     *  are, what a {@code map} makes as its function's answer is, and what hands on objects of its own class as those
+     *  it is given are: a filter, a first, either side of an {@code if}. {@code given}: the ways to what a parameter
+     *  is one of. */
+    private List<Way> ways(TypedSpec n, Map<String, List<Way>> given) {
+        if (n instanceof TypedVariable v) {
+            TypedSpec objects = ones.get(v);
+            List<Way> of = objects != null ? ways(objects, Map.of()) : given.get(v.name());
+            // one of an extent's, or of what no path here leads to, starts a way of its own
+            return of == null || of.isEmpty() ? List.of(new Way(v, List.of())) : of;
+        }
+        if (n instanceof TypedPropertyAccess read) {
+            List<RowReads.Step> held = RowReads.heldAt(read.property());
+            List<RowReads.Step> steps = held != null ? held : List.of(new RowReads.Step(read.property(), false));
+            return Substitution.isNameOfAValue(read) ? List.of() : ways(read.source(), given).stream().map(w ->
+                    new Way(w.from(), Stream.concat(w.path().stream(), steps.stream()).toList())).toList();
+        }
+        if (n instanceof TypedMap m && m.mapper().parameters().size() == 1) {
+            Map<String, List<Way>> in = new HashMap<>(given);
+            in.put(m.mapper().parameters().get(0), ways(m.source(), given));
+            return ways(m.mapper().body().get(m.mapper().body().size() - 1), in);
+        }
+        if (n instanceof TypedLambda made) {
+            return made.parameters().isEmpty() ? ways(made.body().get(made.body().size() - 1), given) : List.of();
+        }
+        Type.ClassType of = Type.asClassType(n.info().type());
+        Stream<TypedSpec> handed = n instanceof TypedIf i ? Stream.concat(Stream.of(i.thenBranch()), i.elseBranch().stream())
+                : n.children().stream().filter(k -> of != null && of.equals(Type.asClassType(k.info().type())));
+        return handed.flatMap(k -> ways(k, given).stream()).toList();
     }
 
     /** The variable that the path {@code n} starts from, the steps it takes put into {@code path}; null where it is no

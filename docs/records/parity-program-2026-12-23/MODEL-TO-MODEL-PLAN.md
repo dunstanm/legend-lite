@@ -26,17 +26,14 @@ into the same query over its source, and the ordinary planner answers it.
 
 ## In short
 
-- **On `main`:** step 1 (merged classes and links) and step 2a (a property with no line). From tables the basics work.
-- **Step 2b is built and not merged:** nested JSON, pull request #727, branch `claude/optimistic-clarke-4jpkaz`. Its tests are green.
-  Three reviews each found one serious fault. The first two are fixed there. The third (2026-12-29) found that DuckDB's time doubled
-  with each object on the way to a list; its fix, and those of its two smaller findings, are on the branch
-  `claude/sleepy-cray-7wgmr2`, not yet on the pull request and not reviewed: "Start here". These pages are in the same pull request.
-- **Step 2c is built and not merged** (a JSON column under a mapping in Pure, the first half of the user's "big big feature ask"): on
-  `claude/sleepy-cray-7wgmr2`, on top of #727 and its fixes, so it lands after #727. 80 of its 94 questions are right, as planned. One
-  answer moves and waits for the user: "is the column's document there" in a mapping's line, refused before, answers. **Step 2d is next.**
+- **On `main`:** step 1 (merged classes and links), step 2a (a property with no line) and step 2b (nested JSON, pull request #727,
+  landed 2026-12-30 after four reviews). From tables and from a JSON document the basics work.
+- **Step 2c and the first piece of step 2d are built, in pull request #760** (JSON columns, the user's "big big feature ask"): a
+  column's document read under a class mapped in Pure, 80 of its 94 questions right as planned, and read by a query's own code over
+  the table's class. Its description says what its reviews found and what is left before it merges. **The rest of step 2d is next.**
 - **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. The list of those things
   is made, asked of both engines (`model-to-model/step-8/ANSWERS.md`), and the one-page design is drafted for the user to sign
-  (`docs/designs/2026-12-29-an-object-made-in-a-mapping.md`, on `claude/sleepy-cray-7wgmr2`).
+  (`model-to-model/step-8/DESIGN-DRAFT.md`; it becomes a page of `docs/designs/` when it is signed).
 - **Then the rest of legend-engine's level:** step 3 (nothing open: the answers are recorded, the code is planned, the user has agreed to
   the answers that change), step 5, step 4, step 6; the edge cases last. "The order" below.
 
@@ -44,48 +41,36 @@ into the same query over its source, and the ordinary planner answers it.
 
 1. Read this page, then `MODEL-TO-MODEL-WORKING.md` (the tools, the measures, the code, what went wrong before). Rare things that are still
    wrong or refused are in `FOLLOW-UPS.md`.
-2. **Finish #727.** Merge `main` into its branch if it has moved, wait for green, then one review by a new reviewer (AGENTS.md, "One review per PR": tier 2,
-   from `tools/ci/AUDIT_BRIEF.md`). Give it the two earlier reports, which are comments on the pull request, and the commits since the second:
-   `214a4fe32c 4525e7ba46 e2bd6677c9 0a46307e17 1823b9af3b 8f58e4598b` and the merge of `main` of 2026-12-29. If it passes, merge and tell the
-   user what step 2b below lists. If it fails on something serious again, stop and tell the user: a step that misses twice stops.
+2. **Land #760 if it has not merged** (`claude/sleepy-cray-7wgmr2`): its description lists what each review found and what
+   is left. Then the two wrong answers on DuckDB that came with #727, where `main` refused the line before (`FOLLOW-UPS.md`, "Wrong
+   on DuckDB"): equal keys of a sorted list, and `distinct()` after a `filter` or a `map`.
+3. **Then the steps in "The order",** each from the latest `main`: the rest of step 2d first
+   (`model-to-model/step-2d/PLAN.md`).
 
-   **That review was run on 2026-12-29 and failed** (its report is a comment on the pull request). One must-fix: on DuckDB a list
-   behind single objects of a record took twice the time and memory for each object (14 objects 1.8 s, 16 out of memory), because
-   each object's function was written inside the one before it; the SQL's size, which the test measured, grew evenly. Two smaller
-   findings: a list of an object fetched behind two or more others failed inside, and SQLite refused a value behind eight objects.
-   All three are fixed by their causes on `claude/sleepy-cray-7wgmr2`, one commit on top of the pull request's head: the functions
-   are a chain (40 objects in 12 ms; SQLite answers again), and a list of objects reached through a step is found in its class's own
-   source (a fault `main` has over tables too: `Firm.all().staff->graphFetch(#{Person{name, nicks}}#)`). **The user was asked whether
-   to put it on the pull request for a fourth review.** Do not push it there, review it or merge without their word.
+## A list of one, and a document that does not fit
 
-   **What the three reviews have in common, and the choice put to the user (2026-12-29).** A person's `firm`, a single object, that a
-   JSON document writes as a list of one (`"firm": [{"name": "Bolt"}]`): legend-engine's reader takes it as the object; a database's
-   own read finds nothing. `main` reads it as nothing (`data -> 'firm' ->> 'name'`: null, measured). #727's first version read it in
-   a fetch and not in a column; its first review asked for one rule, and the rule chosen was to accept it in every read, which asks
-   "an object, or a list of one?" at each object on the way. The second and third reviews' faults were both in how those questions
-   are written one after another. **Keep:** legend-engine's answer, more SQL for good (a value behind ten objects: 8,100 characters
-   against 440), the chain stays, a fourth review. **Cut:** `main`'s answer and `main`'s SQL, the chain and its tests deleted, one way
-   to read a document and a column (step 2c reads a column so, the same in a column, a filter, a line and a fetch), and a register
-   row for the difference from legend-engine, which is silent. Recommended to the user: cut, with accepting a list of one as an edge
-   case for later. Theirs to rule.
+A person's `firm`, a single object, that a JSON document writes as a list of one (`"firm": [{"name": "Bolt"}]`): legend-engine's
+reader takes it as the object; a database's own read finds nothing, and so did `main` before #727 (`data -> 'firm' ->> 'name'`: null,
+measured). #727 accepts it in every read, which asks "an object, or a list of one?" at each object on the way. Three of its four
+reviews found a fault in how those questions were written, each fixed by its cause: the questions are a chain, none written inside
+another, and the one of a list of one is asked what an object alone is. What it costs for good: a value behind ten objects is 8,100
+characters of SQL against 440. Cutting it was put to the user on 2026-12-29 and not ruled; it landed kept.
 
-   **The user's questions, and what was found (2026-12-29).** "The problem is that we would probably want to reject it not silently
-   ignore? Which is basically almost the same sql? Or do an element retrieval from the database and let database throw if gets
-   list instead of single? Does this also kind of relate to our goal three". Read from the pinned sources and measured:
-   - Legend-engine's reader of a document reads every property as a list (a list, or one value as a list of one:
-     `JsonDataReader.acceptMany`) and then counts (`jsonReader.pure:267`: "Invalid multiplicity for firm: expected [0..1] found
-     [2]"). So a list of one is the object, a list of two is an error, and one value where a list is declared is a list of one.
-   - Its function for a JSON column on H2 asks Jackson for an object (`LegendH2Extensions.java:71`, `readValue(…, HashMap.class)`).
-   - DuckDB 1.3.0: a plain read of `"firm": [{…}]` is null, with no error; `json_transform_strict` and a cast to a STRUCT raise
-     "Expected OBJECT, but got ARRAY: [{"name":"Bolt"}]", and "Expected ARRAY, but got OBJECT" the other way round.
-   - Lite, of a table's column on the session branch: a list of one and a list of two where one object is declared read as no
-     object, with no error; one value where a list is declared reads as a list of one.
-   - Asked at each read, accepting and rejecting are the same SQL: the cost is the asking.
+**The user's questions, and what was found (2026-12-29).** "The problem is that we would probably want to reject it not silently
+ignore? Which is basically almost the same sql? Or do an element retrieval from the database and let database throw if gets
+list instead of single? Does this also kind of relate to our goal three". Read from the pinned sources and measured:
+- Legend-engine's reader of a document reads every property as a list (a list, or one value as a list of one:
+  `JsonDataReader.acceptMany`) and then counts (`jsonReader.pure:267`: "Invalid multiplicity for firm: expected [0..1] found
+  [2]"). So a list of one is the object, a list of two is an error, and one value where a list is declared is a list of one.
+- Its function for a JSON column on H2 asks Jackson for an object (`LegendH2Extensions.java:71`, `readValue(…, HashMap.class)`).
+- DuckDB 1.3.0: a plain read of `"firm": [{…}]` is null, with no error; `json_transform_strict` and a cast to a STRUCT raise
+  "Expected OBJECT, but got ARRAY: [{"name":"Bolt"}]", and "Expected ARRAY, but got OBJECT" the other way round.
+- Lite, of a table's column on the session branch: a list of one and a list of two where one object is declared read as no
+  object, with no error; one value where a list is declared reads as a list of one.
+- Asked at each read, accepting and rejecting are the same SQL: the cost is the asking.
 
-   **Recommended to the user in answer:** cut the per-read acceptance from #727, with the gap recorded; reject a document that
-   does not fit, by name and once a document, by the database's strict conversion to a typed value, as the first piece of typed
-   values on DuckDB; keep one value read as a list of one. **No word yet to cut.**
-3. **Then the steps in "The order",** each from the latest `main`.
+**Recommended to the user in answer, not ruled:** reject a document that does not fit, by name and once a document, by the
+database's strict conversion to a typed value, as the first piece of typed values on DuckDB; keep one value read as a list of one.
 
 ## The order
 
@@ -93,7 +78,7 @@ The user's, 2026-12-29. The steps keep their numbers, which other pages cite; th
 
 | | Step | Why here |
 |---|---|---|
-| 1 | **2b.** Nested JSON: land #727 | built |
+| 1 | **2b.** Nested JSON | landed 2026-12-30 (#727) |
 | 2 | **2c, 2d.** JSON columns: under a mapping in Pure, and in a table's own mapping | "people really want to be able to read json columns , this was just not very well supported in legend until recently but it is a big big feature ask" |
 | 3 | **8.** What only Pure's mappings do, `^Class` first | "the big chunky important use cases are still in Pure and cannot move to engine bc it doesn't support ^Class and possibly other things but I know new ^Class was a big part of not being able to migrate" |
 | 4 | **3.** A checked fetch says where each object came from | agreed and planned: it fills the time a design page waits for its signature |
@@ -106,7 +91,7 @@ The user's, 2026-12-29. The steps keep their numbers, which other pages cite; th
 
 ## What works, and what does not
 
-| | From tables | From JSON (with #727) | From a JSON column |
+| | From tables | From JSON | From a JSON column |
 |---|---|---|---|
 | Plain values: renamed, joined, computed, missing ones, dates, enumerations, the mapping's `~filter`, computed properties | yes | yes | yes |
 | Objects: one, one behind another, the row's own, one of the same class; an association; a line that names one of two sets | yes | yes | yes (with step 2c) |
@@ -326,7 +311,7 @@ it is read as columns.
   object worked out with an operator keeps its first operand: `Ann` for `Ann Lee`), fails inside on 4 (a made object holding a
   source's object, a copy, a set whose line reads a made object, a class no set maps) and answers 1 that Pure refuses; lite
   answers 2 and refuses 17 by name.
-- **The design is drafted, not signed:** `docs/designs/2026-12-29-an-object-made-in-a-mapping.md`. A made object is a set written
+- **The design is drafted, not signed:** `model-to-model/step-8/DESIGN-DRAFT.md`. A made object is a set written
   in place: it is given to its set as any object a line gives is, and written in a fetch's tree as the row's own object is. A trial
   of 80 lines (`model-to-model/step-8/spike.patch`, on #727's code) answers 18 of the 19 fetched from JSON, 5 of 6 over tables, and
   moves no other answer of the features' 188. Two questions for the user are at its end.
@@ -369,8 +354,7 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 
 **Open:**
 
-1. #727: cut the list of one, or keep it (asked 2026-12-29, and again the same day with what was found: "Start here"). And step
-   8's design page for `^Class`: its signature, and its second question (legend-engine's wrong values). Its first, an object made of
+1. Step 8's design page for `^Class` (`model-to-model/step-8/DESIGN-DRAFT.md`): its signature, and its second question (legend-engine's wrong values). Its first, an object made of
    a class that no set maps, they answered by asking for the rule that is there to be used again ("don't we have a shortcut
    /function /sugar in normalizer that we can reuse for copying whole objects when its just 1-1?"): the object as it was made, by
    the rule for a source's object handed on to a class no set maps.
@@ -396,6 +380,11 @@ What the rewrite cannot say yet falls to the old composition: `SourceQueries.Not
 | Dec 29 | A test's CSV: `\"` in a quoted cell is read as legend-engine's loader reads it (register S191, amended) | "okay" |
 | Dec 29 | A filtered list of a JSON column keeps the row with no match, where legend-engine's SQL drops it (register `json-column-list-row-with-no-match`) | "keep" |
 | Dec 29 | The answers of step 2d and of the first-of-a-list fix that moved from a refusal to an answer | "moving to correctly answered always good" |
+| Dec 30 | What lite writes as CSV doubles a backslash in a quoted cell (register S191); two shapes of the first of a list are refused by name | "sure backslash rule and first fine" |
+| Dec 30 | The big pieces on `main` before any edge case, and no edge-case questions meanwhile | "can you please focus like I asked on the big ticket items so we can get the basics working?" |
+
+**Asked and not ruled:** #727's list of one, cut or keep (2026-12-29). It landed kept ("A list of one, and a document that
+does not fit").
 
 **A note on the date's.** It was given while this page said "Pure gives the object". Asked again that day, legend-pure gives the objects
 only at the root and for every version; a property read at a date fails inside it, because the objects it makes carry no date. So the
@@ -449,3 +438,4 @@ is planned; and a mapping's old-style tests (`MappingTests [...]`), which lite r
 | Before the plan | questions about other objects as queries of their own; table queries; graph fetches and nested JSON as the answer | #629, #665, #682 |
 | Step 1 | merged classes, links between mapped classes | #696 |
 | Step 2a | a property with no line takes the source's own of the same name | #716 |
+| Step 2b | nested JSON: the objects and lists of a document, read under a class mapped in Pure | #727 |

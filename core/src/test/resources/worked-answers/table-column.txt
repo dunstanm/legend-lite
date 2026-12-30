@@ -2,8 +2,9 @@ A JSON document in a table's column, asked straight of the class its table is ma
 it. A single value that the table's own mapping reads of the document stays a read of the column. What that mapping
 leaves out (a list, what lies behind a list, an enumeration) is read of the document as a record: a list of values and a
 list of objects have a row for each, and two values of the same objects stay beside each other. A line of a mapping in
-Pure reads an enumeration of the document so too (t::P). A line's list of a document that a join leads to
-is refused by name (joined), where its single value is read.
+Pure reads an enumeration of the document so too (t::P). A line's list of a document that a join leads to, of values
+or of objects, is refused by name however the line comes to it (joined): by a path, by a function of the document, or
+inside one. The document's single value is read through the join.
 @@seed own
 D|1|1|{"id":1,"first":"Ann","kind":"Co","tags":["x","y"],"firm":{"name":"Acme","kind":"Org","hq":{"city":"Rome"}},"orders":[{"item":"pen","qty":2,"at":{"city":"Oslo"}}]}
 D|2|1|{"id":2,"first":"Bob","tags":[],"orders":[]}
@@ -217,6 +218,7 @@ Class s::Person { id: Integer[1]; first: String[1]; tags: String[*]; orders: s::
 Class s::Order { item: String[1]; qty: Integer[1]; }
 Class s::Row { id: Integer[1]; doc: s::Person[0..1]; boss: s::Row[0..1]; subs: s::Row[*]; }
 Class t::P { k: Integer[1]; own: String[*]; bf: String[0..1]; bs: String[*]; bt: String[*]; ss: String[*]; }
+Class t::Q { k: Integer[1]; one: String[*]; bm: String[*]; bl: String[*]; bo: String[*]; bn: String[*]; }
 ###ExternalFormat
 Binding s::Json { contentType: 'application/json'; modelIncludes: [ s ]; }
 ###Relational
@@ -225,6 +227,7 @@ Database t::DB ( Table D (ID INTEGER PRIMARY KEY, BOSS INTEGER, DOC SEMISTRUCTUR
 Mapping t::M
 (
   *t::P: Pure { ~src s::Row k: $src.id, own: $src.doc.orders.item, bf: $src.boss.doc.first, bs: $src.boss.doc.orders.item, bt: $src.boss.doc.tags, ss: $src.subs.doc.orders.item }
+  *t::Q: Pure { ~src s::Row k: $src.id, one: $src.boss.doc->map(d|$d.first), bm: $src.boss.doc->map(d|$d.orders.item), bl: $src.boss.doc->filter(d|$d.id > 0).tags, bo: $src.boss.doc.orders->map(o|$o.item), bn: $src.boss.doc->filter(d|$d.tags->first() == 'q').first }
   *s::Row[sr]: Relational { ~mainTable [t::DB]D id: [t::DB]D.ID, doc: Binding s::Json : [t::DB]D.DOC, boss: [t::DB]@Boss, subs: [t::DB]@Subs }
 )
 ###Connection
@@ -253,3 +256,25 @@ t::P.all()->project([x|$x.k, x|$x.bt],['k','a'])
 t::P.all()->graphFetch(#{t::P{k,ss}}#)->serialize(#{t::P{k,ss}}#)
 @@a
 !! NotImplementedException: property 'ss' of 't::P' is not supported: its transform in 't::M' reads a list of a JSON document that a join leads to
+@@q joined boss_single_by_a_map t::RT
+t::Q.all()->project([x|$x.k, x|$x.one],['k','a'])->sort('k')
+@@a
+[1, Bob]
+[2, Cy]
+[3, Cy]
+@@q joined boss_items_by_a_map_fetch t::RT
+t::Q.all()->graphFetch(#{t::Q{k,bm}}#)->serialize(#{t::Q{k,bm}}#)
+@@a
+!! NotImplementedException: property 'bm' of 't::Q' is not supported: its transform in 't::M' reads a list of a JSON document that a join leads to
+@@q joined boss_tags_after_a_filter_fetch t::RT
+t::Q.all()->graphFetch(#{t::Q{k,bl}}#)->serialize(#{t::Q{k,bl}}#)
+@@a
+!! NotImplementedException: property 'bl' of 't::Q' is not supported: its transform in 't::M' reads a list of a JSON document that a join leads to
+@@q joined boss_orders_as_objects_fetch t::RT
+t::Q.all()->graphFetch(#{t::Q{k,bo}}#)->serialize(#{t::Q{k,bo}}#)
+@@a
+!! NotImplementedException: property 'bo' of 't::Q' is not supported: its transform in 't::M' reads a list of a JSON document that a join leads to
+@@q joined boss_tags_inside_a_filter_fetch t::RT
+t::Q.all()->graphFetch(#{t::Q{k,bn}}#)->serialize(#{t::Q{k,bn}}#)
+@@a
+!! NotImplementedException: property 'bn' of 't::Q' is not supported: its transform in 't::M' reads a list of a JSON document that a join leads to

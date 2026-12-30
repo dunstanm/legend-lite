@@ -235,14 +235,22 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
   refused by name until step 2d's "one item by its place" reads the first object as a row (the user, 2026-12-30: "sure backslash
   rule and first fine").
-- A line's list of a JSON column's document that a join leads to (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`) is refused by
-  name, for every use of it (2026-12-30, pull request 760's two reviews); the document's own lists, and a single value through the
-  join, answer. Measured before: read as one held list, DuckDB fetched it, joined its strings and took its first and last out of the
-  document's order; read as a row for each value, which put the fetch in order, `toOne()` gave the source's object once for each
-  value, `at(0)` of an empty list no value and `distinct()` in a column nothing. One cause: the lowering unnests a held list with no
-  place (`Fold.lateralElem`, a project's column of several values), so nothing that puts its rows together again can order them. To
-  answer it: that unnest carries each value's place (`SqlSource.ListElements` has one) and what is put together orders by it. `main`
-  refuses every read of a JSON column under a mapping in Pure, so nothing it answers is lost.
+- A line's list of a JSON column's document that a join leads to, of values or of objects, is refused by name however the line
+  comes to it (2026-12-30, pull request 760's three reviews): by a path (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`), by a
+  function of the document (`$src.boss.doc->map(d|$d.orders.item)`, `…->filter(d|…).tags`) or inside one
+  (`…->filter(d|$d.tags->first() == 'q')`). The line's evaluator asks every read of a list where its objects come from, through a
+  function's parameter, a filter and an `if` (`SourceQueries.notAListBehindAJoin`). A query's own column over a class mapped in Pure
+  that comes to such a list through the class's join (`$x.boss.tags`) is refused by the same words. The document's own lists, and a
+  single value through the join, answer. Measured before, on DuckDB: read as one held list, the list was fetched, its strings
+  joined and its first and last taken out of the document's order; read as a row for each value, which put the fetch in order,
+  `toOne()` gave the source's object once for each value, `at(0)` of an empty list no value and `distinct()` in a column nothing;
+  reached by a `map` or a `filter` of the document it was out of order again; a list of objects was in order through a join to
+  one row and out of order through a join to several. Two sites, one cause, nothing that says where a value stands: the lowering
+  unnests a held list with no place (`Fold.lateralElem`, a project's column of several values), and the rows of a document's list
+  are put together with no order where they start at a table's rows (`JsonSourceFrame.places` asks only rows that start at a
+  document). To answer it: a list of a document carries each value's place to where its rows are put together, whatever they
+  start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, so nothing
+  it answers is lost.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
@@ -266,7 +274,7 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   stays two for legend-engine, and what it makes of a backslash is not read yet. Either lite's reader learns that rule for such a
   cell, which changes a row the user ruled, or the 15 stay refused at their data. Not asked of the user yet.
 - **A document that does not fit its class's shape** (found 2026-12-29, on the user's questions about a list of one; the facts are
-  in `MODEL-TO-MODEL-PLAN.md`, "Start here"). A list where the class has one object (`"firm": [{…}]`, of one or of two) reads as
+  in `MODEL-TO-MODEL-PLAN.md`, "A list of one, and a document that does not fit"). A list where the class has one object (`"firm": [{…}]`, of one or of two) reads as
   no object, with no error: by a table's column on the session branch (measured) and on `main` (measured for #727). One value
   where the class has a list (`"tags": "x"`, `"orders": {…}`) reads as a list of one, as legend-engine's reader has it. "Is the
   document there" counts a column that holds no object (a number, a list) as not there, by how it is written; not measured.
