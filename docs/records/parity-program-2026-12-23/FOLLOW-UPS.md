@@ -182,13 +182,24 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   `$x.firms.tags->map(t|$t + '!')->joinStrings(',')` counts what isn't there (`p!,!`); a filter by a list,
   `$x.firms.name == 'F'`, gives an order once for each match; `toOne()` after a filter, and of a list of the document's own
   class, gives no value for none and a row each for several, where Pure raises. The first four are right where a mapping's line
-  writes them.
+  writes them over the list itself; `distinct()` after a `filter` or a `map` in a line is the next entry's.
+- **Wrong on DuckDB, where `main` refuses the line** (found 2026-12-30 by the reviews of the JSON column work, pull request 760;
+  the first fixes after the landings). Equal keys of a sorted list lose the list's order: `$src.orders->sortBy(o|$o.qty).item` over
+  cup 1, ink 5, art 5 gives cup, art, ink, where Pure's sort keeps equal elements in place (legend-pure's `Sort.java`,
+  `toSortedList`) and SQLite gives cup, ink, art; the sort of a list's rows needs each element's place as its last key. And
+  `distinct()` after a `filter` or a `map` (`$src.orders->filter(o|$o.qty>0).item->distinct()`) is fetched in an order that
+  changes from run to run, the rows being put together again with nothing that says their order; in a column it does nothing.
 - Null where Pure says 0: a query's `sum()` of one value that is not there, and a `groupBy`'s over an object with none.
   `distinct()` of such a value is a list of one null.
 - Null where legend-engine raises, as on `main`: a required plain value that a record does not give, and `toOne()` of a value behind an
-  object (`$src.main.name->toOne()`), unless `toOne()` holds an object on the way too. A `null` in a list of objects,
-  or `[null]` for one object, is an object with nothing in it, as legend-engine has it, so what is read of it is null too; a line that
+  object (`$src.main.name->toOne()`), unless `toOne()` holds an object on the way too. A `null` in a list of objects
+  is an object with nothing in it, as legend-engine has it, so what is read of it is null too; a line that
   reads it through the list (`$src.firms.name`) raises.
+- `[null]` written for one object is read in two ways (the fourth review of pull request 727, its second look, 2026-12-30). For
+  one value behind up to three objects, and for a list, it is no object, as `[]` is: null below an optional one, an error for a
+  required one, as on `main`. A single value behind four or more objects is read by rows, where it is still an object with
+  nothing in it: `$src.n.m.n.m.k` over `{"n":[null]}` raises where `main` gives null. Which reading is right is not settled
+  (legend-engine was not asked); the rows of a record's single object are made in `JsonSourceFrame`.
 - Wrong, and on `main`: a plain value that a record writes as a list. `"name":["Ann"]` is read as the text `["Ann"]` and `[]` as the
   text `[]`, where legend-engine gives `Ann` and nothing, and an error for two. An object written so is read right.
 - Wrong as over tables, and on `main`: whole objects, with no tree, of a merged class that has a list of values, sorted or cut: an
