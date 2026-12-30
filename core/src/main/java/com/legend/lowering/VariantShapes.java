@@ -280,10 +280,14 @@ final class VariantShapes {
         boolean must = first.required() && document.pure();
         boolean asks = must || checked || document.pure() && below.stream().anyMatch(Through::required);
         SqlExpr raise = raise(must, below);
-        SqlExpr it = of.apply(object);
-        SqlExpr alone = !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(object,
-                com.legend.sql.JsonKind.OBJECT), it)), raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
-        return document.pure() ? ListEncodings.ofOne(object, first.declared(), of, alone) : alone;
+        // the one of a list of one is asked what an object alone is: an empty list holds no object
+        UnaryOperator<SqlExpr> alone = held -> {
+            SqlExpr it = of.apply(held);
+            return !asks ? it : new SqlExpr.Case(List.of(new SqlExpr.Case.When(Scalars.isOfKind(held,
+                    com.legend.sql.JsonKind.OBJECT), it)), raise != null ? raise : none.apply(it), SqlExpr.Reason.RAISE);
+        };
+        return document.pure() ? ListEncodings.ofOne(object, first.declared(), alone, alone.apply(object))
+                : alone.apply(object);
     }
 
     /** What is raised where an object that must be there is not; null where nothing is. */
