@@ -567,7 +567,7 @@ public final class MappingNormalizer {
             } else {
                 classBindings.add(new MappingDefinition.ClassBinding.Pure(
                         cb.classFqn(), cb.setId(), cb.extendsSetId(),
-                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of(), List.of()));
+                        cb.root(), fnFqn, cb.primaryKeyColumns(), List.of(), List.of(), false));
             }
         }
         List<MappingDefinition.AssociationBinding> assocBindings =
@@ -880,10 +880,10 @@ public final class MappingNormalizer {
                     md.members(ih).ids(), false);
             case ClassMapping.Pure pcm -> new MappingDefinition.ClassBinding.Pure(pcm.className(), pcm.setId(),
                     pcm.extendsSetId(), root, function, declaredPrimaryKeyColumns(pcm), mappedAgain(pcm, md),
-                    md.taken(pcm));
+                    md.taken(pcm), false);
             case ClassMapping.RelationFunction rf -> new MappingDefinition.ClassBinding.Pure(rf.className(),
                     rf.setId(), rf.extendsSetId(), root, function, declaredPrimaryKeyColumns(rf), mappedAgain(rf, md),
-                    md.taken(rf));
+                    md.taken(rf), columnsThroughBinding(rf.columns()));
         };
     }
 
@@ -1685,6 +1685,12 @@ public final class MappingNormalizer {
                     || body instanceof PropertyMapping.Embedded e && throughBinding(e.propertyMappings())
                     || body instanceof PropertyMapping.OtherwiseEmbedded oe && throughBinding(oe.embedded());
         });
+    }
+
+    /** Whether one of {@code lines}, a relation function set's, or of the lines embedded in one, is read through a
+     *  Binding. */
+    private static boolean columnsThroughBinding(List<ClassMapping.RelationFunction.Col> lines) {
+        return lines.stream().anyMatch(c -> c.binding() != null || columnsThroughBinding(c.embedded()));
     }
 
     /** The set PINS a relational set's own property mappings declare

@@ -3,7 +3,7 @@ A JSON document in a table's column, read through a Binding, under classes mappe
 lists, dates and "is it there" come to (ways), a single object written as a list of one, which every reader finds
 nothing in, as a read of the column does (listed), an object below the one a step leads to, in a column and in a
 document (listed, below), what stays refused and a line that computes (edges: a column that is a list, a document
-through a join, a class of lists only, a table with no primary key), and the features of model to model asked of a
+through a join, a class of lists only; a table with no primary key answers, relation-column), and the features of model to model asked of a
 column (the models that end in C; mapped-features has them over tables and over a document). What lite does not
 answer yet is held as refused.
 
@@ -197,7 +197,7 @@ t::BareP.all()->project([x|$x.v],['v'])
 @@q col bare_g t::RT
 t::BareO.all()->graphFetch(#{t::BareO{os{it}}}#)->serialize(#{t::BareO{os{it}}}#)
 @@a
-!! NotImplementedException: a graph child whose objects its owner's own record holds is not supported yet
+[{"os":[{"it":"pen"}]}]
 @@q col straight_t t::RT
 s::Row.all()->project([x|$x.id, x|$x.doc.first, x|$x.doc.firm.name, x|$x.other.name],['id','f','n','o'])->sort(['id'])
 @@a
@@ -684,15 +684,15 @@ t::NoKey.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k'])
 @@q edges nokey_ts t::RT
 t::NoKey.all()->project([x|$x.k, x|$x.ts],['k','v'])->sort(['k','v'])
 @@a
-!! MappingResolutionException: property 'tags' of embedded 'doc' on class 's::NoKey' is not mapped in mapping 't::M'
+[1, n]
 @@q edges nokey_os t::RT
 t::NoKey.all()->project([x|$x.k, x|$x.os.it],['k','v'])->sort(['k','v'])
 @@a
-!! NotImplementedException: multi-hop navigation doc.orders.item through an embedded/slot head is not supported yet [assocs=[]; head subNavs=-; head binding=TypedNewInstance]
+[1, nut]
 @@q edges nokey_g t::RT
 t::NoKey.all()->graphFetch(#{t::NoKey{k,v,ts,os{it}}}#)->serialize(#{t::NoKey{k,v,ts,os{it}}}#)
 @@a
-!! NotImplementedException: a graph child whose objects its owner's own record holds is not supported yet
+[{"k":1,"v":"Nop","ts":["n"],"os":[{"it":"nut"}]}]
 @@q edges calc_t t::RT
 t::Calc.all()->project([x|$x.k, x|$x.v, x|$x.n],['k','v','n'])->sort(['k'])
 @@a

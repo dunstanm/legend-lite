@@ -267,6 +267,26 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   document). To answer it: a list of a document carries each value's place to where its rows are put together, whatever they
   start at (`SqlSource.ListElements` has the place). `main` refuses every read of a JSON column under a mapping in Pure, and
   every read of a document's list by a query's own code, so nothing it answers is lost.
+- Rows with no key of their own find their JSON column's document by the document's text (step 2d's second piece, 2026-12-30):
+  the rows of a relation function that selects no key or repeats one, a function that names its columns anew, and a table that declares none. The answer is right; the
+  SQL joins on the text of each document, once for each read of a list, where a key gives a join on the key. The lean way is a
+  read beside the row in place of a join back to it, the same piece of work as the list of a joined document above. One
+  condition, from the review of #765: the function's rows are read a second time for the documents, so a function that cuts
+  rows in no total order (a `limit` after a sort with ties, or after none) may give other rows the second time, and a row
+  whose document that read missed would have no lists. Not shown (DuckDB, 6,000 rows, both ways); the read beside the row ends it.
+- A set's key asked by its class's name: `RelationalRootForm.primaryKeyColumns(classFqn, ...)` answers with the first key that
+  any set of the class declares, then with the first table its rows start at, by the columns' names. The key a document is
+  found by no longer asks it (#765, `ClassSources.ownKey`: a set's key is its own rows', followed through their steps). Its
+  other callers still do: `ClassSources.identityOf`, which feeds the primary-key pseudo-bindings, a correlated subselect's
+  keys, an object reference's, a graph's. A class with two sets, one with a declared key, or rows that a function renames,
+  may be told apart there by a column that is not their key. Not shown wrong there; `ownKey`'s answer is theirs to take.
+- A JSON document in a text column (`VARCHAR`) of a table that declares no primary key, where the set declares none
+  either, is refused ("property 'tags' of embedded 'doc' … is not mapped"): rows with no key find their document by the
+  document itself only where the column's type holds documents (`ClassSources.foundBy`). One such read answered on `main`
+  and is refused since #765: where ANOTHER set of the class, over the same table, declared the key, `main` borrowed it
+  (the review's third look, 2026-12-30; borrowing another set's key is what gave rows each other's lists). Declaring the
+  key on the set itself or on the table answers it. The cure: `foundBy` finds a document held in a text column by that
+  text.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that
@@ -274,7 +294,8 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   SQLite raise. The check compares the place with the list's length, and DuckDB's length of no list is no value (`Scalars`, the rule of
   `at`). Out of the worked answers until it is settled, with step 2d's "one item by its place".
 - One of legend-engine's JSON column tests, right in its rows and "wrong" in the list of its tests (`pure-rows.tsv`,
-  `simple::testIfElseLogicOnEnumProperties`): a result of one column whose row has no value is a blank line of the text, and the
+  `simple::testIfElseLogicOnEnumProperties`, and since step 2d's second piece its twin over a relation function, refused
+  before): a result of one column whose row has no value is a blank line of the text, and the
   comparison of the text loses it. The edge's to write, with the line above on `null`.
 - A value of a document behind two joins (`boss.boss.doc.first`, three of legend-engine's tests) is refused by the reader of tables,
   as a navigation of several steps to an embedded object; behind one join it is read (step 2d's page).

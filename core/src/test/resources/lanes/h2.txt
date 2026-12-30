@@ -1024,5 +1024,55 @@ WorkedAnswersTest#answers[#3849]	measured 2026-12-30 (a new test): first-read-th
 WorkedAnswersTest#answers[#3852]	measured 2026-12-30 (a new test): first-read-through: col/first_to_one_column answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
 WorkedAnswersTest#answers[#3853]	measured 2026-12-30 (a new test): first-read-through: col/first_to_one_fetch answers !! DialectCapability: LIST_GET reached a dialect without a list encoding
 WorkedAnswersTest#answers[#3651]	measured 2026-12-29 (it answers on DuckDB, where it was refused): json-column: ways/row_o answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#3623]	measured 2026-12-30 (it answers on DuckDB, where it was refused): json-column: col/bare_g answers !! DialectCapability: a list's places over a list that is no literal reached H2, which w
+WorkedAnswersTest#answers[#3681]	measured 2026-12-30 (it answers on DuckDB, where it was refused): json-column: edges/nokey_ts answers !! DialectCapability: UNNEST reached a dialect without an unnest placement to t::NoK
+WorkedAnswersTest#answers[#3682]	measured 2026-12-30 (it answers on DuckDB, where it was refused): json-column: edges/nokey_os answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3683]	measured 2026-12-30 (it answers on DuckDB, where it was refused): json-column: edges/nokey_g answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding to t::NoK
+WorkedAnswersTest#answers[#3862]	measured 2026-12-30 (a new test): relation-column: keyless/values answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3863]	measured 2026-12-30 (a new test): relation-column: keyless/objects answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3864]	measured 2026-12-30 (a new test): relation-column: keyless/beside answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3865]	measured 2026-12-30 (a new test): relation-column: keyless/behind answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3866]	measured 2026-12-30 (a new test): relation-column: keyless/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, 
+WorkedAnswersTest#answers[#3867]	measured 2026-12-30 (a new test): relation-column: keyless/joined answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3868]	measured 2026-12-30 (a new test): relation-column: keyless/rows_with_some answers !! DialectCapability: a list's places over a list that is no literal rea
+WorkedAnswersTest#answers[#3870]	measured 2026-12-30 (a new test): relation-column: keyless/filtered_list answers !! DialectCapability: a list's places over a list that is no literal reac
+WorkedAnswersTest#answers[#3871]	measured 2026-12-30 (a new test): relation-column: keyless/grouped answers !! DialectCapability: a list's places over a list that is no literal reached H2
+WorkedAnswersTest#answers[#3872]	measured 2026-12-30 (a new test): relation-column: keyless/line_values answers !! DialectCapability: LIST_FILTER reached a dialect without a list encoding
+WorkedAnswersTest#answers[#3873]	measured 2026-12-30 (a new test): relation-column: keyless/line_list answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect wit
+WorkedAnswersTest#answers[#3874]	measured 2026-12-30 (a new test): relation-column: keyless/line_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encodi
+WorkedAnswersTest#answers[#3878]	measured 2026-12-30 (a new test): relation-column: kept/objects answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3879]	measured 2026-12-30 (a new test): relation-column: kept/beside answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3880]	measured 2026-12-30 (a new test): relation-column: kept/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3881]	measured 2026-12-30 (a new test): relation-column: kept/rows_with_some answers !! DialectCapability: a list's places over a list that is no literal reache
+WorkedAnswersTest#answers[#3882]	measured 2026-12-30 (a new test): relation-column: kept/line_list answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect withou
+WorkedAnswersTest#answers[#3883]	measured 2026-12-30 (a new test): relation-column: kept/line_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding 
+WorkedAnswersTest#answers[#3884]	measured 2026-12-30 (a new test): relation-column: some/objects answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3885]	measured 2026-12-30 (a new test): relation-column: some/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3886]	measured 2026-12-30 (a new test): relation-column: some/line_fetch answers !! DialectCapability: LIST_TRANSFORM reached a dialect without a list encoding 
+WorkedAnswersTest#answers[#3888]	measured 2026-12-30 (a new test): relation-column: nokey/objects answers !! DialectCapability: a list's places over a list that is no literal reached H2, 
+WorkedAnswersTest#answers[#3889]	measured 2026-12-30 (a new test): relation-column: nokey/beside answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3890]	measured 2026-12-30 (a new test): relation-column: nokey/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3891]	measured 2026-12-30 (a new test): relation-column: nokey/line_list answers !! DialectCapability: collection reduction 'STRING_AGG' reached a dialect witho
+WorkedAnswersTest#answers[#3892]	measured 2026-12-30 (a new test): relation-column: joined/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, 
+WorkedAnswersTest#answers[#3893]	measured 2026-12-30 (a new test): relation-column: joined/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3894]	measured 2026-12-30 (a new test): relation-column: twice/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3895]	measured 2026-12-30 (a new test): relation-column: twice/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3896]	measured 2026-12-30 (a new test): relation-column: named/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3897]	measured 2026-12-30 (a new test): relation-column: named/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3898]	measured 2026-12-30 (a new test): relation-column: named/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, whic
+WorkedAnswersTest#answers[#3899]	measured 2026-12-30 (a new test): relation-column: made/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3900]	measured 2026-12-30 (a new test): relation-column: made/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3901]	measured 2026-12-30 (a new test): relation-column: made/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3902]	measured 2026-12-30 (a new test): relation-column: away/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3903]	measured 2026-12-30 (a new test): relation-column: away/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, whi
+WorkedAnswersTest#answers[#3904]	measured 2026-12-30 (a new test): relation-column: away/has answers !! DialectCapability: a list's places over a list that is no literal reached H2, which
+WorkedAnswersTest#answers[#3905]	measured 2026-12-30 (a new test): relation-column: others/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, 
+WorkedAnswersTest#answers[#3906]	measured 2026-12-30 (a new test): relation-column: others/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3907]	measured 2026-12-30 (a new test): relation-column: others_table/values answers !! DialectCapability: a list's places over a list that is no literal reache
+WorkedAnswersTest#answers[#3908]	measured 2026-12-30 (a new test): relation-column: others_table/sizes answers !! DialectCapability: a list's places over a list that is no literal reached
+WorkedAnswersTest#answers[#3909]	measured 2026-12-30 (a new test): relation-column: added/values answers !! DialectCapability: a list's places over a list that is no literal reached H2, w
+WorkedAnswersTest#answers[#3910]	measured 2026-12-30 (a new test): relation-column: added/sizes answers !! DialectCapability: a list's places over a list that is no literal reached H2, wh
+WorkedAnswersTest#answers[#3911]	measured 2026-12-30 (a new test): relation-column: added/computed answers !! DialectCapability: a list's places over a list that is no literal reached H2,
+WorkedAnswersTest#answers[#3912]	measured 2026-12-30 (a new test): relation-column: added/computed_values answers !! DialectCapability: a list's places over a list that is no literal reac
 BindingMappingIntegrationTest#readsItsLists	measured 2026-12-29 (a new test): a list's places over a list that is no literal reached H2, which writes a literal's places alone here
 BindingMappingIntegrationTest#aPropertyDeclaredAgainIsTheSubclasss	measured 2026-12-29 (it answers on DuckDB, where it was refused): a list's places over a list that is no literal reached H2, which writes a literal's places alone here

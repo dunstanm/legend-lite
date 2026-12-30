@@ -60,6 +60,39 @@ same question, and there such a list is only a column of its own, a row for each
 `main` refuses every read of a JSON column under a mapping in Pure, and every read of a document's list by a query's own code; the
 document's own lists and a single value through a join answer as they did. Worked answers `table-column`, the group `joined`.
 
+## What is built: the second piece (2026-12-30)
+
+**A JSON column of rows that a relation function makes** (`*s::Row: Relation { ~func s::rows():Relation<Any>[1]  doc: Binding s::Json :
+$src.DOC->toOne() }`) is read as a table's is. Legend-engine writes its `simple`, `flattening`, `inheritance`, `match`, `typeFunctions`
+and `multiBinding` tests twice, over a table and over such a function; the second family stopped at the first read past a single
+value ("property 'X' of embedded 'firm' … is not mapped", "multi-hop navigation … through an embedded/slot head").
+
+| | |
+|---|---|
+| When the rewrite looks | The normalizer's stamp is on every kind of set (`ClassBinding.throughBinding`): a set over a relation function has it where one of its lines is read through a Binding. |
+| Rows that keep their table's key | find their document by it, as a table's rows do: the same SQL. **A set's key is its own rows' and no other's** (`ClassSources.ownKey`): the key the set declares, else the key its rows start with (a table's primary key, a document's own), followed through each step that makes them. A filter, a sort, a cut, a select or a grouping that keeps it, and a column added beside it, leave it; a rename is followed, and so is a projection that passes it on. A step that cuts a key column out or gives its name to another column, a join, a concatenation, anything else: no key, and the document finds the record. Never the key that another set of the class declares. The review's two findings, 2026-12-30, were the two halves of this asked apart (which steps; a name looked up across the class's sets); `main` had the second for a table's set too, and gave rows each other's lists. One read that `main` answered by borrowing another set's key is refused now (a text column's document in a table with no key of its own): `FOLLOW-UPS.md`. |
+| Rows with no key | find their document **by the document itself**: the frame holds one record for each document that the column holds, by its text, and a row joins to its own. Rows that hold the same document hold the same lists, so each has them; a row whose column is null has none. Legend-engine's own functions select no key (`select(~[FIRSTNAME, LASTNAME, FIRM_DETAILS])`), and a table that declares no key is read the same way, refused before. |
+| What it costs | A join on a document's text, where a key gives a join on the key. Right, and not lean: `FOLLOW-UPS.md`. |
+
+**Measured.** Legend-engine's JSON column tests: **58 -> 67 of 156, none lost**; its relation-function family 12 -> 20 of 46, each test
+now answering what its twin over a table answers (20 pass and 26 fail in both, pair for pair). The step's own questions,
+`worked-answers/relation-column.txt`: 36, asked on DuckDB and SQLite, all answered but the whole document as a value, refused as it is
+of a table; H2 writes no list of a document yet (29 floor lines).
+
+**Tests whose answers move,** each from a refusal to an answer (the user, 2026-12-29: "moving to correctly answered always good"): four of
+`worked-answers/json-column.txt` over a table with no key (`col/bare_g`, `edges/nokey_ts`, `edges/nokey_os`, `edges/nokey_g`).
+
+**What stops the 89 left** (counted from the run of 2026-12-30):
+
+| Tests | What stops them | Whose |
+|---|---|---|
+| 40 | an object's class read from the document: `match` (14), `typeName` (12), a subclass's property (14) | step 5 |
+| 17 | `explodeSemiStructured` in a mapping (one row for each item of a list) | a step of its own |
+| 9 | one item of a list by its place (`firm.addresses->at(0).name`; two of them past the end of a list) | this step |
+| 6 | a filter, a fold or a map over a document's list | this step |
+| 3 | a value behind two joins (`manager.manager.firm.legalName`) | this step |
+| 14 | one of a kind: three enumerations written as their names, three filtered lists whose rows with no match legend-engine's text writes otherwise, two unions over a column, two `array_size` over values with a null, `array_first`, `parseJson`, one property not mapped, one union flattened behind an association | `FOLLOW-UPS.md`, after the big pieces |
+
 ## The trial: a query's own read takes the reader that a mapping's line takes
 
 Step 2c's reader (`SourceQueries.asHeld`, its column arm) is asked only of a mapping's lines. `trial.patch` (four edits in `SourceQueries`, 57

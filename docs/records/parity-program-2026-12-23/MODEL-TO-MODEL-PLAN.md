@@ -26,11 +26,13 @@ into the same query over its source, and the ordinary planner answers it.
 
 ## In short
 
-- **On `main`:** step 1 (merged classes and links), step 2a (a property with no line) and step 2b (nested JSON, pull request #727,
-  landed 2026-12-30 after four reviews). From tables and from a JSON document the basics work.
-- **Step 2c and the first piece of step 2d are built, in pull request #760** (JSON columns, the user's "big big feature ask"): a
-  column's document read under a class mapped in Pure, 80 of its 94 questions right as planned, and read by a query's own code over
-  the table's class. Its description says what its reviews found and what is left before it merges. **The rest of step 2d is next.**
+- **On `main`:** step 1 (merged classes and links), step 2a (a property with no line), step 2b (nested JSON, pull request #727,
+  landed 2026-12-30) and step 2c with the first piece of step 2d (JSON columns, the user's "big big feature ask", pull request
+  #760, landed 2026-12-30): a column's document read under a class mapped in Pure, 80 of its 94 questions right as planned, and
+  read by a query's own code over the table's class. From tables, from a JSON document and from a JSON column the basics work.
+- **Step 2d's second piece is built, on `claude/sleepy-cray-7wgmr2`:** a JSON column of rows that a relation function makes
+  (`~func`), and of a table with no key, read as a table's is. Legend-engine's JSON column tests: 58 to 67 of 156. Of the 89 left,
+  40 read an object's class from the document (step 5) and 17 want `explodeSemiStructured`; 18 are the rest of this step.
 - **Then what only Pure's mappings do, `^Class` first** (step 8): what keeps projects from moving off Pure. The list of those things
   is made, asked of both engines (`model-to-model/step-8/ANSWERS.md`), and the one-page design is drafted for the user to sign
   (`model-to-model/step-8/DESIGN-DRAFT.md`; it becomes a page of `docs/designs/` when it is signed).
@@ -41,11 +43,13 @@ into the same query over its source, and the ordinary planner answers it.
 
 1. Read this page, then `MODEL-TO-MODEL-WORKING.md` (the tools, the measures, the code, what went wrong before). Rare things that are still
    wrong or refused are in `FOLLOW-UPS.md`.
-2. **Land #760 if it has not merged** (`claude/sleepy-cray-7wgmr2`): its description lists what each review found and what
-   is left. Then the two wrong answers on DuckDB that came with #727, where `main` refused the line before (`FOLLOW-UPS.md`, "Wrong
-   on DuckDB"): equal keys of a sorted list, and `distinct()` after a `filter` or a `map`.
-3. **Then the steps in "The order",** each from the latest `main`: the rest of step 2d first
-   (`model-to-model/step-2d/PLAN.md`).
+2. **Land step 2d's second piece if it has not merged** (the pull request of `claude/sleepy-cray-7wgmr2`: rows of a relation
+   function).
+3. **Then the big pieces, in "The order",** each from the latest `main` (the user, 2026-12-30: the big pieces first, no edge cases
+   before them): step 8 once its design is signed, step 3 while it waits, step 5 (40 of legend-engine's JSON column tests wait for
+   it). The rest of step 2d (`model-to-model/step-2d/PLAN.md`: one item by its place, a filter over a list, a value behind two
+   joins; 18 tests) and the two wrong answers on DuckDB that came with #727 (`FOLLOW-UPS.md`, "Wrong on DuckDB": equal keys of a
+   sorted list, `distinct()` after a `filter` or a `map`) come after them.
 
 ## A list of one, and a document that does not fit
 
@@ -124,10 +128,10 @@ What each later step adds, in the order they are done:
 
 | Step | Legend-engine's own model to model tests (of 231) | And |
 |---|---|---|
-| 2d | | its JSON column tests: 33 of 156 before it, **58 with its first piece built and the tests' data read** (2026-12-29), 91 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
+| 2d | | its JSON column tests: 33 of 156 before it, 58 with its first piece built and the tests' data read (2026-12-29, on `main`), **67 with its second** (rows of a relation function, 2026-12-30), 85 if all of the step's own answer (`model-to-model/step-2d/PLAN.md`) |
 | 8 | 2 | the features' questions about an object made in a line |
 | 3 | 36 | |
-| 5 | about 12 | about 39 of its JSON column tests wait for it |
+| 5 | about 12 | 40 of its JSON column tests wait for it (counted 2026-12-30: `match` 14, `typeName` 12, a subclass's property 14) |
 | 4 | about 9 | with step 8, 3 features from tables and 5 from JSON |
 | 6 | about 17 | 2 nested JSON stress tests |
 
@@ -204,6 +208,13 @@ wrote it, to the byte. Legend-engine's JSON column tests go 33 to **44, none los
 answer; the stress services `SD_Flatten` and `SD_FlattenLegs` pass. Left, in order: one item of a list by its place, a fetch straight over
 the table's class, a value behind two joins. Three tests of `BindingMappingIntegrationTest` and one worked answer move from a refusal
 to an answer; one of legend-engine's emitted tests shows the difference below.
+
+**Its second piece is built, 2026-12-30** (the same page, "The second piece"): a JSON column of rows that a relation function makes
+is read as a table's is. Legend-engine writes half of its JSON column tests twice, once over a table and once over a relation
+function that selects the same columns; the second family answered 12 of its 46 and answers 20, test for test what the first does.
+Rows with no key of their own (legend-engine's functions select none) find their document by the document itself. **58 to 67 of
+156, none lost.** Left of the step, 18 tests: one item of a list by its place (9), a filter, a fold or a map over a list (6), a
+value behind two joins (3).
 
 **Found on the way, 2026-12-29, and fixed on the branch of step 2c:** a line that reads a value of the first of a list of its source's
 objects (`$src.orders->filter(o|…)->first().item`, the idiom of one of legend-engine's own tests) answered with every item that matched,
