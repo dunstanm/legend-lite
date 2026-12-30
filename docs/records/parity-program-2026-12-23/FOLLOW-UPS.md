@@ -241,7 +241,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   that the first holds (`…->first().prod.col`) stays refused by name, a third shape that had an answer. Read on, it was an aggregate
   of its own over a join of its own, and over tables, whose rows have no first, it came from another order than the first's own
   item did (pen of red and pad of blu gave `pen-blu`: the second look). `main` gives the source's object once for each order that
-  passes, right only where one does. It answers again when the first object is read as a row (step 2d, "one item by its place").
+  passes, right only where one does. A fourth is a `map` of the first
+  (`…->filter(o|$o.item=='pen')->first()->toOne()->map(o|$o.item)`: the third look), which `main` answers over tables the same
+  way and which is refused by name; written `…->first()->toOne().item` it answers. Both answer again when the first object is
+  read as a row (step 2d, "one item by its place").
   A `toOne()` around the first of a list that holds none gives no value, as over tables on `main`; what Pure and legend-engine
   answer there is not measured.
 - A line's list of a JSON column's document that a join leads to, of values or of objects, is refused by name however the line
