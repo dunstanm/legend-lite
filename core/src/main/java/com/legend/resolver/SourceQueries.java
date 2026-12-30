@@ -558,13 +558,14 @@ final class SourceQueries {
         }
     }
 
-    /** {@code pa} of the {@code first} of a list, with or without a {@code toOne()} around it: the first of what the
-     *  list's objects have, where each has one. */
+    /** {@code pa} of the {@code first} of a list, with or without a {@code toOne()} around it: the first of the values
+     *  that the list's objects have, where each has one. An object that the first holds is not read on: its values
+     *  would be taken of rows chosen apart from the first's own. */
     private TypedSpec ofTheFirst(TypedNativeCall first, TypedPropertyAccess pa) {
         boolean each = Type.asClassType(first.info().type()) instanceof Type.ClassType owner
                 && sources.ctx().findProperty(owner.fqn(), pa.property()).filter(p -> p.multiplicity()
                         instanceof Multiplicity.Bounded b && b.isToOne() && b.lower() > 0).isPresent();
-        if (!each) {
+        if (!each || Type.asClassType(pa.info().type()) instanceof Type.ClassType) {
             throw new Cannot("'" + pa.property() + "' of the first of a list of objects");
         }
         TypedSpec list = apart(first.args().get(0));

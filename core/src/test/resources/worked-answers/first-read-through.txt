@@ -1,7 +1,8 @@
-The first of a list of its source's objects, in a line of a mapping in Pure, read on: with a toOne() around it, and to
-a value of the object that it holds, over a JSON document (doc), a JSON column of a table (col) and tables (tab, whose
-rows have no first: the two that match hold the same). Each is the first of what the list's objects have, one for each
-source object, and none where the list holds none.
+The first of a list of its source's objects, in a line of a mapping in Pure, read on, over a JSON document (doc), a JSON
+column of a table (col) and tables (tab, whose rows have no first: the two that match hold the same). With a toOne()
+around it, a value that each object has is the first of the list's values, one for each source object, and none where
+the list holds none. A value of an object that the first holds is refused by name: it would be taken of an object
+chosen apart from the first's own.
 
 @@model doc
 ###Pure
@@ -37,15 +38,11 @@ t::T.all()->graphFetch(#{t::T{k,v}}#)->serialize(#{t::T{k,v}}#)
 @@q doc first_object_value_column t::RT
 t::B.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
-[1, Kit]
-[2, null]
-[3, null]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects
 @@q doc first_object_value_fetch t::RT
 t::B.all()->graphFetch(#{t::B{k,v}}#)->serialize(#{t::B{k,v}}#)
 @@a
-[{"k":1,"v":"Kit"}]
-[{"k":2,"v":null}]
-[{"k":3,"v":null}]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects
 @@seed col
 D|1|{"id":1,"first":"Ann","orders":[{"item":"pen","qty":2,"made":{"by":"Kit"}},{"item":"pad","qty":3,"made":{"by":"Lu"}},{"item":"ink","qty":1,"made":{"by":"Mo"}}]}
 D|2|{"id":2,"first":"Bob","orders":[]}
@@ -88,15 +85,11 @@ t::T.all()->graphFetch(#{t::T{k,v}}#)->serialize(#{t::T{k,v}}#)
 @@q col first_object_value_column t::RT
 t::B.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
-[1, Kit]
-[2, null]
-[3, null]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects
 @@q col first_object_value_fetch t::RT
 t::B.all()->graphFetch(#{t::B{k,v}}#)->serialize(#{t::B{k,v}}#)
 @@a
-[{"k":1,"v":"Kit"}]
-[{"k":2,"v":null}]
-[{"k":3,"v":null}]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects
 @@seed tab
 P|1|Ann
 P|2|Bob
@@ -146,12 +139,8 @@ t::T.all()->graphFetch(#{t::T{k,v}}#)->serialize(#{t::T{k,v}}#)
 @@q tab first_object_value_column t::RT
 t::B.all()->project([x|$x.k, x|$x.v],['k','v'])->sort(['k','v'])
 @@a
-[1, Kit]
-[2, null]
-[3, null]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects
 @@q tab first_object_value_fetch t::RT
 t::B.all()->graphFetch(#{t::B{k,v}}#)->serialize(#{t::B{k,v}}#)
 @@a
-[{"k":1,"v":"Kit"}]
-[{"k":2,"v":null}]
-[{"k":3,"v":null}]
+!! NotImplementedException: property 'v' of 't::B' is not supported: its transform in 't::M' reads 'made' of the first of a list of objects

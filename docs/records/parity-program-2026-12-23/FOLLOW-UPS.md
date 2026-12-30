@@ -227,19 +227,23 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   a property that its source's own mapping leaves out", though the mapping has the property. Also refused there, by their own names: the
   lists of a document that its Binding line reads through a join, and of a table with no primary key (their single values answer).
 - The first of a list of a source's objects, in a line (`$src.orders->filter(o|…)->first()`): a value that each object has is answered
-  (2026-12-29), and a fetch of the object. A `toOne()` around the first changes nothing of it, and a value of an object that the first
-  holds is the first of those values, where each object has one (2026-12-30). Refused in a column or a filter, the reader of rows
-  having no cut over a list that a row leads to: a `map` or a `filter` of the first, a property an object may lack, and `at(n)`.
+  (2026-12-29), and a fetch of the object. A `toOne()` around the first changes nothing of it (2026-12-30). Refused in a column or a
+  filter, the reader of rows having no cut over a list that a row leads to: a `map` or a `filter` of the first, a property an object
+  may lack, an object the first holds, and `at(n)`.
   Over tables the first is any one, their rows having no order. In a query's own code over tables, `first()` of such a list is still
   passed over (difference 46, the parity program's). Two of the refused shapes had an answer before the fix (the review of pull
   request 760, 2026-12-30): a fetch of `$src.orders->first()->filter(o|…).item` as a list, which was right, and a property the
   first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
   refused by name until step 2d's "one item by its place" reads the first object as a row (the user, 2026-12-30: "sure backslash
   rule and first fine"). The review of that pull request's whole diff found two more that `main` answered where one object passes
-  the filter, and that were refused though the user was told of neither: a `toOne()` around the first
-  (`…->first()->toOne().item`) and a value of an object that the first holds (`…->first().prod.col`). Both answer now, as `main`
-  did where one passes, and with one answer where two pass. A `toOne()` around the first of a list that holds none gives no value,
-  as over tables on `main`; what Pure and legend-engine answer there is not measured.
+  the filter, and that were refused though the user was told of neither. A `toOne()` around the first
+  (`…->first()->toOne().item`) answers again: `main`'s answer where one passes, one answer where two pass. A value of an object
+  that the first holds (`…->first().prod.col`) stays refused by name, a third shape that had an answer. Read on, it was an aggregate
+  of its own over a join of its own, and over tables, whose rows have no first, it came from another order than the first's own
+  item did (pen of red and pad of blu gave `pen-blu`: the second look). `main` gives the source's object once for each order that
+  passes, right only where one does. It answers again when the first object is read as a row (step 2d, "one item by its place").
+  A `toOne()` around the first of a list that holds none gives no value, as over tables on `main`; what Pure and legend-engine
+  answer there is not measured.
 - A line's list of a JSON column's document that a join leads to, of values or of objects, is refused by name however the line
   comes to it (2026-12-30, pull request 760's four reviews): by a path (`$src.boss.doc.tags`, `$src.subs.doc.orders.item`), by a
   function of the document (`$src.boss.doc->map(d|$d.orders.item)`, `…->filter(d|…).tags`) or inside one
