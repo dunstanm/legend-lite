@@ -1712,9 +1712,10 @@ public final class TestDataPlanner {
     /**
      * A text cell written FAITHFULLY (the user's ruling 3, 2026-11-10, B_BRIEF §9: "faithful to the real data, line
      * breaks included"; register S191): as it is, unless it holds a comma, a double quote or a line break (CR or LF),
-     * when it is one quoted cell, RFC 4180 -- its quotes doubled, the whole in quotes; a single quote as it is, nothing
-     * replaced and nothing lost (upstream's Pure writer replaces {@code '} with a space, {@code ,} with {@code ;} and a
-     * line break with a space). The database decides each cell, in SQL; a NULL stays NULL ({@code ---null---} after).
+     * when it is one quoted cell, RFC 4180 -- its quotes doubled, the whole in quotes -- with its backslashes doubled
+     * too, which the test-data reader reads back as one; a single quote as it is, nothing lost (upstream's Pure writer
+     * replaces {@code '} with a space, {@code ,} with {@code ;} and a line break with a space). The database decides
+     * each cell, in SQL; a NULL stays NULL ({@code ---null---} after).
      */
     private static SqlExpr faithful(SqlExpr cell) {
         SqlExpr quoted = holds(cell, new SqlExpr.StringLit(","));
@@ -1723,7 +1724,8 @@ public final class TestDataPlanner {
             quoted = SqlExpr.Call.of(SqlFn.OR, quoted, holds(cell, special));
         }
         SqlExpr doubled = new SqlExpr.Call(SqlFn.CONCAT, List.of(new SqlExpr.StringLit("\""),
-                replace(cell, new SqlExpr.StringLit("\""), "\"\""), new SqlExpr.StringLit("\"")), SqlTyping.UNKNOWN);
+                replace(replace(cell, new SqlExpr.StringLit("\\"), "\\\\"), new SqlExpr.StringLit("\""), "\"\""),
+                new SqlExpr.StringLit("\"")), SqlTyping.UNKNOWN);
         return new SqlExpr.Case(List.of(new SqlExpr.Case.When(quoted, doubled)), cell, SqlExpr.Reason.DECLARED);
     }
 

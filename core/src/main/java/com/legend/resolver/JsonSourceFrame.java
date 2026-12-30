@@ -206,6 +206,13 @@ final class JsonSourceFrame {
                 .toList();
     }
 
+    /** The columns of {@code row} that say, in turn, which document each row's value is of and where it stands in it:
+     *  rows of one document stay together, in its order. */
+    static List<Type.Column> standing(Type.RelationType row) {
+        return row.columns().stream().filter(c -> c.name().contains(KEY) || c.name().endsWith(FRAME_ORDINAL)
+                || c.name().endsWith(PLACE)).toList();
+    }
+
     /** Whether {@code rows} are those of what a JSON document holds: a connection's, or one in a table's column, whose
      *  rows say which of the table's theirs is. */
     static boolean ofADocument(TypedSpec rows) {

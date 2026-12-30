@@ -47,6 +47,12 @@ answer `ways/row_o`.
 3. **A value behind two joins** (`boss.boss.doc.first`, three of legend-engine's tests): the old reader's own gap, a navigation of several
    steps to an embedded object; one join is read.
 
+**After the review (2026-12-30).** A line's list of a document that a join leads to (`bs: $src.boss.doc.orders.item`) was fetched
+out of order on DuckDB: read as one held list, it was unnested with no place and put together again. It now has a row for each value,
+as a query's own read has, and a fetched list of values is put in the order its rows say: by the row whose document it is, then by the
+place in it (`FlattenOps.asTheirDocumentsHold`). Worked answers `table-column`, the group `joined` (four fetches; H2 writes none of
+them yet, on its floor).
+
 ## The trial: a query's own read takes the reader that a mapping's line takes
 
 Step 2c's reader (`SourceQueries.asHeld`, its column arm) is asked only of a mapping's lines. `trial.patch` (four edits in `SourceQueries`, 57

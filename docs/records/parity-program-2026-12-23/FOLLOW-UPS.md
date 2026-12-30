@@ -219,7 +219,10 @@ it says otherwise. `x` is an order with lists of objects (`firms`, each with a `
   (2026-12-29), and a fetch of the object. Refused in a column or a filter, the reader of rows having no cut over a list that a row leads
   to: a `map` or a `filter` of the first, a property an object may lack, an object the first holds, a `toOne()` of it, and `at(n)`.
   Over tables the first is any one, their rows having no order. In a query's own code over tables, `first()` of such a list is still
-  passed over (difference 46, the parity program's).
+  passed over (difference 46, the parity program's). Two of the refused shapes had an answer before the fix (the review of pull
+  request 760, 2026-12-30): a fetch of `$src.orders->first()->filter(o|…).item` as a list, which was right, and a property the
+  first may lack (`…->first().note`), right only where one object passes the filter (two gave the source's object twice). Both are
+  refused by name until step 2d's "one item by its place" reads the first object as a row.
 - A value of the first of a filtered list of a JSON column, for a row with no match: legend-engine's test writes `null`
   (`testSemiStructuredArrayFilterFirst`: "Anthony,Firm X,null") where lite's text of the same answer writes nothing. The edge's to write.
 - `at(n)` of a list of a document's values (`$x.doc.tags->at(0)`), answered since step 2d's first piece: past the end of a list that

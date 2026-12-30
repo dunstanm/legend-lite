@@ -848,7 +848,8 @@ final class SourceQueries {
      *  object is a step from the row that holds it, and so are the objects it holds; one plain value behind single
      *  objects is read as the program wrote it, of the column, where the rows' own set reads it so; any other plain
      *  value, a list of them, and what lies behind a list, is the document's own, read in place, but where the read is
-     *  the query's own ({@code each}), which has a row for each object on the way. */
+     *  the query's own ({@code each}), which has a row for each object on the way, and where a join leads to the list:
+     *  its rows say where each value stands in its document. */
     private Val ofColumn(Val value, TypedSpec n, TypedVariable row, String classFqn, List<RowReads.Step> path,
             InColumn in, boolean each) {
         int column = in.at();
@@ -867,7 +868,7 @@ final class SourceQueries {
             at = Type.asClassType(p.type()) instanceof Type.ClassType of ? of.fqn() : at;
         }
         boolean asWritten = !within && in.reads(path);
-        return before || !asWritten && each ? value
+        return before || !asWritten && (each || within && column > 0) ? value
                 : value.seen(asWritten ? walked(sources.ctx(), row, path) : new TypedPropertyAccess(
                 walked(sources.ctx(), row, path.subList(0, column)), RowReads.held(path.subList(column, path.size())),
                 n.info()));

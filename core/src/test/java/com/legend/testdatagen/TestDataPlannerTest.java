@@ -125,6 +125,27 @@ class TestDataPlannerTest {
         }
     }
 
+    /** A text cell that holds a backslash reads back as it was: doubled in a quoted cell, as it is in any other. */
+    @ParameterizedTest
+    @MethodSource("inMemory")
+    void aBackslashInAQuotedCellReadsBack(DatabaseType type) throws Exception {
+        SqlDialect dialect = Databases.dialect(type);
+        ModelContext ctx = Compiler.compileModel(MODEL);
+        String rows = "7,\"C:\\\\dir, \"\"x\"\"\\\\\"\n8,C:\\tmp\n9,\"{\"\"note\"\":\"\"say \\\\\"\"hi\\\\\"\"\"\"}\"\n";
+        try (Sessions.Session c = com.legend.testbackend.TestBackends.of(type).openSession()) {
+            String written = "default\nPERSON\nID,NAME\n" + rows + "-----\n";
+            try (Fixture s = Fixture.on(c)) {
+                for (String sql : CsvSeed.sqls(written, "t::DB", ctx, dialect)) {
+                    s.execute(sql);
+                }
+            }
+            assertSame(c, ctx, dialect, "|t::Person.all()->project([p|$p.name], ['n'])",
+                    List.of(new TestDataGenerator.TableRowIds("default", "PERSON", List.of())), false, 1, written);
+            assertEquals(List.of(List.of("7", "C:\\dir, \"x\"\\"), List.of("8", "C:\\tmp"),
+                    List.of("9", "{\"note\":\"say \\\"hi\\\"\"}")), CsvSeed.blocks(written).get(0).rows());
+        }
+    }
+
     /** Two identifier entries for one table: refused as a kind with its facts, lite's sentence (the B2d.3 audit's L2,
      *  2026-11-12: until then the last entry was kept, silently; J7 of the edge audit, 2026-11-18: upstream's assert's
      *  words, getRowIdentifiersForTable, TDG:487, are the edge's). */
